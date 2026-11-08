@@ -148,6 +148,8 @@ class Football{
   if(this.ref){const r=this.ref,s=b.v>0?-1:1;goTo(r,clamp(b.u*.85,-F.L*.42,F.L*.42),clamp(b.v+s*F.W*.24,-F.W*.4,F.W*.4),Math.min(5.5,dist(r,{u:b.u,v:b.v})*.25+1));r.face=Math.atan2(b.v-r.v,b.u-r.u);}
   for(const p of this.people)move(p,dt);
   separate(this.players,F.small?.8:.9);
+  // A held ball follows the final keeper position, including separation.
+  if(b.owner?.role==='GK'){const p=b.owner;b.u=p.u+Math.cos(p.h)*.32*p.scale;b.v=p.v+Math.sin(p.h)*.32*p.scale;b.h=1.0*p.scale+p.jumpH;}
  }
  kick(a,u,v,type,receiver,targetH){const b=this.ball,d=hyp(u-b.u,v-b.v);b.owner=null;b.path=null;b.lastTeam=a.team;b.last=a;a.noTouch=.45;setAct(a,'kick',.34);this.receiver=receiver||null;
   if(type==='shot'){const sp=(this.F.small?17:24)+this.rng()*4,T=Math.max(.15,d/sp),h=targetH;b.vu=(u-b.u)/T;b.vv=(v-b.v)/T;b.vh=(h-b.h+.5*G*T*T)/T;this.events.shot++;}
@@ -164,7 +166,7 @@ class Football{
  updatePlay(dt){const F=this.F,b=this.ball,rng=this.rng;this.homes();const assigned=new Set();
   if(b.owner){const o=b.owner,d=this.dir[o.team],gu=this.goalU(o.team);assigned.add(o);
    if(o.role==='GK'){// Keeper holds, then throws or kicks long.
-    b.u=o.u+Math.cos(o.h)*.32;b.v=o.v+Math.sin(o.h)*.32;b.h=1.0;o.hold=(o.hold||0)+dt;goTo(o,-d*(F.L/2-(F.small?2:6)),clamp(o.v,-3,3),1.2);o.face=d>0?0:Math.PI;
+    b.u=o.u+Math.cos(o.h)*.32*o.scale;b.v=o.v+Math.sin(o.h)*.32*o.scale;b.h=1.0*o.scale+o.jumpH;o.hold=(o.hold||0)+dt;goTo(o,-d*(F.L/2-(F.small?2:6)),clamp(o.v,-3,3),1.2);o.face=d>0?0:Math.PI;
     if(o.hold>1.8){o.hold=0;o.face=null;const m=this.choosePass(o)||this.mates(o.team).find(p=>p.role==='DF');const far=dist(m,o)>22;if(far)this.kick(o,...this.lead(m,b),'lofted',m);else{b.h=1.6;setAct(o,'throw',.5);const dd=dist(m,o),T=.45+dd/16;b.owner=null;b.lastTeam=o.team;b.vu=(m.u-b.u)/T;b.vv=(m.v-b.v)/T;b.vh=(b.r-b.h+.5*G*T*T)/T;o.noTouch=.5;this.receiver=m;this.events.pass++;}}
    }else{
     // Dribble: ball kept 0.6 m ahead with a touch rhythm; drift away from pressure.
@@ -250,6 +252,7 @@ class Basketball{
  inbound(team,start){const F=this.F,b=this.ball;this.off=team;this.state='inbound';this.timer=0;this.clock=24;this.events.inbound++;
   const ad=this.dir[team],base=-ad*(F.L/2+.55);this.inbounder=this.team(team)[4];this.receiverP=this.team(team)[0];
   Object.assign(b,{owner:this.inbounder,path:null,vu:0,vv:0,vh:0});if(start){this.inbounder.u=base;this.inbounder.v=1.2;this.receiverP.u=-ad*(F.L/2-3);}
+  this.hold(this.inbounder,'hold');
  }
  update(dt){this.t+=dt;this.timer+=dt;const F=this.F,b=this.ball,rng=this.rng,O=this.off,D=1-O,ad=this.dir[O];for(const p of this.players)p.handT=null;
   // Defence: man-to-man, goal-side, tighter on the ball.
@@ -263,6 +266,10 @@ class Basketball{
   for(const p of this.players)move(p,dt);
   separate(this.players,.62);
   for(const p of this.players){p.u=clamp(p.u,-F.L/2-1.2,F.L/2+1.2);p.v=clamp(p.v,-F.W/2-1.2,F.W/2+1.2);}
+  // Movement and separation happen after decisions; re-anchor possession once
+  // to avoid a one-substep ball lag without advancing any game timer or flight.
+  if(b.owner?.handT==='dribble')this.dribble(b.owner);
+  else if(b.owner?.handT==='hold')this.hold(b.owner,'hold');
   if(this.timer>30)this.inbound(D,false);
  }
  updInbound(dt){const F=this.F,b=this.ball,ad=this.dir[this.off],k=this.inbounder,r=this.receiverP,base=-ad*(F.L/2+.55);
@@ -271,9 +278,9 @@ class Basketball{
   this.hold(k,'hold');
   if(this.timer>1.8&&dist(k,{u:base,v:1.2})<.6&&dist(r,{u:-ad*(F.L/2-3.2),v:-1.4})<1.2||this.timer>6){this.pass(k,r);this.state='play';this.timer=0;}
  }
- hold(p,mode){const b=this.ball,c=Math.cos(p.h),s=Math.sin(p.h);b.u=p.u+c*.36;b.v=p.v+s*.36;b.h=1.1+p.jumpH;b.vu=b.vv=b.vh=0;p.handT=mode;}
- dribble(p){const b=this.ball,c=Math.cos(p.h),s=Math.sin(p.h),r=rightLocal(this.F,p.h),side=.27,fw=.34,ph=frac(this.t*2.05+p.role*.27);
-  b.u=p.u+c*fw+r[0]*side;b.v=p.v+s*fw+r[1]*side;b.h=b.r+(.86-b.r)*(1-2*ph)*(1-2*ph);b.vu=p.vu;b.vv=p.vv;b.vh=0;p.handT='dribble';}
+ hold(p,mode){const b=this.ball,c=Math.cos(p.h),s=Math.sin(p.h);b.u=p.u+c*.36*p.scale;b.v=p.v+s*.36*p.scale;b.h=1.1*p.scale+p.jumpH;b.vu=b.vv=b.vh=0;p.handT=mode;}
+ dribble(p){const b=this.ball,c=Math.cos(p.h),s=Math.sin(p.h),r=rightLocal(this.F,p.h),side=.27*p.scale,fw=.34*p.scale,ph=frac(this.t*2.05+p.role*.27);
+  b.u=p.u+c*fw+r[0]*side;b.v=p.v+s*fw+r[1]*side;b.h=b.r+(.86*p.scale-b.r)*(1-2*ph)*(1-2*ph);b.vu=p.vu;b.vv=p.vv;b.vh=0;p.handT='dribble';}
  pass(a,m){const b=this.ball,bounce=this.rng()<.22,lead=[m.u+m.vu*.35,m.v+m.vv*.35],d=hyp(lead[0]-b.u,lead[1]-b.v),T=.18+d/10.5;b.h=1.15;b.owner=null;b.lastTeam=a.team;b.last=a;setAct(a,'pass',.35);a.handT=null;a.noTouch=.4;this.target=m;this.events.pass++;
   if(bounce)launch(b,this.t,[b.u+(lead[0]-b.u)*.62,b.v+(lead[1]-b.v)*.62,b.r],T*.62),b.path.bounce=[lead[0],lead[1],1.0,T*.5];else launch(b,this.t,[lead[0],lead[1],1.12],T);
   this.state='pass';this.passFrom=a;
@@ -338,7 +345,7 @@ class Volleyball{
  zoneOf(p){return this.rot[p.team].indexOf(p.idx)+1;}
  inZone(t,z){return this.players[t*6+this.rot[t][z-1]];}
  zonePos(t,z,dn,lat){const s=this.side[t],q=ZONES[z-1];return[s*(dn??q[0]),s*(lat??q[1])];}
- pre(){this.state='pre';this.timer=0;this.contacts=[];this.touches=[0,0];const b=this.ball;b.path=null;b.owner=this.inZone(this.server,1);this.rally=0;}
+ pre(){this.state='pre';this.timer=0;this.contacts=[];this.touches=[0,0];const b=this.ball;b.path=null;b.owner=this.inZone(this.server,1);this.holdBall(b.owner);this.rally=0;}
  rotate(t){const r=this.rot[t];this.rot[t]=[r[1],r[2],r[3],r[4],r[5],r[0]];}
  // Base positions: receiving W, serving team at the net; defence vs attack.
  base(p){const t=p.team,z=this.zoneOf(p),front=z>=2&&z<=4,s=this.side[t],b=this.ball;
@@ -358,8 +365,9 @@ class Volleyball{
   for(const p of this.players)move(p,dt);
   separate(this.players,.7);
   for(const p of this.players){const s=this.side[p.team];if(p.u*s<.15)p.u=s*.15;}
+  if(this.state==='pre'&&b.owner)this.holdBall(b.owner);
  }
- holdBall(p){const b=this.ball,c=Math.cos(p.h),s=Math.sin(p.h),r=rightLocal(this.F,p.h);b.u=p.u+c*.32-r[0]*.08;b.v=p.v+s*.32-r[1]*.08;b.h=1.05;b.vu=b.vv=b.vh=0;p.handT='hold';}
+ holdBall(p){const b=this.ball,c=Math.cos(p.h),s=Math.sin(p.h),r=rightLocal(this.F,p.h);b.u=p.u+(c*.32-r[0]*.08)*p.scale;b.v=p.v+(s*.32-r[1]*.08)*p.scale;b.h=1.05*p.scale+p.jumpH;b.vu=b.vv=b.vh=0;p.handT='hold';}
  // Send the ball from a contact to the other side (or within own side).
  send(p,kind){const F=this.F,b=this.ball,rng=this.rng,t=p.team,s=this.side[t],o=1-t,os=this.side[o];this.state='rally';this.rally++;
   let to,apex=null,T=null,fault=false;
@@ -462,6 +470,8 @@ class Matches{
   d[o]=rx*width;d[o+1]=ry*width;d[o+2]=rz*width;d[o+3]=0;d[o+4]=dx;d[o+5]=dy;d[o+6]=dz;d[o+7]=0;d[o+8]=fx*depth;d[o+9]=fy*depth;d[o+10]=fz*depth;d[o+11]=0;d[o+12]=a.x;d[o+13]=a.y;d[o+14]=a.z;d[o+15]=1;d[o+16]=col[0];d[o+17]=col[1];d[o+18]=col[2];d[o+19]=1;d[o+20]=MAT;d[o+21]=d[o+22]=d[o+23]=d[o+24]=d[o+25]=0;d[o+26]=d[o+27]=1;}
  handTargets(p,g){// Action-specific hand positions in body-local metres; null keeps the run swing.
   const a=p.act,t=a?p.at/p.ad:0,H=p.hipY,b=g.ball,m=p.handT;
+  if(m==='hold'||p.role==='GK'&&b.owner===p)return this.ballGrip(p,g);
+  if(m==='dribble'&&b.owner===p){const loc=this.toBody(p,b),y=Math.max(H+.10,loc[1]+b.r/p.scale+.055),z=loc[2]-p.lean*(Math.max(0,y-H)-Math.max(0,loc[1]-H));return[null,[loc[0],y,z]];}
   if(a==='celebrate')return[[-.32,H+1.02,.12],[.32,H+1.02,.12]];
   if(a==='cheer')return[[-.28,H+.95,.2],[.28,H+.95,.2]];
   if(a==='throw')return t<.45?[[-.13,H+1.0,-.12],[.13,H+1.0,-.12]]:[[-.13,H+.8,.42],[.13,H+.8,.42]];
@@ -474,13 +484,17 @@ class Matches{
   if(a==='serve')return t<.5?[[-.08,H+(t<.25?.4:1.0),.35],[.2,H+.55,.1]]:t<.7?[[-.15,H+.5,.3],[.22,H+1.0,-.18]]:[[-.15,H+.4,.3],[.14,H+1.05,.36]];
   if(a==='shoot'||a==='layup')return[[-.08,H+.95,.22],[.1,H+1.02,t>.5?.42:.2]];
   if(m==='overhead')return[[-.12,H+1.08,0],[.12,H+1.08,0]];
-  if(m==='hold'||m==='shoot')return[[-.14,H+.42,.34],[.14,H+.42,.34]];
-  if(m==='dribble'){const loc=this.toBody(p,b);return[null,[.27,Math.max(H-.15,loc[1]+.1),.34]];}
-  if(p.role==='GK'&&g.ball.owner===p)return[[-.12,H+.42,.3],[.12,H+.42,.3]];
+  if(m==='shoot')return[[-.14,H+.42,.34],[.14,H+.42,.34]];
   if(p.ready)return[[-.17,H+.22,.36],[.17,H+.22,.36]];
   return null;
  }
- toBody(p,b){const F=p._F,w=F.toW(b.u,b.v),q=p.root,dx=w[0]-q.x,dz=w[1]-q.z;return[q.fz*dx-q.fx*dz,F.y+b.h-q.y,q.fx*dx+q.fz*dz];}
+ ballGrip(p,g){
+  const b=g.ball,loc=this.toBody(p,b),r=b.r/p.scale+.035,y=loc[1]+.02,z=loc[2]-p.lean*(Math.max(0,y-p.hipY)-Math.max(0,loc[1]-p.hipY));
+  return[[-r+loc[0],y,z],[r+loc[0],y,z]];
+ }
+ // Invert at(), including body scale and its lean shear. This is also used by
+ // the dribble hand, whose free-flight phase must not stretch the arm to floor.
+ toBody(p,b){const F=p._F,w=F.toW(b.u,b.v),q=p.root,k=p.scale,dx=w[0]-q.x,dz=w[1]-q.z,y=(F.y+b.h-q.y)/k;return[(q.fz*dx-q.fx*dz)/k,y,(q.fx*dx+q.fz*dz)/k-p.lean*Math.max(0,y-p.hipY)];}
  pose(p,g){const F=g.F;p._F=F;const w=F.toW(p.u,p.v),f=F.dirW(Math.cos(p.h),Math.sin(p.h)),q=p.root,k=p.scale,kit=p.kit,skin=p.skin,run=clamp((p.speed-1.8)/3.4,0,1),amp=clamp(p.speed/1.1,0,1);
   const vball=g instanceof Volleyball;p.ready=vball&&!p.act&&p.jumpH<=0&&p.speed<2.2&&(g.state==='rally'||g.state==='serve')&&!p.handT;
   const crouch=p.crouch+(p.act==='bump'?.18:p.act==='set'?.06:0)+(p.ready?.1:0);

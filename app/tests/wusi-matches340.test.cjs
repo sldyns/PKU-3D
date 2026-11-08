@@ -49,3 +49,35 @@ test('current pedestrian API hosts matches and releases every owned buffer and V
  assert.equal(q.buffers.size,18);assert(q.vaos.size>=6);assert(walkers.matches.metrics.uploadedBytes>0);assert.equal(walkers.matches.metrics.uploads,1,'Main/reflection reuse the same upload');
  walkers.dispose();walkers.dispose();assert.equal(q.deletedBuffers.size,q.buffers.size);assert.equal(q.deletedVaos.size,q.vaos.size);assert.equal(q.programDeletes.length,0,'Shared engine program remains owned by the engine');assert(walkers.matches.disposed);assert.equal(walkers.matches.meshes.size,0);
 });
+test('ball coordinates invert scaled leaning bodies and both holding palms meet the actual ball',()=>{
+ const{Y}=setup(),{e}=engine(),matches=new Y.WusiMatches340.Matches(e,{},{});
+ for(const g of matches.games){const p=g.F.sport==='football'?g.gk(0):g.ball.owner;g.ball.owner=p;assert(p,'Initial paused pose has a holder');
+  for(const scale of [.9,1,1.1])for(const heading of [-2.4,.2,2.7]){
+   p.scale=scale;p.h=heading;p.speed=5;p.act=null;p.jumpH=.12;p.handT='hold';
+   if(g.F.sport==='basketball')g.hold(p,'hold');else if(g.F.sport==='volleyball')g.holdBall(p);else{g.ball.u=p.u+Math.cos(p.h)*.32*scale;g.ball.v=p.v+Math.sin(p.h)*.32*scale;g.ball.h=scale+p.jumpH;}
+   for(const m of matches.meshes.values())m.count=0;matches.pose(p,g);
+   const loc=matches.toBody(p,g.ball),back=matches.at(p,...loc,{}),ball=g.F.toW(g.ball.u,g.ball.v);
+   assert(Math.hypot(back.x-ball[0],back.y-g.F.y-g.ball.h,back.z-ball[1])<1e-9,'Exact scale/shear inverse');
+   for(const hand of p.hand){const distance=Math.hypot(hand.x-ball[0],hand.y-.02*scale-g.F.y-g.ball.h,hand.z-ball[1]);assert(Math.abs(distance-g.ball.r-.035*scale)<1e-8,'Palm touches sphere with model-sized contact allowance');}
+  }
+ }
+});
+test('dribble returns to the moving hand at its apex and releases toward the floor without overstretching',()=>{
+ const{Y}=setup(),{e}=engine(),matches=new Y.WusiMatches340.Matches(e,{},{}),g=matches.games.find(g=>g.F.sport==='basketball'),p=g.team(g.off)[0];g.ball.owner=p;p.act=null;p.h=.7;p.u=2;p.v=1;p.speed=0;p.jumpH=0;
+ for(const scale of [.9,1,1.1])for(const phase of [0,.25,.5,.75]){
+  p.scale=scale;g.t=(phase-p.role*.27+2)/2.05;g.dribble(p);for(const m of matches.meshes.values())m.count=0;matches.pose(p,g);
+  const hand=p.hand[1],shoulder=p.sh[1];assert(Math.hypot(hand.x-shoulder.x,hand.y-shoulder.y,hand.z-shoulder.z)<=.53*scale+.001,'No floor-reaching arm extension');
+  assert(g.ball.h>=g.ball.r-1e-9,'Ball stays above the playing surface');
+  if(phase===0){const b=g.F.toW(g.ball.u,g.ball.v);assert(Math.abs(Math.hypot(hand.x-b[0],hand.y-.02*scale-g.F.y-g.ball.h,hand.z-b[1])-g.ball.r-.035*scale)<1e-8);}
+ }
+});
+test('owned held balls attach after movement and separation, including paused initial poses',()=>{
+ const{Y}=setup(),games=Y.WusiMatches340.createGames();let checks=0;
+ for(let i=0;i<450;i++)for(const g of games){g.update(1/45);const p=g.ball.owner;if(!p)continue;
+  if(g.F.sport==='basketball'&&['hold','dribble'].includes(p.handT)){
+   const expected=p.handT==='hold'?[.36*p.scale,0]:[.34*p.scale,.27*p.scale],f=g.F.dirW(Math.cos(p.h),Math.sin(p.h)),r=[f[1],-f[0]],a=g.F.toW(p.u,p.v),b=g.F.toW(g.ball.u,g.ball.v);
+   assert(Math.hypot(b[0]-a[0]-f[0]*expected[0]-r[0]*expected[1],b[1]-a[1]-f[1]*expected[0]-r[1]*expected[1])<1e-9);checks++;
+  }else if(g.F.sport==='volleyball'&&g.state==='pre'){assert(Math.abs(g.ball.h-1.05*p.scale-p.jumpH)<1e-9);checks++;}
+ }
+ assert(checks>50);
+});

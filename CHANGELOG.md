@@ -4,6 +4,7 @@
 
 - Refine walking cameras: anchor both views to the rendered road or sports surface, settle small paving-height changes, resolve wall contact continuously, ease follow-distance changes and recovery, and lift a very close view above the backpack. Respect reduced motion and reset the follow state on entry/view changes.
 - Query nearby walking footprints and surfaces through a bounded spatial index while retaining the original collision, crossing and terrain predicates.
+- Align held-ball hands with the actual ball after body scaling and leaning. Keep dribble hands within reach, attach held balls after athlete movement, and provide coherent paused basketball/volleyball starting poses. Preserve every athlete, model part and existing court fit.
 
 - Add free ground walking and a third-person follow camera, with a visible player, V/button view switching, Shift running and third-person wheel distance control. Keep guided routes on the existing road graph and check movement and camera sweeps against mapped building footprints.
 

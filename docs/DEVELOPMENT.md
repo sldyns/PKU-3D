@@ -39,6 +39,8 @@ For interface and documentation changes, use `npm run build`. After changing bui
 
 Walking uses a bounded spatial index only as a broad phase; exact footprint and crossing predicates still decide collision. Oversized obstacles and long queries retain full-list fallbacks. Camera height follows the rendered walk surface, with short settling for paving offsets; collision limits apply immediately before follow-distance easing. Nearby walls raise the view over the complete player model. Reduced motion and entry/view changes settle directly. Unsupported excavations remain excluded until their modeled walk surfaces are explicitly supported.
 
+Sports possession attaches after athlete movement and separation. Hand targets invert body scale and lean, and paused initial scenes keep the ball with its holder. Do not conceal contact errors by truncating athlete parts or reducing court detail.
+
 Directional building views fit the eight envelope corners using the current yaw, elevation, perspective and visible space beside or above the detail panel. Point-mapped gates use their declared display extent. Keep the camera offset and framing calculation consistent; a universal mobile distance multiplier cannot fit both long side elevations and roof views. Mapped envelopes may omit projecting sculptures or boundary walls, so inspect those separately rather than claiming the envelope is a surveyed model boundary.
 
 Angle actions compact the place card on narrow screens and short landscape windows, retaining its title, view controls and an explicit way to reopen the information. Fit the camera after this layout change. Preserve keyboard focus and restore the full card when selecting a place or leaving the compact browsing context.
