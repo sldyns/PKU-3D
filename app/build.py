@@ -139,7 +139,8 @@ scene_transport = build_startup_packs(
     derived=approved_startup_codecs(scene_manifest, R / 'assets/runtime-v46/scene',
                                   R / 'data/startup-codec-v1.json', R.parent / 'scripts/build-startup-codec.cjs'))
 page = (R / 'index.html').read_text()
-scripts = re.findall(r'<script src="([^"]+)"></script>', page)
+runtime_script_pattern = r'<script(?: data-runtime-only)? src="([^"]+)"></script>'
+scripts = re.findall(runtime_script_pattern, page)
 code = []
 builder_data = []
 runtime_data = []
@@ -203,7 +204,7 @@ for file in sorted(paths):
     source = R / file
     if not target.exists() or target.stat().st_size != source.stat().st_size or target.stat().st_mtime_ns < source.stat().st_mtime_ns:
         copy_artifact(source, target)
-page = re.sub(r'<script src="([^"]+)"></script>', '', page)
+page = re.sub(runtime_script_pattern, '', page)
 for mode, (label, href) in MAP_LINKS.items():
     page = re.sub(r'<button data-mode="' + mode + r'"[^>]*>.*?</button>', '<a href="' + html.escape(href, quote=True) + '" target="_blank" rel="noopener" title="在地图官网打开">' + label + '</a>', page)
 page = page.replace('<link rel="stylesheet" href="src/styles.css">', '<link rel="stylesheet" href="assets/' + style_name + '">')

@@ -287,6 +287,8 @@ kbd{font-family:ui-monospace,monospace}
 .walk-status{display:grid;gap:4px;font-size:13px}.walk-status small{font-size:10px;color:var(--muted)}
 .walk-instructions{font-size:11px;color:var(--muted)}.walk-instructions kbd{letter-spacing:.12em;color:var(--ink)}
 #walk-hud button{font-size:11px;padding:9px 12px}#walk-exit kbd{font-size:9px;margin-left:6px;color:var(--muted)}
+#walk-view[aria-pressed="true"]{background:var(--accent);color:#fff}
+@media(min-width:651px) and (max-width:1000px){#walk-hud{gap:10px;max-width:calc(100vw - 32px)}#walk-hud .walk-instructions{display:none}}
 #walk-pad{display:none}#app.first-person #map-controls,#app.first-person #catalog-restore{display:none}
 #app.first-person #scene{cursor:grab}#app.first-person.dragging #scene{cursor:grabbing}
 @media(pointer:coarse),(max-width:650px){

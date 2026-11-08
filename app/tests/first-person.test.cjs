@@ -11,11 +11,24 @@ test('eye remains at pedestrian height above terrain and dragging cannot invert 
 test('movement is frame-time based, diagonal speed normalized and long pauses bounded',()=>{
  const a=setup([{points:[[0,100],[0,-100]],w:100}]).walk,b=setup([{points:[[0,100],[0,-100]],w:100}]).walk;
  for(let i=0;i<60;i++)a.move(1,0,1/60);for(let i=0;i<30;i++)b.move(1,1,1/30);near(Math.hypot(...a.position),2.1);near(Math.hypot(...b.position),2.1);
- const before=a.position.slice();a.move(1,0,120,true);assert(Math.hypot(a.position[0]-before[0],a.position[1]-before[1])<=.16*4.2+1e-8);
+ const before=a.position.slice();a.move(1,0,120,true);assert(Math.hypot(a.position[0]-before[0],a.position[1]-before[1])<=.16*8.4+1e-8);
 });
-test('walking stops at road margins and never snaps to a disconnected nearby road',()=>{
+test('manual walking leaves road margins and crosses open ground without snapping or changing the route graph',()=>{
  const {walk}=setup([{points:[[0,20],[0,-20]],w:2},{points:[[2,20],[2,-20]],w:2}]);
- for(let i=0;i<100;i++)walk.move(0,1,.1);assert(walk.position[0]<=.7);assert(!walk.allowed([2,0]));
+ const before=JSON.stringify(walk.segments);for(let i=0;i<100;i++)walk.move(0,1,.1);near(walk.position[0],21);assert(walk.allowed([2,0]));assert.equal(JSON.stringify(walk.segments),before);
+});
+test('Shift is exactly twice the original fast speed, with unchanged ordinary pace',()=>{
+ const a=setup().walk,b=setup().walk;for(let i=0;i<60;i++){a.move(1,0,1/60);b.move(1,0,1/60,true);}near(-a.position[1],2.1);near(-b.position[1],8.4);near(b.travel,8.4);
+});
+test('free entry starts on open ground without snapping to a road',()=>{
+ const {walk}=setup();assert(walk.enterNearby([12,4]));near(walk.position[0],12);near(walk.position[1],4);
+});
+test('thin barriers cannot be crossed at doubled sprint speed',()=>{
+ const {walk}=setup(undefined,{crosses:(a,b)=>a[1]>=-.025&&b[1]<-.025});walk.move(1,0,.16,true);near(walk.position[1],0);
+});
+test('third-person camera follows terrain, rotates and retracts before a wall',()=>{
+ const {walk}=setup(undefined,{ground:()=>2,clear:(p,r)=>p[1]+r<2});const before=walk.position.slice(),first=walk.camera(),third=walk.thirdCamera();near(first.eye[1],3.68);assert(third.eye[2]>0&&third.eye[2]<1.8);near(third.target[1],3.35);assert(third.eye.every(Number.isFinite));assert.deepEqual(walk.position,before);
+ walk.yaw=Math.PI/2;const turned=walk.thirdCamera();assert(turned.eye[0]<-4);near(turned.eye[2],0);walk.look(0,1e6);assert(walk.thirdCamera().eye.every(Number.isFinite));
 });
 test('existing intersections remain walkable in both directions',()=>{
  const {walk}=setup([{points:[[0,20],[0,-20]],w:4},{points:[[-20,0],[20,0]],w:4}]);

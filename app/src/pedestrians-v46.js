@@ -42,18 +42,30 @@ function fillFrustum(m,out){for(let i=0;i<6;i++){const p=out[i],b=i>>1,s=i%2===0
 class Walkers{
  constructor(engine,campus,state){this.engine=engine;this.routes=ROUTES.map(routeFrame);this.state=state;this.motion=matchMedia('(prefers-reduced-motion: reduce)');this.pending=0;this.animate=false;this.active=false;this.mask=-1;this.gpu=false;this.mainPlanes=Array.from({length:6},()=>[0,0,0,0]);this.refPlanes=Array.from({length:6},()=>[0,0,0,0]);this.version=0;this.disposed=false;
   state.peopleProgress46 ||= this.routes.map(()=>0);this.progress=state.peopleProgress46;this.people=[];let id=0;for(let ri=0;ri<this.routes.length;ri++){const r=this.routes[ri];for(let i=0;i<r.count;i++){const colors=PALETTES[id%PALETTES.length].map(M.color);this.people.push({id:id++,ri,offset:(i+.18+(ri*.13)%1)/r.count*r.perimeter,scale:1+(id%3-1)*.035,colors,root:{},feet:[{},{}],hips:[{},{}],knees:[{},{}],normalizedFoot:{},shoulder:{},elbow:{},hand:{},a:{},b:{},tmp:{}});}}
-  this.meshes=new Map();const capacities={round:14,coat:11,limb:8,shoe:4,hair:1,box:9};for(const [key,g]of [['round',Y.Geo.sphere(16,10)],['coat',loft([[-.5,.41,.40],[-.43,.48,.48],[.32,.5,.5],[.46,.44,.44],[.5,.36,.38]])],['limb',loft([[0,.42,.42],[.05,.50,.50],[.88,.41,.41],[1,.30,.30]],12)],['shoe',loft([[-.5,.34,.35],[-.32,.50,.50],[.30,.47,.48],[.5,.33,.39]],12)],['hair',hair()],['box',Y.Geo.box()]])this.meshes.set(key,{...indexGeometry(g),data:new Float32Array(this.people.length*capacities[key]*28),ranges:this.routes.map(()=>({start:0,count:0})),shadowVAOs:[],shadowStarts:[],count:0,buffer:null,vao:null});
+  this.player={id:7,ri:this.routes.length,scale:1,colors:PALETTES[2].map(M.color),root:{},feet:[{},{}],hips:[{},{}],knees:[{},{}],normalizedFoot:{},shoulder:{},elbow:{},hand:{},a:{},b:{},tmp:{}};
+  this.meshes=new Map();const capacities={round:14,coat:11,limb:8,shoe:4,hair:1,box:9};for(const [key,g]of [['round',Y.Geo.sphere(16,10)],['coat',loft([[-.5,.41,.40],[-.43,.48,.48],[.32,.5,.5],[.46,.44,.44],[.5,.36,.38]])],['limb',loft([[0,.42,.42],[.05,.50,.50],[.88,.41,.41],[1,.30,.30]],12)],['shoe',loft([[-.5,.34,.35],[-.32,.50,.50],[.30,.47,.48],[.5,.33,.39]],12)],['hair',hair()],['box',Y.Geo.box()]])this.meshes.set(key,{...indexGeometry(g),data:new Float32Array((this.people.length+1)*capacities[key]*28),ranges:[...this.routes,null].map(()=>({start:0,count:0})),shadowVAOs:[],shadowStarts:[],count:0,buffer:null,vao:null});
   this.metrics={people:this.people.length,routes:this.routes.length,poseBuilds:0,uploads:0,uploadedBytes:0,mainCalls:0,reflectionCalls:0,shadowCalls:0};
  }
  setMotion(dt,enabled){this.pending=Math.min(.16,Math.max(0,dt));this.animate=enabled&&!this.motion.matches;}
- prepare(vp,refVP,state=this.state){this.state=state;const dt=this.pending;this.pending=0;this.active=this.state.people!==false&&!this.state.isolate;if(!this.active){this.mask=-1;return;}const planes=fillFrustum(vp,this.mainPlanes),ref=fillFrustum(refVP,this.refPlanes);let mask=0;
-  for(let i=0;i<this.routes.length;i++){const r=this.routes[i],p=r.bound,radius=r.boundRadius;if(M.sphereVisible(planes,p,radius)||M.sphereVisible(ref,p,radius)){mask|=1<<i;if(this.animate&&dt){// Each walker uses the same route clock: spacing remains ordered.
+ setPlayer(walker){this.playerWalker=walker;}
+ prepare(vp,refVP,state=this.state){this.state=state;const dt=this.pending;this.pending=0;const pedestrians=this.state.people!==false&&!this.state.isolate,walker=this.playerWalker,showPlayer=!!walker&&state.firstPerson&&state.walkView==='third';this.active=pedestrians||showPlayer;if(!this.active){this.mask=-1;return;}const planes=fillFrustum(vp,this.mainPlanes),ref=fillFrustum(refVP,this.refPlanes);let mask=0;
+  for(let i=0;i<this.routes.length;i++){const r=this.routes[i],p=r.bound,radius=r.boundRadius;if(pedestrians&&(M.sphereVisible(planes,p,radius)||M.sphereVisible(ref,p,radius))){mask|=1<<i;if(this.animate&&dt){// Each walker uses the same route clock: spacing remains ordered.
      // Integrate travel time, not one leader's speed: the distance field below
      // slows each person smoothly at either turnaround independently.
      this.progress[i]+=dt;}}
   }
-  const moving=this.animate&&dt>0&&mask!==0;if(mask===this.mask&&!moving&&this.version)return;this.mask=mask;for(const m of this.meshes.values())m.count=0;
+  const playerKey=showPlayer?[...walker.position,walker.yaw,walker.travel,walker.moving].join(','):'';
+  const moving=this.animate&&dt>0&&mask!==0;if(showPlayer)mask|=1<<this.routes.length;if(mask===this.mask&&!moving&&this.version&&playerKey===this.playerKey)return;this.playerKey=playerKey;this.mask=mask;for(const m of this.meshes.values())m.count=0;
   for(let ri=0;ri<this.routes.length;ri++){for(const m of this.meshes.values()){m.ranges[ri].start=m.count;m.ranges[ri].count=0;}if(mask&(1<<ri))for(const p of this.people)if(p.ri===ri)this.pose(p,this.distance(this.routes[ri],this.progress[ri],p.offset));for(const m of this.meshes.values())m.ranges[ri].count=m.count-m.ranges[ri].start;}
+  const ri=this.routes.length;for(const m of this.meshes.values()){m.ranges[ri].start=m.count;m.ranges[ri].count=0;}
+  if(showPlayer){
+   const [x,z]=walker.position,ux=Math.sin(walker.yaw),uz=-Math.cos(walker.yaw),d=100+mod(walker.travel,STRIDE),y=walker.surface?walker.surface(x,z):(walker.ground(x,z)||0)+.12;
+   // A local straight frame lets the existing articulated body follow the player,
+   // independently of NPC visibility, route clocks and the animation preference.
+   this.player.playerRoute={a:[x-ux*d,z-uz*d],b:[x+ux*10,z+uz*10],ux,uz,y,length:1000000,perimeter:2000000,radius:0,clip:[[1,0,10-x],[-1,0,10+x],[0,1,10-z],[0,-1,10+z]]};
+   this.player.idle=!walker.moving;this.pose(this.player,d);
+   for(const m of this.meshes.values())m.ranges[ri].count=m.count-m.ranges[ri].start;
+  }
   this.version++;this.metrics.poseBuilds++;this.metrics.instances=0;this.metrics.triangles=0;for(const m of this.meshes.values()){this.metrics.instances+=m.count;this.metrics.triangles+=m.count*m.indices.length/3;}this.metrics.activeRoutes=mask;this.uploadVersion=-1;
  }
  // Time-to-distance lookup is monotone and periodic; independent starting times
@@ -72,7 +84,7 @@ class Walkers{
  segment(key,p,a,b,width,depth,col){const m=this.meshes.get(key),o=m.count++*28,d=m.data,dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,L=Math.hypot(dx,dy,dz),ux=dx/L,uy=dy/L,uz=dz/L;let rx=p.root.fz,ry=0,rz=-p.root.fx,dot=rx*ux+rz*uz;rx-=ux*dot;ry-=uy*dot;rz-=uz*dot;const rl=Math.hypot(rx,ry,rz);rx/=rl;ry/=rl;rz/=rl;const fx=ry*uz-rz*uy,fy=rz*ux-rx*uz,fz=rx*uy-ry*ux;
   d[o]=rx*width;d[o+1]=ry*width;d[o+2]=rz*width;d[o+3]=0;d[o+4]=dx;d[o+5]=dy;d[o+6]=dz;d[o+7]=0;d[o+8]=fx*depth;d[o+9]=fy*depth;d[o+10]=fz*depth;d[o+11]=0;d[o+12]=a.x;d[o+13]=a.y;d[o+14]=a.z;d[o+15]=1;d[o+16]=col[0];d[o+17]=col[1];d[o+18]=col[2];d[o+19]=1;d[o+20]=MAT;d[o+21]=d[o+22]=d[o+23]=d[o+24]=d[o+25]=0;d[o+26]=d[o+27]=1;
  }
- pose(p,d){const r=this.routes[p.ri],q=sample(r,d,p.root),k=p.scale,[coat,pants,sole,pack,skin]=p.colors,hairCol=HAIR,pale=PALE,dark=DARK,bob=.014*Math.cos(d/STRIDE*TAU*2),hip=.858+bob;
+ pose(p,d){const r=p.playerRoute||this.routes[p.ri],q=sample(r,d,p.root),k=p.scale,[coat,pants,sole,pack,skin]=p.colors,hairCol=HAIR,pale=PALE,dark=DARK,bob=p.idle?0:.014*Math.cos(d/STRIDE*TAU*2),hip=.858+bob;
   // The root and head sway by centimetres; feet remain world anchored during stance.
   this.local('coat',p,0,hip+.07,0,.32,.20,.22,pants);
   this.local('coat',p,0,hip+.32,-.014,.43,.48,.25,coat);
@@ -88,14 +100,14 @@ class Walkers{
   this.local('box',p,0,hip+.688,.131,.035,.008,.006,LIP);
   // A shaped backpack, raised pocket, zipper and two distinct shoulder straps.
   if(p.id%3!==2){this.local('coat',p,0,hip+.34,-.20,.32,.39,.19,pack);this.local('coat',p,0,hip+.255,-.303,.24,.15,.055,pack);this.local('box',p,0,hip+.33,-.334,.19,.009,.008,sole);this.local('box',p,.033,hip+.315,-.339,.011,.034,.009,dark);this.local('coat',p,0,hip+.555,-.197,.085,.030,.045,dark);for(const side of[-1,1]){this.local('coat',p,side*.135,hip+.35,.121,.035,.35,.022,pack);this.local('coat',p,side*.15,hip+.542,-.012,.038,.044,.265,pack);}}
-  for(let i=0;i<2;i++){const side=i===0?-1:1,f=foot(r,d,i*.5,side*.09*k,p.feet[i],p.a,p.b,p.tmp),h=p.hips[i],j=p.knees[i];h.x=q.x+q.fz*side*.095*k;h.y=q.y+hip*k;h.z=q.z-q.fx*side*.095*k;
+  for(let i=0;i<2;i++){const side=i===0?-1:1,f=p.idle?Object.assign(anchor(r,d,side*.09*k,p.feet[i],p.tmp),{lift:0}):foot(r,d,i*.5,side*.09*k,p.feet[i],p.a,p.b,p.tmp),h=p.hips[i],j=p.knees[i];h.x=q.x+q.fz*side*.095*k;h.y=q.y+hip*k;h.z=q.z-q.fx*side*.095*k;
    // IK lengths are scaled with the person; solve in normalized metres then restore.
    const fn=p.normalizedFoot;fn.x=h.x+(f.x-h.x)/k;fn.y=h.y+(f.y-h.y)/k;fn.z=h.z+(f.z-h.z)/k;knee(h,fn,q,j);j.x=h.x+(j.x-h.x)*k;j.y=h.y+(j.y-h.y)*k;j.z=h.z+(j.z-h.z)*k;
    this.segment('limb',p,h,j,.176*k,.184*k,pants);this.segment('limb',p,j,f,.140*k,.154*k,pants);
    this.add('shoe',p,f.x+f.fx*.040*k,r.y+.032*k+f.lift,f.z+f.fz*.040*k,.123,.064,.275,sole,f.fx,f.fz);
    this.add('shoe',p,f.x+f.fx*.038*k,r.y+.083*k+f.lift,f.z+f.fz*.038*k,.115,.068,.255,dark,f.fx,f.fz);
    this.add('box',p,f.x+f.fx*.050*k,r.y+.121*k+f.lift,f.z+f.fz*.050*k,.075,.006,.075,sole,f.fx,f.fz);
-   const swing=-Math.cos(d/STRIDE*TAU+i*Math.PI)*.24,sh=p.shoulder,el=p.elbow,hand=p.hand;sh.x=q.x+q.fz*side*.236*k;sh.y=q.y+(hip+.50)*k;sh.z=q.z-q.fx*side*.236*k;el.x=sh.x+q.fx*swing*.65*k;el.y=sh.y-.265*k;el.z=sh.z+q.fz*swing*.65*k;hand.x=el.x+q.fx*(swing*.5+.06)*k;hand.y=el.y-.235*k;hand.z=el.z+q.fz*(swing*.5+.06)*k;
+   const swing=p.idle?0:-Math.cos(d/STRIDE*TAU+i*Math.PI)*.24,sh=p.shoulder,el=p.elbow,hand=p.hand;sh.x=q.x+q.fz*side*.236*k;sh.y=q.y+(hip+.50)*k;sh.z=q.z-q.fx*side*.236*k;el.x=sh.x+q.fx*swing*.65*k;el.y=sh.y-.265*k;el.z=sh.z+q.fz*swing*.65*k;hand.x=el.x+q.fx*(swing*.5+.06)*k;hand.y=el.y-.235*k;hand.z=el.z+q.fz*(swing*.5+.06)*k;
    this.segment('limb',p,sh,el,.135*k,.139*k,coat);this.segment('limb',p,el,hand,.102*k,.110*k,coat);this.add('round',p,hand.x,hand.y-.04*k,hand.z,.041,.068,.032,skin);this.add('round',p,hand.x+q.fx*.033*k,hand.y-.014*k,hand.z+q.fz*.033*k,.022,.036,.022,skin);
   }
  }
@@ -113,7 +125,7 @@ class Walkers{
    // Every chosen road has exactly the same .12 m flat surface. Clip each shadow
    // against its source ribbon by route; consecutive route ranges draw only their own instances,
    // and the three proven corridors are disjoint by tens of metres.
-   for(let i=0;i<this.routes.length;i++)if(this.mask&(1<<i)){const r=this.routes[i],depth=planeDepth(vp,r.y+.007,(r.a[0]+r.b[0])/2,(r.a[1]+r.b[1])/2);if(!depth)continue;e.uniform(p,'uPlaneDepth',depth);e.uniform(p,'uGround',r.y);for(let j=0;j<4;j++)e.uniform(p,'uClip'+j,r.clip[j]);for(const m of this.meshes.values()){const range=m.ranges[i];if(!range.count)continue;this.shadowVAO(m,i,range.start);g.drawElementsInstanced(g.TRIANGLES,m.indices.length,g.UNSIGNED_SHORT,0,range.count);shadows++;}}
+   for(let i=0;i<=this.routes.length;i++)if(this.mask&(1<<i)){const r=this.routes[i]||this.player.playerRoute,depth=planeDepth(vp,r.y+.007,(r.a[0]+r.b[0])/2,(r.a[1]+r.b[1])/2);if(!depth)continue;e.uniform(p,'uPlaneDepth',depth);e.uniform(p,'uGround',r.y);for(let j=0;j<4;j++)e.uniform(p,'uClip'+j,r.clip[j]);for(const m of this.meshes.values()){const range=m.ranges[i];if(!range.count)continue;this.shadowVAO(m,i,range.start);g.drawElementsInstanced(g.TRIANGLES,m.indices.length,g.UNSIGNED_SHORT,0,range.count);shadows++;}}
    g.disable(g.BLEND);g.depthFunc(g.LEQUAL);
   }
   e.stateUniforms(e.main,vp,eye,pass);e.sampler(e.main,'uShadowMap',0,e.shadowTarget.tex);e.sampler(e.main,'uReflectionMap',1,pass===3?e.dummy:e.reflectTarget.tex);e.sampler(e.main,'uAtlas',2,e.atlas||e.dummy);e.sampler(e.main,'uMaterials',3,e.materials||e.dummy);

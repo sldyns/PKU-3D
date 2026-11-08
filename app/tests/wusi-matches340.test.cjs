@@ -1,0 +1,51 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const assert=require('node:assert/strict'),test=require('node:test');
+const app=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
+const moduleFile=process.env.PKU_SPORTS_MODULE||path.join(app,'src/wusi-matches340.js');
+function setup(){
+ const warnings=[];
+ const ctx=vm.createContext({YY:{},matchMedia:()=>({matches:false}),console:{warn:(...v)=>warnings.push(v.map(String).join(' '))}});
+ for(const file of ['math.js','geometry.js','data.js','footprints.js','architecture-adapter.js','pedestrians-v46.js'])vm.runInContext(fs.readFileSync(path.join(app,'src',file),'utf8'),ctx,{filename:file});
+ vm.runInContext(fs.readFileSync(moduleFile,'utf8'),ctx,{filename:'wusi-matches340.js'});
+ return{Y:ctx.YY,warnings};
+}
+const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+function engine(){
+ const buffers=new Set(),vaos=new Set(),deletedBuffers=new Set(),deletedVaos=new Set(),programDeletes=[];let id=0;
+ const gl={createBuffer(){const b={id:++id};buffers.add(b);return b;},createVertexArray(){const v={id:++id};vaos.add(v);return v;},deleteBuffer(b){assert(buffers.has(b));assert(!deletedBuffers.has(b));deletedBuffers.add(b);},deleteVertexArray(v){assert(vaos.has(v));assert(!deletedVaos.has(v));deletedVaos.add(v);},deleteProgram(p){programDeletes.push(p);}};
+ for(const name of ['bindVertexArray','bindBuffer','bufferData','enableVertexAttribArray','vertexAttribPointer','vertexAttribDivisor','bufferSubData','useProgram','enable','blendFunc','depthFunc','depthMask','drawElementsInstanced','disable'])gl[name]=()=>{};
+ const e={gl,peopleShadow:{p:{prepared:true}},camera:{eye:[300,50,600]},day:1,sun:[1,1,1],canvas:{width:1680,height:743},hdr:true,main:{},shadowTarget:{tex:{}},reflectTarget:{tex:{}},dummy:{},stateUniforms(){},sampler(){},uniform(){},program(){throw Error('Must reuse the existing pedestrian shadow program');}};
+ return{e,buffers,vaos,deletedBuffers,deletedVaos,programDeletes};
+}
+function finiteUsed(m){for(const v of m.meshes.values()){assert(v.count<=v.cap,'Declared instance capacity must hold the complete model');for(let i=0;i<v.count*28;i++)assert(Number.isFinite(v.data[i]),'Finite instance word');}}
+test('sports fields align to the maintained mapped compounds without static scene changes',()=>{
+ const{Y}=setup(),fields=Y.WusiMatches340.buildFields();assert.equal(fields.length,7);
+ const counts={};for(const f of fields){counts[f.sport]=(counts[f.sport]||0)+1;assert(Number.isFinite(f.c[0])&&Number.isFinite(f.c[1]));assert(Math.abs(Math.hypot(...f.ax)-1)<1e-12);assert(Math.abs(f.ax[0]*f.ay[0]+f.ax[1]*f.ay[1])<1e-12);for(const q of [[0,0],[f.L/2,f.W/2],[-f.L/2,-f.W/2]]){const p=f.toL(...f.toW(...q));assert(Math.abs(p[0]-q[0])<1e-10&&Math.abs(p[1]-q[1])<1e-10);}}
+ assert.deepEqual(counts,{football:2,basketball:3,volleyball:2});
+ const ids=['way/1101754966','way/880624094','way/531129100','way/880624093'];
+ for(const id of ids){const feature=Y.CAMPUS.features.find(f=>f.properties.id===id);assert(feature,id+' exists in maintained data');assert.equal(feature.properties.kind,'sport');}
+ const compoundOf=f=>f.id==='football488'?ids[0]:f.sport==='basketball'?ids[1]:f.sport==='volleyball'?ids[2]:ids[3];
+ for(const f of fields)assert(Y.Footprints.inside(f.c,Y.CAMPUS.features.find(x=>x.properties.id===compoundOf(f)).geometry),'Field centre stays inside its mapped sports parcel');
+});
+test('all seven seeded matches advance for two simulated minutes with finite balls and athletes',()=>{
+ const{Y}=setup(),games=Y.WusiMatches340.createGames();assert.equal(games.length,7);assert.equal(games.reduce((n,g)=>n+g.people.length,0),87);
+ for(let i=0;i<5400;i++)for(const g of games){g.update(1/45);if(i%90===0){for(const p of g.people)for(const k of ['u','v','vu','vv','h','jumpH','jumpV'])assert(Number.isFinite(p[k]),g.F.id+' player '+k);for(const k of ['u','v','h','vu','vv','vh'])assert(Number.isFinite(g.ball[k]),g.F.id+' ball '+k);}}
+ for(const g of games){assert(g.t>119.9);assert(Object.values(g.events).some(x=>x>0),g.F.id+' must progress beyond its initial formation');}
+});
+test('complete athlete meshes fit capacities; switches pause and hide matches; recovery reuses simulation',()=>{
+ const{Y}=setup(),{e}=engine(),state={people:true},matches=new Y.WusiMatches340.Matches(e,{},state);Y.M.sphereVisible=()=>true;
+ for(const name of ['add','segment']){const original=matches[name];matches[name]=function(key,...args){const mesh=this.meshes.get(key);assert(mesh.count<mesh.cap,'No body, ball or goal part may be silently truncated');return original.call(this,key,...args);};}
+ matches.setMotion(1,true);matches.prepare(identity,identity,state);assert.equal(matches.mask,127);assert(matches.games.every(g=>g.t>0&&g.t<=.160001));finiteUsed(matches);
+ const paused=matches.games.map(g=>g.t);matches.setMotion(.1,false);matches.prepare(identity,identity,state);assert.deepEqual(matches.games.map(g=>g.t),paused);
+ const builds=matches.metrics.poseBuilds;matches.setMotion(.1,true);matches.prepare(identity,identity,{...state,people:false});assert.equal(matches.mask,0);assert.equal(matches.metrics.poseBuilds,builds);assert.deepEqual(matches.games.map(g=>g.t),paused);
+ matches.setMotion(.1,true);matches.prepare(identity,identity,{...state,isolate:55});assert.equal(matches.mask,0);assert.deepEqual(matches.games.map(g=>g.t),paused);
+ assert(!Object.keys(state).includes('wusiMatches340'));assert.deepEqual(structuredClone(state),{people:true});
+ const restored=new Y.WusiMatches340.Matches(e,{},state);assert.equal(restored.games,matches.games);restored.dispose();restored.dispose();matches.dispose();
+});
+test('current pedestrian API hosts matches and releases every owned buffer and VAO exactly once',()=>{
+ const{Y,warnings}=setup(),q=engine(),state={people:true};Y.M.sphereVisible=()=>true;
+ const walkers=Y.Pedestrians46.create(q.e,{},state);assert.equal(walkers.metrics.people,7);assert.equal(walkers.matches.metrics.people,87);assert.equal(warnings.length,0);
+ walkers.setMotion(.02,true);walkers.prepare(identity,identity,state);finiteUsed(walkers.matches);walkers.matches.draw(identity,[300,50,600],0);walkers.matches.draw(identity,[300,50,600],3);
+ assert.equal(q.buffers.size,18);assert(q.vaos.size>=6);assert(walkers.matches.metrics.uploadedBytes>0);assert.equal(walkers.matches.metrics.uploads,1,'Main/reflection reuse the same upload');
+ walkers.dispose();walkers.dispose();assert.equal(q.deletedBuffers.size,q.buffers.size);assert.equal(q.deletedVaos.size,q.vaos.size);assert.equal(q.programDeletes.length,0,'Shared engine program remains owned by the engine');assert(walkers.matches.disposed);assert.equal(walkers.matches.meshes.size,0);
+});

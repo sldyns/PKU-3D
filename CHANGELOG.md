@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add free ground walking and a third-person follow camera, with a visible player, V/button view switching, Shift running and third-person wheel distance control. Keep guided routes on the existing road graph and check movement and camera sweeps against mapped building footprints.
+
+- Add live matches on the May Fourth sports grounds: an 11-a-side game with referee on the inner pitch (including full-size goals), three 5-on-5 full-court basketball games on the north courts, two 6-on-6 volleyball games on the east courts and a five-a-side game on the east small pitch.
+- Athletes reuse the pedestrian body, instancing, flat shadows and materials, with team kits, back numbers, running gait and sport-specific actions (passing, dribbling, shooting, saves, throw-ins; dribble, pass, jump shot, rebound; serve, pass, set, spike, block, dig).
+- Match logic follows the basic rules of each sport (kick-offs, throw-ins, corners and goal kicks; inbounds, a 24-second shot clock and rebounds; rotation, three touches, net faults and side-outs). Games follow the existing 校园行人 and 环境动画 switches, and only visible courts are posed. Court frames reuse the existing mapped display fits; nothing is surveyed.
+
 ## 1.5.6
 
 - Enable the High CPU experiment by default when no explicit preference is saved. Preserve saved off/on choices and the existing switch.

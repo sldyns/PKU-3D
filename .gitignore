@@ -67,6 +67,9 @@ node_modules/
 # Portable maintained regression suite; historical model experiments stay local.
 /app/tests/*
 !/app/tests/suite.json
+!/app/tests/player-third-person.test.cjs
+!/app/tests/wusi-matches340.test.cjs
+!/app/tests/runtime-only-scripts.test.py
 !/app/tests/audit-entrance-renderers.test.cjs
 !/app/tests/adjacent-draw46.test.cjs
 !/app/tests/atlas-bump-derivatives.test.cjs

@@ -1,5 +1,9 @@
 {
   "runtimeAndModelTests": [
+    "first-person.test.cjs",
+    "first-person-ground-entry.test.cjs",
+    "player-third-person.test.cjs",
+    "wusi-matches340.test.cjs",
     "audit-entrance-renderers.test.cjs",
     "adjacent-draw46.test.cjs",
     "atlas-bump-derivatives.test.cjs",
@@ -93,6 +97,7 @@
     "test_scene_codec_assets.py",
     "scene-startup-packs.test.py",
     "publish-transport.test.py",
-    "detail-compact-markup.test.py"
+    "detail-compact-markup.test.py",
+    "runtime-only-scripts.test.py"
   ]
 }
