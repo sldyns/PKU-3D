@@ -3,8 +3,8 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function project(p,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return[a[0]+dx*t,a[1]+dz*t];}
 class FirstPerson {
- constructor(graph,{ground=()=>0,surface=(x,z)=>ground(x,z)+.12,blocked=()=>false,clear=(p,r)=>!blocked(p),crosses=()=>false,groundClear=()=>true,entryRadius=()=>12,snapBlocked=blocked}={}){
-  this.ground=ground;this.surface=surface;this.blocked=blocked;this.clear=clear;this.crosses=crosses;this.groundClear=groundClear;this.entryRadius=entryRadius;this.snapBlocked=snapBlocked;this.position=[0,0];this.yaw=0;this.pitch=0;this.component=null;this.cells=new Map();this.travel=0;this.moving=false;this.thirdDistance=4.5;
+ constructor(graph,{ground=()=>0,surface=(x,z)=>ground(x,z)+.12,blocked=()=>false,clear=(p,r)=>!blocked(p),crosses=()=>false,groundClear=()=>true,entryRadius=()=>12,snapBlocked=blocked,clock=null,immediate=()=>false}={}){
+  this.ground=ground;this.surface=surface;this.blocked=blocked;this.clear=clear;this.crosses=crosses;this.groundClear=groundClear;this.entryRadius=entryRadius;this.snapBlocked=snapBlocked;this.clock=clock;this.immediate=immediate;this.position=[0,0];this.yaw=0;this.pitch=0;this.component=null;this.cells=new Map();this.travel=0;this.moving=false;this.thirdDistance=4.5;this.resetCamera();
   const roots=graph.nodes.map((_,i)=>i),find=i=>{while(roots[i]!==i){roots[i]=roots[roots[i]];i=roots[i]}return i;};
   for(const e of graph.edges)roots[find(e.a)]=find(e.b);
   this.segments=graph.edges.flatMap(e=>e.points.slice(1).map((b,i)=>({a:e.points[i],b,width:Math.max(.65,(e.w||3)/2-.3),component:find(e.a)}))).filter(s=>distance(s.a,s.b)>.001);
@@ -14,12 +14,12 @@ class FirstPerson {
   let best=null,bestDistance=Infinity;
   for(const s of this.segments){const p=project(point,s.a,s.b),d=distance(point,p);if(d<bestDistance&&!this.snapBlocked(p)){best={p,s};bestDistance=d;}}
   if(!best)return false;
-  this.position=best.p;this.component=best.s.component;this.yaw=yaw;this.pitch=0;return true;
+  this.position=best.p;this.component=best.s.component;this.yaw=yaw;this.pitch=0;this.resetCamera();return true;
  }
  // Free browsing starts near the existing snap, with room to look along the road.
  // Explicit route entry keeps enter() and its exact projection unchanged.
  enterNearby(point,yaw=0){
-  if(this.clear(point,1.2)){this.position=point.slice();this.yaw=yaw;this.pitch=0;this.component=null;return true;}
+  if(this.clear(point,1.2)){this.position=point.slice();this.yaw=yaw;this.pitch=0;this.component=null;this.resetCamera();return true;}
   const saved={position:this.position,component:this.component,yaw:this.yaw,pitch:this.pitch};
   if(!this.enter(point,yaw))return false;
   // The source road graph may pass across an excavated court/raised bridge where
@@ -72,12 +72,37 @@ class FirstPerson {
   if(Math.hypot(...v)>.001){const yaw=Math.atan2(v[0],-v[1]),delta=Math.atan2(Math.sin(yaw-this.yaw),Math.cos(yaw-this.yaw));this.yaw+=delta*(seconds?1-Math.exp(-7*seconds):1);}
   const moved=distance(this.position,p.point);this.travel+=moved;this.moving ||= moved>.001;this.position=p.point.slice();return true;
  }
- camera(){const p=this.position,y=(this.ground(...p)||0)+1.68,c=Math.cos(this.pitch);return{eye:[p[0],y,p[1]],target:[p[0]+Math.sin(this.yaw)*c*12,y+Math.sin(this.pitch)*12,p[1]-Math.cos(this.yaw)*c*12],fov:1.05,offsetX:0,offsetY:0};}
+ resetCamera(){this.cameraLength=null;this.cameraTime=null;this.cameraFloor=null;this.floorTime=null;}
+ floorHeight(){
+  const goal=this.surface(...this.position)||0,now=this.clock?.(),dt=this.floorTime===null||!Number.isFinite(now)?0:clamp((now-this.floorTime)/1000,0,.25);
+  if(this.cameraFloor===null||!this.clock||this.immediate()||Math.abs(goal-this.cameraFloor)>.25)this.cameraFloor=goal;
+  else this.cameraFloor+=(goal-this.cameraFloor)*(-Math.expm1(-dt/.07));
+  if(Math.abs(goal-this.cameraFloor)<.0001)this.cameraFloor=goal;
+  this.floorTime=Number.isFinite(now)?now:null;return this.cameraFloor;
+ }
+ camera(){const p=this.position,y=this.floorHeight()+1.68,c=Math.cos(this.pitch);return{eye:[p[0],y,p[1]],target:[p[0]+Math.sin(this.yaw)*c*12,y+Math.sin(this.pitch)*12,p[1]-Math.cos(this.yaw)*c*12],fov:1.05,offsetX:0,offsetY:0};}
  thirdCamera(){
-  const p=this.position,target=[p[0],(this.ground(...p)||0)+1.35,p[1]],angle=clamp(.24-this.pitch,-.08,1.2),c=Math.cos(angle),direction=[-Math.sin(this.yaw)*c,Math.sin(angle),Math.cos(this.yaw)*c];
-  // Sweep the boom from the character: a wall pulls the camera closer instead of hiding the player.
-  let length=.08,previous=p;
-  for(let d=.12;d<=this.thirdDistance+.001;d+=.12){const q=[p[0]+direction[0]*d,p[1]+direction[2]*d];if(!this.clear(q,.22)||this.crosses(previous,q)||target[1]+direction[1]*d<(this.ground(...q)||0)+.22)break;length=d;previous=q;}
+  const p=this.position,target=[p[0],this.floorHeight()+1.35,p[1]],angle=clamp(.24-this.pitch,-.08,1.2),c=Math.cos(angle),direction=[-Math.sin(this.yaw)*c,Math.sin(angle),Math.cos(this.yaw)*c],wanted=Number.isFinite(this.thirdDistance)?clamp(this.thirdDistance,2,8):4.5;
+  // Resolve the first swept obstruction continuously, including thin edges.
+  // The extra bisection queries are bounded and only run at an obstruction.
+  const reach=Math.max(wanted,this.cameraLength||0),steps=Math.ceil(reach/.12);
+  let safe=.04,previous=p;
+  const clearAt=d=>{const q=[p[0]+direction[0]*d,p[1]+direction[2]*d];return this.clear(q,.22)&&!this.crosses(previous,q)&&target[1]+direction[1]*d>=(this.ground(...q)||0)+.22;};
+  for(let i=1;i<=steps;i++){
+   const d=Math.min(reach,i*.12);
+   if(!clearAt(d)){let lo=safe,hi=d;for(let j=0;j<8;j++){const mid=(lo+hi)/2;if(clearAt(mid))lo=mid;else hi=mid;}safe=lo;break;}
+   safe=d;previous=[p[0]+direction[0]*d,p[1]+direction[2]*d];
+  }
+  const goal=Math.min(wanted,safe),now=this.clock?.(),dt=this.cameraTime===null||!Number.isFinite(now)?0:clamp((now-this.cameraTime)/1000,0,.25);
+  // Obstruction always clamps immediately. User zoom and outward recovery ease
+  // in elapsed time; smoothing never carries a camera through a wall.
+  let length=this.cameraLength===null||!this.clock||this.immediate()?goal:Math.min(this.cameraLength,safe);
+  if(this.clock&&!this.immediate())length+=(goal-length)*(-Math.expm1(-dt/.14));
+  if(Math.abs(length-goal)<.0001)length=goal;
+  this.cameraLength=length;this.cameraTime=Number.isFinite(now)?now:null;
+  // Keep the view above the backpack when a wall leaves very little boom room.
+  // This follows the safe boom continuously; no avatar geometry is hidden.
+  const close=clamp((1.6-length)/.9,0,1);target[1]+=.70*close*close*(3-2*close);
   return{eye:target.map((v,i)=>v+direction[i]*length),target,fov:.85,offsetX:0,offsetY:0};
  }
 }
@@ -266,6 +291,22 @@ function planRoute(){if(!campus)return;const from=by.get(+$('route-from').value)
 function moveAlong(){browseCamera.cancel();finishPanelOffset();if(!route)return;const p=Y.Network.sample(route.points,routeDistance);if(state.firstPerson){walker.follow(route,routeDistance);syncWalkPosition();}else if(mode==='3d'){orbit.target=[p.point[0],1+(Y.Landscape42?.elevation(...p.point)||0),p.point[1]];orbit.distance=125;orbit.elevation=.73;}else{planView.x=p.point[0];planView.z=p.point[1];planView.w=Math.min(planView.w,310);drawPlan();}$('route-progress').value=String(Math.round(routeDistance/route.length*1000));}
 function clearRoute(){if(state.firstPerson)exitFirstPerson();route=null;routePlaying=false;state.routeEdges=new Set();$('route-status').textContent='选择校门和对象，查看公开道路网络。';$('route-progress').disabled=$('route-play').disabled=true;drawPlan();}
 function makeWalker(){
+ // Local queries retain the original footprint predicates. A bounded grid
+ // avoids rescanning the whole campus at every movement/boom substep.
+ const spatial=(items,bounds)=>{
+  const cells=new Map(),wide=[];let lastKey='',last=[];
+  for(const f of items){const b=bounds(f),x0=Math.floor(b[0]/24),z0=Math.floor(b[1]/24),x1=Math.floor(b[2]/24),z1=Math.floor(b[3]/24);
+   if((x1-x0+1)*(z1-z0+1)>4096){wide.push(f);continue;}
+   for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(f);}
+  }
+  return(x0,z0,x1=x0,z1=z0)=>{
+   x0=Math.floor(x0/24);z0=Math.floor(z0/24);x1=Math.floor(x1/24);z1=Math.floor(z1/24);
+   if((x1-x0+1)*(z1-z0+1)>64)return items;
+   const key=[x0,z0,x1,z1].join(',');if(key===lastKey)return last;
+   const set=new Set(wide);for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)for(const f of cells.get(x+','+z)||[])set.add(f);
+   lastKey=key;return last=[...set];
+  };
+ };
  const solids=D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43&&!f.properties.precinct32&&f.geometry.type!=='Point');
  // Same excavations that scene-v29.js cuts from its ground plates and ribbons.
  // They include elevated decks; Landscape42.elevation alone is not their floor.
@@ -275,17 +316,20 @@ function makeWalker(){
  const entryRadius=p=>Math.max(12,...cuts.filter(g=>near(p,1.2,g)).map(g=>Math.max(...F.polygons(g).flat(2).map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])))+12));
  const waters=D.features.filter(f=>f.properties.kind==='water'&&!f.properties.supersededBy43&&f.geometry.type!=='Point');
  const obstacles=[...solids,...waters,...cuts.map(geometry=>{const ps=F.polygons(geometry).flat(2);return{geometry,properties:{bounds:[Math.min(...ps.map(p=>p[0])),Math.min(...ps.map(p=>p[1])),Math.max(...ps.map(p=>p[0])),Math.max(...ps.map(p=>p[1]))]}}})];
+ const obstacleQuery=spatial(obstacles,f=>f.properties.bounds);
  const world=D.displayScope45?.bounds;
- const clear=(p,r=0)=>(!world||(p[0]>=world[0]+r&&p[0]<=world[2]-r&&p[1]>=world[1]+r&&p[1]<=world[3]-r))&&!obstacles.some(f=>{const b=f.properties.bounds;if(p[0]<b[0]-r||p[0]>b[2]+r||p[1]<b[1]-r||p[1]>b[3]+r)return false;return F.inside(p,f.geometry)||F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));});
+ const clear=(p,r=0)=>(!world||(p[0]>=world[0]+r&&p[0]<=world[2]-r&&p[1]>=world[1]+r&&p[1]<=world[3]-r))&&!obstacleQuery(p[0]-r,p[1]-r,p[0]+r,p[1]+r).some(f=>{const b=f.properties.bounds;if(p[0]<b[0]-r||p[0]>b[2]+r||p[1]<b[1]-r||p[1]>b[3]+r)return false;return F.inside(p,f.geometry)||F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));});
  // Reject exact footprint-edge crossings too, including barriers narrower than a movement substep.
- const crosses=(a,b)=>obstacles.some(f=>{const box=f.properties.bounds;if(Math.max(a[0],b[0])<box[0]||Math.min(a[0],b[0])>box[2]||Math.max(a[1],b[1])<box[1]||Math.min(a[1],b[1])>box[3])return false;const dx=b[0]-a[0],dz=b[1]-a[1];return F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((c,i)=>{const d=ring[(i+1)%ring.length],ex=d[0]-c[0],ez=d[1]-c[1],den=dx*ez-dz*ex;if(Math.abs(den)<1e-10)return false;const qx=c[0]-a[0],qz=c[1]-a[1],t=(qx*ez-qz*ex)/den,u=(qx*dz-qz*dx)/den;return t>1e-7&&t<=1&&u>=0&&u<=1;})));});
- const snapBlocked=p=>solids.some(f=>{const b=f.properties.bounds;return p[0]>b[0]&&p[0]<b[2]&&p[1]>b[1]&&p[1]<b[3]&&F.inside(p,f.geometry);});
+ const crosses=(a,b)=>obstacleQuery(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])).some(f=>{const box=f.properties.bounds;if(Math.max(a[0],b[0])<box[0]||Math.min(a[0],b[0])>box[2]||Math.max(a[1],b[1])<box[1]||Math.min(a[1],b[1])>box[3])return false;const dx=b[0]-a[0],dz=b[1]-a[1];return F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((c,i)=>{const d=ring[(i+1)%ring.length],ex=d[0]-c[0],ez=d[1]-c[1],den=dx*ez-dz*ex;if(Math.abs(den)<1e-10)return false;const qx=c[0]-a[0],qz=c[1]-a[1],t=(qx*ez-qz*ex)/den,u=(qx*dz-qz*dx)/den;return t>1e-7&&t<=1&&u>=0&&u<=1;})));});
+ const solidSet=new Set(solids),snapBlocked=p=>obstacleQuery(...p).some(f=>{if(!solidSet.has(f))return false;const b=f.properties.bounds;return p[0]>b[0]&&p[0]<b[2]&&p[1]>b[1]&&p[1]<b[3]&&F.inside(p,f.geometry);});
  const ground=(x,z)=>Y.Landscape42?.elevation(x,z)||0;
  // Match the maintained scene's road, lawn and sports surface heights so shoes
  // meet the ground after leaving a road. This adds no geometry to the scene.
  const surfaces=D.features.filter(f=>['road','landscape','sport'].includes(f.properties.kind)&&!f.properties.supersededBy43);
- const surface=(x,z)=>{const p=[x,z];let y=.02;for(const f of D.landcover||[])if(F.insideRing(p,f.ring))y=.035;for(const f of surfaces){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20);}return ground(x,z)+y;};
- return new Y.FirstPerson(campus.network,{ground,surface,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius});
+ const surfaceQuery=spatial(surfaces,f=>{const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;return[b[0]-w,b[1]-w,b[2]+w,b[3]+w];});
+ const coverQuery=spatial(D.landcover||[],f=>[Math.min(...f.ring.map(p=>p[0])),Math.min(...f.ring.map(p=>p[1])),Math.max(...f.ring.map(p=>p[0])),Math.max(...f.ring.map(p=>p[1]))]);
+ const surface=(x,z)=>{const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20);}return ground(x,z)+y;};
+ return new Y.FirstPerson(campus.network,{ground,surface,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,clock:()=>performance.now(),immediate:()=>browseMotion.matches});
 }
 function enterFirstPerson(start=null){browseCamera.cancel();
  if(!ready||!campus?.network){say('校园加载后即可开始步行');return false;}
@@ -307,8 +351,8 @@ function exitFirstPerson(){
  $('view-hint').textContent=mode==='3d'?'左键拖动旋转 · 右键拖动平移 · 滚轮缩放':'拖动平移 · 滚轮缩放';
  syncWalkUI();drawPlan();finishPanelOffset();engine.shadowDirty=true;const returnControl=$('walk-start');if(returnControl.getClientRects().length)returnControl.focus({preventScroll:true});else{const detail=$('detail');if(!detail.hidden)detail.scrollTop=0;(!detail.hidden?$('detail-title'):mode==='3d'?canvas:$('catalog-toggle')).focus({preventScroll:true});}
 }
-function syncWalkPosition(){const p=walker.position;orbit.target=[p[0],1.68+(Y.Landscape42?.elevation(...p)||0),p[1]];orbit.distance=75;orbit.yaw=-walker.yaw;}
-function toggleWalkView(){if(!state.firstPerson)return;state.walkView=state.walkView==='third'?'first':'third';syncWalkUI();canvas.focus({preventScroll:true});}
+function syncWalkPosition(){const p=walker.position;orbit.target=[p[0],1.68+(walker.surface(...p)||0),p[1]];orbit.distance=75;orbit.yaw=-walker.yaw;}
+function toggleWalkView(){if(!state.firstPerson)return;state.walkView=state.walkView==='third'?'first':'third';walker.resetCamera();syncWalkUI();canvas.focus({preventScroll:true});}
 function syncWalkUI(){
  const label=(id,text)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;};
  const hasRoute=Boolean(route&&route.length>0),done=hasRoute&&routeDistance>=route.length;

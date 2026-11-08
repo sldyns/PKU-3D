@@ -59,3 +59,15 @@ test('195 platform entry moves to its real connected ordinary road',()=>{
  assert(walk.groundClear(walk.position,.3),'1.1 seconds toward the entrance remains on ordinary ground');
  assert.equal(JSON.stringify(graph),before);
 });
+test('local collision lookup preserves thin cell-boundary and oversized obstacles',()=>{
+ const box=(bounds,id)=>({properties:{kind:'building',id,bounds},geometry:{type:'Polygon',coordinates:[[[bounds[0],bounds[1]],[bounds[2],bounds[1]],[bounds[2],bounds[3]],[bounds[0],bounds[3]],[bounds[0],bounds[1]]]]}});
+ const roads=[{points:[[0,0],[50,0]],w:4}],{walk}=setup(roads,[box([23.95,-1,24.05,1],'thin')]);
+ assert(!walk.clear([23.8,0],.28));assert(walk.clear([24.4,0],.28));assert(walk.crosses([23,0],[25,0]));assert(walk.crosses([-1000,0],[1000,0]));
+ const wide=setup(roads,[box([-1200,-1200,1200,1200],'wide')]).walk;
+ assert(!wide.clear([0,0],.28));assert(wide.clear([1300,0],.28));assert(wide.snapBlocked([0,0]));
+});
+test('road width and overlapping sport surfaces survive local lookup at a cell boundary',()=>{
+ const features=[{properties:{kind:'road',width:4,bounds:[24,-10,24,10]},geometry:{type:'LineString',coordinates:[[24,-10],[24,10]]}},{properties:{kind:'sport',bounds:[23,-1,25,1]},geometry:{type:'Polygon',coordinates:[[[23,-1],[25,-1],[25,1],[23,1],[23,-1]]]}}];
+ const {walk}=setup([{points:[[24,-10],[24,10]],w:4}],features),base=Y.Landscape42?.elevation(25.8,0)||0;
+ assert(Math.abs(walk.surface(25.8,0)-base-.12)<1e-9);assert(Math.abs(walk.surface(24,0)-(Y.Landscape42?.elevation(24,0)||0)-.20)<1e-9);
+});

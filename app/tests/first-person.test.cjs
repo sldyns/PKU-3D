@@ -6,7 +6,7 @@ function setup(roads=[{points:[[0,30],[0,-30]],w:6}],options={}){
 }
 const near=(a,b,tolerance=1e-7)=>assert(Math.abs(a-b)<tolerance,`${a} != ${b}`);
 test('eye remains at pedestrian height above terrain and dragging cannot invert camera',()=>{
- const {walk}=setup(undefined,{ground:(x,z)=>3+x*.1+z*.2});near(walk.camera().eye[1],4.68);walk.move(1,0,.1);near(walk.camera().eye[1],4.68+walk.position[1]*.2);walk.look(100,1e6);assert.equal(walk.pitch,-1.1);walk.look(0,-1e6);assert.equal(walk.pitch,1.1);assert(walk.camera().target.every(Number.isFinite));
+ const {walk}=setup(undefined,{ground:(x,z)=>3+x*.1+z*.2});near(walk.camera().eye[1],4.80);walk.move(1,0,.1);near(walk.camera().eye[1],4.80+walk.position[1]*.2);walk.look(100,1e6);assert.equal(walk.pitch,-1.1);walk.look(0,-1e6);assert.equal(walk.pitch,1.1);assert(walk.camera().target.every(Number.isFinite));
 });
 test('movement is frame-time based, diagonal speed normalized and long pauses bounded',()=>{
  const a=setup([{points:[[0,100],[0,-100]],w:100}]).walk,b=setup([{points:[[0,100],[0,-100]],w:100}]).walk;
@@ -27,12 +27,55 @@ test('thin barriers cannot be crossed at doubled sprint speed',()=>{
  const {walk}=setup(undefined,{crosses:(a,b)=>a[1]>=-.025&&b[1]<-.025});walk.move(1,0,.16,true);near(walk.position[1],0);
 });
 test('third-person camera follows terrain, rotates and retracts before a wall',()=>{
- const {walk}=setup(undefined,{ground:()=>2,clear:(p,r)=>p[1]+r<2});const before=walk.position.slice(),first=walk.camera(),third=walk.thirdCamera();near(first.eye[1],3.68);assert(third.eye[2]>0&&third.eye[2]<1.8);near(third.target[1],3.35);assert(third.eye.every(Number.isFinite));assert.deepEqual(walk.position,before);
+ const {walk}=setup(undefined,{ground:()=>2,clear:(p,r)=>p[1]+r<2});const before=walk.position.slice(),first=walk.camera(),third=walk.thirdCamera();near(first.eye[1],3.80);assert(third.eye[2]>0&&third.eye[2]<1.8);near(third.target[1],3.47);assert(third.eye.every(Number.isFinite));assert.deepEqual(walk.position,before);
  walk.yaw=Math.PI/2;const turned=walk.thirdCamera();assert(turned.eye[0]<-4);near(turned.eye[2],0);walk.look(0,1e6);assert(walk.thirdCamera().eye.every(Number.isFinite));
 });
 test('existing intersections remain walkable in both directions',()=>{
  const {walk}=setup([{points:[[0,20],[0,-20]],w:4},{points:[[-20,0],[20,0]],w:4}]);
  for(let i=0;i<40;i++)walk.move(0,1,.1);near(walk.position[0],8.4);walk.yaw=-Math.PI/2;for(let i=0;i<40;i++)walk.move(1,0,.1);near(walk.position[0],0);
+});
+test('both views follow the actual road or sports surface under the player',()=>{
+ const {walk}=setup(undefined,{ground:()=>2,surface:(x,z)=>2.2+x*.04});
+ near(walk.camera().eye[1],3.88);near(walk.thirdCamera().target[1],3.55);
+ walk.position[0]=4;near(walk.camera().eye[1],4.04);near(walk.thirdCamera().target[1],3.71);
+});
+const boom=view=>Math.hypot(...view.eye.map((v,i)=>v-view.target[i]));
+test('small paving height changes settle while feet stay grounded; large changes and reduced motion snap safely',()=>{
+ let now=0,y=.12,reduced=false;const {walk}=setup(undefined,{surface:()=>y,clock:()=>now,immediate:()=>reduced});near(walk.camera().eye[1],1.80);
+ y=.20;near(walk.camera().eye[1],1.80);now=70;const eye=walk.camera().eye[1];assert(eye>1.80&&eye<1.88);near(walk.surface(...walk.position),.20);
+ now=500;near(walk.camera().eye[1],1.88,.001);y=3;near(walk.camera().eye[1],4.68);
+ reduced=true;y=3.12;near(walk.camera().eye[1],4.80);
+});
+test('follow distance reaches the requested value without twelve-centimetre quantization',()=>{
+ const {walk}=setup();for(const d of [2,2.035,4.5,7.999,8]){walk.thirdDistance=d;near(boom(walk.thirdCamera()),d);}
+});
+test('wall contact is continuous to a millimetre while a nearby wall moves',()=>{
+ let wall=2;const {walk}=setup(undefined,{clear:(p,r)=>p[1]+r<wall});let previous=0;
+ for(let i=0;i<20;i++){wall=2+i*.01;const view=walk.thirdCamera(),length=boom(view);assert(view.eye[2]+.22<wall);near(length,(wall-.22)/Math.cos(.24),.001);if(i)assert(length-previous<.012);previous=length;}
+});
+test('swept boom stops before a thin edge even if its endpoints are clear',()=>{
+ const {walk}=setup(undefined,{crosses:(a,b)=>a[1]<.8&&b[1]>=.8});const view=walk.thirdCamera();assert(view.eye[2]<.8);near(view.eye[2],.8,.001);
+});
+test('close wall raises the view over the backpack without moving or hiding the player',()=>{
+ const {walk}=setup(undefined,{clear:(p,r)=>p[1]+r<.9}),position=walk.position.slice(),view=walk.thirdCamera();
+ assert(view.target[1]>walk.surface(...position)+2);assert(view.eye[2]+.22<.9);assert.deepEqual(walk.position,position);
+ walk.yaw=Math.PI;near(walk.thirdCamera().target[1],walk.surface(...position)+1.35);
+});
+test('obstruction clamps immediately and outward recovery follows elapsed time at 10 and 60 Hz',()=>{
+ const lengths=[];
+ for(const hz of [10,60]){
+  let now=0,wall=Infinity;const {walk}=setup(undefined,{clock:()=>now,clear:(p,r)=>p[1]+r<wall});near(boom(walk.thirdCamera()),4.5);
+  wall=1;const blocked=boom(walk.thirdCamera());assert(blocked<.81);wall=Infinity;near(boom(walk.thirdCamera()),blocked);
+  now=100;const eased=boom(walk.thirdCamera());assert(eased>blocked&&eased<4.5);
+  for(let i=1;i<=hz;i++){now=100+i*1000/hz;walk.thirdCamera();}lengths.push(boom(walk.thirdCamera()));
+ }
+ near(lengths[0],lengths[1]);assert(lengths[0]>4.49);
+});
+test('wheel distance eases safely and reduced motion or re-entry settles immediately',()=>{
+ let now=0,reduced=false;const {walk}=setup(undefined,{clock:()=>now,immediate:()=>reduced});near(boom(walk.thirdCamera()),4.5);
+ walk.thirdDistance=2;near(boom(walk.thirdCamera()),4.5);now=100;const middle=boom(walk.thirdCamera());assert(middle>2&&middle<4.5);
+ reduced=true;near(boom(walk.thirdCamera()),2);walk.thirdDistance=8;near(boom(walk.thirdCamera()),8);
+ reduced=false;walk.thirdDistance=3;walk.enter([0,0]);near(boom(walk.thirdCamera()),3);
 });
 test('substeps stop at building barriers and route playback refuses blocked ground',()=>{
  const {walk}=setup(undefined,{blocked:p=>p[1]<-1});for(let i=0;i<20;i++)walk.move(1,0,.16,true);assert(walk.position[1]>=-1);

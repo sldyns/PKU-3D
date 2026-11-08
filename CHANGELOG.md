@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refine walking cameras: anchor both views to the rendered road or sports surface, settle small paving-height changes, resolve wall contact continuously, ease follow-distance changes and recovery, and lift a very close view above the backpack. Respect reduced motion and reset the follow state on entry/view changes.
+- Query nearby walking footprints and surfaces through a bounded spatial index while retaining the original collision, crossing and terrain predicates.
+
 - Add free ground walking and a third-person follow camera, with a visible player, V/button view switching, Shift running and third-person wheel distance control. Keep guided routes on the existing road graph and check movement and camera sweeps against mapped building footprints.
 
 - Add live matches on the May Fourth sports grounds: an 11-a-side game with referee on the inner pitch (including full-size goals), three 5-on-5 full-court basketball games on the north courts, two 6-on-6 volleyball games on the east courts and a five-a-side game on the east small pitch.
