@@ -1066,9 +1066,12 @@ class Engine{
   if(!['createBuffer','bufferData','getBufferParameter','fenceSync','clientWaitSync','deleteSync'].every(k=>typeof g[k]==='function')||![g.ALREADY_SIGNALED,g.CONDITION_SATISFIED,g.TIMEOUT_EXPIRED,g.WAIT_FAILED].every(Number.isInteger)||g.isContextLost?.())return;
   const owner=this.instancePool239||(this.instancePool239={passes:new Map(),plans:new WeakMap(),reservedBytes:0,allocations:0,reuseUploads:0,busyFallbacks:0,budgetFallbacks:0,allocationFailures:0,fenceFailures:0,externalFallbacks:0});
   let pool=owner.passes.get(pass);if(!pool){pool={entries:[]};owner.passes.set(pass,pool);}
+  // Avoid a synchronous size check for optional shadow storage while a
+  // submitted frame is still pending. Fitted fenced stores stay eligible.
+  const queuedShadow=this.qualityPreset==='low'&&pass===2&&(this.frameFences?.length||0)>0;
   let entry=null;
   for(const item of pool.entries){
-   if(item.failed)continue;
+   if(item.failed||(queuedShadow&&item.capacity<bytes))continue;
    if(item.fence){
     let status;try{status=g.clientWaitSync(item.fence,0,0);}catch{status=g.WAIT_FAILED;}
     if(status===g.TIMEOUT_EXPIRED)continue;
@@ -1077,6 +1080,7 @@ class Engine{
    }
    entry=item;break;
   }
+  if(!entry&&queuedShadow){owner.busyFallbacks++;return;}
   if(!entry&&pool.entries.length<2){
    if(owner.reservedBytes+bytes>64*1024*1024){owner.budgetFallbacks++;return;}
    const buffer=g.createBuffer();if(!buffer){owner.allocationFailures++;return;}

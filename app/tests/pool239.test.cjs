@@ -104,7 +104,7 @@ function modelFixture(){
  e.visibleRanges=()=>null;e.reflectionPlanes=vp=>Y.M.frustum(vp);f.vp=Y.M.identity();return f;
 }
 test('actual visibleScene/draw preserve grouped GPU bytes, cached draws and changed membership',()=>{
- const f=modelFixture();for(const slot of [0,2,3]){f.gl.trace.length=0;f.e.draw(f.e.main,f.vp,f.e.camera.eye,slot);const stream=f.e.instanceStreams.get(slot);assert(stream.poolEntry239);assert(stream.poolEntry239.fence);assert.deepEqual(Buffer.concat(f.gl.trace.splice(0).map(t=>t.bytes)),bytes(stream));
+ const f=modelFixture();f.e.frameFences.length=0;for(const slot of [0,2,3]){f.gl.trace.length=0;f.e.draw(f.e.main,f.vp,f.e.camera.eye,slot);const stream=f.e.instanceStreams.get(slot);assert(stream.poolEntry239);assert(stream.poolEntry239.fence);assert.deepEqual(Buffer.concat(f.gl.trace.splice(0).map(t=>t.bytes)),bytes(stream));
  const uploads=f.gl.events.filter(e=>e[0]==='bufferSubData').length;const fence=stream.poolEntry239.fence;f.e.draw(f.e.main,f.vp,f.e.camera.eye,slot);assert.equal(f.gl.events.filter(e=>e[0]==='bufferSubData').length,uploads);assert(fence.deleted);}
  for(const fence of f.gl.syncs)f.gl.complete(fence);f.gl.trace.length=0;f.e.buckets.delete('b2');f.e.visibilityCaches.clear();f.e.draw(f.e.main,f.vp,f.e.camera.eye,0);const s=f.e.instanceStreams.get(0);assert.deepEqual(Buffer.concat(f.gl.trace.map(t=>t.bytes)),bytes(s));f.gl.assertOriginalReads();
 });
@@ -136,8 +136,41 @@ test('real dispose deletes base, optional stores, VAOs and fences once; fresh en
 
 test('two pending stores for each observed Native lower-tier peak fit without budget fallback',()=>{
  const f=fixture('medium',true),peaks=[[0,5706400],[2,6377504],[3,2583392]];
+ f.e.frameFences.length=0;
  for(let round=0;round<2;round++)for(const [pass,usedBytes] of peaks){
   const s=f.e.instanceStream(pass);s.data=new Float32Array(usedBytes/4);s.used=s.data.length;prepare(f,s,pass);assert.notEqual(s.buffer,s.baseBuffer239);draw(f,s,pass);
  }
  const status=f.e.instancePoolStatus239();assert.equal(status.buffers,6);assert.equal(status.fences,6);assert.equal(status.budgetFallbacks,0);assert(status.reservedBytes>32*1024*1024&&status.reservedBytes<=64*1024*1024);f.gl.assertOriginalReads();
+});
+
+test('queued shadow storage uses exact base bytes and does not allocate optional memory',()=>{
+ const f=fixture(),queue=f.e.frameFences,s=stream(f,2);prepare(f,s,2);
+ assert.equal(s.buffer,s.baseBuffer239);assert.equal(f.e.instancePoolStatus239().allocations,0);
+ assert.deepEqual(f.gl.stores.get(s.buffer).bytes.subarray(0,s.used*4),bytes(s));
+ assert.equal(f.e.frameFences,queue);assert.equal(queue.length,1);
+});
+test('queued shadow reuses a ready fitted store and keeps an earlier reader immutable',()=>{
+ const f=fixture();f.e.frameFences.length=0;
+ const first=stream(f,2,56,1);prepare(f,first,2);const saved=first.buffer;draw(f,first,2);const fence=first.poolEntry239.fence;
+ f.e.frameFences.push({originalQueue:true});
+ const busy=stream(f,2,56,2);prepare(f,busy,2);assert.equal(busy.buffer,busy.baseBuffer239);
+ assert.equal(f.e.instancePoolStatus239().allocations,1);f.gl.assertOriginalReads();
+ f.gl.complete(fence);const ready=stream(f,2,56,3);prepare(f,ready,2);assert.equal(ready.buffer,saved);
+ assert.equal(f.e.instancePoolStatus239().allocations,1);f.gl.assertOriginalReads();
+});
+test('queued shadow skips a too-small store and can reuse a later larger fitted store',()=>{
+ const f=fixture();f.e.frameFences.length=0;
+ const small=stream(f,2,28,1);prepare(f,small,2);draw(f,small,2);const smallBuffer=small.buffer;
+ const large=stream(f,2,112,2);prepare(f,large,2);draw(f,large,2);const largeBuffer=large.buffer;
+ assert.notEqual(largeBuffer,smallBuffer);for(const sync of f.gl.syncs)f.gl.complete(sync);
+ f.e.frameFences.push({originalQueue:true});
+ const match=stream(f,2,112,3);prepare(f,match,2);assert.equal(match.buffer,largeBuffer);
+ const oversized=stream(f,2,224,4);prepare(f,oversized,2);assert.equal(oversized.buffer,oversized.baseBuffer239);
+ assert.equal(f.e.instancePoolStatus239().allocations,2);f.gl.assertOriginalReads();
+});
+
+test('queued Medium shadow retains original optional allocation',()=>{
+ const f=fixture('medium'),s=stream(f,2);prepare(f,s,2);
+ assert.notEqual(s.buffer,s.baseBuffer239);assert.equal(f.e.instancePoolStatus239().allocations,1);
+ assert.deepEqual(f.gl.stores.get(s.buffer).bytes.subarray(0,s.used*4),bytes(s));
 });
