@@ -41,6 +41,10 @@ Walking uses a bounded spatial index only as a broad phase; exact footprint and 
 
 Sports possession attaches after athlete movement and separation. Hand targets invert body scale and lean, and paused initial scenes keep the ball with its holder. Do not conceal contact errors by truncating athlete parts or reducing court detail.
 
+Camera bookmarks accept `?view=lake`, `?view=gate`, `?view=garden` and `?view=campus`. The lake opens at 18:30 and the whole campus at 10:30. An optional `hour` from 5 to 21 overrides the initial time in quarter-hour steps. Fix the camera, clock, season, weather, labels and canvas size for before-and-after measurements.
+
+The four seasonal lighting presets derive from the solar arc at campus latitude. Sky, fog, glass and planar water use a common horizon color. In plan view, place IDs anchor visible SVG nodes across pan and zoom while the source layer order controls painting. Each sports court advances while visible to the main or reflected camera and resumes its previous play on return.
+
 Directional building views fit the eight envelope corners using the current yaw, elevation, perspective and visible space beside or above the detail panel. Point-mapped gates use their declared display extent. Keep the camera offset and framing calculation consistent; a universal mobile distance multiplier cannot fit both long side elevations and roof views. Mapped envelopes may omit projecting sculptures or boundary walls, so inspect those separately rather than claiming the envelope is a surveyed model boundary.
 
 Angle actions compact the place card on narrow screens and short landscape windows, retaining its title, view controls and an explicit way to reopen the information. Fit the camera after this layout change. Preserve keyboard focus and restore the full card when selecting a place or leaving the compact browsing context.

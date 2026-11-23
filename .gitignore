@@ -207,3 +207,5 @@ node_modules/
 !/app/tools/visibility-high-batch.wat
 
 !/app/tests/high-cpu-preference.test.cjs
+
+!/app/tests/scenic-atlas.test.cjs

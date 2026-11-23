@@ -65,8 +65,10 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   // supplies its silhouette, so surface relief is sub-millimetre only.
   base*=.905+.050*(clay-.5)+.018*(grain-.5);
   rough=.91+.06*(clay-.5);
-  vec3 detail=bump(n,(clay-.5)*.00055+(grain-.5)*.00024);
-  n=normalize(mix(n,detail,1.-smoothstep(45.,55.,dist)));
+  float height=(clay-.5)*.00055+(grain-.5)*.00024;
+  vec3 dx=dFdx(vWorld),dy=dFdy(vWorld);vec2 dh=vec2(dFdx(height),dFdy(height));
+  if(dist<55.)n=normalize(mix(n,bumpWithDerivatives(n,dx,dy,dh),1.-smoothstep(45.,55.,dist)));
+  else n=normalize(n);
  }
 }
 // Rain response distinguishes porous surfaces, foliage, glass and metal.

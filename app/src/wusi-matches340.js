@@ -451,10 +451,15 @@ class Matches{
  }
  setMotion(dt,enabled){this.pending=Math.min(.16,Math.max(0,dt));this.animate=enabled&&!this.motion.matches;}
  prepare(vp,refVP,state=this.state){this.state=state;const dt=this.pending;this.pending=0;this.active=state.people!==false&&!state.isolate;if(!this.active){this.mask=0;return;}
-  if(this.animate&&dt>0)for(const g of this.games){let left=dt;while(left>1e-5){const h=Math.min(left,1/45);g.update(h);left-=h;}}
   const planes=fillFrustum(vp,this.mainPlanes),ref=fillFrustum(refVP,this.refPlanes),eye=this.engine.camera&&this.engine.camera.eye;let mask=0;
   this.games.forEach((g,i)=>{const F=g.F;if(eye&&hyp(eye[0]-F.c[0],eye[1]-F.y,eye[2]-F.c[1])>1400)return;if(M.sphereVisible(planes,F.bound,F.boundRadius)||M.sphereVisible(ref,F.bound,F.boundRadius))mask|=1<<i;});
-  if(!mask&&!this.mask){return;}
+  if(!mask&&!this.mask)return;
+  // Pause a match beyond both frusta. Returning resumes its last play and score.
+  if(this.animate&&dt>0)for(let i=0;i<this.games.length;i++){
+   if(!(mask&(1<<i)))continue;
+   const game=this.games[i];
+   for(let left=dt;left>1e-5;){const step=Math.min(left,1/45);game.update(step);left-=step;}
+  }
   if(mask===this.mask&&!(this.animate&&dt>0)&&this.version)return;this.mask=mask;
   for(const m of this.meshes.values())m.count=0;
   this.games.forEach((g,i)=>{for(const m of this.meshes.values()){m.ranges[i].start=m.count;m.ranges[i].count=0;}if(mask&(1<<i)){for(const p of g.people)this.pose(p,g);this.drawBall(g);if(g.F.drawGoals)this.goals(g.F);}for(const m of this.meshes.values())m.ranges[i].count=m.count-m.ranges[i].start;});

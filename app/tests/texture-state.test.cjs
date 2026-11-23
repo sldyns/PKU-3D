@@ -23,7 +23,7 @@ function fixture({transparent=true}={}){
   createTexture(){return{name:'published-'+ ++this.serial};}
  };
  for(const name of ['enable','disable','blendFunc','depthMask','texImage2D','pixelStorei','generateMipmap','texParameteri'])gl[name]=()=>{};
- const e=Object.assign(Object.create(P),{gl,stats:{},state:{season:1,specializedFoliage:false,specializedOrdinary:false,specializedGround:false,skyAfterOpaque:false},shadowTarget:{tex:{name:'shadow'}},reflectTarget:{tex:{name:'reflection'}},dummy:{name:'dummy'},atlas:{name:'atlas'},materials:{name:'materials'},shoreTexture:{name:'shore'},scan1119:{name:'scan'},emptyVAO:{name:'sky-vao'},people:null,
+ const e=Object.assign(Object.create(P),{gl,stats:{},state:{season:1,specializedFoliage:false,specializedOrdinary:false,specializedGround:false,skyAfterOpaque:false},shadowTarget:{tex:{name:'shadow'}},reflectTarget:{tex:{name:'reflection'}},dummy:{name:'dummy'},atlas:{name:'atlas'},materials:{name:'materials'},shoreTexture:{name:'shore'},scan1119:{name:'scan'},emptyVAO:{name:'sky-vao'},people:null,lighting:{solar:[0,1,0],day:1},
   uniform(){},stateUniforms(p){gl.useProgram(p.p);}});
  for(const name of programNames)e[name]={p:{name,units:{}},u:{}};
  const mats=transparent?[9,25,44,47,44]:[9,25];

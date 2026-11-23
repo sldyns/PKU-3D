@@ -42,6 +42,21 @@ test('complete athlete meshes fit capacities; switches pause and hide matches; r
  assert(!Object.keys(state).includes('wusiMatches340'));assert.deepEqual(structuredClone(state),{people:true});
  const restored=new Y.WusiMatches340.Matches(e,{},state);assert.equal(restored.games,matches.games);restored.dispose();restored.dispose();matches.dispose();
 });
+test('offscreen courts pause independently and a reflected court resumes from its last tick',()=>{
+ const {Y}=setup(),{e}=engine(),state={people:true},matches=new Y.WusiMatches340.Matches(e,{},state);
+ const [one,two]=matches.games;
+ // The second call per hidden court checks the reflection frustum.
+ Y.M.sphereVisible=(planes,centre)=>planes===matches.refPlanes&&centre===two.F.bound;
+ matches.setMotion(.10,true);matches.prepare(identity,identity,state);
+ assert.equal(matches.mask,2);assert.equal(one.t,0);assert(Math.abs(two.t-.10)<1e-6);
+ Y.M.sphereVisible=()=>false;
+ matches.setMotion(.14,true);matches.prepare(identity,identity,state);
+ assert.equal(matches.mask,0);assert(Math.abs(two.t-.10)<1e-6);
+ Y.M.sphereVisible=(planes,centre)=>planes===matches.mainPlanes&&centre===two.F.bound;
+ matches.setMotion(.05,true);matches.prepare(identity,identity,state);
+ assert.equal(one.t,0);assert(Math.abs(two.t-.15)<1e-6);
+ matches.dispose();
+});
 test('current pedestrian API hosts matches and releases every owned buffer and VAO exactly once',()=>{
  const{Y,warnings}=setup(),q=engine(),state={people:true};Y.M.sphereVisible=()=>true;
  const walkers=Y.Pedestrians46.create(q.e,{},state);assert.equal(walkers.metrics.people,7);assert.equal(walkers.matches.metrics.people,87);assert.equal(warnings.length,0);

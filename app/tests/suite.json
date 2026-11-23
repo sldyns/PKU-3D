@@ -37,6 +37,7 @@
     "shaoyuan119-landing326.test.cjs",
     "shared-pages208.test.cjs",
     "sky-order.test.cjs",
+    "scenic-atlas.test.cjs",
     "uniform-cache46.test.cjs",
     "texture-state.test.cjs",
     "visibility-direct-stream46.test.cjs",

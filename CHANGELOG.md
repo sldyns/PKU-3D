@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Open the viewer on Weiming Lake, with camera bookmarks for the West Gate, Jingyuan and the whole campus. The light panel offers seasonal morning, noon, sunset and blue-hour views, alongside manual time and weather controls.
+- Model the seasonal solar arc, directional skylight, ground bounce, wet materials and open-water reflections together. Use the same environment for reflective glass, haze and the sky at the horizon.
+- Retain visible SVG map nodes across pans and zooms, read panel bounds once per label update, and skip procedural material noise when its existing pixel filter has fully averaged it.
+
+- Resume each sports match from its last play when it returns to the camera or reflection. Avoid allocating a temporary validation array per instance during High visibility warm-up.
+
 - Refine walking cameras: anchor both views to the rendered road or sports surface, settle small paving-height changes, resolve wall contact continuously, ease follow-distance changes and recovery, and lift a very close view above the backpack. Respect reduced motion and reset the follow state on entry/view changes.
 - Query nearby walking footprints and surfaces through a bounded spatial index while retaining the original collision, crossing and terrain predicates.
 - Align held-ball hands with the actual ball after body scaling and leaning. Keep dribble hands within reach, attach held balls after athlete movement, and provide coherent paused basketball/volleyball starting poses. Preserve every athlete, model part and existing court fit.

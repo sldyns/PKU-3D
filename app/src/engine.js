@@ -11,9 +11,11 @@ const HighVisibilityBatch=(()=>{
  const values=Map.prototype.values,visibility=Y.Visibility||{},scalarSelect=visibility.select,indexed=visibility.indexedBuckets,sphereVisible=visibility.sphereVisible;
  function* prepareWasm195(bucket,epoch,arena){
   wasmProofs195.delete(bucket);
+  const count=Object.getOwnPropertyDescriptor(bucket,'count')?.value;
+  if(!epoch||!Number.isInteger(count)||count<128)return;
   const own=k=>Object.getOwnPropertyDescriptor(bucket,k)?.value;
-  const data=own('data'),sp=own('spatial'),groups=own('groups'),flags=own('essentialFlags'),surface=own('surfaceWidths'),count=own('count'),n=data?.length/28;
-  if(!epoch||!(data instanceof Float32Array)||!(sp instanceof Float32Array)||!(groups instanceof Float64Array)||!(flags instanceof Uint8Array)||(surface!==null&&!(surface instanceof Float64Array))||!Number.isInteger(n)||n<128||count!==n||sp.length!==n*5||flags.length!==n||surface&&surface.length!==n||groups.length!==Math.ceil(n/64)*5)return;
+  const data=own('data'),sp=own('spatial'),groups=own('groups'),flags=own('essentialFlags'),surface=own('surfaceWidths'),n=count;
+  if(!(data instanceof Float32Array)||!(sp instanceof Float32Array)||!(groups instanceof Float64Array)||!(flags instanceof Uint8Array)||(surface!==null&&!(surface instanceof Float64Array))||data.length!==n*28||sp.length!==n*5||flags.length!==n||surface&&surface.length!==n||groups.length!==Math.ceil(n/64)*5)return;
   if([data,sp,groups,flags,surface].some(a=>a&&(Object.getPrototypeOf(a.buffer)!==ArrayBuffer.prototype||a.buffer.resizable)))return;
   if(!arena||arena.failed)return;
   const padded=(n+1)&~1,stride=padded*4,base=arena.used,next=base+stride*8;
@@ -23,7 +25,9 @@ const HighVisibilityBatch=(()=>{
   arena.used=next;const f=arena.f32,offset=base/4,widthOffset=(base+stride*6)/8;
   try{for(let k=0;k<n;k++){
    const j=k*5,i=k*28,id=data[i+21],x=sp[j],y=sp[j+1]+(id===0?0*data[i+23]:0),z=sp[j+2],r=sp[j+3],size=sp[j+4],width=data[i+20]===38?size:(surface?surface[k]:0);
-   if(![id,x,y,z,r,size,width].every(Number.isFinite)||r<0||(id>=950000&&id<960000))return;
+   // Hundreds of thousands of instances pass through here during idle warm-up.
+   if(!Number.isFinite(id)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||
+      !Number.isFinite(r)||!Number.isFinite(size)||!Number.isFinite(width)||r<0||(id>=950000&&id<960000))return;
    f[offset+k]=x;f[offset+padded+k]=y;f[offset+padded*2+k]=z;f[offset+padded*3+k]=r;f[offset+padded*4+k]=size;f[offset+padded*5+k]=flags[k]||id===0?1:0;arena.f64[widthOffset+k]=width;
     // Original binary32 fields and Boolean only; width stays binary64.
     // Effective Y includes the original signed-zero addition.
@@ -316,16 +320,66 @@ function pickR5ShouldSkip(e,p,vp,cached,b,record,ranges,first,count){
  }catch{return keep();}
 }
 
-// Clear daylight: separate a zenith-biased sky from ground-facing bounce.
-// These are linear irradiance display fits, not a new input color conversion.
-const DAYLIGHT_SKY=[0.25,0.29,0.35],DAYLIGHT_GROUND=[0.045,0.042,0.035],DAYLIGHT_SUN=[2.8,2.66,2.45];
-function applyDaylightGrade(state,day,sky,ground,sun){
- if(state.weather!==0||state.isolate||day<=.25)return 0;
- const strength=Number.isFinite(state.daylightGrade)?M.clamp(state.daylightGrade,0,1):1;
- const phase=M.clamp((day-.25)/.60,0,1),amount=strength*phase*phase*(3-2*phase);
- for(let i=0;i<3;i++){sky[i]+=(DAYLIGHT_SKY[i]-sky[i])*amount;ground[i]+=(DAYLIGHT_GROUND[i]-ground[i])*amount;sun[i]+=(DAYLIGHT_SUN[i]-sun[i])*amount;}
- return amount;
+// Representative seasonal sun paths at the latitude of Yanyuan. East is +X,
+// south is +Z. Times and irradiance are an art-directed campus simulation.
+const campusLatitude=40*Math.PI/180;
+const seasonalDeclination=[8,22,-6,-20].map(degrees=>degrees*Math.PI/180);
+Y.CampusSunset=season=>{
+ const declination=seasonalDeclination[season]??seasonalDeclination[1];
+ return 12.25+12/Math.PI*Math.acos(-Math.tan(campusLatitude)*Math.tan(declination));
+};
+const lightMix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+function lightRamp(lo,hi,value){
+ const t=Math.max(0,Math.min(1,(value-lo)/(hi-lo)));
+ return t*t*(3-2*t);
 }
+function sceneRadiance(display){
+ return display.map(channel=>{
+  const y=Math.min(channel**2.2,.995),a=2.51-2.43*y,b=.03-.59*y;
+  return (-b+Math.sqrt(b*b+.56*y*a))/(2*a*1.10);
+ });
+}
+function campusLight(state){
+ const {hour,season,weather}=state;
+ const declination=seasonalDeclination[season]??seasonalDeclination[1];
+ const angle=(hour-12.25)*Math.PI/12,cd=Math.cos(declination),sd=Math.sin(declination);
+ const sl=Math.sin(campusLatitude),cl=Math.cos(campusLatitude);
+ const height=sl*sd+cl*cd*Math.cos(angle);
+ const solar=[-cd*Math.sin(angle),height,sl*cd*Math.cos(angle)-cl*sd];
+ const sun=M.norm([solar[0],Math.max(.10,height),solar[2]]);
+ const day=lightRamp(-.12,.24,height);
+ const twilight=lightRamp(-.19,-.035,height)*(1-lightRamp(.02,.36,height));
+ const overcast=[0,.86,.57,.78][weather]??0;
+ const direct=lightRamp(-.035,.125,height)*(1-overcast*.93);
+ const warmth=1-lightRamp(.05,.58,height);
+ // The horizon is shared by the sky, distant surfaces and wet reflections.
+ const clearHorizon=lightMix(lightMix([.115,.165,.25],[.78,.85,.89],day),[.80,.64,.58],twilight*.82);
+ const skyColor=lightMix(clearHorizon,lightMix([.115,.15,.205],[.72,.77,.78],day),overcast);
+ const clearZenith=lightMix(lightMix([.037,.075,.16],[.30,.54,.78],day),[.22,.35,.57],twilight*.62);
+ const zenith=lightMix(clearZenith,lightMix([.071,.10,.155],[.53,.61,.69],day),overcast);
+ const sunTint=lightMix([1,.94,.81],[1,.53,.235],warmth);
+ const sunColor=sunTint.map((v,i)=>v*direct*(2.25+1.55*(1-warmth))+[.015,.023,.046][i]*(1-day));
+ const ambientSky=lightMix([.060,.089,.165],[.34,.43,.57],day);
+ const ambientGround=lightMix([.029,.036,.056],[.14,.125,.098],day);
+ // Diffuse light from the cloud deck fills recesses when the direct beam fades.
+ const diffuse=overcast*day;
+ const skyFill=lightMix(ambientSky,[.46,.50,.53],diffuse);
+ const groundFill=lightMix(ambientGround,[.20,.21,.205],diffuse);
+ const grade=Number.isFinite(state.daylightGrade)?Math.max(0,Math.min(1,state.daylightGrade)):1;
+ const shape=state.isolate?0:grade*(1-.68*overcast)*(.30+.70*day);
+ const horizonGlow=[.54,.185,.047].map(v=>v*twilight*(1-overcast));
+ return {hour,season,weather,isolate:state.isolate,grade:state.daylightGrade,solar,sun,day,twilight,
+  overcast,direct,skyColor,zenith:sceneRadiance(zenith),fogSky:sceneRadiance(skyColor),
+  horizonGlow,sunTint,sunColor,ambientSky:skyFill,ambientGround:groundFill,shape};
+}
+const horizonGLSL=`
+uniform vec3 uSolarDirection;
+uniform vec3 uHorizonGlow;
+vec3 horizonLight(vec3 direction){
+ float alignment=dot(direction.xz,uSolarDirection.xz);
+ float facing=clamp(alignment*.5+.5,0.,1.);
+ return uFogSky+uHorizonGlow*facing*facing*facing;
+}`;
 const VERT=`#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec2 aUV;
@@ -361,7 +415,12 @@ void main(){vec4 w=iMatrix*vec4(aPosition,1.0);
  vec3 metric=aPosition*vec3(length(nx),length(ny),length(nz));
  vec3 an=abs(surfaceNormal);vSurfaceUV=an.y>.55?metric.xz:(an.z>an.x?metric.xy:metric.zy);
  if(encodedProjection)vSurfaceUV=normalCode<9216.?metric.xz:(normalCode<36864.?metric.xy:metric.zy);
- vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;vId=iMeta.y;vMat=iMeta.x;vShadow=uLightVP*w;vReflection=uReflectionVP*w;gl_Position=uVP*w;
+ vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;
+ if(iMeta.x==45.||iMeta.x==46.){
+  float crown=smoothstep(.18,.96,aPosition.y);
+  vColor.rgb*=mix(vec3(.76,.85,.83),vec3(1.02,1.02,.92),crown);
+ }
+ vId=iMeta.y;vMat=iMeta.x;vShadow=uLightVP*w;vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);gl_Position=uVP*w;
 }`;
 const FRAG=`#version 300 es
 precision highp float;
@@ -371,6 +430,8 @@ uniform highp sampler2DShadow uShadowMap;uniform highp sampler2D uReflectionMap;
 uniform highp sampler2DArray uScan1119;
 out vec4 frag;
 const float PI=3.14159265;
+${horizonGLSL}
+uniform vec3 uZenith;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // Equal-frequency foliage grain without four per-fragment sine evaluations.
@@ -406,7 +467,7 @@ vec3 bumpWithDerivatives(vec3 n,vec3 p1,vec3 p2,vec2 dh){vec3 r1=cross(p2,n),r2=
 vec3 bump(vec3 n,float height){vec3 p1=dFdx(vWorld),p2=dFdy(vWorld),r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);return normalize(abs(det)*n-sign(det)*(dFdx(height)*r1+dFdy(height)*r2));}
 vec3 fresnel(float cosT,vec3 f0){return f0+(1.-f0)*pow(1.-cosT,5.);}
 // Average procedural microtexture once a pixel covers several texture cells.
-float filteredNoise(vec2 p){float footprint=max(length(dFdx(p)),length(dFdy(p)));return mix(noise(p),.5,smoothstep(.35,1.5,footprint));}
+float filteredNoise(vec2 p){float footprint=max(length(dFdx(p)),length(dFdy(p)));if(footprint>=1.5)return .5;return mix(noise(p),.5,smoothstep(.35,1.5,footprint));}
 ${Y.MATERIAL_DETAIL_GLSL||''}
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 
@@ -493,15 +554,26 @@ void main(){
  // Uniform sky is only the broad lobe; zenith sky and ground bounce face
  // different directions. This shades form without a screen-space contrast filter.
  float skyHemisphere=clamp(n.y*.5+.5,0.,1.);
- float skyView=0.60*skyHemisphere+0.40*max(n.y,0.);
- float groundView=0.50*(1.-skyHemisphere)+0.50*max(-n.y,0.);
+ float skyView=.72*skyHemisphere+.28*max(n.y,0.);
+ float groundView=.70*(1.-skyHemisphere)+.30*max(-n.y,0.);
  vec3 directionalAmbient=uAmbientSky*skyView+uAmbientGround*groundView;
  amb=mix(amb,directionalAmbient,uDaylightShape);
- vec3 col=base*amb*ao+(kd*base/PI+spec)*sunCol*ndl*sh;// Ground bounce is included in the hemisphere ambient term.
+ vec3 col=base*amb*ao+(kd*base/PI+spec)*sunCol*ndl*sh;
 
- if(mat==3.||mat==16.||mat==45.||mat==46.){float trans=pow(max(0.,dot(-uSun,V)),3.);col+=base*sunCol*.13*(.24+.76*trans)*(1.-ndl);}
- if(mat==5.){vec3 R=reflect(-V,n);vec3 env=mix(vec3(.14,.18,.16),pow(uSky,vec3(2.2)),smoothstep(-.35,.65,R.y));float trees=noise(R.xz*13.+vWorld.xz*.013);env*=mix(.68,1.,smoothstep(.35,.69,trees));float f=.16+.74*pow(1.-ndv,4.);col=mix(col,env,f);col+=vec3(.84,.39,.10)*(1.-uDay)*(.12+.20*hash(floor(vWorld.xy*.18)));}
- if(mat==28.){vec3 R=reflect(-V,n);float skyward=smoothstep(-.16,.7,R.y);vec3 sky=pow(mix(uSky,vec3(.52,.68,.78),.30*uDay),vec3(2.2));vec3 environment=mix(vec3(.040,.064,.061),sky,skyward);float cloud=smoothstep(.62,.89,noise(R.xz*3.7/(abs(R.y)+.38)));environment=mix(environment,pow(uSky,vec3(2.2))*.98,cloud*skyward*.27);float reflectance=.23+.65*pow(1.-ndv,4.);col=mix(col,environment*mix(vec3(.69,.87,.98),vec3(1.),skyward*.44),reflectance);col+=base*.035*uDay;}
+ if(mat==3.||mat==16.||mat==45.||mat==46.){
+  float through=pow(max(0.,dot(-uSun,V)),3.);
+  col+=base*vec3(.88,1.08,.62)*sunCol*(.048+.20*through)*(1.-ndl);
+ }
+ if(mat==5.||mat==28.){
+  vec3 R=reflect(-V,n);
+  float towardSky=smoothstep(-.18,.62,R.y);
+  vec3 sky=mix(horizonLight(R),uZenith,smoothstep(.0,.92,R.y));
+  vec3 env=mix(uAmbientGround*.36,sky,towardSky);
+  float fresnelGlass=pow(1.-ndv,4.);
+  col=mix(col,env*(mat==28.?vec3(.82,.93,1.):vec3(.88,.95,.98)),
+          (mat==28.?.19:.145)+.72*fresnelGlass);
+  if(mat==5.)col+=vec3(.78,.32,.075)*(1.-uDay)*(.095+.17*hash(floor(vWorld.xy*.18)));
+ }
  if(mat==12.)col=base*(.75+(1.-uDay)*3.8);
  // Keep the existing sunken garden pool waves; lake ripples use metre-space phases.
  // Pixel filtering removes unresolved ripple frequencies, not reflection detail.
@@ -516,6 +588,8 @@ void main(){
    vec2 p=vWorld.xz;
    // Crossed 4.7m, 1.9m and .94m waves; fade slopes below pixel resolution.
    vec3 phase=vec3(dot(p,vec2(1.20,.58))+uTime*.66,dot(p,vec2(3.22,-1.04))-uTime*1.05,dot(p,vec2(5.56,3.66))+uTime*.83);
+   vec2 groups=vec2(sin(dot(p,vec2(.074,.051))+uTime*.14),sin(dot(p,vec2(-.092,.048))-uTime*.11));
+   phase+=vec3(groups.y*1.52,groups.x*1.84,groups.x-groups.y);
    vec3 resolved=1.-smoothstep(vec3(.7),vec3(2.8),fwidth(phase));
    float wind=uWeather==1.?1.25:1.;
    // Max lake UV displacement < .00150 even in rain; pool bound .002592
@@ -547,10 +621,13 @@ void main(){
    float transmittedCos=sqrt(max(.4375,1.-.5625*(1.-facing*facing)));
    vec3 transmission=exp(-vec3(1.65,.62,.42)*(opticalThickness/transmittedCos));
    water=mix(vec3(.014,.050,.035),vec3(.075,.095,.054),transmission);
-   water*=mix(.24,1.,uDay)*mix(1.,.66+.34*sh,uDay);
+   vec3 skyIrradiance=uAmbientSky+uSunColor*.13*max(uSun.y,0.);
+   water*=vec3(.21)+skyIrradiance*1.48;
+   water*=mix(1.,.74+.26*sh,uDay);
   }
   col=mix(water,ref,f);
-  col+=pow(max(0.,dot(n,normalize(V+uSun))),230.)*vec3(1.,.80,.55)*uDay*.8*sh*(uWeather==1.?.45:uWeather==2.?.72:1.);
+  float glint=pow(max(0.,dot(n,normalize(V+uSun))),230.);
+  col+=glint*uSunColor*.39*sh;
   if(uSeason>2.5)col=mix(col,vec3(.40,.55,.61),.79);
  }
  if(mat==17.)col=pow(vec3(.22,.64,.57),vec3(2.2))*.8;
@@ -558,9 +635,16 @@ void main(){
  if(abs(vId-uSelected)<.1&&uSelected>.5){float rim=pow(1.-abs(dot(n,V)),3.);col=mix(col,vec3(.73,.80,.71),rim*.16);}
  if(false){float ring=1.-smoothstep(.15,.8,abs(length(vWorld.xz-uSelection.xy)-uSelection.z));col=mix(col,vec3(.39,.45,.36),ring*.20);}
  if(uIsolate>.5&&vId>999998.)col=vec3(.82,.86,.89)*(.65+.35*sh);
- float fog=min(.94,1.-exp(-pow(dist*uFog,1.55)));
- if(uHDR>.5)col=mix(col,uFogSky,fog);
- else {col=pow(aces(col*1.10),vec3(1./2.2));col=mix(col,uSky,fog);}
+ // Polished wet stone reflects more sky at grazing angles. Apertures and
+ // foliage keep their own response. No extra texture or screen-space pass.
+ if(uWeather==1.&&(mat==6.||mat==10.||mat==15.||mat==21.||mat==26.||mat==34.)){
+  float wet=smoothstep(.32,.9,gn.y)*(.025+.23*pow(1.-ndv,4.));
+  vec3 r=reflect(-V,n);
+  col=mix(col,mix(horizonLight(r),uZenith,smoothstep(.0,.82,r.y)),wet);
+ }
+ float fog=min(.96,1.-exp(-pow(dist*uFog,1.55)));
+ col=mix(col,horizonLight(-V),fog);
+ if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
  frag=vec4(col,1.);
 }`;
 // Material 44 is an explicitly ordered, single-pane glass surface. Keep the
@@ -569,7 +653,7 @@ void main(){
 // foliage/lighting expressions; omit only unreachable stone, glass and water
 // branches. Vertex UVs used by masonry/reflections are dead on these materials.
 const FOLIAGEVERT=VERT.replace(/ vec3 metric=[\s\S]*?(?= vWorld=w.xyz;)/,' vSurfaceUV=vec2(0.);\n')
- .replace('vReflection=uReflectionVP*w;','vReflection=vec4(0.);')
+ .replace('vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);','vReflection=vec4(0.);')
  .replace('nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz)','mat3(iMatrix)*aNormal');
 const FOLIAGEFRAG=FRAG
  .replace(/^ if\(vMat==8\..*$/gm,'')
@@ -577,7 +661,7 @@ const FOLIAGEFRAG=FRAG
  .replace(/ if\(mat<18\.[\s\S]*?(?= \/\/ Trees46:)/,'')
  .replace(/ if\(mat==8\.\)\{base=texture[\s\S]*?(?= if\(uWeather>\.5)/,'')
  .replace(/ float a=rough\*rough,[\s\S]*?(?= float ao=)/,' vec3 kd=vec3(.96),spec=vec3(0.);\n')
- .replace(/ if\(mat==5\.\)\{vec3 R=[\s\S]*?(?= if\(uWeather>1\.5)/,'');
+ .replace(/ if\(mat==5\.\|\|mat==28\.\)\{[\s\S]*?(?= if\(uWeather>1\.5)/,'');
 // Same ceramic equations, with a compile-time material ID so unreachable branches
 // and their vertex varyings can be removed by the GPU compiler.
 // Ceramic route guarantees material 25 for every original instance.
@@ -616,46 +700,55 @@ void main(){if(vWorld.y<.48)discard;if((vMat==45.||vMat==46.)&&!vegetation46Visi
 const SKYV=`#version 300 es
 precision highp float;out vec2 vUV;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUV=p;gl_Position=vec4(p*2.0-1.0,1.0,1.0);}`;
 const SKYF=`#version 300 es
-precision highp float;in vec2 vUV;uniform mat4 uInvVP;uniform vec3 uEye;uniform vec3 uSun;uniform vec3 uSky;uniform float uDay;uniform float uTime;uniform float uIsolate;uniform float uWeather;uniform float uHDR;out vec4 frag;
-
-vec3 acesInput(vec3 display){
- vec3 y=min(pow(max(display,vec3(0.)),vec3(2.2)),vec3(.995));
- vec3 a=2.51-2.43*y,b=.03-.59*y;
+precision highp float;
+in vec2 vUV;
+uniform mat4 uInvVP;
+uniform vec3 uEye,uFogSky,uZenith,uSunTint;
+uniform float uDay,uTime,uIsolate,uHDR,uCloudCover,uDirect;
+out vec4 frag;
+${horizonGLSL}
+float cloudHash(vec2 cell){
+ uvec2 q=uvec2(ivec2(cell));uint h=q.x*1664525u+q.y*1013904223u;
+ h^=h>>16;h*=2246822519u;h^=h>>13;return float(h&16777215u)/16777216.;
+}
+float cloudNoise(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(cloudHash(i),cloudHash(i+vec2(1,0)),f.x),
+            mix(cloudHash(i+vec2(0,1)),cloudHash(i+1.),f.x),f.y);
+}
+vec3 skyDisplay(vec3 l){l*=1.10;return pow(clamp((l*(2.51*l+.03))/(l*(2.43*l+.59)+.14),0.,1.),vec3(1./2.2));}
+vec3 studioLight(vec3 c){
+ vec3 y=pow(c,vec3(2.2)),a=2.51-2.43*y,b=.03-.59*y;
  return (-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);
 }
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 void main(){
- vec4 w=uInvVP*vec4(vUV*2.-1.,1,1);vec3 d=normalize(w.xyz/w.w-uEye);
- float up=max(0.,d.y),day=clamp(uDay,0.,1.);
- // Keep the geometric horizon at uSky, shared by surface aerial perspective.
- // A gentler low-elevation gradient avoids the broad flat blue-grey band.
- vec3 top=mix(vec3(.026,.055,.104),vec3(.34,.57,.77),day);
- float elevation=1.-exp(-up*3.2);
- vec3 c=mix(uSky,top,elevation);
- // Below the horizon, retain a quiet groundward fade in elevated views.
- c=mix(c,uSky*.96,smoothstep(0.,.45,max(0.,-d.y)));
- float facing=max(0.,dot(d,uSun));
- float sunSide=pow(facing,8.);
- float skyFade=smoothstep(0.,.12,up);
- float warmth=(1.-smoothstep(.30,.75,uSun.y))*day;
- c+=vec3(.065,.031,.009)*sunSide*skyFade*warmth;
- vec2 p=d.xz/max(.12,up)*2.4+vec2(uTime*.002,0);
- // Same three noise octaves as before; density also shapes cloud lighting.
- float density=n(p)*.65+n(p*2.1)*.25+n(p*4.3)*.1;
- float cloud=smoothstep(.55,.83,density)*smoothstep(.025,.24,up);
- vec3 cloudShade=mix(vec3(.105,.135,.19),vec3(.78,.84,.88),day);
- vec3 cloudLight=mix(vec3(.15,.18,.23),vec3(.96,.96,.93),day);
- vec3 cloudColor=mix(cloudShade,cloudLight,clamp((1.-density)*1.25+sunSide*.22,0.,1.));
- c=mix(c,cloudColor,cloud*.67);
- float weatherSun=uWeather==1.?.45:uWeather==2.?.72:1.;
- // Separate a restrained halo from the small bright solar disk.
- float halo=pow(facing,180.)*.12;
- float disk=smoothstep(.99955,.99985,facing)*.55;
- c+=(halo+disk)*vec3(1.,.84,.61)*day*weatherSun*(1.-cloud*.8)*skyFade;
- if(day<.25){vec2 s=d.xz/(.1+up)*190.;float st=step(.996,h(floor(s)))*(1.-smoothstep(.0,.18,length(fract(s)-.5)));c+=st*(1.-day)*smoothstep(0.,.3,up);}
- if(uWeather>.5&&uWeather<2.5)c=mix(c,uSky,.50);
- if(uIsolate>.5)c=mix(vec3(.86,.89,.86),vec3(.97,.98,.96),clamp(vUV.y,0.,1.));
- frag=vec4(uHDR>.5?acesInput(c):c,1);
+ if(uIsolate>.5){
+  vec3 c=mix(vec3(.83,.855,.85),vec3(.95,.96,.955),vUV.y);
+  frag=vec4(uHDR>.5?studioLight(c):c,1.);return;
+ }
+ vec4 w=uInvVP*vec4(vUV*2.-1.,1.,1.);
+ vec3 d=normalize(w.xyz/w.w-uEye);
+ float up=max(0.,d.y),facing=max(0.,dot(d,uSolarDirection));
+ vec3 horizon=horizonLight(d);
+ if(d.y<-.009){frag=vec4(uHDR>.5?horizon:skyDisplay(horizon),1.);return;}
+ vec3 c=mix(horizon,uZenith,1.-exp(-up*3.8));
+ vec2 p=d.xz/(.19+up)*vec2(1.7,2.5)+vec2(uTime*.0018,0.);
+ const mat2 turn=mat2(.80,-.60,.60,.80);
+ float broad=cloudNoise(p);
+ float density=.58*broad+.29*cloudNoise(turn*p*2.12+7.)+.13*cloudNoise(p*4.37-11.);
+ float cloud=smoothstep(.56-.24*uCloudCover,.78-.16*uCloudCover,density)*smoothstep(.012,.16,up);
+ vec3 cloudBase=mix(uZenith,horizon,.54)*mix(1.05,.71,uCloudCover);
+ vec3 cloudRim=mix(horizon,vec3(1.75,1.68,1.53)*uSunTint,uDirect*.69);
+ c=mix(c,mix(cloudRim,cloudBase,smoothstep(.42,.80,density)),cloud*(.76+.20*uCloudCover));
+ // Angular disc and forward scatter both vanish below the geometric horizon.
+ float halo=pow(facing,15.)*.10+pow(facing,340.)*.32;
+ float disc=smoothstep(.99993,.99998,facing)*4.8;
+ c+=uSunTint*(halo+disc)*uDirect*(1.-cloud*.85)*smoothstep(-.009,.012,d.y);
+ if(uDay<.25&&d.y>.04){
+  vec2 grid=d.xz/(.24+up)*210.;float star=step(.994,cloudHash(floor(grid)));
+  c+=vec3(.47,.57,.71)*star*(1.-smoothstep(0.,.17,length(fract(grid)-.5)))*(1.-4.*uDay)*(1.-cloud);
+ }
+ frag=vec4(uHDR>.5?c:skyDisplay(c),1.);
 }`;
 const PARTICLEV=`#version 300 es
 precision highp float;layout(location=0) in vec4 aP;uniform mat4 uVP;uniform vec3 uEye;uniform float uTime;uniform float uWeather;out float vAlpha;void main(){float snow=step(2.5,uWeather);float range=max(170.,uEye.y+70.);vec3 p=vec3(mod(aP.x+uTime*(snow*1.4+2.),650.)-325.+uEye.x,mod(aP.y*range-uTime*mix(55.,6.,snow),range),mod(aP.z,650.)-325.+uEye.z);p.x+=sin(uTime*.7+aP.y*19.)*snow*3.;p.y-=aP.w*mix(5.5,.0,snow);gl_Position=uVP*vec4(p,1);gl_PointSize=clamp(500./length(p-uEye),1.5,4.);vAlpha=mix(.23,.68,snow);}`;
@@ -1228,6 +1321,9 @@ fenceInstancePool239(pass,cached=null){
   this.uniform(p,'uWaterLevel',this.waterLevel||.5);
   this.uniform(p,'uHDR',this.hdr?1:0);
   this.uniform(p,'uFogSky',this.fogSky);
+  this.uniform(p,'uSolarDirection',this.lighting.solar);
+  this.uniform(p,'uHorizonGlow',this.lighting.horizonGlow);
+  this.uniform(p,'uZenith',this.lighting.zenith);
   this.uniform(p,'uAmbientSky',this.ambientSky);
   this.uniform(p,'uAmbientGround',this.ambientGround);
   this.uniform(p,'uSunColor',this.sunColor);
@@ -1567,7 +1663,7 @@ fenceInstancePool239(pass,cached=null){
 
  // Draw far-depth sky after opaque geometry so covered samples reject it,
  // but before transparent glass blends with the background.
- sky(vp,eye,behindOpaque=false){let g=this.gl,p=this.skyProg;g.useProgram(p.p);if(behindOpaque)g.enable(g.DEPTH_TEST);else g.disable(g.DEPTH_TEST);g.depthMask(false);let o={uInvVP:M.inverse(vp),uEye:eye,uSun:this.sun,uSky:this.skyColor,uDay:this.day,uTime:this.state.time,uIsolate:this.state.isolate,uWeather:this.state.weather,uHDR:this.hdr?1:0};for(let[k,v]of Object.entries(o))this.uniform(p,k,v);g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);g.enable(g.DEPTH_TEST);g.depthMask(true)}
+ sky(vp,eye,behindOpaque=false){let g=this.gl,p=this.skyProg;g.useProgram(p.p);if(behindOpaque)g.enable(g.DEPTH_TEST);else g.disable(g.DEPTH_TEST);g.depthMask(false);const l=this.lighting;let o={uInvVP:M.inverse(vp),uEye:eye,uFogSky:l.fogSky,uHorizonGlow:l.horizonGlow,uZenith:l.zenith,uSunTint:l.sunTint,uSolarDirection:l.solar,uDay:l.day,uCloudCover:l.overcast,uDirect:l.direct,uTime:this.state.time,uIsolate:this.state.isolate,uHDR:this.hdr?1:0};for(let[k,v]of Object.entries(o))this.uniform(p,k,v);g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);g.enable(g.DEPTH_TEST);g.depthMask(true)}
  frameAvailable(){
   const g=this.gl,q=this.frameFences||(this.frameFences=[]);
   while(q.length){const status=g.clientWaitSync(q[0],0,0);if(status===g.TIMEOUT_EXPIRED)break;g.deleteSync(q.shift());}
@@ -1622,26 +1718,28 @@ fenceInstancePool239(pass,cached=null){
   return{mainVP,refVP,waterLevel,scissor,footprintPlanes,target:{w:target.w,h:target.h}};
  }
  frameMatrices(camera,state){
-  const angle=(state.hour-6)/12*Math.PI,sun=M.norm([Math.cos(angle),Math.max(.23,Math.sin(angle)),.30]);
-  let proj=M.perspective(camera.fov||.80,this.aspect,M.clamp(Math.hypot(...M.sub(camera.eye,camera.target))*.012,.15,18),Math.max(6500,Math.hypot(...M.sub(camera.eye,camera.target))*2.3));proj[8]=camera.offsetX||0;proj[9]=-(camera.offsetY||0);
+  const last=this.lighting;
+  const lighting=last&&last.hour===state.hour&&last.season===state.season&&last.weather===state.weather&&
+   last.isolate===state.isolate&&last.grade===state.daylightGrade?last:campusLight(state);
+  const sun=lighting.sun;
+  const range=Math.hypot(...M.sub(camera.eye,camera.target));
+  let proj=M.perspective(camera.fov||.80,this.aspect,M.clamp(range*.012,.15,18),Math.max(6500,range*2.3));proj[8]=camera.offsetX||0;proj[9]=-(camera.offsetY||0);
   const vp=M.multiply(proj,M.lookAt(camera.eye,camera.target,camera.up||[0,1,0]));
-  const radius=M.clamp(Math.hypot(...M.sub(camera.eye,camera.target))*.73,95,1550),tc=[camera.target[0],0,camera.target[2]],shadowChanged=!this.shadowCenter||Math.hypot(tc[0]-this.shadowCenter[0],tc[2]-this.shadowCenter[2])>4||Math.abs(radius-(this.shadowRadius||0))>3;
+  const radius=M.clamp(range*.73,95,1550),tc=[camera.target[0],0,camera.target[2]],shadowChanged=!this.shadowCenter||Math.hypot(tc[0]-this.shadowCenter[0],tc[2]-this.shadowCenter[2])>4||Math.abs(radius-(this.shadowRadius||0))>3;
   const shadowCenter=shadowChanged?tc:this.shadowCenter,shadowRadius=shadowChanged?radius:this.shadowRadius;
   const lightView=M.lookAt(M.add(shadowCenter,M.mul(sun,2300)),shadowCenter),lightTexel=2*shadowRadius/this.shadowSize;
   lightView[12]=Math.round(lightView[12]/lightTexel)*lightTexel;lightView[13]=Math.round(lightView[13]/lightTexel)*lightTexel;
-  return{sun,projection:proj,vp,shadowChanged,shadowCenter,shadowRadius,lightVP:M.multiply(M.ortho(-shadowRadius,shadowRadius,-shadowRadius,shadowRadius,10,5100),lightView)};
+  return{sun,lighting,projection:proj,vp,shadowChanged,shadowCenter,shadowRadius,lightVP:M.multiply(M.ortho(-shadowRadius,shadowRadius,-shadowRadius,shadowRadius,10,5100),lightView)};
  }
- render(camera,state){this.cancelInitialVisibility(false);this.state=state;this.camera=camera;const frame=this.frameMatrices(camera,state);let g=this.gl;this.day=M.clamp(Math.sin((state.hour-5.5)/14*Math.PI)*1.22,0,1);this.sun=frame.sun;this.skyColor=M.lerp([.045,.075,.12],[.79,.84,.87],this.day);if(state.weather===1||state.weather===2)this.skyColor=M.lerp(this.skyColor,[.55,.62,.64],.4);this.fog=Y.Atmosphere.fog(state,camera);
- // Directional sky light and warm ground bounce share one hemisphere model.
- this.ambientSky=M.lerp([.035,.049,.085],[.33,.365,.40],this.day);
- this.ambientGround=M.lerp([.018,.022,.032],[.13,.12,.096],this.day);
- this.sunColor=M.mul(M.lerp([.13,.23,.46],[3.05,2.93,2.70],this.day),state.weather===1?.45:state.weather===2?.72:1);
- this.daylightGrade=applyDaylightGrade(state,this.day,this.ambientSky,this.ambientGround,this.sunColor);
- this.fogSky=this.skyColor.map(c=>{const y=Math.min(Math.max(c,0)**2.2,.995),a=2.51-2.43*y,b=.03-.59*y;return(-b+Math.sqrt(b*b+.56*y*a))/(2*a*1.10);});
+ render(camera,state){this.cancelInitialVisibility(false);this.state=state;this.camera=camera;const frame=this.frameMatrices(camera,state);const g=this.gl,light=frame.lighting;
+ if(!this.lighting||this.lighting.hour!==light.hour||this.lighting.season!==light.season)this.shadowDirty=true;
+ this.lighting=light;this.day=light.day;this.sun=frame.sun;this.skyColor=light.skyColor;
+ this.ambientSky=light.ambientSky;this.ambientGround=light.ambientGround;this.sunColor=light.sunColor;
+ this.daylightGrade=light.shape;this.fogSky=light.fogSky;this.fog=Y.Atmosphere.fog(state,camera);
  const proj=frame.projection;this.projection=proj;this.vp=frame.vp;if(frame.shadowChanged){this.shadowDirty=true;this.shadowCenter=frame.shadowCenter;this.shadowRadius=frame.shadowRadius;}this.lightVP=frame.lightVP;const mainVisible=this.visibleScene(this.vp,0);const reflection=this.reflectionView(mainVisible,camera,state,proj);this.waterLevel=reflection.waterLevel;const refEye=reflection.eye,nextRefVP=reflection.vp;if(!this.refVP)this.refVP=nextRefVP;g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.disable(g.CULL_FACE);g.disable(g.BLEND);
  this.people?.prepare(this.vp,nextRefVP,this.state);
  if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDirty=false}
- let cameraRange=Math.hypot(...M.sub(camera.eye,camera.target)),lakeCenter=Y.DATA.toWorld([547,238]),nearLake=Math.hypot(camera.target[0]-lakeCenter[0],camera.target[2]-lakeCenter[1])<330;
+
  let reflectKey=[...camera.eye,...camera.target,camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade].join(",");if(mainVisible.hasWater&&(reflectKey!==this.lastReflectKey||this.frame++%3===0||this.lastReflection<0)){this.lastReflectKey=reflectKey;this.refVP=nextRefVP;let t=this.reflectTarget;g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);const descriptor=this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state),scissor=descriptor.scissor;this.reflectionCullRect=scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}try{g.clear(g.DEPTH_BUFFER_BIT);if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);this.draw(this.main,this.refVP,refEye,3);}finally{this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;if(scissor)g.disable(g.SCISSOR_TEST);}
  // Reflection color is sampled later; its depth renderbuffer is only a pass-local
  // visibility aid and is cleared before every subsequent reflection render.
@@ -1662,7 +1760,7 @@ fenceInstancePool239(pass,cached=null){
   return pixel[0]+pixel[1]*256+pixel[2]*65536;
  }
 
- project(p){let q=M.apply(this.vp,[...p,1]);return{x:(q[0]/q[3]+1)*.5*this.canvas.clientWidth,y:(1-q[1]/q[3])*.5*this.canvas.clientHeight,visible:q[3]>0&&q[2]/q[3]<1}}
+ project(p,width=this.canvas.clientWidth,height=this.canvas.clientHeight){let q=M.apply(this.vp,[...p,1]);return{x:(q[0]/q[3]+1)*.5*width,y:(1-q[1]/q[3])*.5*height,visible:q[3]>0&&q[2]/q[3]<1}}
 }
 Engine.normalProjectionFormat54=1;
 Engine.normalTransformFormat194=2;
