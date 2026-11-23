@@ -130,3 +130,31 @@ test('cache keys include the source transform and target size; partial ranges re
  assert.equal(use.removed,4500);assert.deepEqual(Array.from(use.kept,r=>Array.from(r)),[[6000,1500]]);
  spans.worldRanges[0][1]=3000;assert.equal(coverage.ranges(mask,m,spans,[[1500,6000]],new Float64Array(4)),null);
 });
+
+test('only certified static geometry is rejected at the water plane or outside the camera',()=>{
+ const planes=[[1,0,0,5]];
+ let selected=0;
+ const runtime=vm.createContext({YY:{M:{frustum:()=>planes},Visibility:{
+  select(){selected++;return {count:0,culled:0};}
+ }}});
+ vm.runInContext(fs.readFileSync('app/src/engine.js','utf8'),runtime);
+ const engine=Object.assign(Object.create(runtime.YY.Engine.prototype),{
+  reflectionPlanes:()=>planes,groupDraws:()=>({})
+ });
+ function reachesSelector({slot=3,x=0,y=0,animate=0,explode=0,alternative=false,box=true}={}){
+  const data=new Float32Array(28);
+  data.set([1,0,0,0,0,1,0,0,0,0,1,0,x,y,0,1]);data[22]=animate;
+  const b={data,count:1,spatial:new Float32Array([x,y,0,999,0]),resource:{waterLocalBox:box?[0,0,0,1,.01,1]:null},lodViews:alternative?[{}]:null};
+  engine.buckets=new Map([['pavement',b]]);engine.qualityPreset=alternative?'medium':'high';
+  selected=0;
+  engine.buildVisiblePlan({vp,slot,waterLevel:.5,state:{bucketSpatialIndex:false,explode},reflection:{}},{},true).next();
+  return selected!==0;
+ }
+ assert.equal(reachesSelector(),false);
+ assert.equal(reachesSelector({slot:2}),false);
+ assert.equal(reachesSelector({y:.37}),true); // The padded box straddles the clip plane.
+ assert.equal(reachesSelector({slot:0}),true);
+ assert.equal(reachesSelector({slot:0,x:-9,y:3}),false);
+ assert.equal(reachesSelector({slot:0,x:-5.9,y:3}),true);
+ for(const uncertain of [{animate:1},{explode:1},{alternative:true},{box:false}])assert.equal(reachesSelector(uncertain),true);
+});

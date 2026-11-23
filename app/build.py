@@ -110,14 +110,19 @@ if not package_text.startswith('YY.SCENE_PACKAGE46=') or not package_text.endswi
 if json.loads(package_text[len('YY.SCENE_PACKAGE46='):-1]) != {'base': 'assets/runtime-v46/scene/', **scene_manifest}:
     raise SystemExit('Scene package/manifest mismatch; incomplete codec import or bake')
 codec_files = codec_assets(scene_manifest, R / 'assets/runtime-v46/scene')
+base_manifest = scene_manifest
+scene_dir = R / 'assets/runtime-v46/scene'
+canopy = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-canopy-cache.cjs')], text=True))
+scene_manifest = json.loads((scene_dir / 'canopy-effective.json').read_text())
+
 # Audit existing range bytes at build time; no browser or scene regeneration.
-pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R)],
+pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R), str(R / 'data/pick-cull-profile.json'), str(scene_dir / 'canopy-effective.json')],
                            check=True, capture_output=True, text=True).stdout.strip()
 json.loads(pick_cull)
 
 
 # File-origin images need data URLs for WebGL. HTTP uses the original files.
-manifest = json.loads((R / 'assets/runtime-v46/scene/manifest.json').read_text())
+manifest = scene_manifest
 texture_data = {'materials': 'data:image/jpeg;base64,' + base64.b64encode((R / 'assets/materials-display.jpg').read_bytes()).decode(), 'atlas': 'data:image/png;base64,' + base64.b64encode((R / 'assets/runtime-v46/scene' / manifest['atlas']).read_bytes()).decode()}
 appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
                     'surfaceRelief': 'assets/appearance/surface-relief.webp',
@@ -138,12 +143,13 @@ if destination.parent.exists():
 destination.mkdir(parents=True, exist_ok=True)
 asset_manifest = json.loads((R / 'assets-manifest.json').read_text())
 scene_prefix = 'app/assets/runtime-v46/scene/'
+pinned = {row['path'][len(scene_prefix):]: row['sha256'] for row in asset_manifest['files'] if row['path'].startswith(scene_prefix)}
+pinned[canopy['file']] = canopy['sha256']
 scene_transport = build_startup_packs(
     scene_manifest, R / 'assets/runtime-v46/scene',
     destination / 'runtime/scene',
-    {row['path'][len(scene_prefix):]: row['sha256']
-     for row in asset_manifest['files'] if row['path'].startswith(scene_prefix)},
-    derived=approved_startup_codecs(scene_manifest, R / 'assets/runtime-v46/scene',
+    pinned,
+    derived=approved_startup_codecs(base_manifest, R / 'assets/runtime-v46/scene',
                                   R / 'data/startup-codec-v1.json', R.parent / 'scripts/build-startup-codec.cjs'))
 page = (R / 'index.html').read_text()
 runtime_script_pattern = r'<script(?: data-runtime-only)? src="([^"]+)"></script>'
@@ -181,8 +187,11 @@ for file in scripts:
         source = 'YY.ASSETS=' + json.dumps({'externalMaps': True, 'periphery': {}, 'mapLinks': {mode: link[1] for mode, link in MAP_LINKS.items()}}, separators=(',', ':')) + ';'
     if file == 'src/reference-gallery.js':
         source = 'YY.REFERENCE_GALLERY={images:{},places:{}};'
+    if file == 'assets/runtime-v46/scene/canopy-layout.js':
+        source = 'YY.CanopySurvey.survey=' + (R / 'data/campus-canopy.json').read_text().strip() + ';'
     if file == 'src/scene-package46.js':
-        projected = runtime_scene_package(source, scene_transport)
+        effective = 'YY.SCENE_PACKAGE46=' + json.dumps({'base': 'assets/runtime-v46/scene/', **scene_manifest}, ensure_ascii=False, separators=(',', ':')) + ';'
+        projected = runtime_scene_package(effective, scene_transport)
         # Apply the release path rewrite to the payload before emitting its file.
         payload = projected[len('YY.SCENE_PACKAGE46='):-1].replace('assets/runtime-v46/', 'assets/runtime/')
         source = emit_runtime_payload('YY.PICK_RANGE_CULL', pick_cull.replace('assets/runtime-v46/', 'assets/runtime/')) + '\n' + emit_runtime_payload('YY.SCENE_PACKAGE46', payload) + '\ndelete globalThis.__PKU_RUNTIME_DATA;'
@@ -199,8 +208,18 @@ style_name = 'style-' + hashlib.sha256(style).hexdigest()[:16] + '.css'
 gallery = {'images': {}, 'places': {}}
 # Provider map mosaics and development photos are not release assets.
 paths = {'assets/materials-display.jpg', texture_file, 'assets/brand/ink-swallow.png', *appearance_files.values()}
-manifest = json.loads((R / 'assets/runtime-v46/scene/manifest.json').read_text())
-scene_paths = [manifest['atlas'], 'manifest.json', 'bucket-hashes.json'] + codec_files
+manifest = scene_manifest
+scene_paths = [manifest['atlas']] + codec_files
+scene_out = destination / 'runtime/scene'
+(scene_out / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, separators=(',', ':')))
+audit_rows = json.loads((scene_dir / 'bucket-hashes.json').read_text())
+if len(audit_rows) != len(manifest['buckets']):
+    raise ValueError('Mismatched scene audit length')
+for row, bucket in zip(audit_rows, manifest['buckets']):
+    if row['key'] != bucket['key']:
+        raise ValueError('Mismatched scene audit record')
+    row['dataHash'] = bucket['dataHash']
+(scene_out / 'bucket-hashes.json').write_text(json.dumps(audit_rows, separators=(',', ':')))
 for chunk in manifest['chunks']:
     scene_paths.extend([chunk['file'], chunk['fallback']])
 paths.update('assets/runtime-v46/scene/' + file for file in scene_paths)
@@ -222,7 +241,7 @@ page = page.replace('src/assets/', 'assets/')
 (R.parent / 'dist/.nojekyll').touch()
 for notice in ('LICENSE', 'DATA_LICENSE.md'):
     shutil.copy2(R.parent / notice, destination.parent / notice)
-summary = {'version': (R.parent / 'VERSION').read_text().strip(), 'htmlBytes': len(page.encode()), 'scriptBytes': len(bundle.encode()) + sum(item['bytes'] for item in runtime_data), 'runtimeData': runtime_data, 'sceneCompressedBytes': manifest['packedStats']['compressedBytes'], 'sceneSourceHash': manifest['sourceHash'], 'images': len(gallery['images']), 'copiedAssets': len(paths), 'bundle': bundle_name}
+summary = {'version': (R.parent / 'VERSION').read_text().strip(), 'htmlBytes': len(page.encode()), 'scriptBytes': len(bundle.encode()) + sum(item['bytes'] for item in runtime_data), 'runtimeData': runtime_data, 'sceneCompressedBytes': manifest['packedStats']['compressedBytes'], 'sceneSourceHash': manifest['sourceHash'], 'images': len(gallery['images']), 'copiedAssets': len(paths) + 2, 'bundle': bundle_name}
 summary['sceneTransport'] = {'parts': len(scene_transport['parts']), 'bytes': sum(part['bytes'] for part in scene_transport['parts']), 'maxPartBytes': max(part['bytes'] for part in scene_transport['parts'])}
 (destination / 'build-manifest.json').write_text(json.dumps(summary, indent=2))
 print('Built fast page:', json.dumps(summary))

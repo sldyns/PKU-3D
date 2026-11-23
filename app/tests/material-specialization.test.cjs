@@ -51,3 +51,18 @@ test('ground and ordinary switches independently preserve draw order and all six
  }
  for(const pass of [1,2])assert.deepEqual(draw(pass,true,true).drawn,Array(7).fill(pass===1?'main':'shadow'));
 });
+
+test('discard-free main shading requires actual opaque values in every instance',()=>{
+ const opaque=bucket(21,2);
+ assert.equal(opaque.primaryOpaque,true);
+ for(const mat of [4,8,16,44,45,46,47,NaN]){
+  opaque.data[48]=mat;P.compileBucket.call(Object.create(P),opaque,{});
+  assert.equal(opaque.primaryOpaque,false);
+ }
+ const e=Object.assign(Object.create(P),{gl:{isContextLost:()=>false,getExtension:()=>null},program(v,f){return{p:{},v,f}}});
+ e.compilePrograms();
+ for(const program of [e.primaryStone,e.primaryMapped,e.primaryGround,e.primaryOpaque]){
+  assert.doesNotMatch(program.f,/\bdiscard;/);assert.match(program.f,/float shadow\(/);
+ }
+ assert.match(e.main.f,/\bdiscard;/);assert.match(e.foliage.f,/\bdiscard;/);
+});

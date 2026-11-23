@@ -196,3 +196,9 @@ The original frozen bundle and machine-specific measurement harness are not dist
 | Repeated mesh positions and large ceramic-tile indexing | Insufficient supported reuse to justify implementation. |
 
 These investigations are not delivered optimizations. Detailed chronological reports and intermediate captures remain local. New candidates need a substantive change or new evidence before further testing.
+
+### Surveyed canopy and lake rendering
+
+The canopy supplement patches instance records and their visibility bounds. Its startup pack shares the existing meshes, texture assets, detail levels and decoder workers. The original source builder uses the same fit as the prebuilt path.
+
+Opaque main-view shaders keep the full lighting equations and use material values verified from the published instance records. Visibility planning can reject a static transformed mesh box when it lies wholly beyond a view plane or below the active shadow or reflection clip height. The box includes floating-point padding. Moving geometry, exploded views and alternate detail levels retain their original visibility tests. Keep per-view submission counts separate from frame rate when comparing a denser scene against the previous version.

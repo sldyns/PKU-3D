@@ -120,3 +120,13 @@ PKU-3D 使用公开地图、影像和照片建立展示模型。可辨细节的�
 | 982 | 承泽园 · 未核名建筑 06 |
 | 983 | 承泽园发树楼 |
 | 1134 | 绣花楼 |
+
+## Weiming Lake and the campus groves
+
+The lake bookmark places the eye above the mapped northern footpath and looks across the island toward Boya Tower. The viewpoint uses the model terrain and a chosen field of view. The footage constrains visible shoreline, vegetation and skyline relationships. The original camera calibration, individual tree species and terrain profile below the tower remain uncertain.
+
+The water field stores shoreline distance and the length of uninterrupted water in the modeled wind direction. Islands and the bridge channel interrupt that length. The existing normal maps and planar reflection sample this sheltered wave field throughout the day. Wind strength remains an artistic model.
+
+## Reproducing the canopy survey
+
+The source is the public CHMv2 tile `1321001032`. From its native EPSG:3857 grid, extract band 1 with GDAL window `-srcwin 25872 21646 2014 2810` and preserve its geotransform and byte samples. Run `python app/tools/build-canopy-survey.py campus-window.tif app/data/campus-canopy.json` with NumPy, SciPy, Shapely, rasterio and pyproj. The script checks the decoded input hash and transform. The normal build bakes the fitted instance chunk, its file-origin fallback, the effective manifest, startup packs and picking descriptor using the installed original scene assets. [Source tile](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321001032.tif) · [Acquisition footprints](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1321001032.geojson)

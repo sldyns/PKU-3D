@@ -11,7 +11,8 @@ function fixture(width=1440){
  c.Y=c.YY;c.engine={software:false,shadowDirty:false,frameAvailable:()=>available,render:view=>rendered.push({...view})};vm.createContext(c);
  const helpers=source.indexOf('/* Time-based orbit transitions.'),viewer=source.indexOf('/* Campus viewer */',helpers);
  assert(helpers>=0&&viewer>helpers,'production camera helper boundary');vm.runInContext(source.slice(helpers,viewer),c);
- for(const name of ['panelLayoutOffset','finishPanelOffset','camera']){const line=source.split('\n').find(s=>s.startsWith('function '+name+'('));assert(line,'production '+name);vm.runInContext(line,c);}
+ for(const name of ['panelLayoutOffset','finishPanelOffset']){const line=source.split('\n').find(s=>s.startsWith('function '+name+'('));assert(line,'production '+name);vm.runInContext(line,c);}
+ vm.runInContext(source.slice(source.indexOf('function camera(){'),source.indexOf('function el(tag)')),c);
  c.panelOffset=new c.YY.PanelOffset(c.panelLayoutOffset());c.browseCamera=new c.YY.BrowseCamera(c.orbit,{clock:()=>now,immediate:()=>c.browseMotion.matches});
  const start=source.indexOf('function tick(now){'),end=source.indexOf('\nasync function loadRenderResources',start);
  assert(start>=0&&end>start,'production tick boundary');vm.runInContext(source.slice(start,end),c);

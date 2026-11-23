@@ -214,3 +214,8 @@ node_modules/
 !/app/tests/high-cpu-preference.test.cjs
 
 !/app/tests/scenic-atlas.test.cjs
+
+!/app/tools/build-canopy-survey.py
+!/app/tools/bake-canopy-cache.cjs
+!/app/data/campus-canopy.json
+!/app/tests/canopy-survey.test.cjs

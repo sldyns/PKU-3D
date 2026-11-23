@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert/strict'),test=require('node:test');
 const appRoot=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
-const programNames=['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post'];
+const programNames=['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post'];
 function assertProgramOrder(q,people=false){const names=people?[...programNames,'peopleShadow']:programNames;assert.deepEqual(names.map(name=>q.e[name].p),q.programs);}
 function setup(fail=null){
  const ctx=vm.createContext({YY:{}});vm.runInContext(fs.readFileSync(path.join(appRoot,'src/math.js'),'utf8'),ctx);for(const n of ['engine.js','pedestrians-v46.js'])vm.runInContext(fs.readFileSync(path.join(appRoot,'src',n),'utf8'),ctx);

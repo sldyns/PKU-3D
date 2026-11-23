@@ -1,0 +1,59 @@
+/* A separate instance cache fits mature grove structure to satellite canopy heights.
+   Each new group reuses the complete wood, light and shade meshes of a local tree. */
+(function(Y){'use strict';
+function layout(survey,trees,elevation){
+ const byId=new Map(trees.map(t=>[t.id,t])),fits=new Map();
+ function original(id){const t=byId.get(id);if(!t||!(t.height>0))throw Error('Unknown canopy template');let f=fits.get(id);if(!f){f={source:t,height:t.height,extra:[]};fits.set(id,f);}return f;}
+ for(const [id,quarters] of survey.heights)original(id).height=quarters/4;
+ const added=survey.crowns.map(([template,x,z,quarters],i)=>{
+  const f=original(template),height=quarters/4,id=850000+i;
+  if(byId.has(id))throw Error('Canopy identifier collision');
+  const t={id,point:[x,z],height,type:f.source.type,crownRadius:(f.source.crownRadius??f.source.height*.5)*height/f.source.height,trunkRadius:(f.source.trunkRadius||f.source.height*.027)*height/f.source.height,
+   zone:'canopy-survey',zoneLabel:'卫星树冠覆盖区',basis:'2019 年卫星树冠高度推断的冠群，树干位置与树种为景观近似'};
+  f.extra.push({id,x,y:elevation(x,z),z,height});return t;
+ });
+ const adjusted=trees.map(t=>{const f=fits.get(t.id);if(!f||f.height===t.height)return t;const scale=f.height/t.height;return {...t,height:f.height,crownRadius:(t.crownRadius??t.height*.5)*scale,trunkRadius:(t.trunkRadius||t.height*.027)*scale,basis:'原有树带落点，冠层高度参考 2019 年卫星估计；单株树高与树种为景观近似'};});
+ return {fits,trees:adjusted.concat(added)};
+}
+function fitBucket(plan,key,data,spatial){
+ if(!plan||!key.startsWith('tree46-'))return null;
+ let extra=0,changed=false;for(let i=0;i<data.length;i+=28){const fit=plan.fits.get(data[i+21]);if(fit){extra+=fit.extra.length;changed=changed||fit.height!==fit.source.height||fit.extra.length>0;}}
+ if(!changed)return null;
+ const count=data.length/28,instances=new Float32Array((count+extra)*28),bounds=new Float32Array((count+extra)*5);instances.set(data);bounds.set(spatial);
+ let tail=count;
+ function write(index,at,scale,x,y,z,id){
+  const src=index*28,dst=at*28,s=index*5,b=at*5;
+  if(index!==at)instances.set(data.subarray(src,src+28),dst);
+  for(let col=0;col<12;col++)instances[dst+col]=data[src+col]*scale;
+  instances[dst+12]=x;instances[dst+13]=y;instances[dst+14]=z;instances[dst+21]=id;
+  for(let j=0;j<3;j++)bounds[b+j]=instances[dst+12+j]+(spatial[s+j]-data[src+12+j])*scale;
+  // Visibility.prepare adds a fixed wind allowance after transforming the box.
+  bounds[b+3]=(spatial[s+3]-1.2)*scale+1.201;bounds[b+4]=spatial[s+4]*scale;
+ }
+ for(let i=0;i<count;i++){const at=i*28,id=data[at+21],f=plan.fits.get(id);if(!f)continue;
+  if(f.height!==f.source.height)write(i,i,f.height/f.source.height,data[at+12],data[at+13],data[at+14],id);
+  for(const t of f.extra)write(i,tail++,t.height/f.source.height,t.x,t.y,t.z,t.id);
+ }
+ return {data:instances,spatial:bounds,count:tail};
+}
+function applyPackage(base,patch,survey,elevation){
+ if(base.canopySource===patch.sourceHash)return base;
+ if(base.sourceHash!==patch.parent||patch.chunkIndex!==base.chunks.length)throw Error('Canopy cache does not match the campus scene');
+ const plan=layout(survey,base.campus.trees,elevation),buckets=base.buckets.slice();
+ for(const [i,record] of patch.buckets){if(buckets[i].key!==record.key)throw Error('Canopy cache bucket mismatch');buckets[i]={...buckets[i],...record};}
+ return {...base,sourceHash:patch.sourceHash,canopySource:patch.sourceHash,buckets,chunks:[...base.chunks,patch.chunk],campus:{...base.campus,trees:plan.trees,treeCount:plan.trees.length},stats:{instances:base.stats.instances+patch.instances,triangles:base.stats.triangles+patch.triangles},packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunk.bytes}};
+}
+function buildFallback(engine,build){
+ if(!Y.CanopySurvey.survey)return build(engine);
+ // The source builder supplies the same original tree list as the frozen base.
+ // Collect once, then publish the fitted instances in the normal upload pass.
+ const upload=engine.upload,own=Object.hasOwn(engine,'upload');let campus;
+ engine.upload=()=>{};
+ try{campus=build(engine);}finally{if(own)engine.upload=upload;else delete engine.upload;}
+ const plan=layout(Y.CanopySurvey.survey,campus.trees,Y.Landscape42.elevation);
+ engine.canopyPlan=plan;
+ try{upload.call(engine);}finally{delete engine.canopyPlan;}
+ return {...campus,trees:plan.trees,treeCount:plan.trees.length};
+}
+Y.CanopySurvey={layout,fitBucket,applyPackage,buildFallback};
+})(YY);
