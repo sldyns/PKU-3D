@@ -95,7 +95,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
  }
 }
 // Rain response distinguishes porous surfaces, foliage, glass and metal.
-// Exposure uses surface orientation only; it does not imply surveyed shelter.
+// The caller blends this orientation response with the model-derived shelter.
 void campusRainResponse(float mat,float upward,inout vec3 base,inout float rough){
  if(mat==4.)return;
  if(mat==3.||mat==16.||mat==45.||mat==46.){base*=.94;rough*=.80;return;}

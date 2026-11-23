@@ -8,6 +8,8 @@ When redistributing the database or an adapted database, follow ODbL's attributi
 
 The [MIT License](LICENSE) covers the project's software and original documentation. It does not replace database licensing or grant rights in third-party imagery, photographs, videos, trademarks, or architectural and artistic works depicted by the model. Public availability of a source is not permission to redistribute it. See [Sources](docs/SOURCES.md) and [Licensing notes](docs/LICENSING.md).
 
+The campus shelter raster in `app/assets/appearance/campus-shelter.png` is generated from the campus scene, including its OSM-derived architecture. Campus renders and reuse of this raster carry the database credit above.
+
 ## Geographic horizon
 
 The regional skyline is a derived product of Copernicus GLO-90. The following notice and the obligations in Article 6 apply to onward distribution of the derived profile. [Copernicus DEM licence, WorldDEM-90 section](https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf)

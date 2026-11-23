@@ -372,6 +372,300 @@ function campusLight(state){
   overcast,direct,skyColor,zenith:sceneRadiance(zenith),fogSky:sceneRadiance(skyColor),
   horizonGlow,sunTint,sunColor,ambientSky:skyFill,ambientGround:groundFill,shape};
 }
+// A reflection is sampled only by visible water. Preserve the disjoint support
+// of individual water triangles instead of filling the land between ponds.
+const ReflectionCoverage=(()=>{
+ const step=26,columns=96,rows=64,epsilon=2**-23;
+ function patches(xz,indices){
+  const count=indices?indices.length:xz.length/2;
+  if(!count||count%3)return null;
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+  for(let i=0;i<xz.length;i+=2){
+   x0=Math.min(x0,xz[i]);x1=Math.max(x1,xz[i]);z0=Math.min(z0,xz[i+1]);z1=Math.max(z1,xz[i+1]);
+  }
+  if(!(x1>x0&&z1>z0)||![x0,x1,z0,z1].every(Number.isFinite))return null;
+  const nx=Math.min(32,Math.ceil((x1-x0)/step)),nz=Math.min(32,Math.ceil((z1-z0)/step));
+  const sx=(x1-x0)/nx,sz=(z1-z0)/nz,used=new Uint8Array(nx*nz);
+  for(let i=0;i<count;i+=3){
+   const a=2*(indices?indices[i]:i),b=2*(indices?indices[i+1]:i+1),c=2*(indices?indices[i+2]:i+2);
+   if(a+1>=xz.length||b+1>=xz.length||c+1>=xz.length)return null;
+   const ax=xz[a],az=xz[a+1],bx=xz[b],bz=xz[b+1],cx=xz[c],cz=xz[c+1];
+   const xmin=Math.max(0,Math.floor((Math.min(ax,bx,cx)-x0)/sx)-1),xmax=Math.min(nx-1,Math.floor((Math.max(ax,bx,cx)-x0)/sx)+1);
+   const zmin=Math.max(0,Math.floor((Math.min(az,bz,cz)-z0)/sz)-1),zmax=Math.min(nz-1,Math.floor((Math.max(az,bz,cz)-z0)/sz)+1);
+   // A separating edge must exclude the whole slightly enlarged cell.
+   const winding=(bx-ax)*(cz-az)-(bz-az)*(cx-ax),sign=winding>=0?1:-1;
+   const edges=[[ax,az,bx,bz],[bx,bz,cx,cz],[cx,cz,ax,az]].map(([x,z,X,Z])=>{
+    const dx=-(Z-z)*sign,dz=(X-x)*sign;
+    return [dx,dz,-dx*x-dz*z+Math.abs(dx)*(sx*.5+.01)+Math.abs(dz)*(sz*.5+.01)];
+   });
+   for(let z=zmin;z<=zmax;z++)for(let x=xmin;x<=xmax;x++){
+    const idx=z*nx+x;if(used[idx])continue;
+    const px=x0+(x+.5)*sx,pz=z0+(z+.5)*sz;
+    if(edges.every(edge=>edge[0]*px+edge[1]*pz+edge[2]>=-.00001))used[idx]=1;
+   }
+  }
+  const result=[];
+  for(let z=0;z<nz;z++)for(let x=0;x<nx;){
+   if(!used[z*nx+x]){x++;continue;}
+   const first=x;do{x++;}while(x<nx&&x-first<4&&used[z*nx+x]);
+   result.push([x0+first*sx,z0+z*sz,x0+x*sx,z0+(z+1)*sz]);
+  }
+  return result.length?result:null;
+ }
+ function publish(resource,vertices,indices){
+  if(!resource.waterBounds)return;
+  if(vertices){
+   resource.waterXZ=null;
+   if(resource.reflectionFootprint){
+    const xz=new Float32Array(vertices.length/4);
+    for(let i=0;i<vertices.length;i+=8){xz[i/4]=vertices[i];xz[i/4+1]=vertices[i+2];}
+    resource.waterXZ=xz;
+   }
+  }
+  if(indices)resource.waterIndices=indices.slice();
+  resource.waterPatches=null;
+  if(resource.waterXZ&&(!(resource.page208?resource.originalIndexed208:resource.indexType)||resource.waterIndices))
+   resource.waterPatches=patches(resource.waterXZ,resource.waterIndices);
+ }
+ // Matrices on a horizontal plane map (world x,z,1) to (clip x,y,w).
+ function plane(m,y){return [m[0],m[8],m[4]*y+m[12],m[1],m[9],m[5]*y+m[13],m[3],m[11],m[7]*y+m[15]];}
+ function transfer(main,mirror,y){
+  const [a,b,c,d,e,f,g,h,i]=plane(main,y),r=plane(mirror,y);
+  const adj=[e*i-f*h,c*h-b*i,b*f-c*e,f*g-d*i,a*i-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d];
+  const det=a*adj[0]+b*adj[3]+c*adj[6],scale=Math.max(...plane(main,y).map(Math.abs));
+  if(!Number.isFinite(det)||Math.abs(det)<=1e-13*Math.max(1,scale**3))return null;
+  // Keep the adjugate's common scale. Each resulting coefficient is affine
+  // in y, including between the two outward-rounded water heights.
+  return r.map((_,n)=>{const row=n-n%3,k=n%3;return r[row]*adj[k]+r[row+1]*adj[3+k]+r[row+2]*adj[6+k];});
+ }
+ function worldPieces(b){
+  const r=b.resource,m=b.data,s=r?.reflectionFootprint;
+  if(!s||!m||b.count!==1||b.uniformMaterial!==4||m.length!==28||m[22]!==0||
+     m[1]||m[9]||m[3]||m[7]||m[11]||m[15]!==1||!Number.isFinite(s.y))return null;
+  let saved=b.waterPieceCache;
+  if(saved&&saved.source===s&&saved.patches===r.waterPatches&&saved.matrix.every((v,k)=>v===m[k]))return saved;
+  if(!m.every(Number.isFinite))return null;
+  let pieces=r.waterPatches;
+  if(!pieces){
+   if(!s.polygon?.length)return null;
+   const xs=s.polygon.map(p=>p[0]),zs=s.polygon.map(p=>p[1]);
+   pieces=[[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]];
+  }
+  const y=m[5]*s.y+m[13],padY=.05+32*epsilon*(Math.abs(m[5]*s.y)+Math.abs(m[13])+1),rects=[];
+  for(const [x0,z0,x1,z1] of pieces){
+   const x=(x0+x1)*.5,z=(z0+z1)*.5,ex=(x1-x0)*.5,ez=(z1-z0)*.5;
+   const X=m[0]*x+m[8]*z+m[4]*s.y+m[12],Z=m[2]*x+m[10]*z+m[6]*s.y+m[14];
+   const px=.05+32*epsilon*(Math.abs(m[0])*(Math.abs(x)+ex)+Math.abs(m[8])*(Math.abs(z)+ez)+Math.abs(m[4]*s.y)+Math.abs(m[12])+1);
+   const pz=.05+32*epsilon*(Math.abs(m[2])*(Math.abs(x)+ex)+Math.abs(m[10])*(Math.abs(z)+ez)+Math.abs(m[6]*s.y)+Math.abs(m[14])+1);
+   rects.push([X,y,Z,Math.abs(m[0])*ex+Math.abs(m[8])*ez+px,padY,Math.abs(m[2])*ex+Math.abs(m[10])*ez+pz]);
+  }
+  if(!rects.every(r=>r.every(Number.isFinite)))return null;
+  saved={source:s,patches:r.waterPatches,matrix:m.slice(0,16),rects,y,padY};b.waterPieceCache=saved;return saved;
+ }
+ // Clip source boxes crossing the eye before perspective division. Target
+ // boxes with ambiguous depth keep the full screen as a conservative bound.
+ function crossingBox(m,b,out){
+  const corners=[];
+  for(let n=0;n<8;n++){
+   const x=b[0]+(n&1?b[3]:-b[3]),y=b[1]+(n&2?b[4]:-b[4]),z=b[2]+(n&4?b[5]:-b[5]);
+   corners.push([m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[3]*x+m[7]*y+m[11]*z+m[15]]);
+  }
+  out[0]=out[1]=Infinity;out[2]=out[3]=-Infinity;
+  // Every forward ray intersecting a finite box exits through an original
+  // face. Clip those six faces in homogeneous coordinates before dividing.
+  const faces=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
+  for(const face of faces){
+   let polygon=face.map(n=>corners[n]);
+   for(let k=0;k<5&&polygon.length;k++){
+    const distance=k===0?p=>p[2]-.0001:k===1?p=>2*p[2]+p[0]:k===2?p=>2*p[2]-p[0]:k===3?p=>2*p[2]+p[1]:p=>2*p[2]-p[1];
+    const next=[];let previous=polygon[polygon.length-1],d0=distance(previous);
+    for(const v of polygon){const d1=distance(v);
+     if((d0>=0)!==(d1>=0)){const t=d0/(d0-d1);next.push(previous.map((a,i)=>a+t*(v[i]-a)));}
+     if(d1>=0)next.push(v);previous=v;d0=d1;
+    }polygon=next;
+   }
+   for(const v of polygon){const x=v[0]/v[2],y=v[1]/v[2];out[0]=Math.min(out[0],x);out[1]=Math.min(out[1],y);out[2]=Math.max(out[2],x);out[3]=Math.max(out[3],y);}
+  }
+  return out[0]<=out[2];
+ }
+ function project(m,b,out,clipEye=false){
+  const x=b[0],y=b[1],z=b[2],ex=b[3],ey=b[4],ez=b[5];
+  const w=m[3]*x+m[7]*y+m[11]*z+m[15],dw=Math.abs(m[3])*ex+Math.abs(m[7])*ey+Math.abs(m[11])*ez;
+  if(w-dw<.01){if(clipEye)return crossingBox(m,b,out);out[0]=out[1]=-1.01;out[2]=out[3]=1.01;return w+dw>=.00001;}
+  for(let k=0;k<2;k++){
+   const mid=m[k]*x+m[4+k]*y+m[8+k]*z+m[12+k],r=Math.abs(m[k])*ex+Math.abs(m[4+k])*ey+Math.abs(m[8+k])*ez;
+   const low=mid-r,high=mid+r;
+   out[k]=low/(low<0?w-dw:w+dw);out[k+2]=high/(high>0?w-dw:w+dw);
+  }
+  return true;
+ }
+ function mark(field,rect,left,right,padX,padY){
+  let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity,sign=0;
+  for(const h of [left,right])for(let j=0;j<4;j++){
+   const x=rect[(j&1)*2],y=rect[1+(j&2)];
+   const w=h[6]*x+h[7]*y+h[8],margin=64*epsilon*(Math.abs(h[6]*x)+Math.abs(h[7]*y)+Math.abs(h[8]));
+   if(!Number.isFinite(w)||Math.abs(w)<=margin||sign&&Math.sign(w)!==sign)return false;
+   sign=Math.sign(w);const u=(h[0]*x+h[1]*y+h[2])/w*.5+.5,v=(h[3]*x+h[4]*y+h[5])/w*.5+.5;
+   if(!Number.isFinite(u)||!Number.isFinite(v))return false;
+   xmin=Math.min(xmin,u);xmax=Math.max(xmax,u);ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);
+  }
+  const clamp=x=>Math.min(.999,Math.max(.001,x));
+  const x0=Math.max(0,Math.floor((clamp(xmin)-padX)*columns)),x1=Math.min(columns,1+Math.floor((clamp(xmax)+padX)*columns));
+  const y0=Math.max(0,Math.floor((clamp(ymin)-padY)*rows)),y1=Math.min(rows,1+Math.floor((clamp(ymax)+padY)*rows));
+  for(let y=y0;y<y1;y++)field.fill(1,y*columns+x0,y*columns+x1);
+  return true;
+ }
+ function build(visible,main,mirror,canvas,target,state,store){
+  if(state.reflectionCoverage===false||state.isolate||state.explode||!visible.water?.length||
+     !(canvas.width>=8&&canvas.height>=8&&target.w>0&&target.h>0))return null;
+  const sources=[];
+  if(visible.items.some(({b})=>b.materials.has(4)&&(b.uniformMaterial!==4||b.count!==1)))return null;
+  for(const b of visible.water){const s=worldPieces(b);if(!s)return null;sources.push(s);}
+  if(store.last&&store.last.visible===visible&&store.last.sources.length===sources.length&&
+     sources.every((s,i)=>s===store.last.sources[i])&&store.last.main.every((n,i)=>n===main[i])&&
+     store.last.mirror.every((n,i)=>n===mirror[i])&&store.last.dimensions===canvas.width+','+canvas.height+','+target.w+','+target.h)return store.last.mask;
+  const field=store.field||(store.field=new Uint8Array(columns*rows));field.fill(0);
+  const rx=4/canvas.width+64*epsilon,ry=4/canvas.height+64*epsilon,rect=new Float64Array(4);
+  const padX=.003+3/target.w+64*epsilon,padY=.003+3/target.h+64*epsilon;
+  const transfers=new Map();store.last=null;
+  for(const s of sources){
+   let h=transfers.get(s.y);
+   if(!h||h.padY!==s.padY){
+    h={lo:transfer(main,mirror,s.y-s.padY),hi:transfer(main,mirror,s.y+s.padY),padY:s.padY};
+    if(!h.lo||!h.hi)return null;transfers.set(s.y,h);
+   }
+   for(const b of s.rects){
+    if(!project(main,b,rect,true))continue;
+    rect[0]=Math.max(-1-rx,rect[0]-rx);rect[1]=Math.max(-1-ry,rect[1]-ry);
+    rect[2]=Math.min(1+rx,rect[2]+rx);rect[3]=Math.min(1+ry,rect[3]+ry);
+    if(rect[0]>rect[2]||rect[1]>rect[3])continue;
+    if(!mark(field,rect,h.lo,h.hi,padX,padY))return null;
+   }
+  }
+  const stride=columns+1,table=store.table||(store.table=new Uint16Array(stride*(rows+1)));
+  for(let y=0;y<rows;y++){let n=0;for(let x=0;x<columns;x++){n+=field[y*columns+x];table[(y+1)*stride+x+1]=table[y*stride+x+1]+n;}}
+  const occupied=table[table.length-1],mask=occupied<columns*rows?{table,occupied,padX:3/target.w,padY:3/target.h}:null;
+  store.last={visible,sources,main:Array.from(main),mirror:Array.from(mirror),dimensions:canvas.width+','+canvas.height+','+target.w+','+target.h,mask};
+  return mask;
+ }
+ // Tighten the original scissor and reject large holes before fragment shading.
+ // The prefix table certifies whole 4x4-cell tiles as empty. Clearing depth
+ // only inside those tiles leaves every possible water sample untouched.
+ function rasterWindow(mask,scissor,target){
+  if(!mask)return null;
+  const t=mask.table,stride=columns+1,width=target.w,height=target.h;
+  const sum=(x,y,X,Y)=>t[Y*stride+X]-t[y*stride+X]-t[Y*stride+x]+t[y*stride+x];
+  const sx=scissor||[0,0,width,height];
+  let l=0,r=columns,u=rows,d=0;
+  while(l<r&&!sum(l,0,l+1,rows))l++;
+  while(r>l&&!sum(r-1,0,r,rows))r--;
+  while(d<u&&!sum(0,d,columns,d+1))d++;
+  while(u>d&&!sum(0,u-1,columns,u))u--;
+  const x=Math.max(sx[0],Math.floor(l*width/columns)),y=Math.max(sx[1],Math.floor(d*height/rows));
+  const X=Math.min(sx[0]+sx[2],Math.ceil(r*width/columns)),Y=Math.min(sx[1]+sx[3],Math.ceil(u*height/rows));
+  const rect=[x,y,Math.max(0,X-x),Math.max(0,Y-y)],holes=[];
+  let previous=new Map();
+  for(let j=d;j<u;j+=4){
+   const end=Math.min(j+4,u),next=new Map();
+   for(let i=l;i<r;){
+    if(sum(i,j,Math.min(i+4,r),end)){i+=4;continue;}
+    const first=i;
+    do{i=Math.min(i+4,r);}while(i<r&&!sum(i,j,Math.min(i+4,r),end));
+    const key=first*stride+i;
+    let hole=previous.get(key);
+    if(hole)hole[3]=end;else{hole=[first,j,i,end];holes.push(hole);}
+    next.set(key,hole);
+   }
+   previous=next;
+  }
+  const clipped=[];
+  for(const h of holes){
+   const left=Math.max(x,Math.ceil(h[0]*width/columns)),bottom=Math.max(y,Math.ceil(h[1]*height/rows));
+   const right=Math.min(X,Math.floor(h[2]*width/columns)),top=Math.min(Y,Math.floor(h[3]*height/rows));
+   if(right>left&&top>bottom&&(right-left)*(top-bottom)>rect[2]*rect[3]*.018)
+    clipped.push([left,bottom,right-left,top-bottom]);
+  }
+  clipped.sort((a,b)=>b[2]*b[3]-a[2]*a[3]);
+  return {rect,holes:clipped.slice(0,8)};
+ }
+ function meshBounds(vertices){
+  let xmin=Infinity,ymin=Infinity,zmin=Infinity,xmax=-Infinity,ymax=-Infinity,zmax=-Infinity;
+  for(let i=0;i<vertices.length;i+=8){
+   const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+   xmin=Math.min(xmin,x);ymin=Math.min(ymin,y);zmin=Math.min(zmin,z);xmax=Math.max(xmax,x);ymax=Math.max(ymax,y);zmax=Math.max(zmax,z);
+  }
+  const a=[(xmin+xmax)*.5,(ymin+ymax)*.5,(zmin+zmax)*.5,(xmax-xmin)*.5,(ymax-ymin)*.5,(zmax-zmin)*.5];
+  return a.every(Number.isFinite)?a:null;
+ }
+ function staticBounds(b){
+  if(b.waterDrawBounds!==undefined&&b.waterBoundSource===b.resource?.waterLocalBox)return b.waterDrawBounds;
+  const m=b.data,s=b.spatial,local=b.resource?.waterLocalBox;
+  if(!m||!s||m.length!==28*b.count||s.length!==5*b.count)return null;
+  const all=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],block=all.slice(),blocks=[];
+  const box=a=>[(a[0]+a[3])*.5,(a[1]+a[4])*.5,(a[2]+a[5])*.5,(a[3]-a[0])*.5+.10,(a[4]-a[1])*.5+.10,(a[5]-a[2])*.5+.10];
+  b.waterBoundSource=local;b.waterDrawBlocks=null;
+  for(let n=0;n<b.count;n++){
+   const i=n*28,j=n*5;if(m[i+22]!==0||m[i+3]||m[i+7]||m[i+11]||m[i+15]!==1){b.waterDrawBounds=null;return null;}
+   for(let k=0;k<3;k++){
+    const c=local?m[i+k]*local[0]+m[i+4+k]*local[1]+m[i+8+k]*local[2]+m[i+12+k]:s[j+k];
+    const r=local?Math.abs(m[i+k])*local[3]+Math.abs(m[i+4+k])*local[4]+Math.abs(m[i+8+k])*local[5]:s[j+3];
+    const safety=local?32*epsilon*(Math.abs(m[i+k])*(Math.abs(local[0])+local[3])+Math.abs(m[i+4+k])*(Math.abs(local[1])+local[4])+Math.abs(m[i+8+k])*(Math.abs(local[2])+local[5])+Math.abs(m[i+12+k])+1):.05;
+    const lo=c-r-safety,hi=c+r+safety;
+    all[k]=Math.min(all[k],lo);all[k+3]=Math.max(all[k+3],hi);
+    if(local){block[k]=Math.min(block[k],lo);block[k+3]=Math.max(block[k+3],hi);}
+   }
+   if(local&&((n&7)===7||n===b.count-1)){
+    blocks.push({first:n&~7,count:(n&7)+1,bounds:box(block)});
+    for(let k=0;k<3;k++){block[k]=Infinity;block[k+3]=-Infinity;}
+   }
+  }
+  const a=b.rangeAccept?.bounds||all;
+  if(!all.every(Number.isFinite)||!a.every(Number.isFinite)||all.slice(0,3).some((v,k)=>v>all[k+3])){b.waterDrawBounds=null;return null;}
+  b.waterDrawBlocks=blocks.length>1?blocks:null;return b.waterDrawBounds=box(a);
+ }
+ function misses(mask,m,bounds,rect){
+  if(!bounds||!project(m,bounds,rect))return false;
+  const x0=Math.max(0,Math.min(columns,Math.floor(((rect[0]+1)*.5-mask.padX)*columns)));
+  const x1=Math.max(0,Math.min(columns,1+Math.floor(((rect[2]+1)*.5+mask.padX)*columns)));
+  const y0=Math.max(0,Math.min(rows,Math.floor(((rect[1]+1)*.5-mask.padY)*rows)));
+  const y1=Math.max(0,Math.min(rows,1+Math.floor(((rect[3]+1)*.5+mask.padY)*rows)));
+  const t=mask.table,w=columns+1;
+  return t[y1*w+x1]-t[y0*w+x1]-t[y1*w+x0]+t[y0*w+x0]===0;
+ }
+ function runs(mask,m,blocks,rect){
+  const kept=[];let removed=0;
+  for(const part of blocks){
+   if(misses(mask,m,part.bounds,rect)){removed+=part.count;continue;}
+   const last=kept[kept.length-1];if(last&&last[0]+last[1]===part.first)last[1]+=part.count;else kept.push([part.first,part.count]);
+  }
+  return removed&&kept.length<=8?{kept,removed}:null;
+ }
+ function ranges(mask,m,b,original,rect){
+  const result=[],spans=original||[[0,b.vertexCount]],bounds=new Float64Array(6);
+  const expected=spans.reduce((n,r)=>n+r[1],0);
+  let cursor=0,removed=0,covered=0,end=-1;
+  for(const r of b.worldRanges){
+   if(r[0]<end||r[1]<0)return null;
+   end=r[0]+r[1];
+   while(cursor<spans.length&&spans[cursor][0]+spans[cursor][1]<=r[0])cursor++;
+   if(cursor===spans.length)break;
+   if(spans[cursor][0]>=end)continue;
+   for(let k=0;k<6;k++)bounds[k]=r[k+2];
+   const omit=misses(mask,m,bounds,rect);
+   for(let i=cursor;i<spans.length&&spans[i][0]<end;i++){
+    const first=Math.max(r[0],spans[i][0]),count=Math.min(end,spans[i][0]+spans[i][1])-first;
+    if(count<=0)continue;
+    covered+=count;
+    if(omit){removed+=count;continue;}
+    const last=result[result.length-1];
+    if(last&&last[0]+last[1]===first)last[1]+=count;else result.push([first,count]);
+   }
+  }
+  return covered===expected&&removed>=3072&&result.length<=(original?.length||1)+10?{kept:result,removed}:null;
+ }
+ return {build,misses,runs,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,columns,rows};
+})();
+
 const horizonGLSL=`
 uniform vec3 uSolarDirection;
 uniform vec3 uHorizonGlow;
@@ -446,12 +740,26 @@ void main(){vec4 w=iMatrix*vec4(aPosition,1.0);
 const FRAG=`#version 300 es
 precision highp float;
 in vec3 vWorld;in vec3 vNormal;in vec4 vColor;in vec2 vUV;in vec2 vSurfaceUV;in vec4 vShadow;in vec4 vReflection;flat in float vId;flat in float vMat;
-uniform vec3 uEye;uniform vec3 uSun;uniform vec3 uSky;uniform vec3 uFogSky;uniform vec3 uAmbientSky;uniform vec3 uAmbientGround;uniform vec3 uSunColor;uniform vec4 uShoreBounds;uniform float uShoreId;uniform float uShoreRange;uniform float uCalmWaterId;uniform float uDay;uniform float uTime;uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;uniform float uFog;uniform float uWaterLevel;uniform float uHDR;uniform float uDaylightShape;uniform int uPass;uniform vec4 uSelection;
+uniform vec3 uEye;uniform vec3 uSun;uniform vec3 uSky;uniform vec3 uFogSky;uniform vec3 uAmbientSky;uniform vec3 uAmbientGround;uniform vec3 uSunColor;uniform vec4 uShoreBounds;uniform float uShoreId;uniform float uShoreRange;uniform float uCalmWaterId;uniform float uDay;uniform float uTime;uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;uniform float uFog;uniform float uWaterLevel;uniform float uHDR;uniform float uDaylightShape;uniform float uExplode;uniform int uPass;uniform vec4 uSelection;
 uniform highp sampler2DShadow uShadowMap;uniform highp sampler2D uReflectionMap;uniform highp sampler2D uShoreDistance;uniform highp sampler2D uAtlas;uniform highp sampler2DArray uMaterials;
 uniform highp sampler2DArray uScan1119;
 out vec4 frag;
 const float PI=3.14159265;
 ${horizonGLSL}
+// The model-derived atlas stores sky visibility at 0/12 m and overhead
+// structural height. Look just outside a facade to sample its exterior.
+uniform highp sampler2D uCampusShelter;
+vec2 campusShelterAt(vec3 p,vec3 normal){
+ vec2 uv=(p.xz+normal.xz*.85+vec2(768.,896.))/vec2(2048.,2560.);
+ if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return vec2(1.);
+ // The base level preserves the two-metre spacing of the model grid
+ // when a screen quad crosses a material or the ground meets a wall.
+ vec3 field=textureLod(uCampusShelter,uv,0.).rgb;
+ float openSky=mix(field.r,field.g,smoothstep(0.,12.,p.y));
+ openSky=mix(openSky,1.,smoothstep(12.,36.,p.y));
+ float cover=smoothstep(1.25,4.,field.b*96.-p.y);
+ return vec2(openSky,1.-cover);
+}
 uniform vec3 uZenith;uniform float uSkyCover;uniform highp sampler2D uSurfaceRelief;uniform mat4 uReflectionVP;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -515,7 +823,7 @@ void main(){
  if(vMat==16.){vec2 q=fract(vUV*3.)-.5;float cell=floor(vUV.x*3.)+floor(vUV.y*3.)*3.;float a=cell*2.399;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q;if(dot(r*vec2(3.1,2.05),r*vec2(3.1,2.05))>1.)discard;if(uSeason>2.5&&hash(vec2(cell,vId))>.22)discard;}
  if((vMat==45.||vMat==46.)&&!vegetation46Visible(vMat,vUV,uSeason))discard;
  if(uPass==1){int id=int(vId+.5);frag=vec4(float(id&255)/255.0,float((id>>8)&255)/255.0,float((id>>16)&255)/255.0,1);return;}
- vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;vec3 n=gn,V=normalize(uEye-vWorld),base=vColor.rgb;float mat=vMat,dist=length(uEye-vWorld);float rough=.83,metal=0.;vec2 st=vSurfaceUV;
+ vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;vec3 n=gn,V=normalize(uEye-vWorld),base=vColor.rgb;float mat=vMat,dist=length(uEye-vWorld);float rough=.83,metal=0.;vec2 st=vSurfaceUV;vec2 shelter=vec2(1.);
  // Atlas derivatives must precede the nonuniform distance branch. Keep its
  // cross products and normalization conditional, with the same near detail.
  if(mat<18.&&mat!=4.&&mat!=5.&&mat!=8.&&mat!=12.&&mat!=3.&&mat!=16.){float scale=2.4;if(mat==14.)scale=4.8;if(mat==0.)scale=3.6;if(mat==2.)scale=2.;if(mat==6.)scale=2.1;vec4 t=material(mat,st/scale);float footprint=max(length(dFdx(st)),length(dFdy(st)));base*=mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));float relief=.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
@@ -566,13 +874,24 @@ void main(){
  if(mat==9.){rough=.30;metal=.72;}
  if(mat==10.||mat==14.)rough=.62;
  if(mat==5.){rough=.115;metal=.05;base=vec3(.24,.32,.35);}
- if(uSeason>2.5&&(mat==2.||mat==7.))base=mix(base,vec3(.89,.93,.94),smoothstep(.10,.8,gn.y));
+ // Restrict the atlas fetch to architectural receivers and mapped ground.
+ // The ceramic roof only needs precipitation exposure in wet weather.
+ if(uIsolate<.5&&uExplode==0.&&vWorld.y<96.&&
+    (mat==0.||mat==1.||mat==2.||mat==6.||mat==7.||mat==10.||mat==14.||mat==15.||
+     (mat>=18.&&mat<=22.)||mat==24.||(mat==25.&&(uWeather==1.||uWeather==3.))||
+     mat==26.||mat==34.||mat==35.||mat==36.||mat==40.)){
+  shelter=campusShelterAt(vWorld,gn);
+ }
+ if(uSeason>2.5&&(mat==2.||mat==7.))base=mix(base,vec3(.89,.93,.94),smoothstep(.10,.8,gn.y)*shelter.y);
  if(uWeather==3.&&(mat==18.||mat==19.||mat==21.||mat==24.||mat==25.||mat==26.||mat==40.)){
   float wind=filteredNoise(vWorld.xz*.70);
-  float settled=smoothstep(.38+wind*.13,.86,gn.y)*(.70+.18*wind);
+  float settled=smoothstep(.38+wind*.13,.86,gn.y)*(.70+.18*wind)*shelter.y;
   base=mix(base,vec3(.83,.865,.90),settled);rough=mix(rough,.90,settled);
  }
- if(uWeather>.5&&uWeather<1.5)campusRainResponse(mat,gn.y,base,rough);
+ if(uWeather>.5&&uWeather<1.5){
+  vec3 dry=base;float dryRough=rough;campusRainResponse(mat,gn.y,base,rough);
+  base=mix(dry,base,shelter.y);rough=mix(dryRough,rough,shelter.y);
+ }
  base=pow(max(base,vec3(.0)),vec3(2.2));
  // Clear-day ground reflectance fit; preserve snow and the original color ratios.
  if(mat==0.&&uSeason<=2.5)base*=mix(1.,.65,uDaylightShape);
@@ -587,6 +906,8 @@ void main(){
  float groundView=.70*(1.-skyHemisphere)+.30*max(-n.y,0.);
  vec3 directionalAmbient=uAmbientSky*skyView+uAmbientGround*groundView;
  amb=mix(amb,directionalAmbient,uDaylightShape);
+ float obscured=(1.-shelter.x)*.78;
+ amb+=obscured*(uAmbientGround*.12-uAmbientSky*mix(skyHemisphere,skyView,uDaylightShape));
  vec3 col=base*amb*ao+(kd*base/PI+spec)*sunCol*ndl*sh;
 
  if(mat==3.||mat==16.||mat==45.||mat==46.){
@@ -703,7 +1024,7 @@ void main(){
   vec3 r=reflect(-V,n);
   vec3 h=horizonLight(r),wetSky=mix(h,uZenith,smoothstep(.0,.82,r.y));
   if(uPhotoSky>.5)wetSky=cloudRadiance(wetSky,h,uZenith,vec3(1.),.12,uSkyCover,cloudPlate(r,uTime,4.),max(0.,r.y),0.);
-  col=mix(col,wetSky,wet*(mat==40.?1.16:1.));
+  col=mix(col,wetSky,wet*shelter.y*(mat==40.?1.16:1.));
  }
  float fog=min(.96,1.-exp(-pow(dist*uFog,1.55)));
  col=mix(col,horizonLight(-V),fog);
@@ -1123,7 +1444,7 @@ class Engine{
   if(this.staticInstanceBindings){g.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings.entries.clear();this.staticInstanceBindings=null;}
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
-  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
+  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   for(const key of ['main','glass','membrane','ceramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
@@ -1158,10 +1479,13 @@ class Engine{
   if(manifest.version===3&&![1,2].includes(manifest.normalTransformFormat194))throw Error('Unsupported normal transform format194');
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
   Object.assign(this.stats,manifest.stats);
-  for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
+  for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
  }
- preparedVertices(index,vertices){pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');const g=this.gl,m=this.meshResources[index];if(m.waterBounds&&Y.ReflectionFootprint)m.reflectionFootprint=Y.ReflectionFootprint.prepare(vertices);m.vertexBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,vertices,g.STATIC_DRAW);this.preparedVertexPublished?.(m);}
- preparedIndices(index,indices){pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');const g=this.gl,m=this.meshResources[index];m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
+ measureWaterMesh(resource,vertices){resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices);}
+ preparedWaterVertices(resource,vertices){resource.reflectionFootprint=Y.ReflectionFootprint.prepare(vertices);ReflectionCoverage.publish(resource,vertices,null);}
+ preparedWaterIndices(resource,indices){ReflectionCoverage.publish(resource,null,indices);}
+ preparedVertices(index,vertices){pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');const g=this.gl,m=this.meshResources[index];if(m.measureWaterBounds)this.measureWaterMesh(m,vertices);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);m.vertexBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,vertices,g.STATIC_DRAW);this.preparedVertexPublished?.(m);}
+ preparedIndices(index,indices){pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');const g=this.gl,m=this.meshResources[index];if(m.waterBounds)this.preparedWaterIndices(m,indices);m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
  preparedInstances(record,data,spatial,compiled){pickR5Publication(this,'instance-republication');
   if(this.disposed)throw Error('Scene loading was interrupted');const b=this.buckets.get(record.key);
   if(!b||data.length!==b.count*28||spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
@@ -1171,7 +1495,7 @@ class Engine{
   this.compileBucket(b,compiled);this.prepareRanges(b);if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.preparedCompiled=true;
   if(firstPublication&&++this.preparedInstanceCount===this.buckets.size)this.onInstanceDataReady?.();
  }
- compileBucket(b,compiled){this.invalidateBucketIndex();if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
+ compileBucket(b,compiled){this.invalidateBucketIndex();delete b.waterDrawBounds;delete b.waterPieceCache;if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
   // Validate original instance data rather than trusting prepared metadata.
   // A mixed or malformed bucket always stays on the generic program.
   // Each sphere encloses the full transformed mesh. A lower bound above
@@ -1431,7 +1755,7 @@ fenceInstancePool239(pass,cached=null){
    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(neutral));
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.REPEAT);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,key==='campusShelter'?g.CLAMP_TO_EDGE:g.REPEAT);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,repeatT?g.REPEAT:g.CLAMP_TO_EDGE);
    const url='assets/appearance/'+filename;
    try{
@@ -1466,7 +1790,8 @@ fenceInstancePool239(pass,cached=null){
   };
   this.appearanceStatus={};
   const results=await Promise.allSettled([load('cloudField','cloud-field.webp',false),load('surfaceRelief','surface-relief.webp',true),
-   load('waveSlope','wave-slope.png',true,[128,128,128,128]),load('mountainProfile','beijing-horizon.png',false,[0,0,0,0])]);
+   load('waveSlope','wave-slope.png',true,[128,128,128,128]),load('mountainProfile','beijing-horizon.png',false,[0,0,0,0]),
+   load('campusShelter','campus-shelter.png',false,[255,255,0,255])]);
   for(const result of results)if(result.status==='rejected')throw result.reason;
  }
  async loadMaterials(){
@@ -1514,6 +1839,7 @@ fenceInstancePool239(pass,cached=null){
    this.sampler(p,'uCloudField',6,this.cloudField,textureState,true);
    this.sampler(p,'uSurfaceRelief',7,this.surfaceRelief,textureState,true);
    this.sampler(p,'uWaveSlope',8,this.waveSlope,textureState,true);
+   this.sampler(p,'uCampusShelter',10,this.campusShelter,textureState,true);
   }
   this.uniform(p,'uShoreBounds',this.shoreBounds);
   this.uniform(p,'uShoreId',this.shoreId);
@@ -1575,7 +1901,7 @@ fenceInstancePool239(pass,cached=null){
    const pageCombined=i<clearStart&&last&&last.b.resource.page208&&this.mergePage208(last,item);
    if(pageCombined)drawItems[drawItems.length-1]=pageCombined;
    else if(i<clearStart&&last&&!last.pageRange208&&!!last.b.foliageIsotropic===!!item.b.foliageIsotropic&&!!last.b.groundMaterial===!!item.b.groundMaterial&&(last.b.ordinaryMaterial||0)===(item.b.ordinaryMaterial||0)&&(last.b.uniformMaterial===25)===(item.b.uniformMaterial===25)&&!last.ranges&&!item.ranges&&last.b.resource===item.b.resource&&last.b.vertexCount===item.b.vertexCount&&last.record.offset+last.record.count*28===item.record.offset){
-    const combined=last===items[i-1]?{...last,record:{...last.record}}:last;
+    const combined=last===items[i-1]?{...last,combinedBuckets:true,record:{...last.record}}:last;
     combined.record.count+=item.record.count;drawItems[drawItems.length-1]=combined;
    }else drawItems.push(item);
    if(i+1===clearStart)drawClearStart=drawItems.length;
@@ -1814,8 +2140,26 @@ fenceInstancePool239(pass,cached=null){
   const ground=p===this.main&&(pass===0||pass===3)&&this.state.specializedGround!==false;
   const ordinaryReady=new Set();
   const cached=this.visibleScene(vp,pass===1?0:pass);
+  const waterMask=pass===3&&this.activeWaterMask,rect=waterMask?new Float64Array(4):null;
+  let skippedDraws=0,skippedTriangles=0,splitDraws=0;
   // stateUniforms binds its program; ceramic setup was the last binding above.
-  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=0,active=ceramic?this.ceramic:p;try{for(const{b,record,ranges,pageRange208}of cached.drawItems){
+  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=0,active=ceramic?this.ceramic:p;try{for(const item of cached.drawItems){
+   const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
+   if(waterMask&&index<cached.drawClearStart&&!pageRange208&&!combinedBuckets&&b.vertexCount*record.count>=900){
+    const bounds=ReflectionCoverage.staticBounds(b);
+    if(ReflectionCoverage.misses(waterMask,vp,bounds,rect)){
+     index++;skippedDraws+=ranges?ranges.length:1;skippedTriangles+=(ranges?ranges.reduce((n,r)=>n+r[1],0):b.vertexCount)*record.count/3;continue;
+    }
+    if(bounds&&b.vertexCount*record.count>=30000){
+     if(b.count===record.count&&b.waterDrawBlocks&&!ranges){
+      const reduced=ReflectionCoverage.runs(waterMask,vp,b.waterDrawBlocks,rect);
+      if(reduced){instanceRuns=reduced.kept;skippedTriangles+=reduced.removed*b.vertexCount/3;if(!instanceRuns.length){index++;skippedDraws++;continue;}}
+     }else if(b.count===1&&b.worldRanges&&!b.resource.page208){
+      const reduced=ReflectionCoverage.ranges(waterMask,vp,b,ranges,rect);
+      if(reduced){ranges=reduced.kept;skippedTriangles+=reduced.removed/3;if(!ranges.length){index++;skippedDraws++;continue;}}
+     }
+    }
+   }
    if(index===cached.drawClearStart&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
    if(index++===cached.drawClearStart&&(pass===0||pass===3)){
     const glass=this.glass;this.stateUniforms(glass,vp,eye,pass,textureState);active=glass;
@@ -1841,11 +2185,21 @@ fenceInstancePool239(pass,cached=null){
    }
    if(winter45&&b.uniformMaterial===45&&canSkip45(this,p,pass,b,record,ranges,pageRange208,blending)){skipped45Instances+=record.count;skipped45Triangles+=b.vertexCount/3*record.count;continue;}
    g.bindVertexArray(record.vao);
-   if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
+   if(instanceRuns){
+    const stream=this.instanceStreams.get(pass),type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
+    for(const [first,count] of instanceRuns){
+     const vao=this.instanceVAO(b,pass,stream,record.offset+first*28,count).vao;g.bindVertexArray(vao);
+     if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,type,b.resource.indexByteOffset208||0,count);
+     else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,count);
+     calls++;
+    }
+    this.instanceVAO(b,pass,stream,record.offset,record.count);splitDraws+=instanceRuns.length;
+   }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
   }if(cached.drawClearStart===cached.drawItems.length&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
   }finally{if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}
+  if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,occupied:waterMask?waterMask.occupied:null,total:ReflectionCoverage.columns*ReflectionCoverage.rows};
   if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;Object.assign(this.stats,{drawnInstances:cached.submitted-skipped45Instances+(people?.instances||0),drawnTriangles:cached.triangles-skipped45Triangles+(people?.triangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0),people});}
  }
 
@@ -1945,7 +2299,30 @@ fenceInstancePool239(pass,cached=null){
  this.people?.prepare(this.vp,nextRefVP,this.state);
  if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDirty=false}
 
- let reflectKey=[...camera.eye,...camera.target,camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade].join(",");if(mainVisible.hasWater&&(reflectKey!==this.lastReflectKey||this.frame++%3===0||this.lastReflection<0)){this.lastReflectKey=reflectKey;this.refVP=nextRefVP;let t=this.reflectTarget;g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);const descriptor=this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state),scissor=descriptor.scissor;this.reflectionCullRect=scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}try{g.clear(g.DEPTH_BUFFER_BIT);if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);this.draw(this.main,this.refVP,refEye,3);}finally{this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;if(scissor)g.disable(g.SCISSOR_TEST);}
+ const reflectKey=[...camera.eye,...camera.target,camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade].join(',');
+ if(mainVisible.hasWater&&(reflectKey!==this.lastReflectKey||this.frame++%3===0||this.lastReflection<0)){
+  this.lastReflectKey=reflectKey;this.refVP=nextRefVP;
+  const t=this.reflectTarget;
+  g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
+  const descriptor=this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state);
+  this.reflectionCullRect=descriptor.scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;
+  this.activeWaterMask=this.qualityPreset==='high'?ReflectionCoverage.build(mainVisible,this.vp,this.refVP,this.canvas,t,state,this.waterCoverageStore||(this.waterCoverageStore={})):null;
+  const raster=state.reflectionRasterMask===false?null:ReflectionCoverage.rasterWindow(this.activeWaterMask,descriptor.scissor,t);
+  const scissor=raster?.rect||descriptor.scissor;
+  if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
+  try{
+   g.clear(g.DEPTH_BUFFER_BIT);
+   if(raster?.holes.length){
+    g.clearDepth(0);
+    try{for(const hole of raster.holes){g.scissor(...hole);g.clear(g.DEPTH_BUFFER_BIT);}}
+    finally{g.clearDepth(1);g.scissor(...scissor);}
+   }
+   if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);
+   this.draw(this.main,this.refVP,refEye,3);
+  }finally{
+   this.activeWaterMask=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;
+   if(scissor)g.disable(g.SCISSOR_TEST);
+  }
  // Reflection color is sampled later; its depth renderbuffer is only a pass-local
  // visibility aid and is cleared before every subsequent reflection render.
  g.invalidateFramebuffer(g.FRAMEBUFFER,[g.DEPTH_ATTACHMENT]);this.lastReflection=state.time}
@@ -1989,8 +2366,8 @@ function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMembe
    if(p.indexRemaining208===0){g.bindVertexArray(null);p.indexBuffer=g.createBuffer();if(!p.indexBuffer)throw Error('Page208 index buffer allocation failed');for(const x of p.members)x.indexBuffer=p.indexBuffer;g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);releaseIndices208(p);}
   }catch(error){p.failed=true;releaseIndices208(p);throw error;}
 }
-P.preparedVertices=function(index,v){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v);if(m.waterBounds&&Y.ReflectionFootprint)m.reflectionFootprint=Y.ReflectionFootprint.prepare(v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
-P.preparedIndices=function(index,v){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');indexUpload(this,m,v);};
+P.preparedVertices=function(index,v){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v);if(m.measureWaterBounds)this.measureWaterMesh(m,v);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
+P.preparedIndices=function(index,v){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);indexUpload(this,m,v);};
 P.finishPrepared=function(...args){for(const p of this.pages208||[])if(p.failed||!p.vertexSeen.every(Boolean)||!p.indexSeen.every(Boolean)||p.indexRemaining208!==0||!p.indexBuffer||p.packedIndices208){releasePages208(this,true);throw Error('Incomplete logical page208 uploads');}this.pageIndexScratch208=null;return finish.apply(this,args);};
 P.dispose=function(...args){releasePages208(this,true);return dispose.apply(this,args);};
 P.mergePage208=function(a,b){const ma=a.b.resource,mb=b.b.resource,p=ma.page208;if(!p||p!==mb.page208||ma===mb||a.ranges||b.ranges||a.record.count!==1||b.record.count!==1||a.b.count!==1||b.b.count!==1||a.b.data[22]!==0||b.b.data[22]!==0||!!a.b.foliageIsotropic!==!!b.b.foliageIsotropic||!!a.b.groundMaterial!==!!b.b.groundMaterial||(a.b.ordinaryMaterial||0)!==(b.b.ordinaryMaterial||0)||(a.b.uniformMaterial===25)!==(b.b.uniformMaterial===25))return null;const first=a.pageRange208?a.pageRange208[0]:ma.indexByteOffset208/2,count=a.pageRange208?a.pageRange208[1]:ma.vertexCount,lastOffset=a.pageLastOffset208??a.record.offset;if(first+count!==mb.indexByteOffset208/2||lastOffset+28!==b.record.offset||a.b.data.length!==28||b.b.data.length!==28)return null;const x=new Uint32Array(a.b.data.buffer,a.b.data.byteOffset,28),y=new Uint32Array(b.b.data.buffer,b.b.data.byteOffset,28);for(let i=0;i<28;i++)if(x[i]!==y[i]||!Number.isFinite(a.b.data[i]))return null;return{...a,pageRange208:[first,count+mb.vertexCount],pageLastOffset208:b.record.offset};};

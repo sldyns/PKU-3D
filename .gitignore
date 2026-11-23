@@ -59,6 +59,7 @@ node_modules/
 !/app/tools/atlas-input879.cjs
 !/app/tools/build-appearance.py
 !/app/tools/build-campus-horizon.py
+!/app/tools/bake-campus-shelter.cjs
 !/app/tools/build-water-detail.py
 !/app/tools/audit-entrance-renderers.cjs
 !/app/tools/check-shadow-receiver.cjs

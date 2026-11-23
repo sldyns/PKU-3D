@@ -122,7 +122,8 @@ texture_data = {'materials': 'data:image/jpeg;base64,' + base64.b64encode((R / '
 appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
                     'surfaceRelief': 'assets/appearance/surface-relief.webp',
                     'waveSlope': 'assets/appearance/wave-slope.png',
-                    'mountainProfile': 'assets/appearance/beijing-horizon.png'}
+                    'mountainProfile': 'assets/appearance/beijing-horizon.png',
+                    'campusShelter': 'assets/appearance/campus-shelter.png'}
 for name, filename in appearance_files.items():
     mime = 'image/png' if filename.endswith('.png') else 'image/webp'
     texture_data[name] = 'data:' + mime + ';base64,' + base64.b64encode((R / filename).read_bytes()).decode()

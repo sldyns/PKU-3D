@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Derive outdoor skylight and precipitation shelter from the existing campus architecture. Gate passages and courtyard surfaces respond to overhead cover in direct views and reflections.
+- Limit High planar reflections to water-visible regions, with conservative allowances for perspective, ripples and filtering. Preserve the original primitive and instance order, target resolution and shadow samples.
+
 - Add a westward lake view with a Copernicus-derived Beijing skyline. Photographed cloud structure drives daylight, overcast skies, windows and water. Lacquer, stone paving, clay tiles, snow and nighttime windows respond to their materials. Lake reflections follow the camera and filtered wind-wave slopes.
 
 - Open the viewer on Weiming Lake, with camera bookmarks for the West Gate, Jingyuan and the whole campus. The light panel offers seasonal morning, noon, sunset and blue-hour views, alongside manual time and weather controls.

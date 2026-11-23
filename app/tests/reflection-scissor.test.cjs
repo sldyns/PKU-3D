@@ -57,3 +57,76 @@ test('off-centre perspective crop preserves scissor-interior points across depth
   assert.ok(M.sphereVisible(planes,world.slice(0,3).map(a=>a/world[3]),.0001));
  }
 });
+
+const model=vm.createContext({YY:{}});
+const engineText=fs.readFileSync('app/src/engine.js','utf8');
+vm.runInContext(engineText.replace('Y.Engine=Engine;','Y.TestCoverage=ReflectionCoverage;Y.Engine=Engine;'),model);
+const coverage=model.YY.TestCoverage;
+function planeWater(x,z){
+ const b=bucket(),m=b.data;m[0]=m[5]=m[10]=m[15]=1;m[12]=x;m[14]=z;
+ b.resource={reflectionFootprint:{y:0,polygon:[[-5,-5],[5,-5],[5,5],[-5,5]]},waterPatches:[[-5,-5,5,5]]};
+ return b;
+}
+function horizontalCamera(){
+ const m=vp.slice();m[0]=.01;m[5]=0;m[9]=.01;m[6]=1;m[10]=0;return m;
+}
+const canvas={width:1440,height:1000},target={w:896,h:620};
+function hardwareMask(water,main=horizontalCamera(),mirror=main,store={},state={}){
+ const visible={items:water.map(b=>({b})),water};
+ return coverage.build(visible,main,mirror,canvas,target,state,store);
+}
+test('disjoint water samples, ripple offsets and bilinear neighbours survive an off-axis reflection',()=>{
+ const b=planeWater(-52,8),c=planeWater(54,-17),main=horizontalCamera(),mirror=main.slice();
+ main[3]=.001;main[7]=.001;mirror[11]=-.001;mirror[12]=.18;mirror[13]=-.11;
+ const mask=hardwareMask([b,c],main,mirror);assert.ok(mask&&mask.occupied>0&&mask.occupied<coverage.columns*coverage.rows/2);
+ for(const body of [b,c])for(let i=0;i<65;i++){
+  const x=body.data[12]+5*Math.sin(i*.87),z=body.data[14]+5*Math.cos(i*.69),w=1+mirror[11]*z;
+  for(const side of [-1,1]){
+   // Map the most distant bilinear tap back into an orthographic target.
+   const clipX=(mirror[0]*x+mirror[12])/w+side*(.006+2/target.w);
+   const clipY=(mirror[9]*z+mirror[13])/w-side*(.006+2/target.h);
+   assert.equal(coverage.misses(mask,horizontalCamera(),[clipX*100,0,clipY*100,0,0,0],new Float64Array(4)),false);
+  }
+ }
+ assert.equal(coverage.misses(mask,mirror,[0,0,0,1,1,1],new Float64Array(4)),true);
+ // Every depth-clear pixel belongs exclusively to unoccupied mask cells.
+ const raster=coverage.rasterWindow(mask,[11,13,850,590],target);
+ assert.ok(raster.rect[2]<850&&raster.holes.length>0);
+ for(const [x,y,width,height] of raster.holes)for(let j=y;j<y+height;j++)for(let i=x;i<x+width;i++){
+  const col=Math.floor((i+.5)/target.w*coverage.columns),row=Math.floor((j+.5)/target.h*coverage.rows);
+  const a=row*(coverage.columns+1)+col,t=mask.table,stride=coverage.columns+1;
+  assert.equal(t[a+stride+1]-t[a+stride]-t[a+1]+t[a],0);
+ }
+});
+test('mixed, moving, non-planar, degenerate and tiny viewport cases keep the original draws',()=>{
+ const b=planeWater(0,0),main=horizontalCamera(),visible={items:[{b}],water:[b]};
+ for(const state of [{isolate:1},{explode:1},{reflectionCoverage:false}])assert.equal(hardwareMask([b],main,main,{},state),null);
+ assert.equal(coverage.build(visible,main,main,{width:4,height:2},target,{},{}),null);
+ assert.equal(hardwareMask([b],new Array(16).fill(0),main),null);
+ b.data[22]=1;assert.equal(hardwareMask([b]),null);b.data[22]=0;
+ b.data[1]=.1;assert.equal(hardwareMask([b]),null);b.data[1]=0;
+ b.uniformMaterial=null;assert.equal(hardwareMask([b]),null);
+});
+test('water cells accept either publication order and preserve open space between actual triangles',()=>{
+ const vertices=new Float32Array(6*8),xz=[[-65,-6],[-55,-6],[-60,7],[56,-4],[66,-4],[61,7]];
+ xz.forEach(([x,z],i)=>{vertices[i*8]=x;vertices[i*8+2]=z;});
+ const indices=new Uint16Array([0,1,2,3,4,5]);
+ for(const indexFirst of [true,false]){
+  const m={waterBounds:true,page208:true,originalIndexed208:true,reflectionFootprint:{y:0}};
+  const publish=index=>coverage.publish(m,index?null:vertices,index?indices:null);
+  publish(indexFirst);assert.equal(m.waterPatches,null);publish(!indexFirst);
+  assert.ok(m.waterPatches.length);
+  assert.ok(m.waterPatches.every(rect=>rect[2]<0||rect[0]>0));
+  const old=m.waterPatches;coverage.publish(m,null,new Uint16Array([0,1,2]));assert.notEqual(m.waterPatches,old);
+ }
+});
+test('cache keys include the source transform and target size; partial ranges retain their original indices',()=>{
+ const b=planeWater(-52,0),m=horizontalCamera(),v={items:[{b}],water:[b]},store={};
+ const build=t=>coverage.build(v,m,m,canvas,t,{},store),a=build(target);
+ assert.equal(build(target),a);assert.notEqual(build({w:512,h:512}),a);
+ b.data[12]=52;const mask=build(target);assert.equal(coverage.misses(mask,m,[52,0,0,1,1,1],new Float64Array(4)),false);
+ const spans={vertexCount:9000,worldRanges:[[0,6000,-52,0,0,1,1,1],[6000,3000,52,0,0,1,1,1]]};
+ const use=coverage.ranges(mask,m,spans,[[1500,6000]],new Float64Array(4));
+ assert.equal(use.removed,4500);assert.deepEqual(Array.from(use.kept,r=>Array.from(r)),[[6000,1500]]);
+ spans.worldRanges[0][1]=3000;assert.equal(coverage.ranges(mask,m,spans,[[1500,6000]],new Float64Array(4)),null);
+});

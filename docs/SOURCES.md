@@ -22,3 +22,5 @@ The published website links to satellite and standard maps on provider websites.
 The interface uses the project-specific Ink Swallow mark, created with image generation from an abstract swallow and orbit concept.
 
 The weather lighting uses two photographed skies as cloud structure. The surface scans supply grain and relief while the campus model supplies the colors. The regional ridges use four observer heights, Earth curvature and surface intersections between 4 and 100 km. The West Gate paving pattern, room lighting and weather are visual approximations.
+
+The campus shelter texture is derived from static architectural surfaces in the prepared PKU-3D scene. Its two-metre grid stores the modeled overhead surface height and the fraction of diffuse skylight visible at ground level and at 12 m. The renderer uses it for sheltered stone, masonry and precipitation under eaves. Courtyard lighting and weather are approximations based on the model. The authoring tool is `app/tools/bake-campus-shelter.cjs`.

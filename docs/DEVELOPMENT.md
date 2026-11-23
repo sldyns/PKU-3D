@@ -19,6 +19,8 @@ npm run dev
 
 The release and offline builds read four checked-in appearance maps. To regenerate them, use the source names and SHA-256 checks in `app/tools/build-appearance.py` for the two 2K HDR skies and three 1K height maps, and `app/tools/build-campus-horizon.py` for the six Copernicus GLO-90 tiles. Both tools take the source directory as their argument and require NumPy and Pillow. The default build uses the shipped maps directly. [Source and author credits](SOURCES.md)
 
+For the architectural shelter map, start a local build containing the current scene and run `node app/tools/bake-campus-shelter.cjs http://127.0.0.1:8780/` using its actual port. The tool reads the full prepared structural geometry, renders the topmost height on a two-metre grid, and writes `app/assets/appearance/campus-shelter.png`. Rebuild the website to include the new image in the HTTP and offline packages.
+
 ## Layout
 
 | Directory | Contents |
