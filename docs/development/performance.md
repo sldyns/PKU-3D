@@ -1,5 +1,11 @@
 # Rendering performance
 
+## Geometry uploads and surface shading
+
+The scene decoder publishes vertices and indices in their original order. The renderer plans at most 384 descriptors at a time, groups up to 96 adjacent records into each upload of at most 512 KiB, and stores several runs in a checked GPU allocation of at most 2 MiB. The vertex and element offsets stay local to each logical mesh. Existing manifest-certified draw pages and larger individual meshes keep their established layouts. Publication still drives water coverage, picking and the original upload time budget. A failed allocation returns to individual uploads. The architecture shelter baker uses the same offsets as the renderer.
+
+For fixed, uniformly ceramic geometry, the world-space extent bounds the distance from the camera to every original vertex and triangle. When that entire extent clears the clay detail fade endpoint by a metre, a specialized fragment shader evaluates the original material at the end of its fade. Fog, rain, snow, incident light and shadows still use their original inputs. The vertex shader and topology are identical in both paths. The post-process resolves multisample depth only when the contact effect reads it.
+
 ## 1.5.6 default policy
 
 The High CPU experiment now defaults on when no choice is saved, following explicit acceptance of its CPU-versus-frame-pacing tradeoff. Saved off/on choices are preserved, and the lighting-panel switch remains available. The kernel, arithmetic, scene assets and rendering settings are unchanged from 1.5.5. The original enabled-path results and negative combined pacing verdict below remain unchanged; changing the default does not turn that verdict into a pass.

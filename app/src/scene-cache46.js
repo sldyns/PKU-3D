@@ -393,8 +393,19 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
      checkpoint+=performance.now()-waiting;next=requestNext();
      const content=chunks[index];
      if(engine.disposed)throw Error('Scene loading was interrupted');
-     for(const{mesh,index:mi}of content.meshes){engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length));if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}}
-     for(const{mesh,index:mi}of content.indices){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}}
+     for(const indexed of [false,true]){
+      const records=indexed?content.indices:content.meshes;
+      for(let ri=0;ri<records.length;){
+       const next=engine.publishGeometryPage?.(records,ri,buffer,indexed)??ri;
+       if(next>ri)ri=next;
+       else{
+        const {mesh,index:mi}=records[ri++];
+        if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));}
+        else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length));
+       }
+       if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
+      }
+     }
      for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi]);if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}}
      // WebGL has copied every vertex/index view by this point. Explicitly release
      // geometry-only backing storage instead of retaining it until a later GC.

@@ -189,6 +189,7 @@ node_modules/
 !/app/tests/initial-visibility.test.cjs
 !/app/tests/scene-codec.test.cjs
 !/app/tests/scene-stream.test.cjs
+!/app/tests/geometry-pages.test.cjs
 !/app/tests/scene-startup-codec.test.cjs
 !/app/tests/scene-startup-packs.test.py
 !/app/tests/publish-transport.test.py

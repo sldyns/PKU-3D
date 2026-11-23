@@ -1052,6 +1052,18 @@ const FOLIAGEFRAG=FRAG
 const CERAMICVERT=VERT.replace(/\biMeta\.x(?===)/g,'25.0');
 const CERAMICFRAG=FRAG.replace(/\bvMat\b/g,'25.').replace('flat in float 25.;','')
  .replace(/\n if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/,'\n');
+// Beyond the existing fine-relief endpoint, the original surface equations
+// are constant in their distance input. Preserve the original vertex shader
+// including its transformation order and all original primitive boundaries.
+const surfaceDetailEnd=Y.SURFACE_DETAIL_END||125;
+const DISTANT_CERAMIC_FRAG=CERAMICFRAG.replace('campusMaterialDetail(mat,st,dist,base,n,rough);',
+ 'campusMaterialDetail(mat,st,'+(surfaceDetailEnd+1)+'.0,base,n,rough);');
+function distantCeramic(b,eye){
+ const a=b.ceramicExtent;
+ if(!a)return false;
+ const dx=Math.max(0,a[0]-eye[0],eye[0]-a[3]),dy=Math.max(0,a[1]-eye[1],eye[1]-a[4]),dz=Math.max(0,a[2]-eye[2],eye[2]-a[5]);
+ return dx*dx+dy*dy+dz*dz>(surfaceDetailEnd+1)**2;
+}
 // Bound ordinary specialization to the two highest-coverage opaque materials
 // after ceramic/foliage. Keep every equation and derivative in its original
 // control-flow position; a literal material lets the linker remove dead paths.
@@ -1240,7 +1252,7 @@ void main(){vec2 px=1./uResolution;vec3 c=texture(uSceneColor,vUV).rgb;
  vec3 e=texture(uSceneColor,vUV+vec2(px.x,0)).rgb,w=texture(uSceneColor,vUV-vec2(px.x,0)).rgb;
  float lo=min(lum(c),min(min(lum(n),lum(s)),min(lum(e),lum(w)))),hi=max(lum(c),max(max(lum(n),lum(s)),max(lum(e),lum(w))));
  float contrast=hi-lo,edge=smoothstep(.035,.16,contrast);vec3 filtered=(n+s+e+w+c*4.)/8.;c=mix(c,filtered,edge*.28);
- c*=contactShade(vUV,texture(uSceneDepth,vUV).r);if(uHDR>.5)c=displayMap(c);frag=vec4(c,1.);}`;
+ if(uContact>.5)c*=contactShade(vUV,texture(uSceneDepth,vUV).r);if(uHDR>.5)c=displayMap(c);frag=vec4(c,1.);}`;
 // Winter deciduous fragments discard unconditionally in every supported pass.
 // Verify the complete live record before omitting its otherwise invisible draw.
 function canSkip45(engine,p,pass,b,record,ranges,pageRange208,blending){
@@ -1295,17 +1307,17 @@ class Engine{
  compilePrograms(deferValidation=false,preparePeople=false){pickR5Invalidate(this,'program-recompile');
   if(this.disposed||this.gl.isContextLost())throw Error('Scene loading was interrupted');
   this.releaseProgramStages();
-  for(const key of ['main','glass','membrane','ceramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
+  for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
   this.programError=null;this.programsReady=false;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
-  try{this.main=this.program(VERT,FRAG);this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(CERAMICVERT,CERAMICFRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(VERT,GROUNDFRAG);this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
+  try{this.main=this.program(VERT,FRAG);this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(CERAMICVERT,CERAMICFRAG);this.distantCeramic=this.program(CERAMICVERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(VERT,GROUNDFRAG);this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
    if(preparePeople&&Y.Pedestrians46?.createShadowProgram)this.peopleShadow=Y.Pedestrians46.createShadowProgram(this);
    this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch};
   }catch(error){
    this.programError=error;
    for(const shader of this.shaderCache.values())this.gl.deleteShader(shader);
-   for(const key of ['main','glass','membrane','ceramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
+   for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
   }finally{this.shaderCache=null;this.programBatch=null;}
   // Submit compilation now, but allow texture and scene loading to overlap the
   // driver work. Startup must call finishPrograms before publishing readiness.
@@ -1359,7 +1371,7 @@ class Engine{
    for(const shader of pending.shaders)if(!this.gl.getShaderParameter(shader,this.gl.COMPILE_STATUS))throw Error(this.gl.getShaderInfoLog(shader));
    for(const p of pending.programs)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
    this.programsReady=true;pickR5AfterFrame(this);
-  }catch(error){this.programError=error;for(const key of ['main','glass','membrane','ceramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
+  }catch(error){this.programError=error;for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
   finally{this.releaseProgramStages();}
  }
  releaseProgramStages(){
@@ -1430,10 +1442,14 @@ class Engine{
    return t;
   }catch(error){this.disposeTarget(t);throw error;}finally{g.bindFramebuffer(g.FRAMEBUFFER,null);}
  }
- present(){let g=this.gl,p=this.post,t=this.sceneTarget;g.bindFramebuffer(g.READ_FRAMEBUFFER,t.msF);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,t.f);g.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT,g.NEAREST);
+ present(){const g=this.gl,p=this.post,t=this.sceneTarget,contact=this.state.contact!==false;
+ // Contact shading is the sole reader of resolved scene depth. Color always
+ // resolves with the original sample count, including when contact is off.
+ g.bindFramebuffer(g.READ_FRAMEBUFFER,t.msF);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,t.f);
+ g.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,contact?g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT:g.COLOR_BUFFER_BIT,g.NEAREST);
  // Only the resolved textures are read by post-processing. The next scene pass
  // clears depth and covers color with the sky, so transient MSAA storage can die.
- g.invalidateFramebuffer(g.READ_FRAMEBUFFER,[g.COLOR_ATTACHMENT0,g.DEPTH_ATTACHMENT]);g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.canvas.width,this.canvas.height);g.disable(g.DEPTH_TEST);g.depthMask(false);g.useProgram(p.p);this.sampler(p,'uSceneColor',0,this.sceneTarget.tex);this.sampler(p,'uSceneDepth',1,this.sceneTarget.depth);this.uniform(p,'uResolution',[this.canvas.width,this.canvas.height]);this.uniform(p,'uProjectionDepth',[1/this.projection[0],1/this.projection[5],this.projection[14],this.projection[10]]);this.uniform(p,'uProjectionOffset',[this.projection[8],this.projection[9]]);this.uniform(p,'uHDR',this.hdr?1:0);this.uniform(p,'uContact',this.state.contact===false?0:1);g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);g.depthMask(true);g.enable(g.DEPTH_TEST);}
+ g.invalidateFramebuffer(g.READ_FRAMEBUFFER,[g.COLOR_ATTACHMENT0,g.DEPTH_ATTACHMENT]);g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.canvas.width,this.canvas.height);g.disable(g.DEPTH_TEST);g.depthMask(false);g.useProgram(p.p);this.sampler(p,'uSceneColor',0,this.sceneTarget.tex);this.sampler(p,'uSceneDepth',1,this.sceneTarget.depth);this.uniform(p,'uResolution',[this.canvas.width,this.canvas.height]);this.uniform(p,'uProjectionDepth',[1/this.projection[0],1/this.projection[5],this.projection[14],this.projection[10]]);this.uniform(p,'uProjectionOffset',[this.projection[8],this.projection[9]]);this.uniform(p,'uHDR',this.hdr?1:0);this.uniform(p,'uContact',contact?1:0);g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);g.depthMask(true);g.enable(g.DEPTH_TEST);}
  disposeTarget(t){if(!t)return;let g=this.gl;g.deleteFramebuffer(t.f);g.deleteTexture(t.tex);if(t.msF){g.deleteFramebuffer(t.msF);g.deleteRenderbuffer(t.msColor);g.deleteRenderbuffer(t.msDepth)}if(t.depth){if(t.depthTexture)g.deleteTexture(t.depth);else g.deleteRenderbuffer(t.depth)}}
  dispose(){pickR5Publication(this,'dispose');
   if(this.disposed)return;this.disposed=true;this.sceneLoading46?.();this.cancelHighVisibilityBatch?.();this.releaseProgramStages();const g=this.gl;this.people?.dispose();this.people=null;
@@ -1442,10 +1458,11 @@ class Engine{
   this.releaseInstancePool239?.();
   for(const stream of this.instanceStreams?.values()||[])g.deleteBuffer(stream.buffer);this.instanceStreams?.clear();
   if(this.staticInstanceBindings){g.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings.entries.clear();this.staticInstanceBindings=null;}
-  const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}this.pages208=[];this.pageIndexScratch208=null;
+  const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}for(const page of this.geometryPages||[])if(!deleted208.has(page.buffer))g.deleteBuffer(page.buffer);
+  this.geometryPages?.clear();this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
   for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
-  for(const key of ['main','glass','membrane','ceramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
+  for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
  }
@@ -1475,7 +1492,8 @@ class Engine{
  }
  resize(w,h){if(this.disposed)return;pickR5Invalidate(this,'resize');this.updateQualityTargets(this.qualityPreset||'high',w,h,true);}
  add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
- beginPrepared(manifest){pickR5Prepare(this,manifest);
+ beginPrepared(manifest){pickR5Prepare(this,manifest);this.geometryUploadPlans=new WeakMap();this.geometryPagesDisabled=false;
+  if(this.geometryPages?.size){for(const page of this.geometryPages)this.gl.deleteBuffer(page.buffer);this.geometryPages.clear();}
   if(manifest.version===3&&![1,2].includes(manifest.normalTransformFormat194))throw Error('Unsupported normal transform format194');
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
   Object.assign(this.stats,manifest.stats);
@@ -1484,8 +1502,95 @@ class Engine{
  measureWaterMesh(resource,vertices){resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices);}
  preparedWaterVertices(resource,vertices){resource.reflectionFootprint=Y.ReflectionFootprint.prepare(vertices);ReflectionCoverage.publish(resource,vertices,null);}
  preparedWaterIndices(resource,indices){ReflectionCoverage.publish(resource,null,indices);}
- preparedVertices(index,vertices){pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');const g=this.gl,m=this.meshResources[index];if(m.measureWaterBounds)this.measureWaterMesh(m,vertices);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);m.vertexBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,vertices,g.STATIC_DRAW);this.preparedVertexPublished?.(m);}
- preparedIndices(index,indices){pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');const g=this.gl,m=this.meshResources[index];if(m.waterBounds)this.preparedWaterIndices(m,indices);m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
+ // Plan a bounded prefix of one verified decoder chunk. Consecutive source
+ // bytes can travel in one upload. Separate runs share storage without copying
+ // the padding, legacy meshes or oversized records between them into that store.
+ geometryUploadPlan(records,first,bytes,indexed){
+  const key=indexed?'indices':'buffer',binding=indexed?'indexBuffer':'vertexBuffer';
+  const limit=Math.min(records.length,first+384),runs=new Map();let owner=null;
+  for(let i=first;i<limit;){
+   const start=records[i].mesh[key].offset,base=start-start%4;let end=start,next=i;
+   while(next<limit&&next-i<96){
+    const item=records[next],m=this.meshResources[item.index],ref=item.mesh[key],offset=ref.offset;
+    const width=indexed?(m.indexType==='uint16'?2:4):4,size=indexed?m.vertexCount*width:ref.length*4;
+    if(m.page208||m[binding]||!Number.isSafeInteger(offset)||offset<0||offset%width||offset<end||offset-end>16||
+       !Number.isSafeInteger(size)||size<=0||offset+size>bytes.byteLength||offset+size-base>524288)break;
+    end=offset+size;next++;
+   }
+   if(next-i<2){i++;continue;}
+   const length=end-base;
+   let dest=owner?Math.ceil(owner.bytes/4)*4:0;
+   if(!owner||dest+length>2097152){owner={buffer:null,users:0,bytes:0};dest=0;}
+   runs.set(i,{next,base,dest,length,owner});owner.bytes=dest+length;i=next;
+  }
+  return {limit,runs};
+ }
+ publishGeometryPage(records,first,bytes,indexed){
+  if(this.disposed)throw Error('Scene loading was interrupted');
+  if(this.geometryPagesDisabled||first+1>=records.length)return first;
+  const plans=this.geometryUploadPlans||(this.geometryUploadPlans=new WeakMap());
+  let plan=plans.get(records);
+  if(!plan||first>=plan.limit){plan=this.geometryUploadPlan(records,first,bytes,indexed);plans.set(records,plan);}
+  const run=plan.runs.get(first);if(!run)return first;plan.runs.delete(first);
+  const {next,base,dest,length,owner}=run,key=indexed?'indexBuffer':'vertexBuffer';
+  for(let n=first;n<next;n++)if(this.meshResources[records[n].index][key])return first;
+  const g=this.gl,target=indexed?g.ELEMENT_ARRAY_BUFFER:g.ARRAY_BUFFER,source=new Uint8Array(bytes,base,length);
+  const fresh=!owner.buffer,single=owner.bytes===length;
+  if(indexed)g.bindVertexArray(null);
+  try{
+   if(fresh){owner.buffer=g.createBuffer();if(!owner.buffer)throw Error('Geometry allocation failed');}
+   g.bindBuffer(target,owner.buffer);
+   if(fresh){
+    g.bufferData(target,single?source:owner.bytes,g.STATIC_DRAW);
+    if(g.getBufferParameter(target,g.BUFFER_SIZE)!==owner.bytes)throw Error('Incomplete geometry allocation');
+   }
+   if(!single)g.bufferSubData(target,dest,source);
+  }catch{
+   if(fresh&&owner.buffer){g.deleteBuffer(owner.buffer);owner.buffer=null;}
+   this.geometryPagesDisabled=true;return first;
+  }finally{if(indexed)g.bindBuffer(target,null);}
+  const stats=this.stats.geometryPages||(this.stats.geometryPages={buffers:0,records:0,bytes:0,largestUpload:0,largestAllocation:0});
+  if(fresh){(this.geometryPages||(this.geometryPages=new Set())).add(owner);stats.buffers++;stats.largestAllocation=Math.max(stats.largestAllocation,owner.bytes);}
+  stats.records+=next-first;stats.bytes+=length;stats.largestUpload=Math.max(stats.largestUpload,length);
+  const binding={owner,base:base-dest};
+  for(let n=first;n<next;n++){
+   const {mesh,index}=records[n];
+   if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;this.preparedIndices(index,new Type(bytes,mesh.indices.offset,mesh.vertexCount),binding);}
+   else this.preparedVertices(index,new Float32Array(bytes,mesh.buffer.offset,mesh.buffer.length),binding);
+  }
+  return next;
+ }
+ replaceGeometryBinding(m,indexed){
+  const owner=indexed?m.indexPage:m.vertexPage;
+  if(!owner)return;
+  const old=owner.buffer;
+  // A re-publication may occur after a view acquired its VAO. Each instance
+  // stream keeps its logical offset; the next draw binds the new geometry.
+  for(const b of this.buckets.values())for(const view of b.lodViews||[b]){
+   if(view.resource!==m||!view.passes)continue;
+   for(const stored of view.passes.values())this.gl.deleteVertexArray(stored.vao);
+   view.passes.clear();
+  }
+  this.visibilityCaches.clear();this.cancelInitialVisibility?.(true);
+  if(--owner.users===0){this.gl.deleteBuffer(old);owner.buffer=null;this.geometryPages.delete(owner);}
+ }
+ preparedVertices(index,vertices,page=null){
+  pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');
+  const g=this.gl,m=this.meshResources[index];
+  if(m.measureWaterBounds)this.measureWaterMesh(m,vertices);
+  if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
+  this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?vertices.byteOffset-page.base:0;
+  if(page){m.vertexBuffer=page.owner.buffer;page.owner.users++;}
+  else{m.vertexBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,vertices,g.STATIC_DRAW);}
+  this.preparedVertexPublished?.(m);
+ }
+ preparedIndices(index,indices,page=null){
+  pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');
+  const g=this.gl,m=this.meshResources[index];if(m.waterBounds)this.preparedWaterIndices(m,indices);
+  this.replaceGeometryBinding(m,true);m.indexPage=page?.owner||null;m.indexByteOffset=page?indices.byteOffset-page.base:0;
+  if(page){m.indexBuffer=page.owner.buffer;page.owner.users++;}
+  else{m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
+ }
  preparedInstances(record,data,spatial,compiled){pickR5Publication(this,'instance-republication');
   if(this.disposed)throw Error('Scene loading was interrupted');const b=this.buckets.get(record.key);
   if(!b||data.length!==b.count*28||spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
@@ -1500,11 +1605,20 @@ class Engine{
   // A mixed or malformed bucket always stays on the generic program.
   // Each sphere encloses the full transformed mesh. A lower bound above
   // the reflection plane admits the opaque shader without a fragment discard.
-  b.ceramicFloor=-Infinity;
+  b.ceramicFloor=-Infinity;b.ceramicExtent=null;
   if(b.uniformMaterial===25&&b.spatial?.length===b.count*5){
-   let floor=Infinity;
-   for(let i=0;i<b.spatial.length;i+=5)floor=Math.min(floor,b.spatial[i+1]-b.spatial[i+3]);
-   b.ceramicFloor=floor-.05;
+   const extent=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+   let fixed=b.count>0&&b.data?.length===b.count*28;
+   for(let n=0;n<b.count;n++){
+    const i=n*5,j=n*28,r=b.spatial[i+3];
+    fixed=fixed&&r>=0&&b.data[j+20]===25&&b.data[j+22]===0;
+    for(let k=0;k<3;k++){
+     extent[k]=Math.min(extent[k],b.spatial[i+k]-r);
+     extent[k+3]=Math.max(extent[k+3],b.spatial[i+k]+r);
+    }
+   }
+   b.ceramicFloor=extent[1]-.05;
+   if(fixed&&extent.every(v=>Number.isFinite(v)&&Math.abs(v)<100000))b.ceramicExtent=extent;
   }
   b.ordinaryMaterial=0;
   if((b.uniformMaterial===6||b.uniformMaterial===21)&&b.data.length===b.count*28){
@@ -1597,7 +1711,7 @@ class Engine{
   const g=this.gl,source=this.staticInstanceBindingSource(bucket,count,stream,offset),buffer=source?source.buffer:stream.buffer,attributeOffset=source?source.offset:offset;let c=bucket.passes.get(pass);
   if(!c){
    c={vao:g.createVertexArray(),offset:-1};bucket.passes.set(pass,c);g.bindVertexArray(c.vao);g.bindBuffer(g.ARRAY_BUFFER,bucket.resource.vertexBuffer);
-   for(const[a,n,offset]of[[0,3,0],[1,3,12],[2,2,24]]){g.enableVertexAttribArray(a);g.vertexAttribPointer(a,n,g.FLOAT,false,32,offset);}
+   for(const[a,n,offset]of[[0,3,0],[1,3,12],[2,2,24]]){g.enableVertexAttribArray(a);g.vertexAttribPointer(a,n,g.FLOAT,false,32,(bucket.resource.vertexByteOffset||0)+offset);}
    if(bucket.resource.indexBuffer)g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,bucket.resource.indexBuffer);
    for(let a=3;a<=9;a++){g.enableVertexAttribArray(a);g.vertexAttribDivisor(a,1);}
   }
@@ -2169,11 +2283,12 @@ fenceInstancePool239(pass,cached=null){
    if(blending){const next=b.uniformMaterial===47?this.membrane:this.glass;if(active!==next){this.stateUniforms(next,vp,eye,pass,textureState);this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(next,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(next,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(next,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(next,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(next,'uScan1119',5,this.scan1119,textureState);active=next;}}
    if((foliage||ceramic||ordinary||ground)&&!blending){
     const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&b.ceramicFloor>=this.waterLevel-.025));
-    const next=roof?this.ceramic:foliage&&b.foliageIsotropic?this.foliage:ordinary&&b.ordinaryMaterial===21?this.stone:ordinary&&b.ordinaryMaterial===6?this.mapped:ground&&b.groundMaterial?this.ground:p;
+    const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&distantCeramic(b,eye);
+    const next=far?this.distantCeramic:roof?this.ceramic:foliage&&b.foliageIsotropic?this.foliage:ordinary&&b.ordinaryMaterial===21?this.stone:ordinary&&b.ordinaryMaterial===6?this.mapped:ground&&b.groundMaterial?this.ground:p;
     if(active!==next){
      // Set per-view uniforms only once and only when a visible draw needs the
      // program. State changes do not reorder any opaque or transparent draw.
-     if((next===this.stone||next===this.mapped||next===this.ground)&&!ordinaryReady.has(next)){
+     if((next===this.distantCeramic||next===this.stone||next===this.mapped||next===this.ground)&&!ordinaryReady.has(next)){
       this.stateUniforms(next,vp,eye,pass,textureState);
       // Assign every sampler its original unit even if its branch is constant
       // dead: WebGL may retain the uniform, and sampler types cannot alias unit 0.
@@ -2189,14 +2304,14 @@ fenceInstancePool239(pass,cached=null){
     const stream=this.instanceStreams.get(pass),type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
     for(const [first,count] of instanceRuns){
      const vao=this.instanceVAO(b,pass,stream,record.offset+first*28,count).vao;g.bindVertexArray(vao);
-     if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,type,b.resource.indexByteOffset208||0,count);
+     if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,type,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,count);
      else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,count);
      calls++;
     }
     this.instanceVAO(b,pass,stream,record.offset,record.count);splitDraws+=instanceRuns.length;
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
-   else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
-   else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
+   else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
+   else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
   }if(cached.drawClearStart===cached.drawItems.length&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
   }finally{if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}
   if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,occupied:waterMask?waterMask.occupied:null,total:ReflectionCoverage.columns*ReflectionCoverage.rows};
@@ -2366,8 +2481,8 @@ function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMembe
    if(p.indexRemaining208===0){g.bindVertexArray(null);p.indexBuffer=g.createBuffer();if(!p.indexBuffer)throw Error('Page208 index buffer allocation failed');for(const x of p.members)x.indexBuffer=p.indexBuffer;g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);releaseIndices208(p);}
   }catch(error){p.failed=true;releaseIndices208(p);throw error;}
 }
-P.preparedVertices=function(index,v){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v);if(m.measureWaterBounds)this.measureWaterMesh(m,v);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
-P.preparedIndices=function(index,v){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);indexUpload(this,m,v);};
+P.preparedVertices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena);if(m.measureWaterBounds)this.measureWaterMesh(m,v);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
+P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);indexUpload(this,m,v);};
 P.finishPrepared=function(...args){for(const p of this.pages208||[])if(p.failed||!p.vertexSeen.every(Boolean)||!p.indexSeen.every(Boolean)||p.indexRemaining208!==0||!p.indexBuffer||p.packedIndices208){releasePages208(this,true);throw Error('Incomplete logical page208 uploads');}this.pageIndexScratch208=null;return finish.apply(this,args);};
 P.dispose=function(...args){releasePages208(this,true);return dispose.apply(this,args);};
 P.mergePage208=function(a,b){const ma=a.b.resource,mb=b.b.resource,p=ma.page208;if(!p||p!==mb.page208||ma===mb||a.ranges||b.ranges||a.record.count!==1||b.record.count!==1||a.b.count!==1||b.b.count!==1||a.b.data[22]!==0||b.b.data[22]!==0||!!a.b.foliageIsotropic!==!!b.b.foliageIsotropic||!!a.b.groundMaterial!==!!b.b.groundMaterial||(a.b.ordinaryMaterial||0)!==(b.b.ordinaryMaterial||0)||(a.b.uniformMaterial===25)!==(b.b.uniformMaterial===25))return null;const first=a.pageRange208?a.pageRange208[0]:ma.indexByteOffset208/2,count=a.pageRange208?a.pageRange208[1]:ma.vertexCount,lastOffset=a.pageLastOffset208??a.record.offset;if(first+count!==mb.indexByteOffset208/2||lastOffset+28!==b.record.offset||a.b.data.length!==28||b.b.data.length!==28)return null;const x=new Uint32Array(a.b.data.buffer,a.b.data.byteOffset,28),y=new Uint32Array(b.b.data.buffer,b.b.data.byteOffset,28);for(let i=0;i<28;i++)if(x[i]!==y[i]||!Number.isFinite(a.b.data[i]))return null;return{...a,pageRange208:[first,count+mb.vertexCount],pageLastOffset208:b.record.offset};};

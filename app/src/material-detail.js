@@ -6,6 +6,7 @@
 // reflectance and fine relief; original tint and physical tile geometry remain.
 // Roughness values are restrained display fits, not measured building samples.
 // Inject after the renderer's noise, filteredNoise and bump helpers.
+YY.SURFACE_DETAIL_END=125;
 YY.MATERIAL_DETAIL_GLSL=`
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
  if(mat==18.){
@@ -46,7 +47,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   // tile ribs, timber geometry and plaster colour remain in the scene.
   vec2 coord=mat==20.?st*vec2(.46,.89):st*(mat==25.?.87:.63);
   vec2 du=dFdx(coord),dv=dFdy(coord);
-  float nearDetail=1.-smoothstep(48.,125.,dist);
+  float nearDetail=1.-smoothstep(48.,${YY.SURFACE_DETAIL_END}.,dist);
   vec3 field=vec3(.5);
   if(nearDetail>0.)field=textureGrad(uSurfaceRelief,coord,du,dv).rgb;
   float h;

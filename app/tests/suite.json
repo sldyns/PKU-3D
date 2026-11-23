@@ -75,6 +75,7 @@
     "studentcenter195-side-stairs.test.cjs",
     "scene-codec.test.cjs",
     "scene-stream.test.cjs",
+    "geometry-pages.test.cjs",
     "scene-startup-codec.test.cjs",
     "scene-worker-descriptor.test.cjs",
     "initial-visibility.test.cjs",

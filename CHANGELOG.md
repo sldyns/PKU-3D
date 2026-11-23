@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Share checked GPU storage across nearby decoded meshes, using bounded uploads and original per-mesh vertex and index offsets. Distant roof tiles can skip fully faded clay detail. Disabling contact shading also skips the scene-depth resolve.
+
 - Derive outdoor skylight and precipitation shelter from the existing campus architecture. Gate passages and courtyard surfaces respond to overhead cover in direct views and reflections.
 - Limit High planar reflections to water-visible regions, with conservative allowances for perspective, ripples and filtering. Preserve the original primitive and instance order, target resolution and shadow samples.
 

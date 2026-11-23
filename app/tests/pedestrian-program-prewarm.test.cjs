@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert/strict'),test=require('node:test');
 const appRoot=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
-const programNames=['main','glass','membrane','ceramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post'];
+const programNames=['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post'];
 function assertProgramOrder(q,people=false){const names=people?[...programNames,'peopleShadow']:programNames;assert.deepEqual(names.map(name=>q.e[name].p),q.programs);}
 function setup(fail=null){
  const ctx=vm.createContext({YY:{}});vm.runInContext(fs.readFileSync(path.join(appRoot,'src/math.js'),'utf8'),ctx);for(const n of ['engine.js','pedestrians-v46.js'])vm.runInContext(fs.readFileSync(path.join(appRoot,'src',n),'utf8'),ctx);
@@ -9,22 +9,22 @@ function setup(fail=null){
  const walker=()=>Object.assign(Object.create(ctx.YY.Pedestrians46.Walkers.prototype),{engine:e,meshes:new Map()});return{e,walker,shaders,programs,events,deletedShaders,deletedPrograms,ctx};
 }
 test('moves same pedestrian program into deferred batch; first walker draws compile no program',()=>{
- const old=setup();old.e.compilePrograms(true,false);assertProgramOrder(old);assert.equal(old.programs.length,12);old.e.finishPrograms();const w0=old.walker();w0.ensureGPU();assert.equal(old.programs.length,13);
- const cur=setup();cur.e.compilePrograms(true,true);assertProgramOrder(cur,true);assert.equal(cur.programs.length,13);assert(!cur.events.some(e=>e[0].startsWith('check')));cur.e.finishPrograms();const before=cur.events.length,w=cur.walker();w.ensureGPU();assert.equal(cur.events.length,before);assert.equal(w.shadow,cur.e.peopleShadow);
+ const old=setup();old.e.compilePrograms(true,false);assertProgramOrder(old);assert.equal(old.programs.length,programNames.length);old.e.finishPrograms();const w0=old.walker();w0.ensureGPU();assert.equal(old.programs.length,programNames.length+1);
+ const cur=setup();cur.e.compilePrograms(true,true);assertProgramOrder(cur,true);assert.equal(cur.programs.length,programNames.length+1);assert(!cur.events.some(e=>e[0].startsWith('check')));cur.e.finishPrograms();const before=cur.events.length,w=cur.walker();w.ensureGPU();assert.equal(cur.events.length,before);assert.equal(w.shadow,cur.e.peopleShadow);
  const src=q=>q.programs.map(p=>p.stages.map(s=>s.src));assert.deepEqual(src(cur),src(old));
  const lastLink=cur.events.map(e=>e[0]).lastIndexOf('link'),firstCheck=cur.events.findIndex(e=>e[0].startsWith('check'));assert(lastLink<firstCheck);
 });
 test('negative control disabled preparation preserves lazy program compilation and ownership',()=>{
- const q=setup();q.e.compilePrograms(true,false);q.e.finishPrograms();assert.equal(q.programs.length,12);const before=q.events.length,w=q.walker();w.ensureGPU();assert.equal(q.programs.length,13);assert(q.events.length>before);w.dispose();assert.deepEqual(q.deletedPrograms,[w.shadow.p.id]);q.e.dispose();assert.equal(new Set(q.deletedPrograms).size,13);assert.equal(q.deletedPrograms.length,13);
+ const q=setup();q.e.compilePrograms(true,false);q.e.finishPrograms();assert.equal(q.programs.length,programNames.length);const before=q.events.length,w=q.walker();w.ensureGPU();assert.equal(q.programs.length,programNames.length+1);assert(q.events.length>before);w.dispose();assert.deepEqual(q.deletedPrograms,[w.shadow.p.id]);q.e.dispose();assert.equal(new Set(q.deletedPrograms).size,programNames.length+1);assert.equal(q.deletedPrograms.length,programNames.length+1);
 });
 test('engine owns prepared program even when walkers never created; no double delete when used',()=>{
- for(const used of [false,true]){const q=setup();q.e.compilePrograms(true,true);q.e.finishPrograms();if(used){q.e.people=q.walker();q.e.people.ensureGPU();q.e.people.dispose();assert.equal(q.deletedPrograms.length,0);}q.e.dispose();q.e.dispose();assert.equal(q.deletedPrograms.length,13);assert.equal(new Set(q.deletedPrograms).size,13);assert.equal(q.deletedShaders.length,q.shaders.length);assert.equal(new Set(q.deletedShaders).size,q.shaders.length);}
+ for(const used of [false,true]){const q=setup();q.e.compilePrograms(true,true);q.e.finishPrograms();if(used){q.e.people=q.walker();q.e.people.ensureGPU();q.e.people.dispose();assert.equal(q.deletedPrograms.length,0);}q.e.dispose();q.e.dispose();assert.equal(q.deletedPrograms.length,programNames.length+1);assert.equal(new Set(q.deletedPrograms).size,programNames.length+1);assert.equal(q.deletedShaders.length,q.shaders.length);assert.equal(new Set(q.deletedShaders).size,q.shaders.length);}
 });
 test('compile/link validation failures and submission failure clean all pedestrian-program resources',()=>{
- for(const fail of ['compile','link','linkThrow']){const q=setup(fail);if(fail==='linkThrow')assert.throws(()=>q.e.compilePrograms(true,true),/injected/);else{q.e.compilePrograms(true,true);assert.throws(()=>q.e.finishPrograms(),/injected/);}q.e.dispose();assert.equal(q.deletedPrograms.length,13);assert.equal(new Set(q.deletedPrograms).size,13);assert.equal(q.deletedShaders.length,q.shaders.length);assert.equal(new Set(q.deletedShaders).size,q.shaders.length);}
+ for(const fail of ['compile','link','linkThrow']){const q=setup(fail);if(fail==='linkThrow')assert.throws(()=>q.e.compilePrograms(true,true),/injected/);else{q.e.compilePrograms(true,true);assert.throws(()=>q.e.finishPrograms(),/injected/);}q.e.dispose();assert.equal(q.deletedPrograms.length,programNames.length+1);assert.equal(new Set(q.deletedPrograms).size,programNames.length+1);assert.equal(q.deletedShaders.length,q.shaders.length);assert.equal(new Set(q.deletedShaders).size,q.shaders.length);}
 });
 test('cancellation before validation releases stages; recovery uses fresh program',()=>{
- const a=setup(),b=setup();a.e.compilePrograms(true,true);const old=a.e.peopleShadow;a.e.dispose();assert.equal(a.deletedPrograms.length,13);assert.equal(a.deletedShaders.length,a.shaders.length);b.e.compilePrograms(true,true);b.e.finishPrograms();assert.notEqual(b.e.peopleShadow,old);const w=b.walker();w.ensureGPU();assert.equal(w.shadow,b.e.peopleShadow);
+ const a=setup(),b=setup();a.e.compilePrograms(true,true);const old=a.e.peopleShadow;a.e.dispose();assert.equal(a.deletedPrograms.length,programNames.length+1);assert.equal(a.deletedShaders.length,a.shaders.length);b.e.compilePrograms(true,true);b.e.finishPrograms();assert.notEqual(b.e.peopleShadow,old);const w=b.walker();w.ensureGPU();assert.equal(w.shadow,b.e.peopleShadow);
 });
 test('actual app init requests preparation only for enabled nonisolated people, including recovery',async()=>{
  const src=fs.readFileSync(path.join(appRoot,'src/app-v29.js'),'utf8'),start=src.indexOf('async function init(recover=false){'),end=src.indexOf('\ncanvas.addEventListener',start);assert(start>=0&&end>start);const initSource=src.slice(start,end);

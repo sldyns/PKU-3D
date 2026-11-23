@@ -4,11 +4,11 @@ test('discard only transient multisample attachments after resolve, preserving p
  const e=Object.create(c.YY.Engine.prototype),events=[],bindings={},ms={},resolved={},color={},depth={};
  const gl={READ_FRAMEBUFFER:1,DRAW_FRAMEBUFFER:2,FRAMEBUFFER:3,COLOR_BUFFER_BIT:4,DEPTH_BUFFER_BIT:8,COLOR_ATTACHMENT0:9,DEPTH_ATTACHMENT:10,NEAREST:11,
   bindFramebuffer(t,f){if(t===this.FRAMEBUFFER){bindings[1]=bindings[2]=f;}else bindings[t]=f;},
-  blitFramebuffer(...a){assert.equal(bindings[1],ms);assert.equal(bindings[2],resolved);assert.equal(a[8],12);events.push('resolved');},
+  blitFramebuffer(...a){assert.equal(bindings[1],ms);assert.equal(bindings[2],resolved);assert.equal(a[8],e.state.contact===false?4:12);events.push('resolved');},
   invalidateFramebuffer(t,a){assert.equal(events[0],'resolved');assert.equal(t,this.READ_FRAMEBUFFER);assert.equal(bindings[t],ms);assert.deepEqual(Array.from(a),[9,10]);events.push('discarded');},
   viewport(){},disable(){},depthMask(){},useProgram(){},bindVertexArray(){},drawArrays(){events.push('presented');},enable(){}};
  Object.assign(e,{gl,post:{p:{}},sceneTarget:{msF:ms,f:resolved,tex:color,depth,w:20,h:20},canvas:{width:20,height:20},projection:new Float32Array(16).fill(1),state:{},sampler(p,n,u,t){assert.equal(t,n==='uSceneColor'?color:depth);},uniform(){}});
- e.present();assert.deepEqual(events,['resolved','discarded','presented']);
+ for(const enabled of [true,false,true]){events.length=0;e.state.contact=enabled;e.present();assert.deepEqual(events,['resolved','discarded','presented']);}
 });
 test('reflection pass discards only depth after drawing and clears it before reuse',()=>{
  const c=vm.createContext({YY:{Atmosphere:{fog:()=>0},DATA:{toWorld:()=>[0,0]}}});

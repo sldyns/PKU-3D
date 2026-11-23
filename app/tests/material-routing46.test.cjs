@@ -49,3 +49,19 @@ test('discard-free ceramic draws retain isolation and the reflecting water clip 
   assert.equal(drawn,expected,JSON.stringify([floor,pass,isolate,explode]));
  }
 });
+
+
+test('distant ceramic requires an entire static source extent beyond the appearance endpoint',()=>{
+ const engine=Object.create(c.YY.Engine.prototype),b={uniformMaterial:25,vertexCount:3,resource:{},materials:new Set([25]),data:new Float32Array(56),count:2,spatial:new Float32Array([0,10,0,2,0,8,10,0,2,0])};
+ b.data[20]=b.data[48]=25;engine.compileBucket(b);assert.deepEqual(Array.from(b.ceramicExtent),[-2,8,-2,10,12,2]);
+ for(const name of ['main','ceramic','distantCeramic','foliage','glass'])engine[name]={p:name};
+ engine.waterLevel=.5;engine.stats={};engine.shadowTarget={};engine.reflectTarget={};let active,drawn;const samplers=new Set();
+ engine.gl={useProgram(p){active=p;},bindVertexArray(){},drawArraysInstanced(){drawn=active;}};
+ engine.sampler=(p,n)=>{if(p===engine.distantCeramic)samplers.add(n);};engine.stateUniforms=p=>engine.gl.useProgram(p.p);
+ const item={b,record:{count:1,vao:{}},ranges:null};engine.visibleScene=()=>({drawItems:[item],drawClearStart:1,submitted:1,triangles:1,culled:0});
+ for(const pass of [0,3])for(const [x,overrides,expected] of [[136,{},'ceramic'],[137,{},'distantCeramic'],[137,{weather:3},'distantCeramic'],[137,{distantCeramic:false},'ceramic'],[137,{isolate:321},'main'],[137,{explode:1},pass===3?'main':'ceramic']]){
+  engine.state={skyAfterOpaque:false,...overrides};engine.draw(engine.main,[],[x,10,0],pass);assert.equal(drawn,expected);
+ }
+ assert.ok(samplers.has('uShadowMap')&&samplers.has('uMaterials'));
+ b.data[22]=1;engine.compileBucket(b);assert.equal(b.ceramicExtent,null);b.data[22]=0;b.data[48]=24;engine.compileBucket(b);assert.equal(b.ceramicExtent,null);
+});

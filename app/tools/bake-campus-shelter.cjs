@@ -63,10 +63,10 @@ async function bake() {
   for (const {resource:m,count,offset} of draws) {
     gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);
     for (let k=0;k<4;k++) gl.vertexAttribPointer(3+k,4,gl.FLOAT,false,64,offset+k*16);
-    gl.bindBuffer(gl.ARRAY_BUFFER,m.vertexBuffer); gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,m.vertexBuffer); gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,m.vertexByteOffset||0);
     if (m.indexBuffer) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.indexBuffer);
-      gl.drawElementsInstanced(gl.TRIANGLES,m.vertexCount,m.indexType==='uint16'?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,m.indexByteOffset208||0,count);
+      gl.drawElementsInstanced(gl.TRIANGLES,m.vertexCount,m.indexType==='uint16'?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT,m.indexByteOffset208||m.indexByteOffset||0,count);
     } else gl.drawArraysInstanced(gl.TRIANGLES,0,m.vertexCount,count);
   }
   const pixels = new Uint8Array(width*height*4), heights = new Float32Array(width*height);
