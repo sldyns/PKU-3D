@@ -375,6 +375,27 @@ function campusLight(state){
 const horizonGLSL=`
 uniform vec3 uSolarDirection;
 uniform vec3 uHorizonGlow;
+uniform highp sampler2D uCloudField;
+uniform highp sampler2D uWaveSlope;
+uniform float uPhotoSky;
+vec3 cloudPlate(vec3 d,float time,float mip){
+ // Top row is zenith. Filtering across azimuth wraps while altitude clamps.
+ float azimuth=atan(d.z,d.x)*.1591549431+.48+time*.000022;
+ float altitude=acos(clamp(d.y,0.,1.))*.6366197724;
+ return textureLod(uCloudField,vec2(azimuth,altitude),mip).rgb;
+}
+vec3 cloudRadiance(vec3 sky,vec3 horizon,vec3 zenith,vec3 tint,float direct,float cover,
+                   vec3 plate,float height,float sunward){
+ float above=smoothstep(.008,.135,height);
+ vec3 fill=mix(zenith,horizon,.48);
+ vec3 lit=mix(fill*1.18,tint*vec3(1.52,1.48,1.42),direct*(.50+.23*sunward));
+ vec3 cloud=mix(fill*.71,lit,smoothstep(.17,.90,plate.g));
+ vec3 clear=mix(sky,cloud,clamp(plate.r*1.35,0.,1.)*above);
+ vec3 deck=mix(horizon,fill*(.70+.55*plate.b),above);
+ deck*=mix(vec3(1.),vec3(.81,.91,1.04),above*(1.-plate.b)*.65);
+ return mix(clear,deck,cover*above);
+}
+
 vec3 horizonLight(vec3 direction){
  float alignment=dot(direction.xz,uSolarDirection.xz);
  float facing=clamp(alignment*.5+.5,0.,1.);
@@ -431,7 +452,7 @@ uniform highp sampler2DArray uScan1119;
 out vec4 frag;
 const float PI=3.14159265;
 ${horizonGLSL}
-uniform vec3 uZenith;
+uniform vec3 uZenith;uniform float uSkyCover;uniform highp sampler2D uSurfaceRelief;uniform mat4 uReflectionVP;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // Equal-frequency foliage grain without four per-fragment sine evaluations.
@@ -533,7 +554,10 @@ void main(){
  if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));rough=.88;}
  // Trees46: evergreen needles stay green, deciduous crowns reveal the branch hierarchy in winter.
  if(mat==45.||mat==46.){base*=.94+.09*leafNoise(vWorld.xz*1.7);rough=.89;
-  if(mat==45.){float tone=hash(vec2(vId,vId*.41));if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.54,.36,.13),vec3(.88,.69,.19),tone);if(uSeason<.5)base=mix(base,vec3(.48,.65,.28),.18);}
+  if(mat==45.){float tone=hash(vec2(vId,vId*.41));if(uSeason>1.5&&uSeason<2.5){
+   float branch=leafNoise(vWorld.xz*.72+vWorld.y*.19);
+   base=mix(vec3(.49,.22,.071),vec3(.88,.65,.20),clamp(tone*.72+branch*.42,0.,1.))*(.75+.31*branch);
+  }if(uSeason<.5)base=mix(base,vec3(.48,.65,.28),.18);}
   else if(uSeason>2.5)base=mix(base,vec3(.83,.87,.86),smoothstep(.72,.98,gn.y)*.22);
  }
  if(mat==8.){base=texture(uAtlas,vUV).rgb;rough=.8;}
@@ -543,6 +567,11 @@ void main(){
  if(mat==10.||mat==14.)rough=.62;
  if(mat==5.){rough=.115;metal=.05;base=vec3(.24,.32,.35);}
  if(uSeason>2.5&&(mat==2.||mat==7.))base=mix(base,vec3(.89,.93,.94),smoothstep(.10,.8,gn.y));
+ if(uWeather==3.&&(mat==18.||mat==19.||mat==21.||mat==24.||mat==25.||mat==26.||mat==40.)){
+  float wind=filteredNoise(vWorld.xz*.70);
+  float settled=smoothstep(.38+wind*.13,.86,gn.y)*(.70+.18*wind);
+  base=mix(base,vec3(.83,.865,.90),settled);rough=mix(rough,.90,settled);
+ }
  if(uWeather>.5&&uWeather<1.5)campusRainResponse(mat,gn.y,base,rough);
  base=pow(max(base,vec3(.0)),vec3(2.2));
  // Clear-day ground reflectance fit; preserve snow and the original color ratios.
@@ -562,17 +591,28 @@ void main(){
 
  if(mat==3.||mat==16.||mat==45.||mat==46.){
   float through=pow(max(0.,dot(-uSun,V)),3.);
-  col+=base*vec3(.88,1.08,.62)*sunCol*(.048+.20*through)*(1.-ndl);
+  col+=base*vec3(.83,1.09,.55)*sunCol*(.052+.27*through)*(1.-ndl)*mix(.42,1.,sh);
  }
  if(mat==5.||mat==28.){
   vec3 R=reflect(-V,n);
   float towardSky=smoothstep(-.18,.62,R.y);
   vec3 sky=mix(horizonLight(R),uZenith,smoothstep(.0,.92,R.y));
+  if(uPhotoSky>.5&&R.y>0.){
+   vec3 plate=cloudPlate(R,uTime,3.2+rough*2.);
+   vec3 tint=mix(vec3(1.,.94,.84),vec3(1.,.63,.37),1.-smoothstep(.08,.5,uSun.y));
+   sky=cloudRadiance(sky,horizonLight(R),uZenith,tint,clamp(max(max(uSunColor.r,uSunColor.g),uSunColor.b)*.34,0.,1.),uSkyCover,plate,R.y,max(0.,dot(R,uSolarDirection)));
+  }
   vec3 env=mix(uAmbientGround*.36,sky,towardSky);
   float fresnelGlass=pow(1.-ndv,4.);
   col=mix(col,env*(mat==28.?vec3(.82,.93,1.):vec3(.88,.95,.98)),
-          (mat==28.?.19:.145)+.72*fresnelGlass);
-  if(mat==5.)col+=vec3(.78,.32,.075)*(1.-uDay)*(.095+.17*hash(floor(vWorld.xy*.18)));
+          (mat==28.?.26:.21)+.62*fresnelGlass);
+  if((vMat==5.||vMat==28.)&&uDay<.99){
+   float along=abs(gn.x)>.60?vWorld.z:vWorld.x;
+   vec2 bay=floor(vec2(along*.27+vId*.37,(vWorld.y+.45)*.29));
+   float room=leafHash(bay+vec2(vId,13.));
+   vec3 interior=mix(vec3(.58,.27,.092),vec3(.72,.54,.33),leafHash(bay.yx+9.));
+   col+=interior*(.03+.55*smoothstep(.48,.73,room))*(1.-uDay)*(1.-.76*fresnelGlass);
+  }
  }
  if(mat==12.)col=base*(.75+(1.-uDay)*3.8);
  // Keep the existing sunken garden pool waves; lake ripples use metre-space phases.
@@ -586,22 +626,43 @@ void main(){
    w=vec2(sin(vWorld.x*.37+vWorld.z*.22+uTime*.63)+.43*sin(vWorld.x*1.27-vWorld.z*.43-uTime*.91)+.17*sin(vWorld.x*2.13+vWorld.z*1.90+uTime*.24),cos(vWorld.z*.31-vWorld.x*.24+uTime*.44)+.40*cos(vWorld.z*1.60+vWorld.x*.21-uTime*.80)+.14*cos(vWorld.x*2.31-vWorld.z*.63+uTime*.53))*.018;
   }else{
    vec2 p=vWorld.xz;
-   // Crossed 4.7m, 1.9m and .94m waves; fade slopes below pixel resolution.
-   vec3 phase=vec3(dot(p,vec2(1.20,.58))+uTime*.66,dot(p,vec2(3.22,-1.04))-uTime*1.05,dot(p,vec2(5.56,3.66))+uTime*.83);
-   vec2 groups=vec2(sin(dot(p,vec2(.074,.051))+uTime*.14),sin(dot(p,vec2(-.092,.048))-uTime*.11));
-   phase+=vec3(groups.y*1.52,groups.x*1.84,groups.x-groups.y);
-   vec3 resolved=1.-smoothstep(vec3(.7),vec3(2.8),fwidth(phase));
-   float wind=uWeather==1.?1.25:1.;
-   // Max lake UV displacement < .00150 even in rain; pool bound .002592
-   // remains the maximum covered by reflectionScissor's existing .003 pad.
-   w=(vec2(.90,.435)*sin(phase.x)*resolved.x+vec2(.952,-.307)*sin(phase.y)*.25*resolved.y+vec2(.835,.55)*sin(phase.z)*.08*resolved.z)*(.018*wind);
+   // Two independent periodic wind spectra advect in metre space. Sample the
+   // surface gradient at the actual projected footprint on grazing-angle water.
+   const mat2 turn=mat2(.80,-.60,.60,.80);
+   vec2 dx=dFdx(p),dy=dFdy(p);
+   vec2 broad=textureGrad(uWaveSlope,p/12.+vec2(-.024,-.009)*uTime,dx/12.,dy/12.).rg*2.-1.;
+   vec2 fine=textureGrad(uWaveSlope,turn*p/7.7+vec2(-.031,.015)*uTime,turn*dx/7.7,turn*dy/7.7).ba*2.-1.;
+   float gust=.82+.32*noise(p*.052+vec2(uTime*.008,0.));
+   float swell=dot(p,vec2(1.91,.79))-uTime*1.22;
+   w=(.115*broad+.064*transpose(turn)*fine+vec2(.006,.002)*cos(swell)*(1.-smoothstep(.7,2.5,fwidth(swell))))*gust;
+   if(uWeather==1.){
+    w*=1.24;
+    // A short radial wave packet at each seeded raindrop. Its footprint and
+    // lifetime vanish at cell boundaries and when a pixel spans the rings.
+    vec2 grid=p*1.70,cell=floor(grid);
+    vec2 centre=.32+.36*vec2(leafHash(cell),leafHash(cell+27.));
+    vec2 offset=fract(grid)-centre;float r=length(offset);
+    float age=fract(uTime*.91+leafHash(cell+71.)),radius=.035+.245*age;
+    float ring=exp(-620.*(r-radius)*(r-radius))*sin((r-radius)*102.);
+    float filterRing=1.-smoothstep(.018,.085,max(length(dFdx(grid)),length(dFdy(grid))));
+    w+=offset/max(r,.012)*ring*.052*filterRing*(1.-age)*smoothstep(.0,.12,age)*(1.-smoothstep(.29,.32,r));
+   }
   }
   w*=mix(.45,1.,openWater);
   n=normalize(vec3(w.x,1.,w.y));
   vec2 uv=vReflection.xy/vReflection.w*.5+.5;
   vec2 inset=min(uv,1.-uv);
   float edge=gardenPool?1.:smoothstep(.002,.025,min(inset.x,inset.y));
-  vec2 reflectionUV=clamp(uv+w*(gardenPool?.09:.055)*edge,vec2(.001),vec2(.999));
+  vec2 offset=w*.09;
+  if(!gardenPool){
+   // Differential of reflect(-V,N), projected into the reflected camera.
+   // Bound the final UV displacement to the clip hull and scissor allowance.
+   vec3 bend=2.*vec3(V.y*w.x,dot(V.xz,w),V.y*w.y);
+   vec4 q=uReflectionVP*vec4(bend,0.);
+   vec2 slope=(q.xy-(uv*2.-1.)*q.w)*.105;
+   offset=slope*(.0029/(.0029+length(slope)))*edge;
+  }
+  vec2 reflectionUV=clamp(uv+offset,vec2(.001),vec2(.999));
   vec3 reflected=texture(uReflectionMap,reflectionUV).rgb;
   vec3 ref=uHDR>.5?reflected:acesInput(reflected);
   float viewFacing=max(0.,dot(n,V));
@@ -626,8 +687,8 @@ void main(){
    water*=mix(1.,.74+.26*sh,uDay);
   }
   col=mix(water,ref,f);
-  float glint=pow(max(0.,dot(n,normalize(V+uSun))),230.);
-  col+=glint*uSunColor*.39*sh;
+  float glint=pow(max(0.,dot(n,normalize(V+uSun))),gardenPool?230.:350.);
+  col+=glint*uSunColor*(gardenPool?.39:.66)*sh;
   if(uSeason>2.5)col=mix(col,vec3(.40,.55,.61),.79);
  }
  if(mat==17.)col=pow(vec3(.22,.64,.57),vec3(2.2))*.8;
@@ -637,10 +698,12 @@ void main(){
  if(uIsolate>.5&&vId>999998.)col=vec3(.82,.86,.89)*(.65+.35*sh);
  // Polished wet stone reflects more sky at grazing angles. Apertures and
  // foliage keep their own response. No extra texture or screen-space pass.
- if(uWeather==1.&&(mat==6.||mat==10.||mat==15.||mat==21.||mat==26.||mat==34.)){
+ if(uWeather==1.&&(mat==6.||mat==10.||mat==15.||mat==21.||mat==26.||mat==34.||mat==40.)){
   float wet=smoothstep(.32,.9,gn.y)*(.025+.23*pow(1.-ndv,4.));
   vec3 r=reflect(-V,n);
-  col=mix(col,mix(horizonLight(r),uZenith,smoothstep(.0,.82,r.y)),wet);
+  vec3 h=horizonLight(r),wetSky=mix(h,uZenith,smoothstep(.0,.82,r.y));
+  if(uPhotoSky>.5)wetSky=cloudRadiance(wetSky,h,uZenith,vec3(1.),.12,uSkyCover,cloudPlate(r,uTime,4.),max(0.,r.y),0.);
+  col=mix(col,wetSky,wet*(mat==40.?1.16:1.));
  }
  float fog=min(.96,1.-exp(-pow(dist*uFog,1.55)));
  col=mix(col,horizonLight(-V),fog);
@@ -666,7 +729,8 @@ const FOLIAGEFRAG=FRAG
 // and their vertex varyings can be removed by the GPU compiler.
 // Ceramic route guarantees material 25 for every original instance.
 const CERAMICVERT=VERT.replace(/\biMeta\.x(?===)/g,'25.0');
-const CERAMICFRAG=FRAG.replace(/\bvMat\b/g,'25.').replace('flat in float 25.;','');
+const CERAMICFRAG=FRAG.replace(/\bvMat\b/g,'25.').replace('flat in float 25.;','')
+ .replace(/\n if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/,'\n');
 // Bound ordinary specialization to the two highest-coverage opaque materials
 // after ceramic/foliage. Keep every equation and derivative in its original
 // control-flow position; a literal material lets the linker remove dead paths.
@@ -697,14 +761,23 @@ bool vegetation46Visible(float mat,vec2 uv,float season){
  return true;
 }
 void main(){if(vWorld.y<.48)discard;if((vMat==45.||vMat==46.)&&!vegetation46Visible(vMat,vUV,uSeason))discard;if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.)discard;if(vMat==4.||vMat==8.||(vMat==54.&&abs(vId-124.)<.1))discard;if(vMat==16.){vec2 q=fract(vUV*3.)-.5;float cell=floor(vUV.x*3.)+floor(vUV.y*3.)*3.;float a=cell*2.399;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q;if(dot(r*vec2(3.1,2.05),r*vec2(3.1,2.05))>1.)discard;if(uSeason>2.5)discard;}}`;
+// At a fixed clip depth the unnormalised world ray is affine across the screen.
+// Interpolate it from the three existing fullscreen vertices for both skies.
 const SKYV=`#version 300 es
-precision highp float;out vec2 vUV;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUV=p;gl_Position=vec4(p*2.0-1.0,1.0,1.0);}`;
+precision highp float;
+out vec2 vUV;out vec3 vSkyRay;uniform mat4 uInvVP;uniform vec3 uEye;
+void main(){
+ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUV=p;
+ gl_Position=vec4(p*2.-1.,1.,1.);
+ vec4 world=uInvVP*gl_Position;
+ vSkyRay=world.xyz-world.w*uEye;
+}`;
 const SKYF=`#version 300 es
 precision highp float;
-in vec2 vUV;
-uniform mat4 uInvVP;
+in vec2 vUV;in vec3 vSkyRay;
 uniform vec3 uEye,uFogSky,uZenith,uSunTint;
-uniform float uDay,uTime,uIsolate,uHDR,uCloudCover,uDirect;
+uniform float uDay,uTime,uIsolate,uHDR,uCloudCover,uDirect,uObserverHeight;
+uniform highp sampler2D uMountainProfile;
 out vec4 frag;
 ${horizonGLSL}
 float cloudHash(vec2 cell){
@@ -721,25 +794,34 @@ vec3 studioLight(vec3 c){
  vec3 y=pow(c,vec3(2.2)),a=2.51-2.43*y,b=.03-.59*y;
  return (-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);
 }
+vec3 terrainSample(float az,float heightRow,float slice){
+ return textureLod(uMountainProfile,vec2(az,(heightRow*97.+slice+.5)/388.),0.).rgb;
+}
 void main(){
  if(uIsolate>.5){
   vec3 c=mix(vec3(.83,.855,.85),vec3(.95,.96,.955),vUV.y);
   frag=vec4(uHDR>.5?studioLight(c):c,1.);return;
  }
- vec4 w=uInvVP*vec4(vUV*2.-1.,1.,1.);
- vec3 d=normalize(w.xyz/w.w-uEye);
+ vec3 d=normalize(vSkyRay);
  float up=max(0.,d.y),facing=max(0.,dot(d,uSolarDirection));
  vec3 horizon=horizonLight(d);
- if(d.y<-.009){frag=vec4(uHDR>.5?horizon:skyDisplay(horizon),1.);return;}
+ // Extend the atmospheric foothill colour down to the edge of the finite
+ // campus ground. A downward ray outside the model sees distant ground haze.
+ vec3 plain=mix(horizon,uZenith*.52,.24*(1.-.65*uCloudCover));
+ if(d.y<-.055){frag=vec4(uHDR>.5?plain:skyDisplay(plain),1.);return;}
  vec3 c=mix(horizon,uZenith,1.-exp(-up*3.8));
- vec2 p=d.xz/(.19+up)*vec2(1.7,2.5)+vec2(uTime*.0018,0.);
- const mat2 turn=mat2(.80,-.60,.60,.80);
- float broad=cloudNoise(p);
- float density=.58*broad+.29*cloudNoise(turn*p*2.12+7.)+.13*cloudNoise(p*4.37-11.);
- float cloud=smoothstep(.56-.24*uCloudCover,.78-.16*uCloudCover,density)*smoothstep(.012,.16,up);
- vec3 cloudBase=mix(uZenith,horizon,.54)*mix(1.05,.71,uCloudCover);
- vec3 cloudRim=mix(horizon,vec3(1.75,1.68,1.53)*uSunTint,uDirect*.69);
- c=mix(c,mix(cloudRim,cloudBase,smoothstep(.42,.80,density)),cloud*(.76+.20*uCloudCover));
+ float cloud;
+ if(uPhotoSky>.5){
+  vec3 plate=cloudPlate(d,uTime,0.);
+  c=cloudRadiance(c,horizon,uZenith,uSunTint,uDirect,uCloudCover,plate,up,facing);
+  cloud=mix(plate.r,.65+.30*(1.-plate.b),uCloudCover)*smoothstep(.008,.12,up);
+ }else{
+  vec2 p=d.xz/(.19+up)*vec2(1.7,2.5)+vec2(uTime*.0018,0.);
+  const mat2 turn=mat2(.80,-.60,.60,.80);
+  float density=.58*cloudNoise(p)+.29*cloudNoise(turn*p*2.12+7.)+.13*cloudNoise(p*4.37-11.);
+  cloud=smoothstep(.56-.24*uCloudCover,.78-.16*uCloudCover,density)*smoothstep(.012,.16,up);
+  c=mix(c,mix(uZenith,horizon,.64)*(1.15-.30*uCloudCover),cloud);
+ }
  // Angular disc and forward scatter both vanish below the geometric horizon.
  float halo=pow(facing,15.)*.10+pow(facing,340.)*.32;
  float disc=smoothstep(.99993,.99998,facing)*4.8;
@@ -748,10 +830,51 @@ void main(){
   vec2 grid=d.xz/(.24+up)*210.;float star=step(.994,cloudHash(floor(grid)));
   c+=vec3(.47,.57,.71)*star*(1.-smoothstep(0.,.17,length(fract(grid)-.5)))*(1.-4.*uDay)*(1.-cloud);
  }
+ // Trace-derived distance and terrain slope distinguish gullies and ridges.
+ // The mirrored eye uses the real observer height, shared with the main sky.
+ if(d.y<.08){
+  float h=uObserverHeight;
+  float row=h<50.?h/50.:h<200.?1.+(h-50.)/150.:2.+clamp((h-200.)/400.,0.,1.);
+  float lo=floor(row),hi=min(3.,lo+1.),f=fract(row),az=atan(d.x,-d.z)*.1591549431;
+  float ridge=mix(terrainSample(az,lo,0.).r,terrainSample(az,hi,0.).r,f)*.16;
+  float aa=max(.00035,fwidth(d.y));
+  float inside=1.-smoothstep(ridge-aa,ridge+aa,d.y);
+  c=mix(plain,c,smoothstep(-.055,.0,d.y));
+  if(inside>0.&&ridge>.0001){
+   float slice=1.+95.*clamp((d.y+.055)/.135,0.,1.);
+   vec3 field=mix(terrainSample(az,lo,slice),terrainSample(az,hi,slice),f);
+   float km=100.*field.r*field.r;
+   vec2 slope=field.gb*2.-1.;
+   vec3 normal=normalize(vec3(-slope.x,1.,slope.y));
+   float light=clamp(.54+.92*(dot(normal,uSolarDirection)-uSolarDirection.y),0.,1.);
+   vec3 rock=mix(uZenith*.36,horizon*.84,.28+.49*light);
+   float clear=(1.-.82*uCloudCover)*(1.-smoothstep(600.,1050.,h));
+   float relief=smoothstep(.0002,.007,ridge)*smoothstep(-.055,-.021,d.y);
+   c=mix(c,rock,inside*clear*relief*exp(-.023*km)*.92);
+  }
+ }
  frag=vec4(uHDR>.5?c:skyDisplay(c),1.);
 }`;
 const PARTICLEV=`#version 300 es
-precision highp float;layout(location=0) in vec4 aP;uniform mat4 uVP;uniform vec3 uEye;uniform float uTime;uniform float uWeather;out float vAlpha;void main(){float snow=step(2.5,uWeather);float range=max(170.,uEye.y+70.);vec3 p=vec3(mod(aP.x+uTime*(snow*1.4+2.),650.)-325.+uEye.x,mod(aP.y*range-uTime*mix(55.,6.,snow),range),mod(aP.z,650.)-325.+uEye.z);p.x+=sin(uTime*.7+aP.y*19.)*snow*3.;p.y-=aP.w*mix(5.5,.0,snow);gl_Position=uVP*vec4(p,1);gl_PointSize=clamp(500./length(p-uEye),1.5,4.);vAlpha=mix(.23,.68,snow);}`;
+precision highp float;
+layout(location=0) in vec4 aP;
+uniform mat4 uVP;uniform vec3 uEye;uniform float uTime;uniform float uWeather;
+out float vAlpha;
+void main(){
+ float snow=step(2.5,uWeather),span=650.,range=max(170.,uEye.y+70.);
+ vec2 wind=mix(vec2(3.4,.85),vec2(1.10,.54),snow);
+ vec2 seed=aP.xz+wind*uTime;
+ vec2 xz=uEye.xz+mod(seed-uEye.xz+span*.5,span)-span*.5;
+ xz+=snow*.25*vec2(sin(aP.y*27.+uTime*.75),cos(aP.y*31.+uTime*.58));
+ float y=mod(aP.y*range-uTime*mix(28.,4.3,snow),range);
+ vec3 p=vec3(xz.x,y,xz.y);
+ float trail=aP.w*mix(.75+.70*aP.y,0.,snow);
+ p-=vec3(-.12,1.,-.032)*trail;
+ float distanceToEye=length(p-uEye);
+ gl_Position=uVP*vec4(p,1.);
+ gl_PointSize=clamp(410./max(distanceToEye,1.),1.3,4.);
+ vAlpha=mix(.145,.62,snow)*smoothstep(.8,5.,distanceToEye)*(1.-smoothstep(140.,325.,distanceToEye));
+}`;
 const PARTICLEF=`#version 300 es
 precision highp float;in float vAlpha;uniform float uWeather;uniform float uHDR;out vec4 frag;
 vec3 acesInput(vec3 display){
@@ -949,7 +1072,8 @@ class Engine{
   const saved=old?.length===n?old:new Float64Array(n);for(let i=0;i<n;i++)saved[i]=value[i];cache[name]=saved;
   if(n===16)gl.uniformMatrix4fv(u,false,value);else if(n===4)gl.uniform4fv(u,value);else if(n===3)gl.uniform3fv(u,value);else gl.uniform2fv(u,value);
  }
- sampler(p,name,unit,texture,textureState){let gl=this.gl;if(!(name in p.u))p.u[name]=gl.getUniformLocation(p.p,name);
+ sampler(p,name,unit,texture,textureState,activeOnly=false){let gl=this.gl;if(!(name in p.u))p.u[name]=gl.getUniformLocation(p.p,name);
+  if(activeOnly&&p.u[name]===null)return;
   const target=(name==='uMaterials'||name==='uScan1119')?gl.TEXTURE_2D_ARRAY:gl.TEXTURE_2D,slot=unit*2;
   // Preserve the active unit after every request, including cached bindings.
   if(!textureState||textureState.activeUnit!==unit){gl.activeTexture(gl.TEXTURE0+unit);if(textureState)textureState.activeUnit=unit;}
@@ -999,7 +1123,7 @@ class Engine{
   if(this.staticInstanceBindings){g.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings.entries.clear();this.staticInstanceBindings=null;}
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
-  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
+  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   for(const key of ['main','glass','membrane','ceramic','foliage','stone','mapped','ground','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
@@ -1050,6 +1174,14 @@ class Engine{
  compileBucket(b,compiled){this.invalidateBucketIndex();if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
   // Validate original instance data rather than trusting prepared metadata.
   // A mixed or malformed bucket always stays on the generic program.
+  // Each sphere encloses the full transformed mesh. A lower bound above
+  // the reflection plane admits the opaque shader without a fragment discard.
+  b.ceramicFloor=-Infinity;
+  if(b.uniformMaterial===25&&b.spatial?.length===b.count*5){
+   let floor=Infinity;
+   for(let i=0;i<b.spatial.length;i+=5)floor=Math.min(floor,b.spatial[i+1]-b.spatial[i+3]);
+   b.ceramicFloor=floor-.05;
+  }
   b.ordinaryMaterial=0;
   if((b.uniformMaterial===6||b.uniformMaterial===21)&&b.data.length===b.count*28){
    b.ordinaryMaterial=b.uniformMaterial;
@@ -1289,6 +1421,54 @@ fenceInstancePool239(pass,cached=null){
  }catch(error){if(this.scan1119===texture){g.deleteTexture(texture);this.scan1119=null;}throw error;}
  }
 
+ async loadAppearance(){
+  const g=this.gl;
+  const load=async(key,filename,repeatT,neutral=[128,128,128,255])=>{
+   const tex=g.createTexture();
+   if(!tex)throw Error('Surface texture allocation failed');
+   this[key]=tex;
+   g.bindTexture(g.TEXTURE_2D,tex);
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(neutral));
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.REPEAT);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,repeatT?g.REPEAT:g.CLAMP_TO_EDGE);
+   const url='assets/appearance/'+filename;
+   try{
+    const source=Y.SceneCache46?await Y.SceneCache46.textureSource(key,url):url;
+    if(!source)throw Error('Missing texture');
+    const img=new Image();
+    img.decoding='async';
+    if(typeof img.decode==='function'){
+     img.src=source;
+     await img.decode();
+    }else{
+     await new Promise((done,fail)=>{img.onload=done;img.onerror=fail;img.src=source;});
+    }
+    if(this.disposed)return;
+    const conversion=g.getParameter(g.UNPACK_COLORSPACE_CONVERSION_WEBGL),flip=g.getParameter(g.UNPACK_FLIP_Y_WEBGL),premultiply=g.getParameter(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+    try{
+     g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL,g.NONE);
+     g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+     g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
+     g.bindTexture(g.TEXTURE_2D,tex);
+     g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,img);
+     g.generateMipmap(g.TEXTURE_2D);
+     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
+     if(repeatT){
+      const ext=g.getExtension('EXT_texture_filter_anisotropic');
+      if(ext)g.texParameterf(g.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+     }
+    }finally{g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL,conversion);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,flip);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,premultiply);}
+    if(key==='cloudField')this.hasCloudField=true;
+    this.appearanceStatus[key]='ready';
+   }catch(error){if(!this.disposed)this.appearanceStatus[key]='fallback';}
+  };
+  this.appearanceStatus={};
+  const results=await Promise.allSettled([load('cloudField','cloud-field.webp',false),load('surfaceRelief','surface-relief.webp',true),
+   load('waveSlope','wave-slope.png',true,[128,128,128,128]),load('mountainProfile','beijing-horizon.png',false,[0,0,0,0])]);
+  for(const result of results)if(result.status==='rejected')throw result.reason;
+ }
  async loadMaterials(){
  const source=Y.SceneCache46?await Y.SceneCache46.textureSource('materials',Y.MATERIAL_ATLAS):Y.MATERIAL_ATLAS,img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('材质图集无法解码'));img.src=source});
  if(this.disposed)throw Error('Material loading was interrupted');
@@ -1302,7 +1482,7 @@ fenceInstancePool239(pass,cached=null){
  let ext=g.getExtension('EXT_texture_filter_anisotropic');if(ext)g.texParameterf(g.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
  }
 
- stateUniforms(p,vp,eye,pass){
+ stateUniforms(p,vp,eye,pass,textureState){
   let g=this.gl;g.useProgram(p.p);const s=this.state;
   this.uniform(p,'uVP',vp);
   this.uniform(p,'uLightVP',this.lightVP);
@@ -1328,6 +1508,13 @@ fenceInstancePool239(pass,cached=null){
   this.uniform(p,'uAmbientGround',this.ambientGround);
   this.uniform(p,'uSunColor',this.sunColor);
   this.uniform(p,'uDaylightShape',this.daylightGrade);
+  if(this.cloudField&&pass!==2){
+   this.uniform(p,'uPhotoSky',this.hasCloudField?1:0);
+   this.uniform(p,'uSkyCover',this.lighting.overcast);
+   this.sampler(p,'uCloudField',6,this.cloudField,textureState,true);
+   this.sampler(p,'uSurfaceRelief',7,this.surfaceRelief,textureState,true);
+   this.sampler(p,'uWaveSlope',8,this.waveSlope,textureState,true);
+  }
   this.uniform(p,'uShoreBounds',this.shoreBounds);
   this.uniform(p,'uShoreId',this.shoreId);
   this.uniform(p,'uShoreRange',this.shoreRange);
@@ -1618,11 +1805,11 @@ fenceInstancePool239(pass,cached=null){
   // Texture bindings are local to this pass; external drawing uses no snapshot.
   let textureState=[];
   const g=this.gl,foliage=p===this.main&&(pass===0||pass===3)&&this.state.specializedFoliage!==false;
-  if(foliage){this.stateUniforms(this.foliage,vp,eye,pass);this.sampler(this.foliage,'uShadowMap',0,this.shadowTarget.tex,textureState);}
-  this.stateUniforms(p,vp,eye,pass);
+  if(foliage){this.stateUniforms(this.foliage,vp,eye,pass,textureState);this.sampler(this.foliage,'uShadowMap',0,this.shadowTarget.tex,textureState);}
+  this.stateUniforms(p,vp,eye,pass,textureState);
   if(p===this.main){this.sampler(p,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(p,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(p,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(p,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(p,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(p,'uScan1119',5,this.scan1119,textureState);}
   const ceramic=p===this.main&&(pass===0||pass===3)&&this.state.specializedCeramic!==false;
-  if(ceramic){this.stateUniforms(this.ceramic,vp,eye,pass);this.sampler(this.ceramic,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(this.ceramic,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(this.ceramic,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(this.ceramic,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(this.ceramic,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(this.ceramic,'uScan1119',5,this.scan1119,textureState);}
+  if(ceramic){this.stateUniforms(this.ceramic,vp,eye,pass,textureState);this.sampler(this.ceramic,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(this.ceramic,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(this.ceramic,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(this.ceramic,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(this.ceramic,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(this.ceramic,'uScan1119',5,this.scan1119,textureState);}
   const ordinary=p===this.main&&(pass===0||pass===3)&&this.state.specializedOrdinary!==false;
   const ground=p===this.main&&(pass===0||pass===3)&&this.state.specializedGround!==false;
   const ordinaryReady=new Set();
@@ -1631,18 +1818,19 @@ fenceInstancePool239(pass,cached=null){
   const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=0,active=ceramic?this.ceramic:p;try{for(const{b,record,ranges,pageRange208}of cached.drawItems){
    if(index===cached.drawClearStart&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
    if(index++===cached.drawClearStart&&(pass===0||pass===3)){
-    const glass=this.glass;this.stateUniforms(glass,vp,eye,pass);active=glass;
+    const glass=this.glass;this.stateUniforms(glass,vp,eye,pass,textureState);active=glass;
     this.sampler(glass,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(glass,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(glass,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(glass,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(glass,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(glass,'uScan1119',5,this.scan1119,textureState);
     g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);blending=true;
    }
-   if(blending){const next=b.uniformMaterial===47?this.membrane:this.glass;if(active!==next){this.stateUniforms(next,vp,eye,pass);this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(next,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(next,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(next,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(next,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(next,'uScan1119',5,this.scan1119,textureState);active=next;}}
+   if(blending){const next=b.uniformMaterial===47?this.membrane:this.glass;if(active!==next){this.stateUniforms(next,vp,eye,pass,textureState);this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(next,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(next,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(next,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(next,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(next,'uScan1119',5,this.scan1119,textureState);active=next;}}
    if((foliage||ceramic||ordinary||ground)&&!blending){
-    const next=ceramic&&b.uniformMaterial===25?this.ceramic:foliage&&b.foliageIsotropic?this.foliage:ordinary&&b.ordinaryMaterial===21?this.stone:ordinary&&b.ordinaryMaterial===6?this.mapped:ground&&b.groundMaterial?this.ground:p;
+    const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&b.ceramicFloor>=this.waterLevel-.025));
+    const next=roof?this.ceramic:foliage&&b.foliageIsotropic?this.foliage:ordinary&&b.ordinaryMaterial===21?this.stone:ordinary&&b.ordinaryMaterial===6?this.mapped:ground&&b.groundMaterial?this.ground:p;
     if(active!==next){
      // Set per-view uniforms only once and only when a visible draw needs the
      // program. State changes do not reorder any opaque or transparent draw.
      if((next===this.stone||next===this.mapped||next===this.ground)&&!ordinaryReady.has(next)){
-      this.stateUniforms(next,vp,eye,pass);
+      this.stateUniforms(next,vp,eye,pass,textureState);
       // Assign every sampler its original unit even if its branch is constant
       // dead: WebGL may retain the uniform, and sampler types cannot alias unit 0.
       this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(next,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(next,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(next,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(next,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(next,'uScan1119',5,this.scan1119,textureState);
@@ -1663,7 +1851,24 @@ fenceInstancePool239(pass,cached=null){
 
  // Draw far-depth sky after opaque geometry so covered samples reject it,
  // but before transparent glass blends with the background.
- sky(vp,eye,behindOpaque=false){let g=this.gl,p=this.skyProg;g.useProgram(p.p);if(behindOpaque)g.enable(g.DEPTH_TEST);else g.disable(g.DEPTH_TEST);g.depthMask(false);const l=this.lighting;let o={uInvVP:M.inverse(vp),uEye:eye,uFogSky:l.fogSky,uHorizonGlow:l.horizonGlow,uZenith:l.zenith,uSunTint:l.sunTint,uSolarDirection:l.solar,uDay:l.day,uCloudCover:l.overcast,uDirect:l.direct,uTime:this.state.time,uIsolate:this.state.isolate,uHDR:this.hdr?1:0};for(let[k,v]of Object.entries(o))this.uniform(p,k,v);g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);g.enable(g.DEPTH_TEST);g.depthMask(true)}
+ sky(vp,eye,behindOpaque=false){
+  const g=this.gl,p=this.skyProg,l=this.lighting;
+  g.useProgram(p.p);
+  if(behindOpaque)g.enable(g.DEPTH_TEST);else g.disable(g.DEPTH_TEST);
+  g.depthMask(false);
+  const uniforms={
+   uInvVP:M.inverse(vp),uEye:eye,uFogSky:l.fogSky,uHorizonGlow:l.horizonGlow,
+   uZenith:l.zenith,uSunTint:l.sunTint,uSolarDirection:l.solar,uDay:l.day,
+   uCloudCover:l.overcast,uDirect:l.direct,uPhotoSky:this.hasCloudField?1:0,
+   uObserverHeight:Math.abs(eye[1]-(this.waterLevel||0)),uTime:this.state.time,
+   uIsolate:this.state.isolate,uHDR:this.hdr?1:0
+  };
+  for(const [name,value] of Object.entries(uniforms))this.uniform(p,name,value);
+  if(this.cloudField)this.sampler(p,'uCloudField',6,this.cloudField);
+  if(this.mountainProfile)this.sampler(p,'uMountainProfile',9,this.mountainProfile);
+  g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);
+  g.enable(g.DEPTH_TEST);g.depthMask(true);
+ }
  frameAvailable(){
   const g=this.gl,q=this.frameFences||(this.frameFences=[]);
   while(q.length){const status=g.clientWaitSync(q[0],0,0);if(status===g.TIMEOUT_EXPIRED)break;g.deleteSync(q.shift());}
@@ -1700,7 +1905,7 @@ fenceInstancePool239(pass,cached=null){
    }
   }
   if(!Number.isFinite(x0))return null;
-  // Maximum shader ripple displacement is .018*(1+.43+.17)*.09=.002592.
+  // Lake ripples are bounded by .0029 UV; pool ripples stay below .002592.
   // Pad by .003 plus two texels for linear filtering and roundoff. Clamp to
   // the shader's sampling interval, including water projected off screen.
   const {w,h}=target,padX=.003+2/w,padY=.003+2/h;

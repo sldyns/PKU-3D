@@ -116,10 +116,16 @@ pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R)
 json.loads(pick_cull)
 
 
-# File URLs cannot upload file-origin images to WebGL. Load only these two
-# byte-identical texture data URLs through a classic script when opened offline.
+# File-origin images need data URLs for WebGL. HTTP uses the original files.
 manifest = json.loads((R / 'assets/runtime-v46/scene/manifest.json').read_text())
 texture_data = {'materials': 'data:image/jpeg;base64,' + base64.b64encode((R / 'assets/materials-display.jpg').read_bytes()).decode(), 'atlas': 'data:image/png;base64,' + base64.b64encode((R / 'assets/runtime-v46/scene' / manifest['atlas']).read_bytes()).decode()}
+appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
+                    'surfaceRelief': 'assets/appearance/surface-relief.webp',
+                    'waveSlope': 'assets/appearance/wave-slope.png',
+                    'mountainProfile': 'assets/appearance/beijing-horizon.png'}
+for name, filename in appearance_files.items():
+    mime = 'image/png' if filename.endswith('.png') else 'image/webp'
+    texture_data[name] = 'data:' + mime + ';base64,' + base64.b64encode((R / filename).read_bytes()).decode()
 texture_code = 'YY.LOCAL_TEXTURES46=' + json.dumps(texture_data, separators=(',', ':')) + ';'
 texture_file = 'assets/runtime-v46/scene/textures-' + hashlib.sha256(texture_code.encode()).hexdigest()[:24] + '.js'
 (R / texture_file).write_text(texture_code)
@@ -191,7 +197,7 @@ style_name = 'style-' + hashlib.sha256(style).hexdigest()[:16] + '.css'
 
 gallery = {'images': {}, 'places': {}}
 # Provider map mosaics and development photos are not release assets.
-paths = {'assets/materials-display.jpg', texture_file, 'assets/brand/ink-swallow.png'}
+paths = {'assets/materials-display.jpg', texture_file, 'assets/brand/ink-swallow.png', *appearance_files.values()}
 manifest = json.loads((R / 'assets/runtime-v46/scene/manifest.json').read_text())
 scene_paths = [manifest['atlas'], 'manifest.json', 'bucket-hashes.json'] + codec_files
 for chunk in manifest['chunks']:

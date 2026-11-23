@@ -7,3 +7,15 @@ This notice applies to the OSM-derived database and the project's database modif
 When redistributing the database or an adapted database, follow ODbL's attribution and share-alike requirements. When publicly using a map or render produced from it, provide the required database credit and access to the corresponding database where required by ODbL.
 
 The [MIT License](LICENSE) covers the project's software and original documentation. It does not replace database licensing or grant rights in third-party imagery, photographs, videos, trademarks, or architectural and artistic works depicted by the model. Public availability of a source is not permission to redistribute it. See [Sources](docs/SOURCES.md) and [Licensing notes](docs/LICENSING.md).
+
+## Geographic horizon
+
+The regional skyline is a derived product of Copernicus GLO-90. The following notice and the obligations in Article 6 apply to onward distribution of the derived profile. [Copernicus DEM licence, WorldDEM-90 section](https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf)
+
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+
+## Surface and sky textures
+
+The cloud-field and surface-relief textures derive from CC0 images provided by Poly Haven. The source documents credit each photographer and material author. [CC0 licence](https://polyhaven.com/license)

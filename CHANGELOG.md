@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a westward lake view with a Copernicus-derived Beijing skyline. Photographed cloud structure drives daylight, overcast skies, windows and water. Lacquer, stone paving, clay tiles, snow and nighttime windows respond to their materials. Lake reflections follow the camera and filtered wind-wave slopes.
+
 - Open the viewer on Weiming Lake, with camera bookmarks for the West Gate, Jingyuan and the whole campus. The light panel offers seasonal morning, noon, sunset and blue-hour views, alongside manual time and weather controls.
 - Model the seasonal solar arc, directional skylight, ground bounce, wet materials and open-water reflections together. Use the same environment for reflective glass, haze and the sky at the horizon.
 - Retain visible SVG map nodes across pans and zooms, read panel bounds once per label update, and skip procedural material noise when its existing pixel filter has fully averaged it.

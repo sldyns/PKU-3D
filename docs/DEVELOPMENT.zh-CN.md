@@ -17,6 +17,8 @@ npm run dev
 
 `setup` 从 GitHub Releases 下载对应版本的场景和纹理，并核对哈希。`build` 使用匹配的场景缓存生成 `dist/`。在浏览器中打开 `dev` 输出的本地地址。
 
+正常构建与离线包直接使用仓库里的四张环境纹理。需要重制时，把两张 2K HDR 天空与三张 1K 高度图的源目录传给 `app/tools/build-appearance.py`，把六片 Copernicus GLO-90 栅格的目录传给 `app/tools/build-campus-horizon.py`。脚本使用 NumPy 和 Pillow，并核对原始文件的 SHA-256。[素材与作者](SOURCES.zh-CN.md)
+
 ## 目录
 
 | 目录 | 内容 |

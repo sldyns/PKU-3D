@@ -35,6 +35,7 @@ node_modules/
 
 # Large runtime assets use the checksum-pinned release archive.
 /app/assets/*
+!/app/assets/appearance/
 !/app/assets/brand/
 /app/assets/brand/*
 !/app/assets/brand/ink-swallow.png
@@ -56,6 +57,8 @@ node_modules/
 !/app/tools/build-pick-cull.cjs
 !/app/tools/scene-collector46.js
 !/app/tools/atlas-input879.cjs
+!/app/tools/build-appearance.py
+!/app/tools/build-campus-horizon.py
 !/app/tools/build-water-detail.py
 !/app/tools/audit-entrance-renderers.cjs
 !/app/tools/check-shadow-receiver.cjs

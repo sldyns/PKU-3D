@@ -22,12 +22,30 @@ test('first opaque draw and subsequent material switches use the actual bound pr
  for(const pass of [0,3])for(const ceramic of [true,false])for(const materials of [[18,null,24],[25,18,25,45,24],[45,18,25,24]]){
   const engine=Object.create(c.YY.Engine.prototype),draws=[];let bound;
   for(const name of ['main','ceramic','foliage','glass'])engine[name]={p:name};
-  engine.state={specializedCeramic:ceramic,skyAfterOpaque:false};engine.stats={};engine.shadowTarget={tex:{}};engine.reflectTarget={tex:{}};
+  engine.waterLevel=.5;engine.state={specializedCeramic:ceramic,skyAfterOpaque:false};engine.stats={};engine.shadowTarget={tex:{}};engine.reflectTarget={tex:{}};
   engine.gl={useProgram(p){bound=p;},bindVertexArray(){},drawArraysInstanced(){draws.push(bound);}};
   engine.stateUniforms=function(p){this.gl.useProgram(p.p);};engine.sampler=()=>{};
-  const drawItems=materials.map(mat=>({b:{uniformMaterial:mat,foliageIsotropic:mat===45,vertexCount:3,resource:{}},record:{count:1,vao:{}},ranges:null}));
+  const drawItems=materials.map(mat=>({b:{ceramicFloor:4,uniformMaterial:mat,foliageIsotropic:mat===45,vertexCount:3,resource:{}},record:{count:1,vao:{}},ranges:null}));
   engine.visibleScene=()=>({drawItems,drawClearStart:drawItems.length,submitted:materials.length,triangles:materials.length,culled:0});
   engine.draw(engine.main,[],[],pass);
   assert.deepEqual(draws,materials.map(mat=>mat===25&&ceramic?'ceramic':mat===45?'foliage':'main'));
+ }
+});
+
+test('discard-free ceramic draws retain isolation and the reflecting water clip plane',()=>{
+ const engine=Object.create(c.YY.Engine.prototype),bucket={uniformMaterial:25,vertexCount:3,resource:{}};
+ for(const name of ['main','ceramic','foliage','glass'])engine[name]={p:name};
+ let bound,drawn;
+ engine.waterLevel=.5;engine.shadowTarget={};engine.reflectTarget={};engine.stats={};
+ engine.gl={useProgram(p){bound=p;},bindVertexArray(){},drawArraysInstanced(){drawn=bound;}};
+ engine.stateUniforms=function(p){this.gl.useProgram(p.p);};engine.sampler=()=>{};
+ const drawItems=[{b:bucket,record:{count:1,vao:{}},ranges:null}];
+ engine.visibleScene=()=>({drawItems,drawClearStart:1,submitted:1,triangles:1,culled:0});
+ for(const [floor,pass,isolate,explode,expected] of [
+  [undefined,3,0,0,'main'],[.4,3,0,0,'main'],[2,3,0,1,'main'],[2,3,54,0,'main'],
+  [2,0,54,0,'main'],[.475,3,0,0,'ceramic'],[-1,0,0,0,'ceramic']
+ ]){
+  bucket.ceramicFloor=floor;engine.state={isolate,explode,skyAfterOpaque:false};engine.draw(engine.main,[],[],pass);
+  assert.equal(drawn,expected,JSON.stringify([floor,pass,isolate,explode]));
  }
 });

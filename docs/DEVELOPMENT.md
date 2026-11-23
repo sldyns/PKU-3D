@@ -17,6 +17,8 @@ npm run dev
 
 `setup` downloads the versioned scene and texture package from GitHub Releases and checks its hashes. `build` creates `dist/` from the matching scene cache. Open the local URL printed by `dev`.
 
+The release and offline builds read four checked-in appearance maps. To regenerate them, use the source names and SHA-256 checks in `app/tools/build-appearance.py` for the two 2K HDR skies and three 1K height maps, and `app/tools/build-campus-horizon.py` for the six Copernicus GLO-90 tiles. Both tools take the source directory as their argument and require NumPy and Pillow. The default build uses the shipped maps directly. [Source and author credits](SOURCES.md)
+
 ## Layout
 
 | Directory | Contents |

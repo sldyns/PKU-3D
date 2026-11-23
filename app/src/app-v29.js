@@ -263,6 +263,7 @@ function syncDefaultLabels(){
 }
 const scenicViews={
  lake:{target:[136,17,-86],distance:182,elevation:.025,yaw:-1.95},
+ hills:{target:[-65,15,-173],distance:265,elevation:.09,yaw:1.07},
  gate:{target:[-461,4.1,-142],distance:29,elevation:.09,yaw:-1.95},
  garden:{target:[-171,3,156],distance:88,elevation:.18,yaw:-2.57}
 };
@@ -550,7 +551,7 @@ function tick(now){
 async function loadRenderResources(next,onProgress,prepared){
  // Independent texture, mesh and program resources can load together. Wait for all
  // even on failure, so disposal cannot race a remaining resource upload.
- const results=await Promise.allSettled([next.loadMaterials(),Promise.resolve().then(()=>Y.SceneCache46&&Y.SCENE_PACKAGE46?Y.SceneCache46.load(next,onProgress,prepared):Promise.resolve(Y.loadBuilderData318?.()).then(()=>Y.createMetricCampus(next))),next.loadScan1119(),next.waitForPrograms()]);
+ const results=await Promise.allSettled([next.loadMaterials(),Promise.resolve().then(()=>Y.SceneCache46&&Y.SCENE_PACKAGE46?Y.SceneCache46.load(next,onProgress,prepared):Promise.resolve(Y.loadBuilderData318?.()).then(()=>Y.createMetricCampus(next))),next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.()]);
  for(const result of results)if(result.status==='rejected')throw result.reason;
  return results[1].value;
 }

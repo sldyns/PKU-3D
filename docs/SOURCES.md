@@ -9,6 +9,8 @@
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Building footprints, roads, water and place records | © OpenStreetMap contributors; [ODbL 1.0](../DATA_LICENSE.md) |
 | [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) | Aerial reference for layout and roof outlines | Esri and imagery providers; separate service and content terms apply |
 | [Public university information](https://www.pku.edu.cn/visit.html), department websites and architectural publications | Building names, appearance and spatial checks | Rights remain with the respective authors and publishers |
+| Poly Haven | [Partly cloudy sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, [overcast sky](https://polyhaven.com/a/kloofendal_overcast_puresky) by Greg Zaal, [plaster](https://polyhaven.com/a/grey_plaster) and [concrete](https://polyhaven.com/a/concrete_floor_02) by Rob Tuytel, [wood grain](https://polyhaven.com/a/wood_table_001) by Dimitrios Savva and Rico Cilliers | [CC0](https://polyhaven.com/license) |
+| [Copernicus DEM GLO-90](https://doi.org/10.5270/ESA-c5d3d65) | Directional ridgelines, terrain distance and slope from the campus coordinate origin. The six point rasters cover 39–41° N and 115–118° E. | [Source credit and terms](../DATA_LICENSE.md#geographic-horizon) |
 | Project-generated materials | Procedural surface textures, signs, interface graphics and scene renders | Original project work; see [Licensing notes](LICENSING.md) |
 
 Reference photographs, videos and research collections remain outside the source repository and release package. README images are renders of this project, not copies of reference photographs. No university crest is used in the interface.
@@ -18,3 +20,5 @@ Some heights, dimensions, concealed elevations and fine details are approximatio
 The published website links to satellite and standard maps on provider websites. Downloaded map mosaics are excluded from the source repository and release assets.
 
 The interface uses the project-specific Ink Swallow mark, created with image generation from an abstract swallow and orbit concept.
+
+The weather lighting uses two photographed skies as cloud structure. The surface scans supply grain and relief while the campus model supplies the colors. The regional ridges use four observer heights, Earth curvature and surface intersections between 4 and 100 km. The West Gate paving pattern, room lighting and weather are visual approximations.

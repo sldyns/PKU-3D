@@ -41,34 +41,57 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   vec3 detail=bump(n,(gutter*.008-lip*.0018)*fade);
   n=normalize(mix(n,detail,1.-smoothstep(70.,90.,dist)));
  }
- if(mat==20.){
-  // Elongated grain keeps timber distinct from isotropic mineral surfaces.
-  // Pixel filtering preserves quiet grain at grazing angles and far distances.
-  float grain=filteredNoise(st*vec2(5.,110.));
-  base*=.90+.13*grain;
-  rough=.80+.08*(grain-.5);
-  vec3 detail=bump(n,(grain-.5)*.00035);
-  n=normalize(mix(n,detail,1.-smoothstep(25.,40.,dist)));
+ if(mat==20.||mat==24.||mat==25.){
+  // One prefiltered sample describes measured fine relief. Authored paint,
+  // tile ribs, timber geometry and plaster colour remain in the scene.
+  vec2 coord=mat==20.?st*vec2(.46,.89):st*(mat==25.?.87:.63);
+  vec2 du=dFdx(coord),dv=dFdy(coord);
+  float nearDetail=1.-smoothstep(48.,125.,dist);
+  vec3 field=vec3(.5);
+  if(nearDetail>0.)field=textureGrad(uSurfaceRelief,coord,du,dv).rgb;
+  float h;
+  if(mat==20.){
+   float grain=field.b-.5;
+   base*=.97+.145*grain*nearDetail;
+   rough=.52+.19*grain*nearDetail;
+   h=grain*.0016;
+  }else if(mat==24.){
+   float grain=field.r-.5;
+   base*=.98+.142*grain*nearDetail;
+   rough=.91+.07*grain*nearDetail;
+   h=grain*.0024;
+  }else{
+   float clay=field.r-.5;
+   base*=.91+.115*clay*nearDetail;
+   rough=.72+.14*clay*nearDetail;
+   h=clay*.0010;
+  }
+  vec3 dx=dFdx(vWorld),dy=dFdy(vWorld);vec2 dh=vec2(dFdx(h),dFdy(h));
+  float relief=1.-smoothstep(30.,65.,dist);
+  if(relief>0.)n=normalize(mix(n,bumpWithDerivatives(n,dx,dy,dh),relief));
  }
- if(mat==24.){
-  float mineral=filteredNoise(st*2.),grain=filteredNoise(st*70.);
-  // Preserve a clean lime mean while letting existing mineral grain break
-  // up the broad wall; no added texture/noise evaluation.
-  base*=.982+.034*(mineral-.5)+.024*(grain-.5);
-  rough=.955+.025*(grain-.5);
-  vec3 detail=bump(n,(mineral-.5)*.00020+(grain-.5)*.00022);
-  n=normalize(mix(n,detail,1.-smoothstep(35.,45.,dist)));
- }
- if(mat==25.){
-  float clay=filteredNoise(st*7.),grain=filteredNoise(st*55.);
-  // Clay stays darker than lime/stone; the original roof rib geometry
-  // supplies its silhouette, so surface relief is sub-millimetre only.
-  base*=.905+.050*(clay-.5)+.018*(grain-.5);
-  rough=.91+.06*(clay-.5);
-  float height=(clay-.5)*.00055+(grain-.5)*.00024;
-  vec3 dx=dFdx(vWorld),dy=dFdy(vWorld);vec2 dh=vec2(dFdx(height),dFdy(height));
-  if(dist<55.)n=normalize(mix(n,bumpWithDerivatives(n,dx,dy,dh),1.-smoothstep(45.,55.,dist)));
-  else n=normalize(n);
+ if(mat==40.){
+  // Source photographs show an approach paved in grey stone at the West Gate.
+  // Apply slabs only to its immediate west apron, fading into the general base.
+  vec2 gate=vWorld.xz-vec2(-461.159,-142.3355);
+  float apron=smoothstep(-35.,-29.,gate.x)*(1.-smoothstep(-1.,1.,gate.x))*
+             (1.-smoothstep(15.,19.,abs(gate.y+.045*gate.x)));
+  if(apron>0.){
+   vec2 aligned=vec2(gate.x-.045*gate.y,gate.y+.045*gate.x);
+   vec2 course=aligned/vec2(.61,1.02),fw=max(fwidth(course),vec2(.0001));
+   course.y+=.5*mod(floor(course.x),2.);
+   vec2 edges=min(fract(course),1.-fract(course));
+   vec2 joint=smoothstep(vec2(.003)-.5*fw,vec2(.011)+.5*fw,edges);
+   float visible=1.-smoothstep(.28,1.1,max(fw.x,fw.y));
+   float seam=(1.-joint.x*joint.y)*visible;
+   vec2 uv=aligned*.78;float relief=textureGrad(uSurfaceRelief,uv,dFdx(uv),dFdy(uv)).g-.5;
+   float slab=(leafHash(floor(course))-.5)*visible;
+   vec3 stone=vec3(.61,.61,.58)*(1.+.13*slab+.17*relief-.33*seam);
+   base=mix(base,stone,apron);
+   rough=mix(rough,.79+.09*relief,apron);
+   vec3 detail=bump(n,apron*(relief*.0019-seam*.003));
+   n=normalize(mix(n,detail,1.-smoothstep(42.,65.,dist)));
+  }
  }
 }
 // Rain response distinguishes porous surfaces, foliage, glass and metal.

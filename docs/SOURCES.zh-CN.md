@@ -9,6 +9,8 @@
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | 建筑占地、道路、水系与地点信息 | © OpenStreetMap 贡献者；[ODbL 1.0](../DATA_LICENSE.md) |
 | [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) | 布局与屋顶轮廓的影像参考 | Esri 及影像提供方所有，受各自服务与内容条款约束 |
 | [学校公开信息](https://www.pku.edu.cn/visit.html)、院系网站与建筑出版资料 | 核对楼名、外观及空间关系 | 权利归相应作者与出版方所有 |
+| Poly Haven | [晴空](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)由 Greg Zaal 拍摄、Jarod Guest 处理，[阴天](https://polyhaven.com/a/kloofendal_overcast_puresky)由 Greg Zaal 拍摄。[灰泥](https://polyhaven.com/a/grey_plaster)与[混凝土](https://polyhaven.com/a/concrete_floor_02)来自 Rob Tuytel，[木纹](https://polyhaven.com/a/wood_table_001)来自 Dimitrios Savva、Rico Cilliers。 | [CC0](https://polyhaven.com/license) |
+| [Copernicus GLO-90 地表高程](https://doi.org/10.5270/ESA-c5d3d65) | 取北纬 39–41°、东经 115–118° 的六块栅格，从项目坐标原点计算各方位的天际线、地形距离和坡向。 | [数据署名与许可](../DATA_LICENSE.md#geographic-horizon) |
 | 项目生成素材 | 程序生成的表面纹理、标牌、界面图形与场景截图 | 项目原创内容，见[许可说明](LICENSING.md) |
 
 参考照片、视频和研究资料不进入源码仓库或发布包。README 图片来自本项目渲染，没有直接使用参考照片。界面不使用北大校徽。
@@ -18,3 +20,5 @@
 发布网页通过链接在提供方官网查看卫星图与标准地图；下载的地图拼图不进入源码仓库或发布包。
 
 界面使用的「墨燕」项目标志由图像生成工具创作，采用燕子与环形笔势的抽象图形。
+
+天空使用实拍云层结构，建筑保留模型的配色，材质扫描提供细部起伏。远山按四档观察高度和地球曲率，从 4 至 100 千米范围内计算山脊及可见山坡。西门石板的排布、各房间的灯光与天气为场景模拟。
