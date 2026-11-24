@@ -1093,6 +1093,7 @@ function emit(engine,trees,fences){
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
  }
  emitNorthBankReeds(engine);
+ Y.SacklerSundial?.emit(engine);
 }
 function treesWithForms(trees){
  return trees.map(t=>{
@@ -1112,9 +1113,10 @@ Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,regi
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
  if(base.sourceHash!==patch.parent||base.meshes.length!==patch.meshOffset||base.chunks.length!==patch.chunkOffset)throw Error('Site details do not match this campus');
- const buckets=base.buckets.slice();
+ const buckets=base.buckets.slice(),registry=base.campus.registryIds,landmark=YY.SacklerSundial?.feature.properties.pickId;
+ if(landmark&&registry?.includes(landmark))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
-  campus:{...base.campus,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+  campus:{...base.campus,registryIds:registry&&landmark?[...registry,landmark]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
 };

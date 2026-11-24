@@ -249,3 +249,6 @@ node_modules/
 !/app/tools/bake-entrance-lettering.py
 
 !/app/data/museum-inscription-strokes.json
+
+!/app/src/sackler-sundial.js
+!/app/tests/sackler-sundial.test.cjs

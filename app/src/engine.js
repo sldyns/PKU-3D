@@ -1064,6 +1064,13 @@ void main(){
    vec3 straw=head?plume:(blade?vec3(.73,.44,.16):vec3(.75,.53,.25));
    base=mix(green,straw,dry)*(.92+.13*noise(vWorld.xz*1.7));
   }
+  if(mat==3.&&vId==1342.){
+   // Leaf-scale surface variation on the trimmed evergreen garden. This
+   // remains visible between the individual modelled leaves and twigs.
+   vec2 face=abs(gn.y)>.57?vWorld.xz:(abs(gn.x)>abs(gn.z)?vWorld.zy:vWorld.xy);
+   float pocket=filteredNoise(face*vec2(32.,43.)),spray=filteredNoise(face*8.1);
+   base=vColor.rgb*(.68+.41*pocket+.25*spray)*(uSeason>2.5?vec3(.89,.91,.76):vec3(1.));
+  }
   rough=.88;}
  // Trees46: evergreen needles stay green, deciduous crowns reveal the branch hierarchy in winter.
  if(mat==45.||mat==46.){float tone=leafHash(vec2(vId,41.));

@@ -2,6 +2,7 @@
   "runtimeAndModelTests": [
     "canopy-survey.test.cjs",
     "site-fabric.test.cjs",
+    "sackler-sundial.test.cjs",
     "campus-relief.test.cjs",
     "first-person.test.cjs",
     "first-person-ground-entry.test.cjs",

@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'assets/runtime-v46/scene'),read=(name)=>fs.readFileSync(path.join(root,name),'utf8');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex'),base=JSON.parse(fs.readFileSync(path.join(dir,'canopy-effective.json')));
 const survey=read('data/site-survey.json'),finishes=read('data/facade-finishes.json'),shapes=read('data/crown-shapes.json'),c=vm.createContext({YY:{},Float32Array,Map,Set});
-for(const file of ['data','math','geometry','models','footprints','architecture-adapter','architecture-v30','building008-v46','building080-v46','south-studentcenter46','landscape-v42','trees-v46','visibility','site-fabric'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});
+for(const file of ['data','math','geometry','models','footprints','architecture-adapter','architecture-v30','building008-v46','building080-v46','south-studentcenter46','landscape-v42','trees-v46','visibility','sackler-sundial','site-fabric'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});
 const lettering=read('data/science3-east-lettering.json'),museumStrokes=read('data/museum-inscription-strokes.json');
 const Y=c.YY,S=Y.SiteFabric;Y.Science3EastLettering=JSON.parse(lettering);Y.MuseumInscriptionStrokes=JSON.parse(museumStrokes);S.configure(JSON.parse(survey),JSON.parse(finishes),JSON.parse(shapes));
 const groups=new Map(),meshes=[],buckets=[],updates=[],chunks=[],originals=new Map(),meshIds=new Map(base.meshes.map((m,i)=>[m.hash,i])),pinned={};
@@ -89,7 +89,7 @@ for(const [i,key,f,m] of siteFits)updates.push([i,{key,...m,count:f.count,...ins
 for(const [i,key,f] of [...revisedTrees,...revisedPosts])updates.push([i,{key,count:f.count,...instanceRefs(f.data,f.spatial)}]);
 for(const b of buckets){const v=groups.get(b.key),d=new Float32Array(v.rows);Object.assign(b,instanceRefs(d,Y.Visibility.prepare(d,{v:new Float32Array(v.g.v)})));}
 flush();
-const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,survey,finishes,shapes,lettering,museumStrokes,read('src/site-fabric.js'),read('src/trees-v46.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
+const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,survey,finishes,shapes,lettering,museumStrokes,read('src/sackler-sundial.js'),read('src/site-fabric.js'),read('src/trees-v46.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
  meshOffset:base.meshes.length,chunkOffset:base.chunks.length,meshes,buckets,updates,chunks,stats:{...base.stats}};
 // Bake contiguous material runs once. The two decode workers use a shared small
 // palette after verifying the original payload; no live colour matching on startup.

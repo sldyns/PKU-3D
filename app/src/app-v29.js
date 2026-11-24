@@ -562,9 +562,9 @@ function enterFirstPerson(start=null){browseCamera.cancel();
  walker ||= makeWalker();
  const f=selected&&by.get(selected),eye=mode==='3d'?camera().eye:null;
  const onBank=eye&&eye[1]-((Y.Landscape42?.elevation(eye[0],eye[2])||0)+(Y.CampusTerrain?.height(eye[0],eye[2])||0))<=3;
- const court=!start&&f&&courtyardEntry(f.properties.pickId);
- const origin=start||court?.p||(f?point(f):onBank?[eye[0],eye[2]]:mode==='3d'?[orbit.target[0],orbit.target[2]]:[planView.x,planView.z]);
- if(!(start?walker.enter(origin,-orbit.yaw):walker.enterNearby(origin,court?.yaw??-orbit.yaw))){say('附近没有可安全落脚的地面，请换一个位置');return false;}
+ const approach=!start&&f&&(f.properties.walkApproach||courtyardEntry(f.properties.pickId));
+ const origin=start||approach?.p||(f?point(f):onBank?[eye[0],eye[2]]:mode==='3d'?[orbit.target[0],orbit.target[2]]:[planView.x,planView.z]);
+ if(!(start?walker.enter(origin,-orbit.yaw):walker.enterNearby(origin,approach?.yaw??-orbit.yaw))){say('附近没有可安全落脚的地面，请换一个位置');return false;}
  walkBackup={orbit:{...orbit,target:[...orbit.target]},plan:{...planView},mode,catalog:!root.classList.contains('catalog-hidden'),selected,labels:state.labels,detail:!$('detail').hidden,route:!$('route-panel').hidden};
  changeMode('3d');closeDetail();$('route-panel').hidden=true;$('environment').hidden=true;root.classList.add('catalog-hidden','first-person');state.firstPerson=true;state.labels=false;$('show-labels').checked=false;walkDetached=true;
  $('walk-hud').hidden=false;$('walk-pad').hidden=false;canvas.setAttribute('aria-label','第一人称校园漫游，WASD 或方向键移动，拖动环顾，Esc 退出');

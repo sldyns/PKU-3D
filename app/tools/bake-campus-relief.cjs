@@ -175,8 +175,9 @@ function collectWalkways(key,geometry,rows){
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  const field=/^sport-(?:198|248|287|288|289|488|759)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
+ const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key);
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!courtKey)return;
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!courtKey)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
@@ -194,8 +195,8 @@ function collectWalkways(key,geometry,rows){
    if(!walkways.courts.has(id))walkways.courts.set(id,[]);
    target=walkways.courts.get(id);
   }
-  const floor=kind?kind!=='wall':!museum||museumSurface(key,rows,i);
-  const solid=kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const floor=!monument&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=monument||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   if(solid&&!wallRegions.has(owner))wallRegions.set(owner,{points:[],crossings:[],paving:[],vertices:new Map()});
   const walls=wallRegions.get(owner);
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
