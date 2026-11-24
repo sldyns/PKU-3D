@@ -27,6 +27,8 @@ The displayed perimeter distinguishes physical walls, street-facing buildings an
 
 Original feature geometry and road coordinates remain unchanged. Restored entrances have independent pick IDs and source URLs. Sports fence plans remain unchanged. Lettering is retained from the original atlas only after checking actual canvas operations, text slots and lettering UV records for affected renderers.
 
+Wall plinths and sports fence posts are fitted against the published ground and paving triangles along their footprints. The lower faces extend into the verge while the upper edge keeps its established level. Rubble facing, tiled coping and the metal railing panels use their full 2.4 m template span to follow the grade between supports. Walking route highlights are excluded from ground sampling. These fits resolve visible gaps in the model. Local footing depths remain estimates.
+
 ## Reference register
 
 The original panoramas and intermediate registration images remain outside the public asset package. These are dated references, not current-state certifications.

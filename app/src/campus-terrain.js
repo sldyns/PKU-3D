@@ -362,6 +362,8 @@ function warp(key,g){
 function place(key,data,spatial,geom,changedMesh){
  if(!limits)return;
  if(changedMesh){spatial.set(Y.Visibility.prepare(data,geom));return;}
+ // These three shared meshes span 2.4 local metres, while a box spans one.
+ const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel)$/.test(key);
  const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
@@ -370,14 +372,29 @@ function place(key,data,spatial,geom,changedMesh){
   // Long rails, sills and kerbs follow their two supports while upright posts stay plumb.
   if((site||id===0&&key==='box')&&!anchors.has(id)){
    const ax=data[i],az=data[i+2],bx=data[i+8],bz=data[i+10],lx=Math.hypot(ax,az),lz=Math.hypot(bx,bz);
-   if(lx>.72&&lx>lz*1.45){data[i+1]+=height(x+ax*.5,z+az*.5)-height(x-ax*.5,z-az*.5);altered=true;}
+   if(panel){data[i+1]+=(height(x+ax*1.2,z+az*1.2)-height(x-ax*1.2,z-az*1.2))/2.4;altered=true;}
+   else if(lx>.72&&lx>lz*1.45){data[i+1]+=height(x+ax*.5,z+az*.5)-height(x-ax*.5,z-az*.5);altered=true;}
    else if(lz>.72&&lz>lx*1.45){data[i+9]+=height(x+bx*.5,z+bz*.5)-height(x-bx*.5,z-bz*.5);altered=true;}
   }
   data[i+13]+=dy;spatial[j+1]+=dy;
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));
 }
-Y.CampusTerrain={configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
+// Millimetre corrections come from the visible floor triangles at build time.
+// Columns and slabs extend down from their original tops. Free-standing
+// fixtures move as rigid bodies. Refresh only the changed visibility records.
+function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
+ const entries=fits?.[key];if(!entries?.length)return;
+ const count=entries.length/3,changed=new Float32Array(count*28);
+ for(let j=0;j<count;j++){
+  const k=j*3,i=entries[k]*28,extension=entries[k+1]/1000;
+  rows[i+5]+=extension;rows[i+13]+=entries[k+2]/1000-extension/2;
+  changed.set(rows.subarray(i,i+28),j*28);
+ }
+ const bounds=Y.Visibility.prepare(changed,geometry);
+ for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
+}
+Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

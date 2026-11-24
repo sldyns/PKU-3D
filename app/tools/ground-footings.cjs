@@ -1,0 +1,70 @@
+'use strict';
+
+// The prepared render meshes define support. Record only the millimetres needed
+// by the procedural builder, keeping the same vertices and instance order.
+module.exports=function groundFootings(probe){
+ const records=new Map(),plinthHeights=new Map([[260,.20],[340,.26],[420,2.02],[440,.28],[520,.28]]);
+ const sports=new Set([49,50,51,198,287,288,289]);
+ function register(key,rows,geometry){
+  const box=key==='box',light=key==='centennial-plaza-light',bollard=key==='new-sun-entrance-bollards';
+  if(!box&&!light&&!bollard&&!['new-sun-stele-stone','centennial-return-stone','centennial-treebed-stone'].includes(key))return;
+  const parts=[],fixture=light||bollard,rim=[];
+  if(fixture){
+   // A round lamp flange and an eight-sided bollard shoe have different feet.
+   const seen=new Set(),v=geometry().v;
+   for(let i=0;i<v.length;i+=8){
+    if(Math.abs(v[i+1])>1e-6)continue;
+    const id=v[i]+','+v[i+2];if(seen.has(id))continue;
+    seen.add(id);rim.push([v[i],v[i+2]]);
+   }
+   if(rim.length<3)throw Error('Missing fixture base on '+key);
+  }
+  for(let i=0;i<rows.length;i+=28){
+   const m=rows.subarray(i,i+16),h=m[5],depth=Math.hypot(m[8],m[10]);
+   if(box){
+    const id=rows[i+21],material=rows[i+20];
+    // The original builder places each boundary plinth and sports post at
+    // the same 16 cm construction datum. Other cubes include roofs and gates.
+    if(Math.abs(m[13]-h/2-.16)>.001)continue;
+    if(id===0&&material===10){
+     const baseHeight=plinthHeights.get(Math.round(depth*1000));
+     if(baseHeight===undefined||Math.abs(h-baseHeight)>.001)continue;
+    }else if(material!==29||Math.abs(depth-.09)>.001||Math.abs(Math.hypot(m[0],m[2])-.09)>.001||
+             !sports.has(id))continue;
+   }else if(key==='new-sun-stele-stone'&&h>=.20||key==='centennial-return-stone'&&h<10||
+            key==='centennial-treebed-stone'&&h<.55)continue;
+   const points=[],bottom=fixture?0:-.5;
+   function add(x,z){points.push({x,z,floor:probe(m[12]+x*m[0]+z*m[8],m[14]+x*m[2]+z*m[10])});}
+   if(fixture){
+    add(0,0);for(const [x,z] of rim)add(x,z);
+   }else{
+    const nx=Math.max(1,Math.ceil(Math.hypot(m[0],m[2])/.45)),nz=Math.max(1,Math.ceil(depth/.45));
+    for(let x=0;x<=nx;x++)for(let z=0;z<=nz;z++)add(x/nx-.5,z/nz-.5);
+    add(0,0);
+   }
+   parts.push({i,m,bottom,fixture,points});
+  }
+  if(parts.length)records.set(key,parts);
+ }
+ function corrections(){
+  const result={};
+  for(const [key,parts] of records){
+   const fits=[];
+   for(const {i,m,bottom,fixture,points} of parts){
+    let gap=-Infinity;
+    for(const {x,z,floor} of points){
+     if(!Number.isFinite(floor.floor)){gap=NaN;break;}
+     const y=m[13]+bottom*m[5]+x*m[1]+z*m[9];
+     gap=Math.max(gap,y-floor.floor);
+    }
+    if(!Number.isFinite(gap))continue;
+    const extension=fixture?0:Math.max(0,Math.ceil((gap+.012)*1000));
+    const shift=fixture?Math.round((-gap-.003)*1000):0;
+    if(extension||shift)fits.push(i/28,extension,shift);
+   }
+   if(fits.length)result[key]=fits;
+  }
+  return result;
+ }
+ return {register,corrections,has:key=>records.has(key)};
+};

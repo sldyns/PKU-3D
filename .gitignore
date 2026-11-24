@@ -239,6 +239,7 @@ node_modules/
 !/app/data/terrain-ground-faces.json
 !/app/tools/bake-campus-relief.cjs
 !/app/tools/tree-root-support.cjs
+!/app/tools/ground-footings.cjs
 !/app/tools/derive-campus-relief.py
 !/app/tools/derive-ground-faces.py
 !/app/tests/campus-relief.test.cjs

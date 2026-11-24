@@ -20,8 +20,13 @@ const stadiumFinishes={
  248:{colours:[[22,'b79078','b45556'],[0,'88a58a','6c9657']]},
  488:{colours:[[0,'91aa93','6c9657']]}
 };
-let data,roof,finishes,willowIds,willowRoots,crownShapes,painted;
+// These mapped stair centre lines cross the built New Sun flights, the open
+// excavation or its photographed level apron. Their map and route IDs remain.
+const studentStairWays=new Set(['way/1119535555','way/1157605809','way/1157605810','way/1159305417']);
+let data,stepRuns,roof,finishes,willowIds,willowRoots,crownShapes,painted;
 function configure(survey,facades,shapes=[]){
+ const replaced=new Set((Y.CAMPUS?.features||[]).filter(f=>studentStairWays.has(f.properties.id)).map(f=>f.properties.pickId));
+ stepRuns=(survey.stepRuns||[]).map(run=>replaced.has(run[0])?null:run);
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
  finishes=new Map(Object.entries({...stadiumFinishes,...facades}).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
  crownShapes=new Map(shapes.map(([id,yaw,x,z])=>[id,[yaw/4096,x/1024,z/1024]]));
@@ -214,20 +219,24 @@ function stepSurface(width,line,grade=null){
 }
 
 function gradedSteps(key,grade){
- const run=data?.stepRuns[Number(key.slice('site-steps-'.length))];
+ const run=stepRuns?.[Number(key.slice('site-steps-'.length))];
  return run&&stepSurface(run[1],run[2],grade);
 }
 function treadHeight(x,z){
  if(!data||!Y.CampusTerrain?.ready)return null;
  let best=null;
  const ground=(a,b)=>(Y.Landscape42.walkElevation||Y.Landscape42.elevation)(a,b)+Y.CampusTerrain.height(a,b);
- for(const [,width,line] of data.stepRuns)for(let j=1;j<line.length;j++){
-  const a=line[j-1],b=line[j],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
-  const along=((x-a[0])*dx+(z-a[1])*dz)/(l*l);
-  if(along<0||along>1||Math.abs((x-a[0])*dz-(z-a[1])*dx)>l*(width*.5-.035))continue;
-  const n=Math.max(1,Math.round(l/.34)),t=Math.min(n-1,Math.floor(along*n))/n,u=t+1/n;
-  const h=Math.max(ground(a[0]+t*dx,a[1]+t*dz),ground(a[0]+u*dx,a[1]+u*dz))+.139;
-  best=Math.max(best??-Infinity,h);
+ for(const run of stepRuns){
+  if(!run)continue;
+  const [,width,line]=run;
+  for(let j=1;j<line.length;j++){
+   const a=line[j-1],b=line[j],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+   const along=((x-a[0])*dx+(z-a[1])*dz)/(l*l);
+   if(along<0||along>1||Math.abs((x-a[0])*dz-(z-a[1])*dx)>l*(width*.5-.035))continue;
+   const n=Math.max(1,Math.round(l/.34)),t=Math.min(n-1,Math.floor(along*n))/n,u=t+1/n;
+   const h=Math.max(ground(a[0]+t*dx,a[1]+t*dz),ground(a[0]+u*dx,a[1]+u*dz))+.139;
+   best=Math.max(best??-Infinity,h);
+  }
  }
  return best;
 }
@@ -986,15 +995,48 @@ function emitStudentApron(engine){
   const a=points[i],b=points[i+1],slope=(b[0]-a[0])/(b[1]-a[1]);
   return a[0]+(v-a[1])*slope-road.properties.width*.5*Math.hypot(1,slope);
  };
- const g=new G.Geometry(),p=(u,v,h)=>{const [x,z]=model.world([u,v]);return [x,h,z];};
- const stone=(a,b,c)=>g.tri(...[a,b,c].map(q=>p(...q)),[a,b,c].map(q=>q.slice(0,2)));
- const vs=[20.5,26.83557,36.92];
- for(let i=1;i<vs.length;i++){
-  const a=vs[i-1],b=vs[i],lo=[61.19,a,.157],hi=[61.19,b,.157];
-  const outerA=[street(a)+.015,a,.127],outerB=[street(b)+.015,b,.127];
-  stone(lo,hi,outerB);stone(lo,outerB,outerA);
+ const stone=new G.Geometry(),roadbed=new G.Geometry(),iron=new G.Geometry();
+ const outer=v=>street(v)+.015,inner=61.19,seam=62.82;
+ const grade=(u,v)=>.157-.030*(u-inner)/(outer(v)-inner);
+ const world=([u,v],lift=0)=>{const q=model.world([u,v]);return [q[0],grade(u,v)+lift,q[1]];};
+ const close=ring=>[...ring,ring[0]];
+ const rectangle=(l,r,n,s)=>close([[l,n],[r,n],[r,s],[l,s]]);
+ const circle=(u,v,r)=>close(Array.from({length:48},(_,i)=>[u+r*Math.cos(i*Math.PI/24),v+r*Math.sin(i*Math.PI/24)]));
+ function fill(mesh,rings,lift=0){
+  for(const tri of Y.Footprints.capTriangles(rings))mesh.tri(...tri.map(q=>world(q,lift)),tri);
  }
- engine.add('site-walk-student-east-apron',g,M.identity(),'#b8afa1',[55,195,0,0]);
+ function lip(mesh,outer,inner,upper,lower){
+  for(let i=1;i<outer.length;i++)
+   mesh.quad(world(outer[i-1],upper),world(inner[i-1],lower),world(inner[i],lower),world(outer[i],upper));
+ }
+ // The masonry strip at the stair toe ends at the asphalt. Both 2022 and
+ // 2025 photographs show two round covers and the lateral slotted drains.
+ const covers=[[64.71,33.39,.65],[64.63,24.01,.68]];
+ const grates=[[20.56,22.84],[34.60,36.86]].map(([n,s])=>rectangle(seam,63.54,n,s));
+ fill(stone,[rectangle(inner,seam,20.5,36.92)]);
+ const edge=close([[seam,20.5],[outer(20.5),20.5],[outer(26.83557),26.83557],[outer(36.92),36.92],[seam,36.92]]);
+ fill(roadbed,[edge,...covers.map(([u,v,r])=>circle(u,v,r)),...grates]);
+ for(const [u,v,r] of covers){
+  const rings=[[r,0],[r-.017,.003],[r-.053,.003],[r-.060,-.005],[r-.070,-.005],[r-.077,.001],
+   [r*.69,.001],[r*.68,.006],[r*.66,.001],[r*.41,.001],[r*.40,.005],[r*.38,.001]];
+  for(let i=1;i<rings.length;i++)lip(iron,circle(u,v,rings[i-1][0]),circle(u,v,rings[i][0]),rings[i-1][1],rings[i][1]);
+  const slots=[-.19,.19].map(d=>rectangle(u-.021,u+.021,v+d-.046,v+d+.046));
+  fill(iron,[circle(u,v,rings.at(-1)[0]),...slots],.001);
+  for(const hole of slots){lip(iron,hole,hole,.001,-.015);fill(roadbed,[hole],-.015);}
+ }
+ for(const grate of grates){
+  const n=grate[0][1],s=grate[2][1],slots=[];
+  for(let j=0;j<5;j++)for(let k=0;k<3;k++){
+   const u=seam+.046+j*.132,v=n+.048+k*(s-n-.048)/3;
+   slots.push(rectangle(u,u+.082,v,v+(s-n-.048)/3-.048));
+  }
+  fill(iron,[grate,...slots]);
+  for(const hole of slots){lip(iron,hole,hole,0,-.024);fill(roadbed,[hole],-.024);}
+ }
+ const add=(key,g,color,mat)=>engine.add(key,g,M.identity(),color,[mat,195,0,0]);
+ add('site-walk-student-east-apron',stone,'#b4b1a9',55);
+ add('site-walk-student-east-asphalt',roadbed,'#85807d',15);
+ add('site-walk-student-east-iron',iron,'#5d5c56',29);
 }
 
 function emitMuseumGarden(engine){
@@ -1075,7 +1117,8 @@ function emit(engine,trees,fences,hallFrame){
   for(const tri of Y.Footprints.capTriangles(rings)){const xyz=tri.map(([x,z])=>[x,elevation(x,z)+.245,z]);surface.tri(...xyz,tri.map(([x,z])=>[z*.9984+x*.056,x*.9984-z*.056]));}
   if(surface.v.length)engine.add('site-walk-'+index,surface,identity,'#bcbab1',[55,id,0,0]);
  }
- for(const [i,[id,width,line]] of data.stepRuns.entries()){
+ for(const [i,run] of stepRuns.entries()){
+  if(!run)continue;const [id,width,line]=run;
   const steps=stepSurface(width,line);
   if(steps.v.length)engine.add('site-steps-'+i,steps,identity,'#b8b6a9',[56,id,0,0]);
  }

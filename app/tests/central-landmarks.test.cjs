@@ -40,6 +40,20 @@ test('both stair finishes point outward and stay within five millimetres of the 
   }
  }
 });
+test('the two tapered street posts leave the centre of the main stair open',()=>{
+ const posts=rows.get('new-sun-entrance-bollards');assert.equal(posts.length,2);
+ const at=posts.map(({m})=>Y.StudentCenterSouth46.local([m[12],m[14]]));
+ assert.ok(at.every(([u,v])=>u>63&&Math.abs(v-28.713)>5.9));
+ assert.ok(Math.abs(at[0][1]-at[1][1])>12);
+ const mesh=posts[0].g;assert.equal(posts[1].g,mesh);
+ const foot=new Set(),caps=new Set();
+ for(let i=0;i<mesh.v.length;i+=8){
+  const [x,y,z]=mesh.v.slice(i,i+3);
+  if(y===0)foot.add(x+','+z);
+  if(y>1.2)caps.add(x+','+z);
+ }
+ assert.equal(foot.size,8);assert.equal(caps.size,1);
+});
 test('both angled galleries meet the mapped front and their stone pavement faces up',()=>{
  const glass=rows.get('centennial-return-glazing');assert.equal(glass.length,14);
  assert.equal(rows.get('centennial-shoulder-glass').length,2);

@@ -61,8 +61,24 @@ function emitStudent(engine){
   g.quad(...tread,[0,1,0]);g.quad(...riser,[0,0,plan.side]);
  }
  add('new-sun-stair-edges',g,sunMatrix(0,0,0),'#acb1aa',24);
- const bollard=turned([[0,0],[.122,0],[.122,.095],[.091,.119],[.087,.64],[.068,.675],[0,.681]],14);
- for(const off of [-1.83,1.83])add('new-sun-entrance-bollards',bollard,sunMatrix(62.58,.16,centre+off),'#484d48',9);
+ // In the 2025 east-entry photograph the two tapering posts stand at the
+ // street ends of the rails. Their faceted shoes and caps catch the sunlight.
+ const bollard=new G.Geometry();
+ const shoe=(u,v,h,shift=0)=>{
+  const cut=Math.min(u,v)*.34;
+  return [[-u+cut,-v],[u-cut,-v],[u,-v+cut],[u,v-cut],[u-cut,v],[-u+cut,v],[-u,v-cut],[-u,-v+cut]]
+   .map(([x,z])=>[x+shift,h,z]);
+ };
+ const profiles=[shoe(.31,.36,0),shoe(.31,.36,.039),shoe(.279,.327,.091),shoe(.25,.279,.105),
+  shoe(.172,.215,1.06,-.04),shoe(.152,.192,1.06,-.04),shoe(.148,.183,1.115,-.04),
+  shoe(.184,.219,1.13,-.04),shoe(.177,.21,1.16,-.04)];
+ for(let j=1;j<profiles.length;j++)for(let i=0;i<8;i++){
+  const k=(i+1)%8,a=profiles[j-1],b=profiles[j];bollard.quad(a[i],b[i],b[k],a[k]);
+ }
+ const rim=profiles.at(-1);
+ for(let i=0;i<8;i++)bollard.tri(rim[i],[-.04,1.215,0],rim[(i+1)%8]);
+ for(const [u,v] of [[64.81,34.72],[63.89,22.28]])
+  add('new-sun-entrance-bollards',bollard,sunMatrix(u,.16,v),'#42413c',29);
  // The photograph places a low planted strip by the plinth. Individual stems
  // and the breaks in the brick edging are landscape fits.
  const leaves=new G.Geometry(),rng=M.rng(19557);

@@ -36,6 +36,15 @@ test('the stadium turf stops at the shot-put sector in its rotated local frame',
  }
  approx(area,75*35-Math.abs(Y.Footprints.area(ring)),.002);
 });
+test('the New Sun map stair lines stay addressable without extra grade-level treads over the entrance court',()=>{
+ Y.SiteFabric.configure(site,{},[]);
+ for(const [i,run] of site.stepRuns.entries()){
+  if(![505,564,565,629].includes(run[0]))continue;
+  assert.ok(Y.CAMPUS.features.some(f=>f.properties.pickId===run[0]&&f.properties.tags.highway==='steps'));
+  assert.equal(Y.SiteFabric.gradedSteps('site-steps-'+i,T.height),null);
+ }
+ assert.ok(Y.SiteFabric.gradedSteps('site-steps-31',T.height).v.length>0);
+});
 test('the published sports slabs agree with the fitted track and the held-out northern court',()=>{
  const controls=JSON.parse(read('data/campus-laser-controls.json')).samples;
  const groups={fit:[],check:[]};
@@ -66,6 +75,32 @@ test('building slabs, independent roots and long sloping masonry preserve their 
  approx(rows[13],2+T.objectHeight(1109,-192,-125));approx(rows[41],2+T.height(-164,-125));
  const cap=new Float32Array(28);cap.set(Y.M.transform([-170,2,-127],[8,.25,.42],0));const bounds=Y.Visibility.prepare(cap,geom);
  T.place('site-wall-coping',cap,bounds,geom,false);approx(cap[1],T.height(-166,-127)-T.height(-174,-127));assert.ok(Math.abs(cap[1])>.1);
+});
+test('shared railing panels pitch across the full authored width and uprights remain plumb',()=>{
+ const x=-170,z=-127,geom={v:new Float32Array(Y.Geo.box().v)};
+ for(const key of ['perimeter335-rubble-2-0','north336-rail-panel','perimeter336-east-tile-coping','north336-rail-post']){
+  const row=new Float32Array(28);row.set(Y.M.transform([x,.16,z],[.93,1,1],.24));
+  const dx=row[0]*1.2,dz=row[2]*1.2,gradient=T.height(x+dx,z+dz)-T.height(x-dx,z-dz);
+  assert.ok(Math.abs(gradient)>.005);
+  const space=Y.Visibility.prepare(row,geom);T.place(key,row,space,geom,false);
+  approx(row[1]*2.4,key.endsWith('post')?0:gradient);
+ }
+});
+test('foundations meet the rendered slope while their top edges and unrelated cubes retain their heights',()=>{
+ const geom={v:new Float32Array(Y.Geo.box().v)},data=new Float32Array(56);
+ data.set(Y.M.transform([2,.30,1],[2.35,.28,.52],0));data[20]=10;
+ data.set(Y.M.transform([2,2,1],[.1,4,.15],0),28);
+ const untouched=data.slice(28),top=data[13]+data[5]/2;
+ const floor=x=>.02+.06*x,fit=require('../tools/ground-footings.cjs')((x,z)=>({floor:floor(x)}));
+ fit.register('box',data,()=>geom);
+ const entries=fit.corrections(),space=Y.Visibility.prepare(data,geom);
+ assert.equal(entries.box.length,3);T.fitFootings('box',data,space,geom,entries);
+ approx(data[13]+data[5]/2,top);assert.deepEqual(data.slice(28),untouched);
+ assert.ok(data[13]-data[5]/2<=floor(2-2.35/2)-.011);
+ assert.deepEqual(space,Y.Visibility.prepare(data,geom));
+ const sampler=require('../tools/tree-root-support.cjs')();
+ assert.equal(sampler.isSoil('route-1489'),false);
+ assert.ok(sampler.isSoil('site-walk-student-east-asphalt')&&sampler.isSoil('sport-49'));
 });
 test('a road crossing the bell hill is split on the same surface used by walkers, with original UVs and area',()=>{
  const g=new Y.Geo.Geometry();for(const tri of [[[-226,-150],[-164,-106],[-164,-150]],[[-226,-150],[-226,-106],[-164,-106]]])g.tri(...tri.map(([x,z])=>[x,.12,z]),tri);

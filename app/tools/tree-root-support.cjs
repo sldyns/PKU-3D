@@ -1,23 +1,24 @@
 'use strict';
 
-// During the terrain bake, intersect the eight corners of each terminal ring
+// During the terrain bake, intersect ground contacts and tree terminal rings
 // with the same ground triangles the GPU receives. Store per-tree offsets in
 // millimetres. The ordinary renderer only uploads its prepared instance data.
 module.exports=function rootSupport(){
  const cell=8,bins=new Map(),trees=new Map();
  const cellKey=(x,z)=>x+65536*z;
- const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land-|mapped-green-|roads-pond|footpaths-pond|road-plazas|route-|lawn-|site-verge-island-soil$|site-walk-|island42-relief$|xiaojing42-hill-pond-ground-cut-3$)/;
+ const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land-|mapped-green-|roads-pond|footpaths-pond|road-plazas|lawn-|site-verge-island-soil$|site-walk-|site-steps-|sports36-apron$|sport-\d+$|track40-infield$|island42-relief$|xiaojing42-hill-pond-ground-cut-3$)/;
+ function probe(x,z){
+  const p={x,z,floor:-Infinity},key=cellKey(Math.floor(x/cell),Math.floor(z/cell));
+  let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);bin.push(p);return p;
+ }
  function register(rows,roots,objectHeight,collar=[]){
   if(roots.length!==5)throw Error('Unexpected buttress geometry');
   for(let i=0;i<rows.length;i+=28){
    const id=rows[i+21],tx=rows[i+12],ty=Math.fround(rows[i+13]+objectHeight(id,tx,rows[i+14])),tz=rows[i+14];
    if(trees.has(id))throw Error('Duplicate tree root record '+id);
    const point=([x,y,z])=>{
-    const p={x:tx+rows[i]*x+rows[i+4]*y+rows[i+8]*z,
-     y:ty+rows[i+1]*x+rows[i+5]*y+rows[i+9]*z,
-     z:tz+rows[i+2]*x+rows[i+6]*y+rows[i+10]*z,floor:-Infinity};
-    const key=cellKey(Math.floor(p.x/cell),Math.floor(p.z/cell));
-    let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);bin.push(p);return p;
+    const p=probe(tx+rows[i]*x+rows[i+4]*y+rows[i+8]*z,tz+rows[i+2]*x+rows[i+6]*y+rows[i+10]*z);
+    p.y=ty+rows[i+1]*x+rows[i+5]*y+rows[i+9]*z;return p;
    };
    trees.set(id,{rings:roots.map(({ring})=>ring.map(point)),
     collar:collar.filter(c=>c.vertex%6===0).map(({k,u,v,p})=>({k,u,v,p:point(p)}))});
@@ -65,5 +66,5 @@ module.exports=function rootSupport(){
   }
   return result;
  }
- return {register,sample,offsets,isSoil:key=>soil.test(key)};
+ return {probe,register,sample,offsets,isSoil:key=>soil.test(key)};
 };

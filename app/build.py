@@ -226,7 +226,8 @@ for file in scripts:
         # Coplanar footprint recovery is source geometry for the procedural builder.
         # The normal renderer already holds its exact triangulated result.
         contours = ('YY.TerrainGroundFaces=' + (R / 'data/terrain-ground-faces.json').read_text().strip()
-                    + ';YY.BarkSupport=' + (scene_dir / 'relief-tree-roots.json').read_text().strip() + ';')
+                    + ';YY.BarkSupport=' + (scene_dir / 'relief-tree-roots.json').read_text().strip()
+                    + ';YY.CampusTerrain.footings=' + (scene_dir / 'relief-footings.json').read_text().strip() + ';')
         name = 'builder-data-' + hashlib.sha256(contours.encode()).hexdigest()[:24] + '.js'
         (destination / name).write_text(contours)
         builder_data.append({'key': 'TerrainGroundFaces', 'file': name})
