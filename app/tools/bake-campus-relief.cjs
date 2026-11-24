@@ -182,7 +182,7 @@ function collectWalkways(key,geometry,rows){
  const field=/^sport-(?:198|248|287|288|289|488|759)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt';
- const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone))$/.test(key);
+ const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const hall=key==='hall45-entry-box';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-main-)/.test(key)||key==='box';
  if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!hall&&!courtKey)return;

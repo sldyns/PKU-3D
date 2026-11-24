@@ -245,11 +245,118 @@ function clippedEvergreen(){
  }
  return {body,sprays};
 }
+// Two compact four-pitch roofs are distinct from the long roofs beside the
+// stage tower. The 0.30 m January image resolves their four corners and apex.
+function emitHallPavilions(engine,ring){
+ const G=Y.Geo,cube=G.box(),parts={},half=6,heights={base:0,sill:6.62,head:8.66,eave:10.30,crest:11.80};
+ const part=name=>parts[name]||=new G.Geometry();
+ function block(name,x,y,z,w,h,d){
+  const g=part(name),v=cube.v;
+  for(let i=0;i<v.length;i+=8)g.v.push(x+w*v[i],y+h*v[i+1],z+d*v[i+2],...v.slice(i+3,i+8));
+ }
+ function front(g,x,y,u,v,depth){
+  g.quad([x,y,depth],[u,y,depth],[u,v,depth],[x,v,depth],[0,0,1]);
+ }
+ // A continuous mortar backing with dressed stone faces. The two upper
+ // window slots pass all the way through the facing, with recessed glazing.
+ const face=part('ashlar'),seam=part('joints'),depth=5.80,h=heights;
+ function stones(a,b,lo,hi){
+  front(seam,a,lo,b,hi,depth-.020);
+  for(let y=lo,course=0;y<hi-.001;y+=.68,course++){
+   const top=Math.min(hi,y+.68),offset=course%2?.67:0;
+   for(let x=a-offset;x<b-.001;x+=1.38){
+    const l=Math.max(a,x)+.010,r=Math.min(b,x+1.38)-.010;
+    if(r>l)front(face,l,y+.008,r,top-.008,depth);
+   }
+  }
+ }
+ stones(-depth,depth,h.base,h.sill);stones(-depth,depth,h.head,9.41);
+ const spans=[[-5.09,-.39],[.39,5.09]];
+ for(const [a,b] of [[-depth,-5.09],[-.39,.39],[5.09,depth]])stones(a,b,h.sill,h.head);
+ for(const [a,b] of spans){
+  const mid=(a+b)/2,w=b-a;
+  // The lintel and jambs turn back into the shade before meeting the metal sash.
+  face.quad([a,h.sill,depth],[a,h.sill,depth-.23],[a,h.head,depth-.23],[a,h.head,depth]);
+  face.quad([b,h.sill,depth-.23],[b,h.sill,depth],[b,h.head,depth],[b,h.head,depth-.23]);
+  block('sill',mid,h.sill-.040,depth-.058,w+.13,.085,.43);
+  block('glass',mid,(h.sill+h.head)/2,depth-.25,w,h.head-h.sill,.04);
+  for(let i=0;i<=4;i++)block('sash',a+i*w/4,(h.sill+h.head)/2,depth-.19,i===0||i===4?.096:.058,h.head-h.sill+.05,.085);
+  for(const y of [h.sill+.045,h.sill+.60,h.head-.042])block('sash',mid,y,depth-.177,w,.064,.098);
+ }
+ // Only the plaza-facing paired windows are resolved in the two ground views.
+ // Use plain stone returns on the obscured faces.
+ for(const side of [-1,1])block('returns',side*(depth-.105),4.705,0,.21,9.41,depth*2);
+ block('returns',0,4.705,-depth+.105,depth*2-.42,9.41,.21);
+ block('sill',0,9.405,0,11.83,.15,11.83);
+ block('returns',0,9.85,0,12.03,.78,12.03);
+ block('sill',0,10.267,0,12.13,.10,12.13);
+ const roof=part('roof'),caps=part('tile'),hips=part('hips'),rise=h.crest-h.eave;
+ const apex=[0,h.crest,0],stable=n=>Math.round(n*1e9)/1e9||0;
+ function turn(x,y,z,side){
+  x=stable(x);y=stable(y);z=stable(z);
+  if(side===1)return [-z,y,x];if(side===2)return [-x,y,-z];if(side===3)return [z,y,-x];return [x,y,z];
+ }
+ const pitch=rise/half;
+ for(let side=0;side<4;side++){
+  const pt=(x,y,z)=>turn(x,y,z,side);
+  roof.tri(pt(-half,h.eave,half),pt(half,h.eave,half),apex);
+  // Convex grey cover tiles terminate against the hip. Course breaks turn
+  // down to the next barrel and read as small joints under grazing light.
+  if(side===0)for(let n=-26;n<=26;n++){
+   const x=n*.219,r=.073,start=Math.abs(x)+r+.018;
+   for(let z=start;z<half-.008;z+=.41){
+    const end=Math.min(half,z+.407);
+    const point=(v,k,scale)=>{const a=k*Math.PI/6;return pt(x+r*Math.cos(a)*scale,h.eave+(half-v)*pitch+.012+r*Math.sin(a)*.69*scale,v);};
+    for(let k=0;k<6;k++)caps.quad(point(z,k+1,.91),point(end,k+1,1),point(end,k,1),point(z,k,.91));
+    if(end>=half-.008)for(let k=0;k<6;k++)caps.tri(point(end,k,1),point(end,k+1,1),pt(x,h.eave+.012,end));
+   }
+  }
+  const corner=pt(half,h.eave,half),diagonal=[corner[0],0,corner[2]],nx=-diagonal[2]/(half*Math.SQRT2),nz=diagonal[0]/(half*Math.SQRT2);
+  for(let k=0;k<8;k++){
+   function cover(t,a){const v=a*Math.PI/8;return [corner[0]*t+.112*nx*Math.cos(v),h.crest-rise*t+.045+.11*Math.sin(v),corner[2]*t+.112*nz*Math.cos(v)];}
+   hips.quad(cover(0,k),cover(1,k),cover(1,k+1),cover(0,k+1));
+  }
+ }
+ const finish={ashlar:['#d7cabc',14],joints:['#b9aa99',24],returns:['#cbbcaf',14],sill:['#c2b5a6',24],glass:['#7f9397',5],
+  sash:['#c1c5bf',29],roof:['#555552',25],tile:['#62615e',25],hips:['#686763',25]};
+ for(const [end,inner,back,width,depthMetres,offsetS,offsetD] of [[3,4,2,12.35,12.15,5.86,5.08],[8,6,9,12.02,12.05,5.67,7.81]]){
+  const a=ring[end],b=ring[inner],length=Math.hypot(b[0]-a[0],b[1]-a[1]),sx=(b[0]-a[0])/length,sz=(b[1]-a[1])/length;
+  let dx=-sz,dz=sx;if((ring[back][0]-a[0])*dx+(ring[back][1]-a[1])*dz<0){dx=-dx;dz=-dz;}
+  const x=a[0]+sx*offsetS+dx*offsetD,z=a[1]+sz*offsetS+dz*offsetD;
+  const m=M.transform([x,10.50,z],[width/12,1,depthMetres/12],Math.atan2(-dx,-dz));
+  for(const [name,g] of Object.entries(parts)){
+   const add=transform=>engine.add('centennial-pavilion-'+name,g,transform,finish[name][0],[finish[name][1],45,0,0]);
+   add(m);
+   // The four square hips have identical tile courses. Rotate the authored
+   // pitch before the small surveyed width/depth stretch of each pavilion.
+   if(name==='tile')for(let j=1;j<4;j++)add(M.multiply(m,M.transform([0,0,0],[1,1,1],j*Math.PI/2)));
+  }
+ }
+}
+function hallSideWindow(){
+ const stone=new G.Geometry(),metal=new G.Geometry(),pane=new G.Geometry(),a=.94,b=.75,cut=.32,cy=2.58,z=.53,back=.32;
+ const rect=(g,x,y,u,v,d)=>g.quad([x,y,d],[u,y,d],[u,v,d],[x,v,d],[0,0,1]);
+ const pts=[[-a+cut,-b],[a-cut,-b],[a,-b+cut],[a,b-cut],[a-cut,b],[-a+cut,b],[-a,b-cut],[-a,-b+cut]];
+ rect(stone,-2.25,.37,-a,6.33,z);rect(stone,a,.37,2.25,6.33,z);
+ rect(stone,-a,.37,a,cy-b,z);rect(stone,-a,cy+b,a,6.33,z);
+ const oct=(s,d)=>pts.map(([x,y])=>[s*x,cy+s*y,d]);
+ const rim=oct(1,z),lip=oct(.94,z-.045),sash=oct(.93,back+.026),glass=oct(.885,back);
+ for(const [i,x,y] of [[0,-a,-b],[2,a,-b],[4,a,b],[6,-a,b]])stone.tri([x,cy+y,z],rim[i],rim[(i+7)%8],[ [0,0],[1,0],[0,1] ],[[0,0,1],[0,0,1],[0,0,1]]);
+ for(let i=0;i<8;i++){
+  const j=(i+1)%8;stone.quad(rim[i],rim[j],lip[j],lip[i]);stone.quad(lip[i],lip[j],sash[j],sash[i]);
+  metal.quad(sash[i],sash[j],glass[j],glass[i]);pane.tri([0,cy,back],glass[i],glass[j]);
+ }
+ for(const x of [-.46,0,.46])rect(metal,x-.033,cy-b*.875,x+.033,cy+b*.875,back+.015);
+ for(const y of [cy-.30,cy+.32])rect(metal,-a*.876,y-.036,a*.876,y+.036,back+.022);
+ return {stone,metal,pane};
+}
+
 function emitHallReturns(engine,at){
  // The two angled returns are actual footprint edges. The previous pair of
  // window rows remains at the back of a projecting, two-level stone gallery.
  const f=Y.CAMPUS.features.find(f=>f.properties.pickId===45),ring=f.geometry.coordinates[0];
- const near=at(0,64),cube=G.box(),paving=new G.Geometry();
+ const near=at(0,64),cube=G.box(),paving=new G.Geometry(),window=hallSideWindow();
+ emitHallPavilions(engine,ring);
  for(const [inside,end,bays] of [[4,3,3],[6,8,4]]){
   const a=ring[inside],b=ring[end],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
   if(len<12||len>20)throw Error('Review the two Centennial Hall angled returns');
@@ -262,8 +369,16 @@ function emitHallReturns(engine,at){
   const bay=len/bays;
   for(let i=0;i<bays;i++){
    const s=(i+.5)*bay;
-   block('glazing',s,3.35,.45,bay-.12,5.96,.10,'#485950',5);
    block('glazing',s,9.31,.45,bay-.12,2.49,.10,'#4f605b',5);
+   if(i===bays-2){
+    // The 2023 frontal view resolves one punched octagonal light on each
+    // return. Its dark glazing sits behind a solid stone reveal and grille.
+    const [x,z]=q(s,0),m=M.transform([x,0,z],[(bay-.12)/4.5,1,1],yaw);
+    for(const [key,c,mat] of [['stone','#cebeac',14],['metal','#a7aca4',9],['pane','#596566',5]])
+     engine.add('centennial-octagonal-'+key,window[key],m,c,[mat,45,0,0]);
+    continue;
+   }
+   block('glazing',s,3.35,.45,bay-.12,5.96,.10,'#485950',5);
    block('metal',s,2.23,.516,bay-.17,.065,.041,'#717770',9);
    for(const offset of [-.25,0,.25])block('metal',s+bay*offset,3.31,.516,.056,5.92,.041,'#717770',9);
   }

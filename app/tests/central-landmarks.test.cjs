@@ -74,7 +74,7 @@ test('the two tapered street posts leave the centre of the main stair open',()=>
  assert.equal(foot.size,8);assert.equal(caps.size,1);
 });
 test('both angled galleries meet the mapped front and their stone pavement faces up',()=>{
- const glass=rows.get('centennial-return-glazing');assert.equal(glass.length,14);
+ const glass=rows.get('centennial-return-glazing');assert.equal(glass.length,12);
  assert.equal(rows.get('centennial-shoulder-glass').length,2);
  const recesses=rows.get('centennial-tower-recess');assert.equal(recesses.length,6);
  for(const {m} of recesses)assert.ok(Math.abs(Y.M.multiply(Y.M.inverse(root),m)[12])>6,'tower window remains open');
@@ -83,7 +83,7 @@ test('both angled galleries meet the mapped front and their stone pavement faces
   const d=edges.map(([a,b])=>Y.Footprints.distSegment([m[12],m[14]],a,b)),side=d[0]<d[1]?0:1;
   assert.ok(Math.abs(d[side]-.45)<.01);count[side]++;assert.equal(meta[1],45);
  }
- assert.deepEqual(count,[6,8]);
+ assert.deepEqual(count,[5,7]);
  for(const key of ['site-walk-hall-galleries','site-walk-hall-stone-0','site-walk-hall-stone-1']){
   const {g}=rows.get(key)[0];for(let i=0;i<g.v.length;i+=8)assert.ok(g.v[i+4]>.999);
  }
@@ -127,4 +127,17 @@ test('the straight hall parapet has a continuous upper edge and eight fittings o
  }
  const heights=panels.v.filter((_,i)=>i%8===1);
  assert.ok(Math.min(...heights)>11.91&&Math.max(...heights)===14.28);
+});
+
+test('both end pavilions carry the image-registered hipped roofs and paired high windows',()=>{
+ const roofs=rows.get('centennial-pavilion-roof'),tiles=rows.get('centennial-pavilion-tile');
+ assert.equal(roofs.length,2);assert.equal(roofs[0].g,roofs[1].g);
+ assert.equal(tiles.length,8);assert.ok(tiles.every(t=>t.g===tiles[0].g));assert.equal(rows.get('centennial-octagonal-pane').length,2);
+ for(const {g,m} of roofs){
+  assert.equal(g.v.length,4*3*8);
+  const ys=[];for(let i=0;i<g.v.length;i+=8){assert.ok(g.v[i+4]>.95);ys.push(g.v[i+1]+m[13]);}
+  assert.ok(Math.abs(Math.min(...ys)-20.8)<.01&&Math.abs(Math.max(...ys)-22.3)<.01);
+ }
+ const {g}=tiles[0];let roofFace=0;for(let i=0;i<g.v.length;i+=8)if(g.v[i+4]>.2)roofFace++;
+ assert.ok(roofFace>g.v.length/8*.8,'tile surfaces face the sky');
 });
