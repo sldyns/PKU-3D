@@ -219,3 +219,14 @@ node_modules/
 !/app/tools/bake-canopy-cache.cjs
 !/app/data/campus-canopy.json
 !/app/tests/canopy-survey.test.cjs
+
+!/app/data/site-survey.json
+!/app/data/facade-finishes.json
+!/app/assets/appearance/facade-environment.png
+!/app/tools/bake-site-fabric.cjs
+!/app/tools/bake-facade-environment.py
+!/app/tools/derive-site-survey.py
+!/app/tests/site-fabric.test.cjs
+
+!/app/data/crown-shapes.json
+!/app/tools/derive-crown-shapes.py

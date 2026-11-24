@@ -17,7 +17,7 @@ npm run dev
 
 `setup` downloads the versioned scene and texture package from GitHub Releases and checks its hashes. `build` creates `dist/` from the matching scene cache. Open the local URL printed by `dev`.
 
-The release and offline builds read four checked-in appearance maps. To regenerate them, use the source names and SHA-256 checks in `app/tools/build-appearance.py` for the two 2K HDR skies and three 1K height maps, and `app/tools/build-campus-horizon.py` for the six Copernicus GLO-90 tiles. Both tools take the source directory as their argument and require NumPy and Pillow. The default build uses the shipped maps directly. [Source and author credits](SOURCES.md)
+The release and offline builds read the checked-in appearance maps. To regenerate them, use the source names and SHA-256 checks in `app/tools/build-appearance.py` for the two 2K HDR skies and three 1K height maps, and `app/tools/build-campus-horizon.py` for the six Copernicus GLO-90 tiles. Both tools take the source directory as their argument and require NumPy and Pillow. The default build uses the shipped maps directly. [Source and author credits](SOURCES.md)
 
 For the architectural shelter map, start a local build containing the current scene and run `node app/tools/bake-campus-shelter.cjs http://127.0.0.1:8780/` using its actual port. The tool reads the full prepared structural geometry, renders the topmost height on a two-metre grid, and writes `app/assets/appearance/campus-shelter.png`. Rebuild the website to include the new image in the HTTP and offline packages.
 
@@ -165,3 +165,13 @@ Consecutive subdivisions of one original fence segment may reuse an identical en
 Static shared pages retain independent logical meshes and merge only contiguous visible opaque geometry with identical instance bytes and shader routes. Changed geometry or unsupported layouts fall back to ordinary uploads and draws. The portable regression is `app/tests/shared-pages208.test.cjs`; its small historical fixture must not be automatically updated after a failure. `app/tools/update-shared-pages208-fixture.cjs` defaults to a read-only check; reviewed fixture updates use `--write`. Runtime Engine changes use the cached build and still require rendered, offline, context recovery and unchanged performance checks.
 
 Runtime-only layers can use `<script data-runtime-only src="…"></script>`. The ordinary development page loads them in place, and the release build bundles them in the same order. They are excluded from both static scene input selectors. Use this marker only for dynamic layers that own their buffers; static geometry and atlas edits still require a scene rebuild.
+
+## Campus surface and crown fits
+
+The production build consumes the compact fits in `app/data/site-survey.json`, `app/data/crown-shapes.json` and `app/data/facade-finishes.json`. Both the prepared package and the procedural scene build use the same geometry and owner IDs. The optional offline derivations take the effective campus export containing its features, local frame, fences and trees. The native scene directory contains its manifest and gzip chunks.
+
+* `derive-site-survey.py CAMPUS ORTHOPHOTO EXTENT OUTPUT` verifies the source image, samples inset roof interiors and clips the mapped sidewalk and stair features.
+* `derive-crown-shapes.py HEIGHT_WINDOW CAMPUS NATIVE_SCENE SITE_SURVEY OUTPUT` verifies the source height raster and registers the axes of identifiable crowns. Unresolved directions retain the previous width.
+* `bake-facade-environment.py CAMPUS NATIVE_SCENE FACADE_FINISHES OUTPUT` traces 32 azimuths at heights of 2, 11 and 27 metres. It uses the prepared scene's verified opaque material records to colour building obstructions. The release includes the baked image in both network and offline paths.
+
+Run these tools with NumPy, Pillow, rasterio, pyproj and Shapely available. Run `npm run build:scene` after changing scene inputs. The colour runs apply after the two decode workers verify the source bytes, before the existing bounded publication step. Picking IDs, mesh positions and material categories retain their pre-paint values.

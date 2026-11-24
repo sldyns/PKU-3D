@@ -1,0 +1,108 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),vm=require('node:vm');
+const root=path.resolve(__dirname,'..'),dir=path.join(root,'assets/runtime-v46/scene'),read=(name)=>fs.readFileSync(path.join(root,name),'utf8');
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex'),base=JSON.parse(fs.readFileSync(path.join(dir,'canopy-effective.json')));
+const survey=read('data/site-survey.json'),finishes=read('data/facade-finishes.json'),shapes=read('data/crown-shapes.json'),c=vm.createContext({YY:{},Float32Array,Map,Set});
+for(const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','trees-v46','visibility','site-fabric'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});
+const Y=c.YY,S=Y.SiteFabric;S.configure(JSON.parse(survey),JSON.parse(finishes),JSON.parse(shapes));
+const groups=new Map(),meshes=[],buckets=[],updates=[],chunks=[],originals=new Map(),meshIds=new Map(base.meshes.map((m,i)=>[m.hash,i])),pinned={};
+const bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength),pending=[],limit=1536*1024;let length=0,kind='mesh';
+function flush(){
+ if(!length)return;
+ const raw=Buffer.concat(pending,length);let packed=zlib.gzipSync(raw,{level:9}),shuffle=0;
+ for(const stride of [4,32]){
+  const ordered=Buffer.allocUnsafe(raw.length);let j=0;
+  for(let i=0;i<stride;i++)for(let k=i;k<raw.length;k+=stride)ordered[j++]=raw[k];
+  const compressed=zlib.gzipSync(ordered,{level:6});if(compressed.length<packed.length){packed=compressed;shuffle=stride;}
+ }
+ const digest=hash(packed),key=digest.slice(0,24),file='chunk-'+key+'.bin.gz',fallback='chunk-'+key+'.js';
+ fs.writeFileSync(path.join(dir,file),packed);
+ fs.writeFileSync(path.join(dir,fallback),'YY.SceneCache46.receive('+JSON.stringify(key)+','+JSON.stringify(packed.toString('base64'))+');');
+ chunks.push({kind,key,file,fallback,rawBytes:length,bytes:packed.length,shuffle,sha256:hash(raw)});pinned[file]=digest;pending.length=0;length=0;
+}
+function append(buf){
+ if(buf.length>limit)throw Error('Oversized site geometry');
+ if(length+buf.length+3>limit)flush();
+ const ref={chunk:base.chunks.length+chunks.length,offset:length,length:buf.length/4};
+ pending.push(buf);length+=buf.length;const pad=(4-length%4)%4;if(pad){pending.push(Buffer.alloc(pad));length+=pad;}
+ return ref;
+}
+function original(ref){
+ if(!originals.has(ref.chunk)){const q=base.chunks[ref.chunk]||chunks[ref.chunk-base.chunks.length],inflated=zlib.gunzipSync(fs.readFileSync(path.join(dir,q.file)));let raw=inflated;
+  if(q.shuffle){raw=Buffer.allocUnsafe(inflated.length);let n=0;for(let k=0;k<q.shuffle;k++)for(let i=k;i<raw.length;i+=q.shuffle)raw[i]=inflated[n++];}
+  if(hash(raw)!==q.sha256)throw Error('Source chunk mismatch');originals.set(ref.chunk,raw);}
+ const buf=originals.get(ref.chunk);return new Float32Array(buf.buffer,buf.byteOffset+ref.offset,ref.length);
+}
+function mesh(g){
+ const f=new Float32Array(g.v),raw=bytes(f),digest=hash(raw);
+ if(meshIds.has(digest))return meshIds.get(digest);
+ const unique=[],table=new Map(),index=[];
+ for(let i=0;i<raw.length;i+=32){const key=raw.toString('hex',i,i+32);let n=table.get(key);
+  if(n===undefined){n=unique.length;unique.push(raw.subarray(i,i+32));table.set(key,n);}index.push(n);}
+ const small=unique.length<=65535,ix=small?new Uint16Array(index):new Uint32Array(index);
+ const compact=unique.length*32+ix.byteLength<raw.length*.95,vertices=compact?Buffer.concat(unique):raw;
+ if(compact)for(let i=0;i<ix.length;i++)if(!vertices.subarray(ix[i]*32,ix[i]*32+32).equals(raw.subarray(i*32,i*32+32)))throw Error('Lossless site mesh verification failed');
+ const m={hash:digest,vertexCount:f.length/8,uniqueVertexCount:vertices.length/32,indexType:compact?(small?'uint16':'uint32'):null,detailWidth:0,ranges:null,buffer:append(vertices)};
+ if(compact)m.indices=append(bytes(ix));
+ const i=base.meshes.length+meshes.length;meshes.push(m);meshIds.set(digest,i);return i;
+}
+const revisedTrees=[],revisedPosts=[];
+for(let i=0;i<base.buckets.length;i++){
+ const b=base.buckets[i];
+ if(b.key.startsWith('tree46-')){
+  const rows=original(b.data),bounds=original(b.spatial),kept=S.filterTrees(b.key,rows,bounds);
+  // Unique indexed vertices produce the same axis extrema as the expanded mesh.
+  const fit=S.fitCrowns(b.key,kept?.data||rows,kept?.spatial||bounds,{v:original(base.meshes[b.mesh].buffer)})||kept;
+  if(fit)revisedTrees.push([i,b.key,fit]);
+ }
+ if(b.key==='north336-rail-post'){const fit=S.filterPosts(b.key,original(b.data),original(b.spatial));if(fit)revisedPosts.push([i,b.key,fit]);}
+ if(S.trimRule(b.key)&&base.meshes[b.mesh].hash===S.cubeKey){
+  const spec=S.bevelSpec(b.key,original(b.data));if(spec)updates.push([i,{key:b.key,mesh:mesh(S.bevelBox(spec))}]);
+ }
+}
+S.emit({add(key,g,m,colour,meta,uv=[0,0,1,1]){
+ let group=groups.get(key);if(!group){group={g,rows:[]};groups.set(key,group);}
+ group.rows.push(...m,...Y.M.color(colour),1,...meta,...uv);
+}},base.campus.trees,base.campus.fenceRuns);
+for(const [key,group] of groups){
+ const g=group.g,b={key,mesh:mesh(g),count:group.rows.length/28};
+ if(g.qualityLods){b.lods=g.qualityLods.map(mesh);b.qualityRole=g.qualityRole;b.qualityMetric=g.qualityMetric||0;}
+ buckets.push(b);
+}
+flush();kind='instances';
+function instanceRefs(rows,spatial){const d=bytes(rows),s=bytes(spatial);return{data:append(d),spatial:append(s),dataHash:hash(d),spatialHash:hash(s)};}
+for(const [i,key,f] of [...revisedTrees,...revisedPosts])updates.push([i,{key,count:f.count,...instanceRefs(f.data,f.spatial)}]);
+for(const b of buckets){const v=groups.get(b.key),d=new Float32Array(v.rows);Object.assign(b,instanceRefs(d,Y.Visibility.prepare(d,{v:new Float32Array(v.g.v)})));}
+flush();
+const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,survey,finishes,shapes,read('src/site-fabric.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
+ meshOffset:base.meshes.length,chunkOffset:base.chunks.length,meshes,buckets,updates,chunks,stats:{...base.stats}};
+// Bake contiguous material runs once. The two decode workers use a shared small
+// palette after verifying the original payload; no live colour matching on startup.
+const merged=new Map(updates),colourIds=new Map(),colours=[];
+for(let i=0;i<base.buckets.length+buckets.length;i++){
+ const b=i<base.buckets.length?{...base.buckets[i],...merged.get(i)}:buckets[i-base.buckets.length];
+ const src=original(b.data),display=src.slice();S.paint(b.key,display);
+ const a=new Uint32Array(src.buffer,src.byteOffset,src.length),x=new Uint32Array(display.buffer),runs=[];
+ let previous=-1,last=-2;
+ for(let j=0;j<x.length;j+=28){
+  const q=j+16;
+  if(a[q]===x[q]&&a[q+1]===x[q+1]&&a[q+2]===x[q+2]&&a[q+3]===x[q+3])continue;
+  const colour=[x[q],x[q+1],x[q+2],x[q+3]],key=colour.join(',');
+  if(!colourIds.has(key)){colourIds.set(key,colours.length);colours.push(colour);}
+  const k=colourIds.get(key),n=j/28;
+  if(previous===k&&n===last+1)runs[runs.length-2]++;
+  else runs.push(n,1,k);
+  previous=k;last=n;
+ }
+ if(!runs.length)continue;
+ if(i>=base.buckets.length)b.finishRuns=runs;
+ else if(merged.has(i))merged.get(i).finishRuns=runs;
+ else updates.push([i,{key:b.key,finishRuns:runs}]);
+}
+patch.siteColours=colours;
+const effective=S.apply(base,patch);
+for(const k of ['instances','triangles'])effective.stats[k]=effective.buckets.reduce((sum,b)=>sum+(k==='instances'?b.count:b.count*effective.meshes[b.mesh].vertexCount/3),0);
+if(revisedTrees.reduce((s,[i,,f])=>s+base.buckets[i].count-f.count,0)!==JSON.parse(survey).willows.length*3)throw Error('Incomplete willow replacement');
+fs.writeFileSync(path.join(dir,'site-effective.json'),JSON.stringify(effective));
+fs.writeFileSync(path.join(dir,'site-layout.js'),'YY.SiteFabric.configure('+survey.trim()+','+finishes.trim()+','+shapes.trim()+');\nYY.SCENE_PACKAGE46=YY.SiteFabric.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
+process.stdout.write(JSON.stringify({pinned}));

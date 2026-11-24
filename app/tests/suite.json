@@ -1,6 +1,7 @@
 {
   "runtimeAndModelTests": [
     "canopy-survey.test.cjs",
+    "site-fabric.test.cjs",
     "first-person.test.cjs",
     "first-person-ground-entry.test.cjs",
     "player-third-person.test.cjs",

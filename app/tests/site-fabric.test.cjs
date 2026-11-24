@@ -1,0 +1,68 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const app=path.resolve(__dirname,'..'),c=vm.createContext({YY:{},Float32Array,Uint32Array,Map,Set});
+const read=name=>fs.readFileSync(path.join(app,name),'utf8');
+for(const f of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+f+'.js'),c);
+const S=c.YY.SiteFabric,fit=JSON.parse(read('data/site-survey.json')),finishes=JSON.parse(read('data/facade-finishes.json'));
+const record=(id,mat,hex)=>{const a=new Float32Array(28);a[0]=a[5]=a[10]=a[15]=1;a.set([...c.YY.M.color(hex),1,mat,id],16);return a;};
+test('calibration is per owner, original pigment and material, and safe under repeated publication',()=>{
+ S.configure(fit,finishes);
+ const arr=new Float32Array(84);arr.set(record(44,5,'526e67'));arr.set(record(244,5,'526e67'),28);arr.set(record(44,5,'020304'),56);
+ const untouched=arr.slice(28,56);S.paint('013-east-windows-box',arr);
+ assert.deepEqual([...arr.slice(16,19)],Array.from(new Float32Array(c.YY.M.color('506978'))));
+ assert.equal(arr[19],6);assert.deepEqual(arr.slice(28,56),untouched);assert.equal(arr[72],Math.fround(2/255));
+ const once=arr.slice();S.paint('013-east-windows-box',arr);assert.deepEqual(arr,once);
+});
+test('northern common posts require identical 28-word transform and finish, ID and five bounds words',()=>{
+ const a=record(67,9,'696969'),rows=new Float32Array(4*28);for(let i=0;i<4;i++)rows.set(a,i*28);
+ rows[2*28+21]=68;const sp=new Float32Array(20);sp[15]=-0;
+ const fit=S.filterPosts('north336-rail-post',rows,sp);
+ assert.equal(fit.count,3);assert.deepEqual([...fit.data.filter((_,i)=>i%28===21)],[67,68,67]);
+ assert(Object.is(fit.spatial[10],-0));assert.equal(S.filterPosts('other',rows,sp),null);
+});
+test('profiled original boxes retain outside extents and outward winding',()=>{
+ const rows=record(44,5,'526e67');rows[0]=.08;rows[5]=3;rows[10]=3.8;
+ const spec=S.bevelSpec('013-east-windows-box',rows);assert(spec&&spec[2]<=.012/3.8+1e-8);
+ assert.equal(S.bevelSpec('013-east-windows-box',record(48,5,'526e67')),null);
+ const v=S.bevelBox(spec).v;for(let axis=0;axis<3;axis++){const pts=v.filter((_,i)=>i%8===axis);assert.equal(Math.min(...pts),-.5);assert.equal(Math.max(...pts),.5);}
+ for(let i=0;i<v.length;i+=24){const center=[0,1,2].map(k=>(v[i+k]+v[i+8+k]+v[i+16+k])/3);assert(c.YY.M.dot(center,v.slice(i+3,i+6))>0);}
+});
+test('the two adjoining mapped roads, outdoor stair segments, selected crowns and conservative roof samples are registered separately',()=>{
+ assert.deepEqual([...new Set(fit.pavements.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
+ assert.deepEqual([...new Set(fit.curbs.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
+ assert.equal(new Set(fit.stepRuns.map(a=>a[0])).size,34);
+ assert.equal(new Set(fit.willows).size,7);assert.equal(new Set(fit.roofFactors.map(a=>a[0])).size,127);
+ for(const row of fit.roofFactors)assert(row.slice(1).every(n=>Number.isInteger(n)&&n>=890&&n<=1160));
+});
+test('a fitted canopy keeps its root and measured height across wood and leaves, with new native bounds',()=>{
+ vm.runInContext(read('src/visibility.js'),c);
+ S.configure(fit,finishes,[[812345,2048,860,1219]]);
+ const a=record(812345,45,'64804d');a[0]=a[5]=a[10]=10;a.set([25,1,11],12);
+ const geom=c.YY.Geo.box(),sp=c.YY.Visibility.prepare(a,geom),f=S.fitCrowns('tree46-broad-1-light',a,sp,geom);
+ assert.equal(f.data[5],10);assert.deepEqual(f.data.slice(12,16),a.slice(12,16));
+ assert.deepEqual(f.spatial,c.YY.Visibility.prepare(f.data,geom));assert.equal(f.data[19],7);assert.equal(a[19],1);
+ assert(Math.abs(Math.hypot(f.data[0],f.data[2])-10*860/1024)<.00001);
+});
+test('ordered group compaction preserves full source words, LOD counts, selection and tangent plane cases',()=>{
+ vm.runInContext(read('src/visibility.js'),c);
+ const src=read('src/engine.js'),f=src.slice(src.indexOf('function groupRunProof'),src.indexOf('const HighVisibilityBatch='));
+ vm.runInContext('(function(Y){'+f+';YY.groupTest={groupRunProof,gatherGroups};})(YY)',c);
+ const n=608,rows=new Float32Array(n*28),sp=new Float32Array(n*5);
+ for(let k=0;k<n;k++){
+  const a=record(k%19===0?0:12, k%8===0?38:k%5===0?21:18,'82957d');
+  a[12]=(k%64)*.4+Math.floor(k/64)*18;a[13]=k%3;a[14]=k%13;rows.set(a,k*28);
+  sp.set([a[12],a[13],a[14],1+k%6,.05+(k%9)*.46],k*5);
+ }
+ const b={count:n,data:rows,spatial:sp,detailWidth:0};c.YY.Visibility.compile(b);assert(c.YY.groupTest.groupRunProof(b));
+ for(const d of [1,7.9999,24,31.9999,78,193]){
+  const planes=[[1,0,0,-d],[-1,0,0,d+64],[0,0,1,-5]],eye=[d+10,4,280];
+  for(const selected of [0,12])for(const focal of [72,360]){
+   const s={explode:0,isolate:0,selected,vegetation:true,detailLOD:true},a={data:new Float32Array(84),used:28},z={data:new Float32Array(84),used:28};
+   const orig=c.YY.Visibility.select(b,planes,eye,focal,s,a,true,true),result={};
+   assert.equal(c.YY.groupTest.gatherGroups(b,planes,eye,focal,s,z,result,[]),result);
+   assert.equal(orig.count,result.count);assert.equal(orig.culled,result.culled);
+   const length=28+orig.count*28;assert.deepEqual(z.data.slice(0,length),a.data.slice(0,length));
+  }
+ }
+ rows[21]=950035;assert.equal(c.YY.groupTest.groupRunProof(b),false);
+});

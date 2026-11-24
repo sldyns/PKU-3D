@@ -8,7 +8,49 @@
 // Inject after the renderer's noise, filteredNoise and bump helpers.
 YY.SURFACE_DETAIL_END=125;
 YY.MATERIAL_DETAIL_GLSL=`
+void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+ // Separate weather responses for identified stonework, painted rails and fired coping.
+ if(vColor.a>1.5&&vColor.a<4.5&&dist<85.){
+  float fade=1.-smoothstep(48.,85.,dist);
+  if(vColor.a<2.5){
+   float pores=filteredNoise(st*30.)-.5;
+   base*=1.+pores*.12*fade;
+   rough=mix(rough,.94,fade);
+   n=bump(n,pores*.0014*fade);
+  }else if(vColor.a<3.5){
+   rough=mix(rough,uWeather==1.?.31:.51,fade);
+  }else{
+   base*=1.+.075*(filteredNoise(st*15.)-.5)*fade;
+   rough=mix(rough,uWeather==1.?.39:.73,fade);
+  }
+ }
+}
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+ if(mat==55.){
+  // UVs follow the rebuilt corridor in metres, including its clipped junctions.
+  vec2 b=vUV/vec2(.60,.30),fw=max(fwidth(b),vec2(.0001));
+  b.x+=mod(floor(b.y),2.)*.5;
+  vec2 edge=min(fract(b),1.-fract(b));
+  vec2 face=smoothstep(vec2(.003,.007)-fw*.5,vec2(.009,.018)+fw*.5,edge);
+  float fade=1.-smoothstep(.30,1.15,max(fw.x,fw.y)),joint=(1.-face.x*face.y)*fade;
+  base*=1.-.24*joint+.052*(hash(floor(b))-.5)*fade;
+  rough=.88+.09*joint;
+  if(dist<60.)n=bump(n,-.0032*joint);
+ }
+ if(mat==56.){
+  float fw=max(fwidth(vUV.y),.0001),fade=1.-smoothstep(.35,1.1,fw);
+  float joint=(1.-smoothstep(.016,.032+fw,1.-vUV.y))*fade;
+  float nose=(1.-smoothstep(.05,.12+fw,vUV.y))*fade;
+  float grit=filteredNoise(vWorld.xz*19.)-.5;
+  base*=1.-.27*joint+.052*nose+.05*grit;
+  rough=.87+.08*joint-.07*nose;
+  n=bump(n,.0008*grit-.0024*joint);
+ }
+ if(mat==15.&&vId<.5){
+  float grain=filteredNoise(vWorld.xz*21.)-.5,wear=filteredNoise(vWorld.xz*.27)-.5;
+  base*=vec3(.89,.89,.91)*(.98+.055*wear+.060*grain);
+  rough=.90+.04*grain;
+ }
  if(mat==18.){
   // Existing 240 x 74 mm brick course, with a narrow recessed mortar bed.
   // Take derivatives before staggering: row boundaries must not inflate the

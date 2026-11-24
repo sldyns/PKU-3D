@@ -196,7 +196,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   const allocate=(Type,n)=>{metadataOffset=Math.ceil(metadataOffset/Type.BYTES_PER_ELEMENT)*Type.BYTES_PER_ELEMENT;const view=new Type(metadata,metadataOffset,n);metadataOffset+=view.byteLength;return view;};
   if(metadata)transfers.push(metadata);
   // Overlap local metadata work with asynchronous checksum verification.
-  // Instance records themselves are never reordered or rewritten.
+  // Visibility uses only the original transforms, IDs, bounds and materials.
   for(const record of records){
    const bucket={data:new Float32Array(buffer,record.data.offset,record.data.length),spatial:new Float32Array(buffer,record.spatial.offset,record.spatial.length),detailWidth:record.detailWidth};
    if(bucket.data.length!==record.count*28||bucket.spatial.length!==record.count*5)throw Error('Incomplete prepared scene bucket');
@@ -204,7 +204,18 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    compiled.push(bucket);
   }
   if(metadataOffset!==metadataBytes)throw Error('Incomplete visibility metadata arena');
-  await verified; // Never publish or upload records before checksum success.
+  await verified; // Apply fitted display colours only to independently verified source bytes.
+  for(const r of records)if(r.finishRuns){
+   const src=new Uint32Array(buffer,r.data.offset,r.data.length),runs=r.finishRuns;
+   if(runs.length%3)throw Error('Invalid surface colour runs');
+   let end=0;
+   for(let j=0;j<runs.length;j+=3){
+    const start=runs[j],n=runs[j+1],colour=m.siteColours?.[runs[j+2]];
+    if(!Number.isInteger(start)||!Number.isInteger(n)||n<1||start<end||start+n>r.count||colour?.length!==4)throw Error('Invalid surface colour range');
+    end=start+n;
+    for(let q=start*28+16;q<end*28;q+=28){src[q]=colour[0];src[q+1]=colour[1];src[q+2]=colour[2];src[q+3]=colour[3];}
+   }
+  }
   return{buffer,compiled,transfers};
  }
  self.onmessage=async({data:m})=>{try{
@@ -219,7 +230,25 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   // Both representations share this one final publication. Legacy failure is terminal.
   self.postMessage({index:m.index,buffer:result.buffer,compiled:result.compiled,codec,fallbackReason},result.transfers);
  }catch(e){self.postMessage({index:m.index,error:String(e)});}};`;
- const yieldUI=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+ // Keep the seven-millisecond publication budget. One additional task may use
+ // the time left in a freshly painted frame; both decode workers share the slot.
+ function uploadYield(stats){
+  let nextFrame=null,lastFrame=-Infinity,slot=false;
+  const scheduler=globalThis.scheduler;
+  return ()=>{
+   if(slot&&performance.now()-lastFrame<9&&typeof scheduler?.yield==='function'&&
+      globalThis.document?.visibilityState==='visible'&&!globalThis.navigator?.scheduling?.isInputPending?.({includeContinuous:true})){
+    slot=false;stats.taskYields++;return scheduler.yield();
+   }
+   if(!nextFrame){
+    stats.frameYields++;
+    nextFrame=new Promise(resolve=>requestAnimationFrame(()=>{
+     lastFrame=performance.now();slot=true;nextFrame=null;resolve();
+    }));
+   }
+   return nextFrame;
+  };
+ }
  function localCodecURL(base,file){
   if(typeof file!=='string'||!file||file.includes('\\')||file.startsWith('/')||file.split('/').some(part=>part==='..')||!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(file))return null;
   try{const url=new URL(file,base);return /^https?:$/.test(url.protocol)&&url.origin===location.origin&&url.href.startsWith(base)?url.href:null;}catch{return null;}
@@ -346,6 +375,8 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  async function load(engine,onProgress=()=>{},prepared){
   const m=Y.SCENE_PACKAGE46;if(!m||(m.version!==2&&m.version!==3)||(m.version===3&&(![1,2].includes(m.normalTransformFormat194)||![1,2].includes(Y.Engine.normalTransformFormat194)||Y.Engine.normalTransformFormat194<m.normalTransformFormat194)))throw Error('Prepared scene manifest is missing or incompatible');
   const started=performance.now(),base=new URL(m.base,document.baseURI).href;
+  const uploadStats={frameYields:0,taskYields:0},yieldUI=uploadYield(uploadStats);
+  if(engine.stats)engine.stats.sceneUploadSlices=uploadStats;
   const alternativeFor=codecOptions(m,base),codecStats={modernChunks:0,legacyChunks:0,fallbackChunks:0,selectedCompressedBytes:0};
   if(engine.stats)engine.stats.sceneCodec=codecStats;
   const pool=prepared||warmup(),workers=pool.workers,rejectJobs=new Set();let cursor=0,completed=0,stream,stopped=false;
@@ -369,7 +400,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    const alternative=alternativeFor(chunk);
    worker.onmessage=({data:r})=>{rejectJobs.delete(reject);if(r.error){reject(Error(r.error));return;}const modern=r.codec==='gzip-meshopt-attributes-v1',delta=['gzip-u32x8-zigzag-v1','gzip-u32-zigzag-v1','gzip-u16-zigzag-v1'].includes(r.codec);if(delta)codecStats.deltaChunks=(codecStats.deltaChunks||0)+1;else codecStats[modern?'modernChunks':'legacyChunks']++;if(r.fallbackReason)codecStats.fallbackChunks++;codecStats.selectedCompressedBytes+=delta?transport.bytes:modern?alternative.bytes:chunk.bytes;resolve(r);};
    worker.onerror=e=>{rejectJobs.delete(reject);reject(Error(e.message||'Scene decoder failed'));};
-   try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,buckets:chunks[index].buckets.map(record=>({count:record.count,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
+   try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
   });
    const takeIndex=()=>cursor<order.length?order[cursor++]:null,first=workers.map(takeIndex);
    await Promise.all(workers.map(async(worker,wi)=>{
@@ -406,7 +437,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
        if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
       }
      }
-     for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi]);if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}}
+     for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}}
      // WebGL has copied every vertex/index view by this point. Explicitly release
      // geometry-only backing storage instead of retaining it until a later GC.
      // Instance chunks stay attached: visibility caches still use their views.

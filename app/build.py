@@ -113,10 +113,11 @@ codec_files = codec_assets(scene_manifest, R / 'assets/runtime-v46/scene')
 base_manifest = scene_manifest
 scene_dir = R / 'assets/runtime-v46/scene'
 canopy = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-canopy-cache.cjs')], text=True))
-scene_manifest = json.loads((scene_dir / 'canopy-effective.json').read_text())
+site = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-site-fabric.cjs')], text=True))
+scene_manifest = json.loads((scene_dir / 'site-effective.json').read_text())
 
 # Audit existing range bytes at build time; no browser or scene regeneration.
-pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R), str(R / 'data/pick-cull-profile.json'), str(scene_dir / 'canopy-effective.json')],
+pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R), str(R / 'data/pick-cull-profile.json'), str(scene_dir / 'site-effective.json')],
                            check=True, capture_output=True, text=True).stdout.strip()
 json.loads(pick_cull)
 
@@ -128,7 +129,8 @@ appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
                     'surfaceRelief': 'assets/appearance/surface-relief.webp',
                     'waveSlope': 'assets/appearance/wave-slope.png',
                     'mountainProfile': 'assets/appearance/beijing-horizon.png',
-                    'campusShelter': 'assets/appearance/campus-shelter.png'}
+                    'campusShelter': 'assets/appearance/campus-shelter.png',
+                    'facadeEnvironment': 'assets/appearance/facade-environment.png'}
 for name, filename in appearance_files.items():
     mime = 'image/png' if filename.endswith('.png') else 'image/webp'
     texture_data[name] = 'data:' + mime + ';base64,' + base64.b64encode((R / filename).read_bytes()).decode()
@@ -145,6 +147,7 @@ asset_manifest = json.loads((R / 'assets-manifest.json').read_text())
 scene_prefix = 'app/assets/runtime-v46/scene/'
 pinned = {row['path'][len(scene_prefix):]: row['sha256'] for row in asset_manifest['files'] if row['path'].startswith(scene_prefix)}
 pinned[canopy['file']] = canopy['sha256']
+pinned.update(site['pinned'])
 scene_transport = build_startup_packs(
     scene_manifest, R / 'assets/runtime-v46/scene',
     destination / 'runtime/scene',
@@ -189,6 +192,8 @@ for file in scripts:
         source = 'YY.REFERENCE_GALLERY={images:{},places:{}};'
     if file == 'assets/runtime-v46/scene/canopy-layout.js':
         source = 'YY.CanopySurvey.survey=' + (R / 'data/campus-canopy.json').read_text().strip() + ';'
+    if file == 'assets/runtime-v46/scene/site-layout.js':
+        source = 'YY.SiteFabric.configure(' + (R / 'data/site-survey.json').read_text().strip() + ',' + (R / 'data/facade-finishes.json').read_text().strip() + ',' + (R / 'data/crown-shapes.json').read_text().strip() + ');'
     if file == 'src/scene-package46.js':
         effective = 'YY.SCENE_PACKAGE46=' + json.dumps({'base': 'assets/runtime-v46/scene/', **scene_manifest}, ensure_ascii=False, separators=(',', ':')) + ';'
         projected = runtime_scene_package(effective, scene_transport)
@@ -213,12 +218,15 @@ scene_paths = [manifest['atlas']] + codec_files
 scene_out = destination / 'runtime/scene'
 (scene_out / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, separators=(',', ':')))
 audit_rows = json.loads((scene_dir / 'bucket-hashes.json').read_text())
-if len(audit_rows) != len(manifest['buckets']):
-    raise ValueError('Mismatched scene audit length')
+if len(audit_rows) != len(base_manifest['buckets']):
+    raise ValueError('Mismatched source audit length')
+for bucket in manifest['buckets'][len(audit_rows):]:
+    audit_rows.append({'key': bucket['key']})
 for row, bucket in zip(audit_rows, manifest['buckets']):
     if row['key'] != bucket['key']:
         raise ValueError('Mismatched scene audit record')
     row['dataHash'] = bucket['dataHash']
+    row['vertexHash'] = manifest['meshes'][bucket['mesh']]['hash']
 (scene_out / 'bucket-hashes.json').write_text(json.dumps(audit_rows, separators=(',', ':')))
 for chunk in manifest['chunks']:
     scene_paths.extend([chunk['file'], chunk['fallback']])

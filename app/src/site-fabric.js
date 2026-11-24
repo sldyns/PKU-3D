@@ -1,0 +1,223 @@
+/* The source builder and the packed scene use these same additions, memberships
+   and material fits. Geometry is expressed in the campus metre frame. */
+(function(Y){'use strict';
+const {M,Geo:G}=Y, cubeKey='34dfa1bf05891e357d65215873c0c2372dfb33e12ba3f734b48fdd906ff968a7';
+const rules=[
+ [2,/^001-facade-north-photo-001-entrance-door-bank-(left|right)-box$/, .009],
+ [44,/^013-east-windows-box$/, .012],[48,/^015-long-windows-box$/, .012],
+ [56,/^017-north-two-storey-windows-box$/, .012],[113,/^030-south-photo-facade-box$/, .011],
+ [124,/^032-restaurant.*(?:frame|door).*box$/, .010],
+ [135,/^040-east-high-upper-box$/, .013],[178,/^052-face-0-052-painted-eave-box$/, .009],
+ [188,/^058-main-058-face-2-058-window-[012]-box$/, .012],
+ [254,/^071-main-east-071-window-box$/, .010],[308,/^091-roof-south-wing-trim-box$/, .012]
+];
+let data,roof,finishes,willowIds,crownShapes,painted;
+function configure(survey,facades,shapes=[]){
+ data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
+ finishes=new Map(Object.entries(facades).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
+ crownShapes=new Map(shapes.map(([id,yaw,x,z])=>[id,[yaw/4096,x/1024,z/1024]]));
+ willowIds=new Set(survey.willows);painted=new WeakMap();
+}
+function paint(key,rows){
+ if(!data||!rows.length)return;
+ let offsets=painted.get(rows.buffer);if(!offsets)painted.set(rows.buffer,offsets=new Set());
+ if(offsets.has(rows.byteOffset))return;offsets.add(rows.byteOffset);
+ const wallFinish=key.startsWith('perimeter335-rubble-')?2:key==='north336-rail-panel'||key==='north336-rail-post'?3:key==='perimeter336-east-tile-coping'?4:0;
+ const sash=trimRule(key);
+ const namedRoof=/roof|tile|eave|ridge|gable|coping/i.test(key)&&!/light|glass|door|window|pane|joint|shadow|solar/i.test(key);
+ let lastId=-1,palette,factor;
+ for(let i=0;i<rows.length;i+=28){
+  if(wallFinish)rows[i+19]=wallFinish;
+  const id=rows[i+21],mat=rows[i+20];if(id!==lastId){lastId=id;palette=finishes.get(id);factor=roof.get(id);}
+  if(!palette&&(!factor||(!namedRoof&&mat!==25)))continue;
+  if(palette){
+   const rgb=Math.round(rows[i+16]*255)*65536+Math.round(rows[i+17]*255)*256+Math.round(rows[i+18]*255);
+   const col=palette.get(mat*16777216+rgb);
+   if(col){
+    rows[i+16]=col[0];rows[i+17]=col[1];rows[i+18]=col[2];
+    if(mat===5)rows[i+19]=5;
+   }
+   if(sash&&sash[0]===id&&mat===5)rows[i+19]=6;
+  }
+  if(factor&&(mat===25||namedRoof&&(mat===18||mat===19||mat===24||mat===35||mat===36))){
+   for(let k=0;k<3;k++)rows[i+16+k]=Math.min(1,rows[i+16+k]*factor[k]);
+  }
+ }
+}
+function trimRule(key){return rules.find(r=>r[1].test(key));}
+function bevelSpec(key,rows){
+ const rule=trimRule(key);if(!rule||!rows.length)return null;
+ const max=[0,0,0];
+ for(let i=0;i<rows.length;i+=28){
+  if(rows[i+21]!==rule[0]||![2,5,6,9,10,18,20,21,24,26,28,29,30,35].includes(rows[i+20]))return null;
+  for(let k=0;k<3;k++){const a=i+4*k;max[k]=Math.max(max[k],Math.hypot(rows[a],rows[a+1],rows[a+2]));}
+ }
+ return max.every(v=>Number.isFinite(v)&&v>0)?max.map(v=>Math.min(.085,rule[2]/v)):null;
+}
+function bevelBox(r){
+ const g=new G.Geometry(),p=(s,flat)=>s.map((v,k)=>v*(.5-(flat.includes(k)?0:r[k])));
+ function face(points,out){
+  const n=M.cross(M.sub(points[1],points[0]),M.sub(points[2],points[0]));
+  if(M.dot(n,out)<0)points.reverse();
+  const axis=out.map(Math.abs).indexOf(Math.max(...out.map(Math.abs)));
+  function uv(v){return axis===0?[.5-v[2]*Math.sign(out[0]),.5+v[1]]:axis===1?[.5+v[0],.5-v[2]*Math.sign(out[1])]:[.5+v[0]*Math.sign(out[2]),.5+v[1]];}
+  for(let j=1;j+1<points.length;j++){const tri=[points[0],points[j],points[j+1]];g.tri(...tri,tri.map(uv));}
+ }
+ for(let a=0;a<3;a++)for(const s of [-1,1]){
+  const b=(a+1)%3,c=(a+2)%3,out=[0,0,0];out[a]=s;
+  face([[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{const v=out.slice();v[b]=i;v[c]=j;return p(v,[a]);}),out);
+ }
+ for(let free=0;free<3;free++)for(const a of [-1,1])for(const b of [-1,1]){
+  const i=(free+1)%3,j=(free+2)%3,o=[0,0,0];o[i]=a;o[j]=b;
+  const corner=(s,flat)=>{const v=o.slice();v[free]=s;return p(v,[flat]);};
+  face([corner(-1,i),corner(1,i),corner(1,j),corner(-1,j)],o);
+ }
+ for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){const s=[x,y,z];face([p(s,[0]),p(s,[1]),p(s,[2])],s);}
+ return g;
+}
+// Rotate and fit only observed crown axes. The same transform applies to every
+// wood and leaf instance, keeping the stem, branch junctions and LODs together.
+function fitCrowns(key,rows,spatial,geometry){
+ if(!key.startsWith('tree46-')||!crownShapes?.size)return null;
+ const indices=[];
+ for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21]))indices.push(i);
+ if(!indices.length)return null;
+ const out=rows.slice(),bounds=spatial.slice(),changed=new Float32Array(indices.length*28);
+ for(const [n,i] of indices.entries()){
+  const [yaw,sx,sz]=crownShapes.get(rows[i+21]),h=rows[i+5];
+  const matrix=M.transform([rows[i+12],rows[i+13],rows[i+14]],[h*sx,h,h*sz],yaw);
+  out.set(matrix,i);out[i+19]=7;
+  changed.set(out.subarray(i,i+28),n*28);
+ }
+ const updated=Y.Visibility.prepare(changed,geometry);
+ indices.forEach((i,n)=>bounds.set(updated.subarray(n*5,n*5+5),i/28*5));
+ return {data:out,spatial:bounds,count:rows.length/28};
+}
+function filterTrees(key,rows,spatial){
+ if(!data||!key.startsWith('tree46-'))return null;
+ let kept=0;for(let i=21;i<rows.length;i+=28)if(!willowIds.has(rows[i]))kept++;
+ if(kept===rows.length/28)return null;
+ if(!kept)throw Error('Willow replacement emptied an original bucket');
+ const out=new Float32Array(kept*28),bounds=new Float32Array(kept*5);
+ for(let i=0,j=0;i<rows.length/28;i++){if(willowIds.has(rows[i*28+21]))continue;out.set(rows.subarray(i*28,i*28+28),j*28);bounds.set(spatial.subarray(i*5,i*5+5),j++*5);}
+ return {data:out,spatial:bounds,count:kept};
+}
+// Consecutive runs of mapped northern rail segments repeat the common opaque
+// end post. Retain distinct transforms, metadata and non-consecutive records.
+function filterPosts(key,rows,spatial){
+ if(key!=='north336-rail-post'||rows.length<56)return null;
+ const words=new Uint32Array(rows.buffer,rows.byteOffset,rows.length);
+ const bounds=new Uint32Array(spatial.buffer,spatial.byteOffset,spatial.length);
+ const keep=[];
+ for(let i=0;i<rows.length/28;i++){
+  let same=i>0;
+  for(let j=0;same&&j<28;j++)same=words[i*28+j]===words[(i-1)*28+j];
+  for(let j=0;same&&j<5;j++)same=bounds[i*5+j]===bounds[(i-1)*5+j];
+  if(!same)keep.push(i);
+ }
+ if(keep.length===rows.length/28)return null;
+ const out=new Float32Array(keep.length*28),space=new Float32Array(keep.length*5);
+ keep.forEach((i,n)=>{out.set(rows.subarray(i*28,(i+1)*28),n*28);space.set(spatial.subarray(i*5,(i+1)*5),n*5);});
+ return {data:out,spatial:space,count:keep.length};
+}
+function willowGeometry(variant){
+ const tree=Y.Trees46.geometry('willow',variant);
+ // Attach pendulous sprays to the actual outer branches of this shared tree.
+ const wood=tree.wood.v,anchors=[];
+ for(let a=0;a<16;a++){const angle=a*Math.PI/8,c=Math.cos(angle),s=Math.sin(angle);let best=-Infinity,pt;
+  for(let i=0;i<wood.length;i+=8){const x=wood[i],y=wood[i+1],z=wood[i+2];if(y<.55||y>.91)continue;
+   const score=x*c+z*s-Math.abs(z*c-x*s)*.6;if(score>best){best=score;pt=[x,y,z];}}
+  if(pt)anchors.push([pt,c,s]);
+ }
+ for(let lod=0;lod<3;lod++){
+  const leaves=lod?tree.light.qualityLods[lod-1]:tree.light,twigs=lod?tree.wood.qualityLods[lod-1]:tree.wood;
+  const rand=M.rng(12791+variant*137);
+  for(const [p,c,s] of anchors)for(let n=0;n<4;n++){
+   const reach=.032+rand()*.065,drop=.23+rand()*.23,fan=(rand()-.5)*.11;
+   const at=t=>[p[0]+c*reach*Math.sin(t*1.75)-s*fan*t,p[1]+.018*Math.sin(t*3)-drop*t*t,p[2]+s*reach*Math.sin(t*1.75)+c*fan*t];
+   if(lod&&n%(lod+1))continue;
+   const steps=lod?4:7;
+   for(let j=0;j<steps;j++){
+    const a=at(j/steps),b=at((j+1)/steps),w=(1-j/steps*.7)*.0016;
+    const edge=(v,k)=>[v[0]-s*k,v[1],v[2]+c*k];
+    twigs.quad(edge(a,-w),edge(b,-w*.8),edge(b,w*.8),edge(a,w));
+    for(const side of [-1,1]){const tip=edge(b,side*(.016+.009*Math.sin(j*2+n))),mid=M.lerp(a,tip,.46);
+     tip[1]-=.023;const u=[mid[0]-c*.005,mid[1],mid[2]-s*.005],v=[mid[0]+c*.005,mid[1],mid[2]+s*.005];
+     const sample=[[.15,.15],[.17,.17],[.16,.16]];leaves.tri(a,u,tip,sample);leaves.tri(a,tip,v,sample);
+    }
+   }
+  }
+ }
+ return tree;
+}
+// Across fitted relief, successive horizontal treads meet through a riser whose
+// height follows the existing terrain. Flat map lines keep their existing grade.
+function stepSurface(width,line){
+ const g=new G.Geometry(),level=Y.Landscape42.walkElevation||Y.Landscape42.elevation;
+ let previous=null;
+ for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  if(length<.1)continue;
+  const n=Math.max(1,Math.round(length/.34)),nx=-dz/length*(width*.5-.035),nz=dx/length*(width*.5-.035);
+  const point=(t,side,h)=>[a[0]+t*dx+side*nx,h,a[1]+t*dz+side*nz];
+  for(let j=0;j<n;j++){
+   const t=j/n,u=(j+1)/n,c=point(t,0,0),d=point(u,0,0);
+   const h=Math.max(level(c[0],c[2]),level(d[0],d[2]))+.139;
+   const left=point(t,1,h),right=point(t,-1,h),endLeft=point(u,1,h),endRight=point(u,-1,h);
+   g.quad(right,left,endLeft,endRight);
+   if(previous!==null&&Math.abs(h-previous)>.002)g.quad(right,[right[0],previous,right[2]],[left[0],previous,left[2]],left);
+   previous=h;
+  }
+ }
+ return g;
+}
+function emit(engine,trees,fences){
+ if(!data)return;
+ const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
+ for(const [index,[id,rings]] of data.pavements.entries()){
+  const surface=new G.Geometry();
+  for(const tri of Y.Footprints.capTriangles(rings)){const xyz=tri.map(([x,z])=>[x,elevation(x,z)+.245,z]);surface.tri(...xyz,tri.map(([x,z])=>[z*.9984+x*.056,x*.9984-z*.056]));}
+  if(surface.v.length)engine.add('site-walk-'+index,surface,identity,'#bcbab1',[55,id,0,0]);
+ }
+ for(const [i,[id,width,line]] of data.stepRuns.entries()){
+  const steps=stepSurface(width,line);
+  if(steps.v.length)engine.add('site-steps-'+i,steps,identity,'#b8b6a9',[56,id,0,0]);
+ }
+ function laid(key,geom,a,b,y,w,h,colour,mat,id,pitch){
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.04)return;
+  const n=Math.max(1,Math.ceil(len/pitch)),r=Math.atan2(-dz,dx);
+  for(let j=0;j<n;j++){const t=(j+.5)/n,x=a[0]+dx*t,z=a[1]+dz*t;
+   engine.add(key,geom,M.transform([x,y(x,z),z],[Math.max(.02,len/n-.012),h,w],r),colour,[mat,id,0,0]);}
+ }
+ for(const [id,line] of data.curbs)for(let i=1;i<line.length;i++)laid('site-kerb',caps,line[i-1],line[i],(x,z)=>elevation(x,z)+.183,.14,.139,'#aaa99e',21,id,.93);
+ for(const f of fences){if(!f.campus||!['rubble','masonry'].includes(f.style))continue;const stone=f.style==='rubble';
+  laid('site-wall-coping',caps,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a699':'#92958b',21,f.pickId||0,1.15);}
+ const geometry=new Map();
+ for(const t of trees){if(!willowIds.has(t.id))continue;
+  const i=t.id%3;if(!geometry.has(i))geometry.set(i,willowGeometry(i));const g=geometry.get(i),rand=M.rng(Y.Trees46.seedOf(t.id));
+  const m=M.transform([t.point[0],elevation(...t.point),t.point[1]],[t.height,t.height,t.height],rand()*Math.PI*2);
+  for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
+ }
+}
+function treesWithForms(trees){
+ return trees.map(t=>{
+  if(willowIds.has(t.id))return {...t,type:'willow',crownRadius:t.height*.49,basis:'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
+  const shape=crownShapes.get(t.id);
+  if(!shape)return t;
+  return {...t,crownRadius:(t.crownRadius??t.height*.5)*Math.max(shape[1],shape[2]),crownYaw:shape[0],crownScale:shape.slice(1),
+   basis:'2019 年卫星树冠高度图支持该处冠幅方向；连续树带只拟合两侧可辨的一轴。'};
+ });
+}
+function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
+ const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
+Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitCrowns,filterTrees,filterPosts,emit,treesWithForms,compiledFallback};
+})(YY);
+YY.SiteFabric.apply=function(base,patch){
+ if(base.siteSource===patch.sourceHash)return base;
+ if(base.sourceHash!==patch.parent||base.meshes.length!==patch.meshOffset||base.chunks.length!==patch.chunkOffset)throw Error('Site details do not match this campus');
+ const buckets=base.buckets.slice();
+ for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
+ return {...base,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
+  stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
+  campus:{...base.campus,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+};
