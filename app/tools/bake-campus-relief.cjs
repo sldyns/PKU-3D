@@ -148,6 +148,7 @@ function courtyardPart(key,owner,rows,i){
  if(owner===195){
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
   if(key==='studentcenter46-stair-bridge-box')return 'solid';
+  if(key.startsWith('new-sun-main-'))return key.endsWith('-sides')?'wall':'solid';
   if(/^studentcenter195-side-stairs-(?:north|south)-box$/.test(key))return rows[i+20]===24?'solid':'wall';
   if(key==='studentcenter195-side-stairs-boundary-box')return Math.abs(Math.hypot(rows[i+8],rows[i+10])-12.8)<.001&&rows[i+5]<.2?'solid':'wall';
   if(/^studentcenter(?:195-(?:side-stairs|rails145|profile146|endcaps181|main-door-bottom)|46-(?:court-stone-walls|east-basement|east-front-(?:masonry|lower)|main-door))/.test(key))return 'wall';
@@ -180,10 +181,10 @@ function collectWalkways(key,geometry,rows){
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  const field=/^sport-(?:198|248|287|288|289|488|759)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
- const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key);
- const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:treebed-stone|plaza-light|return-stone))$/.test(key);
+ const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt';
+ const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone))$/.test(key);
  const hall=key==='hall45-entry-box';
- const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter)/.test(key)||key==='box';
+ const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-main-)/.test(key)||key==='box';
  if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!hall&&!courtKey)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
@@ -202,10 +203,9 @@ function collectWalkways(key,geometry,rows){
   }
   const width=hall?Math.hypot(rows[i],rows[i+2]):0;
   const hallSteps=hall&&rows[i+20]===10&&Math.abs(width-69*(52-.15)/73)<.015&&rows[i+5]<.70;
-  const hallPlatform=hall&&rows[i+20]===10&&Math.abs(width-17*(52-.15)/73)<.015&&rows[i+5]<.55;
-  if(hall&&!hallSteps&&!hallPlatform)continue;
-  const floor=!monument&&!furniture&&!hallPlatform&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=monument||furniture||hallSteps||hallPlatform||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  if(hall&&!hallSteps)continue;
+  const floor=!monument&&!furniture&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=monument||furniture||hallSteps||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   if(solid&&!wallRegions.has(owner))wallRegions.set(owner,{points:[],crossings:[],paving:[],vertices:new Map()});
   const walls=wallRegions.get(owner);
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;

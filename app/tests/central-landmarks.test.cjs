@@ -88,3 +88,43 @@ test('both angled galleries meet the mapped front and their stone pavement faces
   const {g}=rows.get(key)[0];for(let i=0;i<g.v.length;i+=8)assert.ok(g.v[i+4]>.999);
  }
 });
+test('the Alumni Spring has a mapped site, a square wet surface and an open, circular dry dish',()=>{
+ const site=Y.AlumniSpring,f=site.feature,ring=f.geometry.coordinates[0];
+ assert.equal(f.properties.id,'way/1157945333');
+ assert.equal(ring.length,9);assert.deepEqual(ring[0],ring.at(-1));
+ assert.equal(Y.CAMPUS.features.filter(p=>p.properties.pickId===1343).length,1);
+ const [{g:water,m,meta}]=rows.get('alumni-spring-water'),dish=rows.get('alumni-spring-dish')[0].g;
+ assert.deepEqual(Array.from(meta.slice(0,2)),[4,1343]);assert.equal(water.v.length,6*8);
+ const c=f.properties.centre,old=Mpoint(0,45);assert.ok(Math.hypot(c[0]-old[0],c[1]-old[1])>25);
+ function Mpoint(x,z){const p=Y.M.apply(root,[x,0,z,1]);return [p[0],p[2]];}
+ assert.ok(Math.hypot(c[0]-m[12],c[1]-m[14])<.001);
+ let rim=-Infinity,foot=Infinity;
+ for(let i=0;i<dish.v.length;i+=8){
+  const [x,y,z]=dish.v.slice(i,i+3);rim=Math.max(rim,y);foot=Math.min(foot,y);
+  assert.ok(Math.hypot(x,z)<=site.radius+.031);
+ }
+ assert.ok(rim-foot>.32);assert.ok(water.v[1]>rim&&water.v[1]-rim<.005);
+ for(const k of ['skirt','lip','dish','nozzle'])assert.equal(rows.get('alumni-spring-'+k)[0].meta[1],f.properties.pickId);
+ assert.equal(rows.has('centennial-plaza-light'),false);assert.equal(rows.get('centennial-planter-lamp-metal').length,2);
+ assert.equal(rows.get('centennial-planter-back').length,8);
+});
+test('four exposed street risers connect the New Sun sill to the established bridge landing',()=>{
+ const s=Y.NewSunBridge,{g,meta}=rows.get('new-sun-main-treads')[0],surface=new Set();
+ for(let i=0;i<g.v.length;i+=8){assert.ok(g.v[i+4]>.999);surface.add(Math.round(g.v[i+1]*1000));}
+ assert.deepEqual([...surface].sort((a,b)=>a-b),[485,770,1055,1340]);assert.equal(meta[1],195);
+ for(let j=0;j<4;j++){
+  const u=s.front-j*s.going-.15,p=Y.StudentCenterSouth46.world([u,s.centre]);
+  assert.ok(s.inFlight(...p));assert.ok(Math.abs(s.topAt(u)-s.floor-(j+1)*s.rise)<1e-6);
+ }
+ const off=Y.StudentCenterSouth46.world([s.front-.3,s.centre+7]);assert.equal(s.inFlight(...off),false);
+});
+test('the straight hall parapet has a continuous upper edge and eight fittings over its paired piers',()=>{
+ const {g,meta}=rows.get('centennial-fascia-insets')[0],panels=rows.get('centennial-fascia-stone')[0].g;
+ assert.equal(g.v.length,8*6*8);assert.equal(meta[1],45);
+ for(let j=0;j<8;j++){
+  const xs=[];for(let i=j*48;i<(j+1)*48;i+=8)xs.push(g.v[i]);
+  assert.ok(Math.abs((Math.min(...xs)+Math.max(...xs))/2-[-32,-24,-16,-8,8,16,24,32][j])<1e-6);
+ }
+ const heights=panels.v.filter((_,i)=>i%8===1);
+ assert.ok(Math.min(...heights)>11.91&&Math.max(...heights)===14.28);
+});

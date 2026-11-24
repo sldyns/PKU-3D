@@ -52,7 +52,7 @@ function buildFallback(engine,build){
  try{campus=build(engine);}finally{if(own)engine.upload=upload;else delete engine.upload;}
  const plan=layout(Y.CanopySurvey.survey,campus.trees,Y.Landscape42.elevation);
  if(Y.SiteFabric)Y.SiteFabric.emit(engine,plan.trees,campus.fenceRuns);
- const landmark=Y.SacklerSundial?.feature;if(landmark)campus.registry.set(landmark.properties.pickId,landmark);
+ for(const site of [Y.SacklerSundial,Y.AlumniSpring])if(site)campus.registry.set(site.feature.properties.pickId,site.feature);
  Y.CanopyBranches?.configure(Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
  engine.canopyPlan=plan;
  try{upload.call(engine);}finally{delete engine.canopyPlan;}

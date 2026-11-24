@@ -1220,12 +1220,17 @@ void main(){
  // Keep the existing sunken garden pool waves; lake ripples use metre-space phases.
  // Pixel filtering removes unresolved ripple frequencies, not reflection detail.
  if(mat==4.){
-  bool gardenPool=vId==uCalmWaterId;vec2 w;
+  bool gardenPool=vId==uCalmWaterId,inkstone=vId==1343.;vec2 w;
   vec2 mappedBank=vec2(1.);
   if(vId==uShoreId)mappedBank=texture(uShoreDistance,(vWorld.xz-uShoreBounds.xy)*uShoreBounds.zw).rg;
   float bankDistance=mappedBank.r*uShoreRange;
   float openWater=smoothstep(.25,3.0,bankDistance);
-  if(gardenPool){
+  if(inkstone){
+   // The shallow running sheet is bounded by its stone lip. Keep the still
+   // image of the portico outside the gentle disturbance at the central outlet.
+   float r=length(vUV),phase=20.*r-2.2*uTime;
+   w=.012*cos(phase)*exp(-1.48*r)*(1.-smoothstep(.5,2.2,fwidth(phase)))*vUV/max(.06,r);
+  }else if(gardenPool){
    w=vec2(sin(vWorld.x*.37+vWorld.z*.22+uTime*.63)+.43*sin(vWorld.x*1.27-vWorld.z*.43-uTime*.91)+.17*sin(vWorld.x*2.13+vWorld.z*1.90+uTime*.24),cos(vWorld.z*.31-vWorld.x*.24+uTime*.44)+.40*cos(vWorld.z*1.60+vWorld.x*.21-uTime*.80)+.14*cos(vWorld.x*2.31-vWorld.z*.63+uTime*.53))*.018;
   }else{
    vec2 p=vWorld.xz;
@@ -1280,7 +1285,10 @@ void main(){
   vec3 ref=uHDR>.5?reflected:acesInput(reflected);
   float viewFacing=max(0.,dot(n,V));
   float f;vec3 water;
-  if(gardenPool){
+  if(inkstone){
+   f=.07+.92*pow(1.-viewFacing,3.);
+   water=mix(vec3(.009,.012,.012),vec3(.039,.044,.043),uDay)*(.78+.22*sh);
+  }else if(gardenPool){
    f=.10+.82*pow(1.-viewFacing,3.);
    water=mix(vec3(.005,.014,.012),vec3(.014,.044,.033),uDay);
    water*=mix(1.,.66+.34*sh,uDay)*mix(.82,1.,openWater);
@@ -2519,13 +2527,19 @@ fenceInstancePool239(pass,cached=null){
   const lodEye=camera.eye,focal=this.canvas.clientHeight/(2*Math.tan((camera.fov||.80)/2));
   if(slot===3&&!reflection)reflection={mainVP:this.vp,refVP:vp,waterLevel:this.waterLevel,scissor:this.reflectionCullRect,footprintPlanes:this.reflectionFootprintPlanes,target:{w:this.reflectTarget?.w,h:this.reflectTarget?.h}};
   const waterLevel=slot===3?reflection.waterLevel:this.waterLevel;
-  let key=[this.qualityPreset,...vp,...lodEye,focal,state.selected,state.isolate,state.explode,state.detailLOD!==false,state.vegetation!==false,state.meshCulling!==false,state.deferredInstanceVAO!==false,state.bucketSpatialIndex!==false,slot===3?waterLevel:0,slot===3&&state.reflectionFrustum!==false?reflection.scissor:null,slot===3?reflection.footprintPlanes:null,[...(state.routeEdges||[])].join('/'),hidden?[...hidden].join('/'):null].join(',');
+  let key=[this.qualityPreset,...vp,...lodEye,focal,state.selected,state.isolate,state.explode,state.detailLOD!==false,state.vegetation!==false,state.season>2.5,state.meshCulling!==false,state.deferredInstanceVAO!==false,state.bucketSpatialIndex!==false,slot===3?waterLevel:0,slot===3&&state.reflectionFrustum!==false?reflection.scissor:null,slot===3?reflection.footprintPlanes:null,[...(state.routeEdges||[])].join('/'),hidden?[...hidden].join('/'):null].join(',');
   // Both paths bind the complete reflection descriptor, including null fallbacks.
   if(slot===3)key+='|'+JSON.stringify([Array.from(reflection.mainVP||[]),Array.from(reflection.refVP),waterLevel,reflection.scissor,reflection.footprintPlanes,reflection.target.w,reflection.target.h,state.reflectionScissor!==false,state.reflectionFrustum!==false,state.reflectionFootprint!==false]);
   return{vp,slot,state,hidden,lodEye,focal,key,waterLevel,reflection};
  }
  *buildVisiblePlan(context,stream,cooperative=false){
-  const{vp,slot,state,hidden,lodEye,focal,waterLevel,reflection}=context,planes=slot===3?[...this.reflectionPlanes(vp,reflection.scissor,state,reflection.target),...(reflection.footprintPlanes||[])]:M.frustum(vp),items=[],clear=[],selectionResult={count:0,culled:0};let submitted=0,triangles=0,culled=0;
+  const{vp,slot,state,hidden,lodEye,focal,waterLevel,reflection}=context,planes=slot===3?[...this.reflectionPlanes(vp,reflection.scissor,state,reflection.target),...(reflection.footprintPlanes||[])]:M.frustum(vp),items=[],clear=[],water=[],selectionResult={count:0,culled:0};let submitted=0,triangles=0,culled=0,hasWater=false;
+   // Gather the original water buckets as the visible list is produced. The
+   // reflection plane uses only uniform, single-instance meshes in that order.
+   function recordWater(b){
+    if(b.uniformMaterial===4){hasWater=true;if(b.count===1)water.push(b);}
+    else if(!hasWater&&b.uniformMaterial==null&&b.materials.has(4))hasWater=true;
+   }
    const fastContext195=!cooperative&&(this.qualityPreset==='low'||this.qualityPreset==='medium')&&M.frustum===wasmFrustum195?Y.Visibility.wasmContext195?.(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
    const highContext=!cooperative&&this.qualityPreset==='high'&&M.frustum===wasmFrustum195?HighVisibilityBatch.context(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
    const wholeRuns=state.compactGroupPlanes!==false&&!fastContext195&&!highContext&&state.explode===0&&!state.isolate&&state.vegetation!==false&&
@@ -2537,6 +2551,14 @@ fenceInstancePool239(pass,cached=null){
    let batch=0;try{
    for(const[name,b]of (state.bucketSpatialIndex===false?this.buckets:Y.Visibility.indexedBuckets(this.bucketIndex,this.buckets,planes,state,this.bucketIndexEpoch))){
     if(cooperative&&++batch%16===0)yield;
+    if(b.uniformId===1343){
+     if(b.uniformMaterial===4&&state.season>2.5)continue;
+     const local=b.resource?.waterLocalBox,m=b.data;
+     // The running film clears the stone by only 3 mm. Its underside must
+     // never fill the mirror through the lake shader's 25 mm clip tolerance.
+     if(slot===3&&local&&b.count===1&&!m[1]&&!m[9]&&!state.explode&&
+        m[13]+m[5]*local[1]+Math.abs(m[5])*local[4]+.0001<waterLevel)continue;
+    }
     if(hidden?.has(name)||(slot===2&&(b.uniformMaterial===4||b.uniformMaterial===8||b.uniformMaterial===44||b.uniformMaterial===47))||(slot===3&&b.uniformMaterial===4))continue;
     // The source box encloses the authored vertices after their actual instance
     // transforms. Padding includes shader arithmetic error. An animated or
@@ -2557,11 +2579,11 @@ fenceInstancePool239(pass,cached=null){
     const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));culled+=result.culled;if(!result.count)continue;
     if(this.qualityPreset!=='high'&&b.lodViews){
      const parts=Y.QualityLOD.partition(this,b,context,stream,result.count);
-     for(const part of parts){const record=this.instanceCache(part.b,slot,part.count,stream,null,state.deferredInstanceVAO!==false);items.push({b:part.b,record,ranges:null});submitted+=part.count;triangles+=part.b.vertexCount/3*part.count;}
+     for(const part of parts){recordWater(part.b);const record=this.instanceCache(part.b,slot,part.count,stream,null,state.deferredInstanceVAO!==false);items.push({b:part.b,record,ranges:null});submitted+=part.count;triangles+=part.b.vertexCount/3*part.count;}
      continue;
     }
     const ranges=this.visibleRanges(b,planes,slot,state,waterLevel);if(ranges&&!ranges.length)continue;
-    const record=this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};
+    const record=this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};recordWater(b);
     if(b.uniformMaterial===44||b.uniformMaterial===47){
      // One pane per bucket, sorted only when the visibility cache changes.
      const x=b.spatial[0],y=b.spatial[1]+(b.data[21]===state.selected?(state.explode||0)*b.data[23]:0),z=b.spatial[2];
@@ -2571,7 +2593,7 @@ fenceInstancePool239(pass,cached=null){
    }
    const clearStart=items.length;clear.sort((a,b)=>b.depth-a.depth);items.push(...clear);
    const grouped=this.groupDraws(items,clearStart);
-  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,hasWater:items.some(({b})=>b.materials.has(4)),water:items.filter(({b})=>b.uniformMaterial===4&&b.count===1).map(({b})=>b),stream};
+  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,hasWater,water,stream};
   }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
  cancelInitialVisibility(clearPlans=false){
@@ -2800,6 +2822,10 @@ fenceInstancePool239(pass,cached=null){
  reflectionLevel(water,camera,state){
   let level=.5,best=Infinity;
   for(const b of water){const sp=b.spatial,id=b.uniformId;
+   // A distant six-metre fountain cannot claim the campus-wide lake mirror.
+   // A plaza visit or an isolated fountain uses the inkstone's own level.
+   if(id===1343&&water.length>1&&id!==state.isolate&&
+      Math.hypot(camera.eye[0]-sp[0],camera.eye[2]-sp[2])>55)continue;
    const selected=id===state.isolate||id===state.selected;
    const score=selected?-1:Math.max(0,Math.hypot(camera.target[0]-sp[0],camera.target[2]-sp[2])-Math.max(0,sp[3]-1.2));
    if(score<best){best=score;level=sp[1]+(id===state.selected?state.explode*b.data[23]:0);}

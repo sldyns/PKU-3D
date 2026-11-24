@@ -6,11 +6,11 @@ module.exports=function groundFootings(probe){
  const records=new Map(),plinthHeights=new Map([[260,.20],[340,.26],[420,2.02],[440,.28],[520,.28]]);
  const sports=new Set([49,50,51,198,287,288,289]);
  function register(key,rows,geometry){
-  const box=key==='box',light=key==='centennial-plaza-light',bollard=key==='new-sun-entrance-bollards';
-  if(!box&&!light&&!bollard&&!['new-sun-stele-stone','centennial-return-stone','centennial-treebed-stone'].includes(key))return;
-  const parts=[],fixture=light||bollard,rim=[];
+  const box=key==='box',fixture=key==='new-sun-entrance-bollards';
+  if(!box&&!fixture&&!['new-sun-stele-stone','centennial-return-stone'].includes(key))return;
+  const parts=[],rim=[];
   if(fixture){
-   // A round lamp flange and an eight-sided bollard shoe have different feet.
+   // Use the tapered bollard shoe's actual contact polygon.
    const seen=new Set(),v=geometry().v;
    for(let i=0;i<v.length;i+=8){
     if(Math.abs(v[i+1])>1e-6)continue;
@@ -31,8 +31,7 @@ module.exports=function groundFootings(probe){
      if(baseHeight===undefined||Math.abs(h-baseHeight)>.001)continue;
     }else if(material!==29||Math.abs(depth-.09)>.001||Math.abs(Math.hypot(m[0],m[2])-.09)>.001||
              !sports.has(id))continue;
-   }else if(key==='new-sun-stele-stone'&&h>=.20||key==='centennial-return-stone'&&h<10||
-            key==='centennial-treebed-stone'&&h<.55)continue;
+   }else if(key==='new-sun-stele-stone'&&h>=.20||key==='centennial-return-stone'&&h<10)continue;
    const points=[],bottom=fixture?0:-.5;
    function add(x,z){points.push({x,z,floor:probe(m[12]+x*m[0]+z*m[8],m[14]+x*m[2]+z*m[10])});}
    if(fixture){

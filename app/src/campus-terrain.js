@@ -365,10 +365,12 @@ function place(key,data,spatial,geom,changedMesh){
  // These three shared meshes span 2.4 local metres, while a box spans one.
  const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel)$/.test(key);
  const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
+ const planter=key.startsWith('centennial-planter-')||key.startsWith('centennial-pines-');
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
   const x=data[i+12],z=data[i+14],id=data[i+21];
-  const dy=objectHeight(id,x,z);
+  // Each planter kit shares one origin, including its soil, seats, light and tree.
+  const dy=planter?height(x,z):objectHeight(id,x,z);
   // Long rails, sills and kerbs follow their two supports while upright posts stay plumb.
   if((site||id===0&&key==='box')&&!anchors.has(id)){
    const ax=data[i],az=data[i+2],bx=data[i+8],bz=data[i+10],lx=Math.hypot(ax,az),lz=Math.hypot(bx,bz);

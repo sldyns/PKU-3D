@@ -926,6 +926,7 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
+ if(key==='studentcenter46-stair-bridge-box'||key.startsWith('studentcenter195-rails145-steel-'))return Y.CentralLandmarks.fitMainBridge(key,source,geometry);
  if(westProfile&&key.startsWith('studentcenter46-west-'))
   return Y.CentralLandmarks.fitWestWing(key,source,geometry,westProfile);
  if(key==='hall45-entry-box'||key==='hall45-band151-plaque')return Y.CentralLandmarks?.fitHall(key,source,geometry);
@@ -1167,10 +1168,11 @@ Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,regi
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
  if(base.sourceHash!==patch.parent||base.meshes.length!==patch.meshOffset||base.chunks.length!==patch.chunkOffset)throw Error('Site details do not match this campus');
- const buckets=base.buckets.slice(),registry=base.campus.registryIds,landmark=YY.SacklerSundial?.feature.properties.pickId;
- if(landmark&&registry?.includes(landmark))throw Error('Site landmark conflicts with a prepared campus picking identifier');
+ const buckets=base.buckets.slice(),registry=base.campus.registryIds;
+ const landmarks=[YY.SacklerSundial,YY.AlumniSpring].filter(Boolean).map(site=>site.feature.properties.pickId);
+ if(landmarks.some(id=>registry?.includes(id)))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
-  campus:{...base.campus,registryIds:registry&&landmark?[...registry,landmark]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+  campus:{...base.campus,registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
 };

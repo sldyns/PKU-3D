@@ -1,6 +1,47 @@
 /* Street-level details of New Sun and the Centennial Hall. Measurements that
  * are absent from the photographs are proportional fits in the existing frames. */
 YY.NewSunTablet={u:61.22,v:56.64,width:4.12,height:4.12*300/652,bottom:.29};
+YY.NewSunBridge={front:61.01,back:58.64,centre:28.713,width:12.5,going:.65,floor:.20,rise:.285,
+ topAt(u){return this.floor+this.rise*(1+Math.min(3,Math.max(0,Math.floor((this.front-u)/this.going))));},
+ inFlight(x,z){
+  // One small apron within the New Sun excavation. Bound this test before
+  // converting a moving walker's campus coordinates into the local frame.
+  if(x<93||x>100||z<478||z>494)return false;
+  const [u,v]=YY.StudentCenterSouth46.local([x,z]);
+  return u>=this.back-.24&&u<=this.front+.30&&Math.abs(v-this.centre)<this.width/2-.27;
+ }};
+// The OSM polygon describes the mapped site. The squared stone sits on the
+// Hall's paving axis; the January 2026 image also resolves its east edge.
+(function registerSpring(Y){
+ const {frame:hall,sourceFrame}=Y.Hall45Entry;
+function world(x,z){
+ const u=(x-sourceFrame.centre[0])*(hall.w-.15)/sourceFrame.w,v=(z-sourceFrame.centre[1])*(hall.d-.15)/sourceFrame.d;
+ const c=Math.cos(hall.r),s=Math.sin(hall.r);
+ return [hall.centre[0]+c*u+s*v,hall.centre[1]-s*u+c*v];
+}
+ const local=[-.5,83.4],centre=world(...local),p=world(local[0],96);
+ const frame=Y.CAMPUS.frame,coordinates=[
+  [116.3048196,39.9882868],[116.3048182,39.9883037],[116.3048491,39.9883263],[116.3049184,39.9883331],
+  [116.3049478,39.9882970],[116.3049493,39.9882642],[116.3048948,39.9882342],[116.3048329,39.9882552]
+ ].map(([lon,lat])=>[(lon-frame.origin[0])*frame.metresPerLongitudeDegree,(frame.origin[1]-lat)*frame.metresPerLatitudeDegree]);
+ const xs=coordinates.map(v=>v[0]),zs=coordinates.map(v=>v[1]);
+ const id='way/1157945333',feature={type:'Feature',geometry:{type:'Polygon',coordinates:[[...coordinates,coordinates[0]]]},
+  properties:{id,pickId:1343,kind:'heritage',category:'园林',name:'校友泉',label:'校友泉',aliases:['百讲广场喷泉','百周年纪念讲堂喷泉'],
+   tags:{amenity:'fountain',name:'百讲广场喷泉'},centre,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],
+   height:.62,floors:0,displayRadius:7,frontAngle46:Y.Hall45Entry.frame.r,
+   walkApproach:{p,yaw:Math.atan2(centre[0]-p[0],p[1]-centre[1]),pitch:-.10},
+   url:'https://www.openstreetmap.org/way/1157945333',source:'北京大学校友泉落成记录、公开地图与广场照片',
+   summary:'百讲广场南端的砚台形喷泉，1987 级校友捐建。',
+   scopeNote:'方形砚台内凿圆池，蓄水时可以看见讲堂的倒影。泉体尺寸和花池位置根据地图与照片拟合。',
+   references:[{title:'北京大学校友泉落成记录',url:'https://news.pku.edu.cn/xwzh/129-199288.htm'}],
+   confidence:'mapped-site-and-photographic-fit'}};
+ const existing=Y.CAMPUS.features.find(f=>f.properties.id===id);
+ if(!existing){
+  if(Y.CAMPUS.features.some(f=>f.properties.pickId===feature.properties.pickId))throw Error('Alumni Spring picking identifier is in use');
+  Y.CAMPUS={...Y.CAMPUS,features:[...Y.CAMPUS.features,feature]};
+ }
+ Y.AlumniSpring={feature:existing||feature,world,local,width:6.28,depth:6.12,radius:2.17};
+})(YY);
 (function(Y){'use strict';
 const M=Y.M,G=Y.Geo,plaque=Y.NewSunTablet;
 const hallKey='hall45-band151-stone';
@@ -31,7 +72,70 @@ function turned(profile,sides){
  }
  return g;
 }
+// Four outside risers are visible in both the university and architect's views.
+// The six inferred boxes formerly shared a draw with the two landings and
+// three inside risers. Keep those five structures and their instance order.
+function fitMainBridge(key,source,geometry){
+ const model=Y.StudentCenterSouth46,s=Y.NewSunBridge;
+ if(key==='studentcenter46-stair-bridge-box'){
+  const rows=new Float32Array(source.length);let n=0,removed=0;
+  for(let i=0;i<source.length;i+=28){
+   const [u,v]=model.local([source[i+12],source[i+14]]);
+   if(source[i+21]===195&&source[i+20]===24&&close(v,s.centre)&&u>=58.84&&u<=60.81&&
+      close(Math.hypot(source[i],source[i+2]),.42)){
+    removed++;continue;
+   }
+   rows.set(source.subarray(i,i+28),n);n+=28;
+  }
+  if(removed!==6||n!==5*28)throw Error('Review the New Sun bridge flight and landings');
+  const data=rows.subarray(0,n);return {data,geometry,count:n/28,spatial:Y.Visibility.prepare(data,geometry)};
+ }
+ // The lower end of each steel post is cut on its own new tread. Its cap
+ // stays joined to the sloping rails and the existing parapet.
+ const b=source.subarray(0,16),inv=M.inverse(b),v=new Float32Array(geometry.v);
+ let fixed=0;
+ for(let i=0;i<v.length;i+=8){
+  const p=M.apply(b,[v[i],v[i+1],v[i+2],1]),[u]=model.local([p[0],p[2]]);
+  for(const [post,oldTop] of [[60.90,.39],[59.65,.96],[59.11,1.15]]){
+   if(Math.abs(Math.abs(u-post)-.05)>.002||!close(p[1],oldTop-.004))continue;
+   p[1]=s.topAt(post)-.004;v.set(M.apply(inv,p).slice(0,3),i);fixed++;break;
+  }
+ }
+ if(fixed!==54)throw Error('Review the three New Sun rail shoes on '+key+' ('+fixed+')');
+ const shape={v};return {data:source,geometry:shape,count:1,spatial:Y.Visibility.prepare(source,shape)};
+}
+function emitMainBridge(engine){
+ const s=Y.NewSunBridge,lo=s.centre-s.width/2,hi=s.centre+s.width/2,frame=sunMatrix(0,0,0);
+ const tread=new G.Geometry(),riser=new G.Geometry(),joints=new G.Geometry(),ends=new G.Geometry();
+ const face=(g,p,q,a,b)=>g.quad([p[0],p[1],a],[p[0],p[1],b],[q[0],q[1],b],[q[0],q[1],a]);
+ for(let i=0;i<4;i++){
+  const front=s.front-i*s.going,back=i===3?s.back:front-s.going;
+  const low=s.floor+i*s.rise,top=low+s.rise;
+  const marks=[lo];for(let v=lo+(i%2?.61:1.32);v<hi-.10;v+=1.32)marks.push(v-.006,v+.006);marks.push(hi);
+  // The few millimetres of undercut below the arris catch a shadow on each face.
+  const profile=[[back,top],[front-.008,top],[front,top-.008],[front,top-.036],
+   [front-.017,top-.044],[front-.017,low+.016],[front-.028,low+.009],[front-.028,low]];
+  for(let k=1;k<marks.length;k++)for(let j=0;j<profile.length-1;j++){
+   const g=k%2===0?joints:j===0?tread:riser;
+   face(g,profile[j],profile[j+1],marks[k-1],marks[k]);
+  }
+  // Close the tiny recess where the riser meets the next horizontal course.
+  face(riser,[front-.028,low],[front,low],lo,hi);
+  for(const [v,n] of [[lo,-1],[hi,1]]){
+     // Side of the load-bearing stair stringer as a profile broken into strips.
+   const at=p=>[p[0],p[1],v];
+   const wall=[[back,-.055],[front,-.055],[front,top-.008],[front-.008,top],[back,top]];
+   for(let j=1;j+1<wall.length;j++){
+    const ps=[wall[0],wall[j],wall[j+1]].map(at);if(n<0)ps.reverse();ends.tri(...ps);
+   }
+  }
+ }
+ for(const [key,g,c] of [['treads',tread,'#a9a69b'],['risers',riser,'#736e64'],['joints',joints,'#79766d'],['sides',ends,'#969489']])
+  engine.add('new-sun-main-'+key,g,frame,c,[24,195,0,0]);
+}
+
 function emitStudent(engine){
+ emitMainBridge(engine);
  const cube=G.box(),stone=Y.SiteFabric.bevelBox([.010,.004,.002]),id=195;
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,id,0,0]);
  const box=(key,u,y,v,d,h,w,c,mat=24)=>add(key,cube,sunMatrix(u,y,v,[d,h,w]),c,mat);
@@ -181,6 +285,153 @@ function emitHallReturns(engine,at){
  }
  engine.add('site-walk-hall-galleries',paving,M.identity(),'#cfc1b2',[55,45,0,0]);
 }
+// One level stone slab. A radial parameterisation joins the square arris to a
+// circular dish without a hidden rectangular lid across the dry winter view.
+function emitSpring(engine,yaw){
+ const {feature,width,depth,radius}=Y.AlumniSpring,[x,z]=feature.properties.centre;
+ const m=M.transform([x,.205,z],[1,1,1],yaw),halfX=width/2,halfZ=depth/2,top=.60;
+ const skirt=new G.Geometry(),lip=new G.Geometry(),dish=new G.Geometry(),nozzle=new G.Geometry(),water=new G.Geometry();
+ const rect=(u,v,y)=>[[-u,y,-v],[u,y,-v],[u,y,v],[-u,y,v]];
+ const course=(a,b)=>{for(let i=0;i<4;i++){const j=(i+1)%4;skirt.quad(a[i],b[i],b[j],a[j]);}};
+ let prev=rect(halfX+.10,halfZ+.10,-.31);
+ for(const [offset,h] of [[.10,.055],[.085,.066],[-.075,.067],[-.075,.111],[0,.14],[0,.572],[-.016,top]]){
+  const next=rect(halfX+offset,halfZ+offset,h);course(prev,next);prev=next;
+ }
+ const segments=96,stable=n=>Math.round(n*1e9)/1e9||0;
+ function ring(geometry,outer,inner){
+  for(let i=0;i<segments;i++){
+   const j=(i+1)%segments;geometry.quad(outer[i],inner[i],inner[j],outer[j]);
+  }
+ }
+ const round=(r,y)=>Array.from({length:segments},(_,i)=>{const a=i*2*Math.PI/segments;return [stable(r*Math.cos(a)),y,stable(r*Math.sin(a))];});
+ // Follow all four corners exactly even for the slightly rectangular stone.
+ const square=(inset,y)=>round(1,y).map(([c,h,s])=>{const f=Math.max(Math.abs(c),Math.abs(s));return [stable((halfX-inset)*(c/f)),h,stable((halfZ-inset)*(s/f))];});
+ prev=square(.016,top);
+ for(const [inset,h] of [[.06,top],[.075,.578],[.102,.578],[.119,top]]){
+  const next=square(inset,h);ring(lip,prev,next);prev=next;
+ }
+ let next=round(radius+.03,top);ring(lip,prev,next);prev=next;
+ for(const [r,h] of [[radius,.592],[radius-.045,.535],[radius-.14,.46],[radius*.80,.389],[radius*.52,.309],[radius*.19,.277],[.125,.275]]){
+  next=round(r,h);ring(dish,prev,next);prev=next;
+ }
+ // The central outlet sits in the bottom of the gently narrowing dish.
+ const metal=round(.125,.278),cap=round(.108,.302),bore=round(.024,.302),bottom=round(.024,.274);
+ ring(nozzle,prev,metal);ring(nozzle,metal,cap);ring(nozzle,cap,bore);ring(nozzle,bore,bottom);
+ for(let i=0;i<segments;i++)nozzle.tri(bottom[i],[0,.274,0],bottom[(i+1)%segments]);
+ const face=rect(halfX-.120,halfZ-.120,top+.003);
+ // UVs are in local metres for the small disturbance at the centre outlet.
+ const uv=point=>[point[0],point[2]];
+ for(const t of [[0,2,1],[0,3,2]])water.tri(...t.map(i=>face[i]),t.map(i=>uv(face[i])));
+ for(const [name,mesh,colour,material] of [
+  ['skirt',skirt,'#363536',24],['lip',lip,'#6c655d',24],['dish',dish,'#a59b89',21],
+  ['nozzle',nozzle,'#827c70',9],['water',water,'#333837',4]
+ ])engine.add('alumni-spring-'+name,mesh,m,colour,[material,feature.properties.pickId,0,0]);
+}
+// The long faces are cut as separate stone lengths. The darker setback below
+// the cap and the opening onto soil are visible at the visitor's eye level.
+function planterFurniture(){
+ const parts={},cube=G.box();
+ function box(key,x,y,z,w,h,d){
+  const g=parts[key]||=new G.Geometry(),v=cube.v;
+  for(let i=0;i<v.length;i+=8)g.v.push(x+w*v[i],y+h*v[i+1],z+d*v[i+2],...v.slice(i+3,i+8));
+ }
+ const width=3.65,depth=5.55;
+ box('base',0,.09,0,width-.38,.84,depth-.38);
+ box('soil',0,.56,0,width-.56,.16,depth-.56);
+ for(const side of [-1,1]){
+  for(let i=0;i<5;i++)box('stone',side*(width-.38)/2,.628,(i-2)*depth/5,.38,.244,depth/5-.011);
+  const short=(width-.76)/3;
+  for(let i=0;i<3;i++)box('stone',(i-1)*short,.628,side*(depth-.38)/2,short-.011,.244,.38);
+ }
+ // Three thin courses form the back of the seat. Alternate their joints as in
+ // the university frontal photograph. The inside seat faces the planting.
+ for(let row=0;row<3;row++){
+  const boundaries=row%2?[-1.71,-.89,.23,1.34,1.71]:[-1.71,-.35,.78,1.71];
+  for(let i=1;i<boundaries.length;i++){
+   const a=boundaries[i-1],b=boundaries[i];
+   box('back',-width/2+.25,.810+.108*row,(a+b)/2,.25,.102,b-a-.009);
+  }
+ }
+ box('back-cap',-width/2+.25,1.079,0,.27,.047,3.46);
+ box('seat',-width/2+.54,.744,0,.39,.119,3.42);
+ // Only the nearest planter pair resolves an aluminium square louvre light.
+ const x=-width/2+.68,z=depth/2-.72;
+ box('lamp-metal',x,.884,z,.17,.51,.17);
+ box('lamp-glass',x,1.179,z,.198,.235,.198);
+ for(let j=0;j<5;j++)box('lamp-metal',x,1.075+.052*j,z,.255,.019,.255);
+ box('lamp-metal',x,1.311,z,.241,.034,.241);
+ return parts;
+}
+function emitHallPlantings(engine,at,yaw){
+ const furniture=planterFurniture(),tree=clippedEvergreen();
+ const finishes={base:['#72695f',24],stone:['#ad9381',24],soil:['#59513f',38],back:['#92745d',24],
+  'back-cap':['#a48d73',24],seat:['#ac9989',24],'lamp-metal':['#646c69',9],'lamp-glass':['#e1ce96',12]};
+ const green=new G.Geometry(),petals=new G.Geometry(),rng=M.rng(4501343);
+ for(let i=0;i<125;i++){
+  const x=(rng()-.5)*2.95,z=(rng()-.5)*4.85,head=.726+.12*rng();
+  if(Math.abs(x)<.55&&Math.abs(z)<.65)continue;
+  for(let k=0;k<4;k++){
+   const a=k*1.57+3*rng(),c=Math.cos(a),s=Math.sin(a),r=.085+.11*rng(),wing=.026+.018*rng();
+   const foot=[x,.635,z],tip=[x+r*c,head+.07*rng(),z+r*s],mid=[x+r*c*.61,head,z+r*s*.61];
+   const aSide=[mid[0]-s*wing,head-.014,mid[2]+c*wing],bSide=[mid[0]+s*wing,head-.014,mid[2]-c*wing];
+   green.tri(foot,aSide,mid);green.tri(mid,aSide,tip);green.tri(foot,mid,bSide);green.tri(mid,tip,bSide);
+  }
+  if(i%4===0){const h=head+.035,r=.035;petals.quad([x-r,h,z],[x,h+.014,z+r],[x+r,h,z],[x,h+.016,z-r],[0,1,0]);}
+ }
+ const bays=[[44.15,56.4,4.85],[33.33,67.8,3.75],[22.5,79.2,4.3],[11.68,90.6,3.25]];
+ for(const side of [-1,1])for(const [j,[across,z,height]] of bays.entries()){
+  const [x,s]=at((j===3?across:across-3.9)*side,z),angle=yaw-side*.755;
+  // Use right-handed frames on both beds. Flip the left one end for end so
+  // the seat still faces inwards. The lamps sit on diagonally opposite ends.
+  const m=M.transform([x,0,s],[1,1,1],angle+(side<0?Math.PI:0));
+  const add=(key,g,c,mat,model=m)=>engine.add(key,g,model,c,[mat,45,0,0]);
+  for(const [k,g] of Object.entries(furniture)){
+   if(k.startsWith('lamp')&&j!==3)continue;
+   add('centennial-planter-'+k,g,...finishes[k]);
+  }
+  add('centennial-planter-leaves',green,'#60784c',38);add('centennial-planter-flowers',petals,'#cf9a45',38);
+  if(j===3)continue; // The front corner beds in the university view carry low flowering plants.
+  const treeFrame=M.transform([x,.64,s],[height*1.10,height,height*1.07],angle+j*2.40+side*.7);
+  add('centennial-pines-body',tree.body,'#405441',38,treeFrame);add('centennial-pines-sprays',tree.sprays,'#63795c',46,treeFrame);
+ }
+}
+
+// The December 2023 frontal photograph and the 1 November 2026 event show
+// three stone courses above the plaque and eight pendant-shaped fittings.
+// Their stem lengths, head profiles and the depth of the parapet are fits.
+function emitHallFascia(engine,frame){
+ const panels=new G.Geometry(),trim=new G.Geometry(),fittings=new G.Geometry(),insets=new G.Geometry();
+ const low=11.91,high=14.28,front=30.90,back=30.37,half=35.10;
+ function cuboid(g,x,y,z,w,h,d){
+  const v=cube.v;for(let i=0;i<v.length;i+=8)g.v.push(x+w*v[i],y+h*v[i+1],z+d*v[i+2],...v.slice(i+3,i+8));
+ }
+ const cube=G.box();
+ cuboid(trim,0,(low+high)/2,front-.092,2*half,high-low,.13);
+ cuboid(trim,0,low+.034,(front+back)/2,2*half,.068,front-back);
+ cuboid(trim,0,high+.055,(front+back)/2,2*half+.14,.11,front-back+.13);
+ // The central bay includes the width of the suspended carved plaque; the
+ // flanking stone joints line up between courses in the frontal photograph.
+ const cuts=[-half];for(let x=-32;x<=32;x+=8/3)cuts.push(x);cuts.push(half);
+ for(const [bottom,top] of [[low+.067,12.56],[12.577,13.39],[13.411,high]]){
+  for(let i=1;i<cuts.length;i++){
+   const a=cuts[i-1]+.012,b=cuts[i]-.012,next=front-.014,lip=.013;
+   // The chamfered edges and shallow reveals stay readable from below.
+   const outer=[[a,bottom,next],[b,bottom,next],[b,top,next],[a,top,next]];
+   const inner=[[a+lip,bottom+lip,front],[b-lip,bottom+lip,front],[b-lip,top-lip,front],[a+lip,top-lip,front]];
+   panels.quad(...inner,[0,0,1]);for(let j=0;j<4;j++){const n=(j+1)%4;panels.quad(outer[j],outer[n],inner[n],inner[j]);}
+  }
+ }
+ for(const x of [-32,-24,-16,-8,8,16,24,32]){
+  cuboid(fittings,x,13.57,front+.026,.088,1.30,.052);
+  const kite=(a,b,z)=>[[x,12.94+b,z],[x-a,12.94,z],[x,12.94-b,z],[x+a,12.94,z]];
+  const outer=kite(.225,.167,front+.052),centre=kite(.145,.099,front+.095);
+  for(let j=0;j<4;j++){const n=(j+1)%4;fittings.quad(outer[j],outer[n],centre[n],centre[j]);}
+  insets.quad(...centre,[0,0,1]);
+ }
+ for(const [key,g,c,mat] of [['joint',trim,'#b4a79a',24],['stone',panels,'#d6c8b9',14],['pendants',fittings,'#9d9283',21],['insets',insets,'#bcae97',21]])
+  engine.add('centennial-fascia-'+key,g,frame,c,[mat,45,0,0]);
+}
+
 // The fitted colonnade supplies the same transform in both scene paths.
 function emitHall(engine,root){
  if(!root||root.length<16)throw Error('Missing Centennial Hall front registration');
@@ -189,7 +440,7 @@ function emitHall(engine,root){
  const at=(x,z)=>{const p=M.apply(frame,[x,0,z,1]);return [p[0],p[2]];};
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,45,0,0]);
  const box=(key,x,y,z,w,h,d,c,mat=24)=>add(key,cube,matrix(x,y,z,[w,h,d]),c,mat);
- emitHallReturns(engine,at);
+ emitHallReturns(engine,at);emitHallFascia(engine,frame);
  // A sloping glazed strip, recessed behind the re-dressed sandstone fascia.
  const glass=new G.Geometry();
  glass.quad([-33,12.33,30.33],[33,12.33,30.33],[33,13.56,27.83],[-33,13.56,27.83]);
@@ -234,13 +485,13 @@ function emitHall(engine,root){
  }
  add('centennial-plaque-frame',surround,frame,'#c9c2b6',21);
  add('centennial-carved-stone',G.plane(),matrix(0,10.225,30.849,[7.74,3.14,1]),'#d1c9b9',59);
- // Rectangular and clipped-corner stone inlays around the polished central
- // platform. Split the faces at each band so the paving has no coplanar overlays.
- const surfaces=[new G.Geometry(),new G.Geometry()];
- // Jan 11 2026 WV02 shows the oblique southeast curb, the tapering approach
- // and the cross path. The west edge under the mature canopy is a visual fit.
- const boundary=[[-49.0,43.7],[-34.3,30.1],[34.3,30.1],[51.3,49.4],[2.3,101.0],[-48.5,50.0]];
- function clipped(poly){
+ // Split each paving field at its inlaid stones. Continuous metric UVs and
+ // disjoint faces survive terrain cutting and shadow filtering at oblique angles.
+ const surfaces=[new G.Geometry(),new G.Geometry(),new G.Geometry(),new G.Geometry()];
+ // Retain the mapped diagonal curb and the stone margin outside the seated
+ // planter corners. Tree cover obscures the western edge in the January image.
+ const boundary=[[-49.0,43.7],[-34.3,30.1],[34.3,30.1],[51.3,49.4],[16.3,94.7],[7.0,101],[-5.8,101],[-16.7,95.2],[-48.5,53.7]];
+ function surface(poly,tone){
   for(let i=0;i<boundary.length&&poly.length;i++){
    const a=boundary[i],b=boundary[(i+1)%boundary.length],side=q=>(b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]);
    const next=[];
@@ -251,67 +502,51 @@ function emitHall(engine,root){
    }
    poly=next;
   }
-  return poly;
- }
- function surface(uv,tone){uv=clipped(uv);if(uv.length<3)return;
-  const g=surfaces[tone],p=uv.map(([x,z])=>{const [u,v]=at(x,z);return [u,.205,v];});
-  for(let i=1;i+1<p.length;i++){const a=p[0],b=p[i],c=p[i+1],tc=[uv[0],uv[i],uv[i+1]].map(([x,z])=>[x*.71,z*.69]);
+  const g=surfaces[tone],p=poly.map(([x,z])=>{const [u,v]=at(x,z);return [u,.205,v];});
+  for(let i=1;i+1<p.length;i++){
+   const a=p[0],b=p[i],c=p[i+1],tc=[poly[0],poly[i],poly[i+1]].map(([x,z])=>[x*.71,z*.69]);
    const ny=M.cross(M.sub(b,a),M.sub(c,a))[1];if(Math.abs(ny)<1e-9)continue;
    if(ny<0)g.tri(a,c,b,[tc[0],tc[2],tc[1]]);else g.tri(a,b,c,tc);
   }
  }
- // Sweep each rectangular or octagonal border between successive widths.
- const ring=(w,d,cut)=>[[-w+cut,-d],[w-cut,-d],[w,-d+cut],[w,d-cut],[w-cut,d],[-w+cut,d],[-w,d-cut],[-w,-d+cut]].map(([x,z])=>[x,z+49.5]);
  const panel=(x0,z0,x1,z1,t)=>surface([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],t);
- const rings=[ring(18,9.8,.01),ring(17.55,9.35,.01),ring(13.1,7.35,3.4),ring(12.65,6.90,3.2)];
- for(let j=1;j<rings.length;j++)for(let k=0;k<8;k++){
-  const t=(k+1)%8;surface([rings[j-1][k],rings[j-1][t],rings[j][t],rings[j][k]],j===2?0:1);
- }
- surface(rings[3],0);
- const xs=[-52,-27.3,-26.7,-18,18,26.7,27.3,52],zs=[34.08,39.7,59.3,65.6,66.12,74,74.45,83,83.45,101.1];
- for(let x=0;x+1<xs.length;x++)for(let z=0;z+1<zs.length;z++){
-  if(x===3&&z===1)continue;
-  if(x===3&&z===0){
-   const lo=zs[z],hi=zs[z+1],gap=(hi-lo-2.4)/2;
-   panel(-18,lo,18,lo+gap,0);panel(-18,hi-gap,18,hi,0);
-   for(let col=0;col<6;col++){
-    const left=-18+6*col;
-    panel(left,lo+gap,left+1.8,hi-gap,0);panel(left+1.8,lo+gap,left+4.2,hi-gap,1);panel(left+4.2,lo+gap,left+6,hi-gap,0);
-   }
-   continue;
+ const [cx,cz]=Y.AlumniSpring.local,half=10.25,end=cz-half;
+ const xGrid=[-40.9,-34.2,-27.5,-20.8,-14.1,-5.6,5.6,14.1,20.8,27.5,34.2,40.9],
+  zGrid=[40.35,47.0,53.65,60.3,66.95,73.6,94.65],rows=[38.1,44.7,51.4,58.1,64.7,71.4];
+ const cuts=(min,max,values)=>[...new Set([min,max,...values.filter(v=>v>min&&v<max)])].sort((a,b)=>a-b);
+ const xs=cuts(-52,52,[...xGrid.flatMap(v=>[v-.68,v-.42,v+.42,v+.68]),
+  ...[-2.65,2.65].flatMap(v=>[v-1.24,v+1.24]),cx-half,cx+half]);
+ const zs=cuts(34.08,101.1,[...zGrid.flatMap(v=>[v-.62,v-.38,v+.38,v+.62]),
+  ...rows.flatMap(v=>[v-1.25,v+1.25]),end,cz+half]);
+ function tone(x,z){
+  if(Math.abs(x-cx)<half&&Math.abs(z-cz)<half)return -1;
+  if(xGrid.some(v=>Math.abs(x-v)>.42&&Math.abs(x-v)<.68)||
+     zGrid.some(v=>Math.abs(z-v)>.38&&Math.abs(z-v)<.62))return 1;
+  if(Math.abs(x)<5.18&&z<end){
+   if(Math.abs(Math.abs(x)-2.65)<1.24&&rows.some(v=>Math.abs(z-v)<1.25))return 3;
+   return 2;
   }
-  if(x===3&&[2,4,6].includes(z)){
-   const lo=zs[z],hi=zs[z+1],mid=(hi+lo)/2,outer=(hi-lo)*.36,inner=outer-.32;
-   panel(-18,lo,18,mid-outer,0);panel(-18,mid+outer,18,hi,0);
-   panel(-18,mid-outer,-outer,mid+outer,0);panel(outer,mid-outer,18,mid+outer,0);
-   panel(-outer,mid-outer,outer,mid-inner,1);panel(-outer,mid+inner,outer,mid+outer,1);
-   panel(-outer,mid-inner,-inner,mid+inner,1);panel(inner,mid-inner,outer,mid+inner,1);panel(-inner,mid-inner,inner,mid+inner,0);
-   continue;
-  }
-  panel(xs[x],zs[z],xs[x+1],zs[z+1],x===1||x===5||z===3||z===5||z===7?1:0);
+  return 0;
  }
- for(const [i,c] of [[0,'#cfc1b2'],[1,'#68696a']])add('site-walk-hall-stone-'+i,surfaces[i],M.identity(),c,55);
- // Raised paired tree beds leave the centre and the side approaches open.
- const conifer=clippedEvergreen();
- for(const side of [-1,1]){
-  const rot=-side*.69,c=Math.cos(rot),s=Math.sin(rot),centre=side*30.25;
-  const planter=(x,z)=>[centre+c*x+s*z,71.6-s*x+c*z];
-  const bed=M.multiply(frame,M.transform([centre,0,71.6],[1,1,1],rot));
-  const item=(key,x,y,z,w,h,d,col,mat=24)=>add(key,cube,M.multiply(bed,M.transform([x,y,z],[w,h,d],0)),col,mat);
-  item('centennial-treebed-stone',0,.48,0,9.6,.57,14.8,'#a89583');
-  item('centennial-treebed-stone',0,.79,0,9.84,.14,15.04,'#bbab9a');
-  item('centennial-treebed-soil',0,.869,0,9.0,.055,14.2,'#64694d',38);
-  for(const z of [-4.8,.7,5.25])item('centennial-treebed-stone',side*4.55,1.09,z,.65,.50,2.75,'#a69b89');
-  for(const dx of [-3,3])item('centennial-treebed-stone',dx,1.09,7.1,2.3,.50,.60,'#a69b89');
-  for(const [j,[dx,dz,h,spread]] of [[-2.3,-4.2,2.5,1.10],[2.2,-2.6,3.2,1.12],[-2.15,2.1,3.5,1.07],[1.9,4.6,2.4,1.06]].entries()){
-   const [u,v]=at(...planter(dx*side,dz)),a=r+rot+side*(j*2.40+.7),m=M.transform([u,.86,v],[h*spread,h,h*spread],a);
-   for(const [part,mat,colour] of [['body',38,'#465944'],['sprays',46,'#637958']])add('centennial-pines-'+part,conifer[part],m,colour,mat);
+ for(let j=0;j+1<zs.length;j++){
+  const lo=zs[j],hi=zs[j+1],z=(lo+hi)/2;let start=xs[0],last=tone((xs[0]+xs[1])/2,z);
+  for(let i=1;i<xs.length;i++){
+   const next=i===xs.length-1?-2:tone((xs[i]+xs[i+1])/2,z);
+   if(next!==last){if(last>=0)panel(start,lo,xs[i],hi,last);last=next;start=xs[i];}
   }
  }
- const lamp=turned([[0,0],[.11,0],[.11,.16],[.068,.23],[.052,3.8],[.064,3.86],[.32,3.90],[.54,3.98],[.51,4.035],[.085,4.05],[.045,4.14],[0,4.17]],18);
- for(const [x,z] of [[-7.8,74.6],[7.8,74.6],[7.8,62.8]]){
-  const [u,v]=at(x,z);add('centennial-plaza-light',lamp,M.transform([u,.20,v],[1,1,1],r),'#5f625a',9);
+ // A double clipped-corner border turns around the inkstone. The first ring
+ // has uncut corners and meets the grid remainder edge to edge.
+ const ring=(h,cut)=>[[-h+cut,-h],[h-cut,-h],[h,-h+cut],[h,h-cut],[h-cut,h],[-h+cut,h],[-h,h-cut],[-h,-h+cut]]
+  .map(([x,z])=>[cx+x,cz+z]);
+ let prev=ring(half,0);
+ for(const [h,cut,tone] of [[half,3.65,0],[half-.42,3.41,1],[7.38,2.62,0],[7.07,2.46,1]]){
+  const next=ring(h,cut);for(let i=0;i<8;i++)surface([prev[i],prev[(i+1)%8],next[(i+1)%8],next[i]],tone);
+  prev=next;
  }
+ surface(prev,0);
+ for(const [i,c] of ['#cfbfb1','#747071','#b7aaa0','#d9c9b9'].entries())add('site-walk-hall-stone-'+i,surfaces[i],M.identity(),c,55);
+ emitSpring(engine,r);emitHallPlantings(engine,at,r);
 }
 function fitHall(key,source,geometry){
  if(key==='hall45-band151-plaque'){
@@ -321,23 +556,23 @@ function fitHall(key,source,geometry){
   return {data,geometry,count:1,spatial:Y.Visibility.prepare(data,geometry)};
  }
  if(key!=='hall45-entry-box')return null;
- const data=new Float32Array(source),wscale=(52-.15)/73;
- let matched=0;
- for(let i=0;i<data.length;i+=28){
-  const width=Math.hypot(data[i],data[i+2])/wscale,mat=data[i+20];
-  if(data[i+21]!==45)continue;
-  // Preserve the existing central polished platform seen in the 2023 and later
-  // photographs, including its reflective top. Fit only its low exposed edge.
-  if(close(width,17)&&mat===10&&close(data[i+5],1.07*.99788)){
-   const base=data[i+13]-data[i+5]/2;data[i+5]*=.51/1.07;data[i+13]=base+.13+data[i+5]/2;matched++;
-  }else if(close(width,16.5)&&mat===5&&data[i+5]<.07){
-   data[i+13]-=.43*.99788;data.set(M.color('#666a66'),i+16);matched++;
-  }else if(close(width,70)&&mat===14&&close(data[i+5],3.1*.99788)){
-   const base=data[i+13]-data[i+5]/2;data[i+5]*=1.61/3.1;data[i+13]=base+data[i+5]/2;matched++;
+ const data=new Float32Array(source.length),wscale=(52-.15)/73;
+ let written=0,baseCount=0,glassCount=0,beamCount=0;
+ for(let i=0;i<source.length;i+=28){
+  const width=Math.hypot(source[i],source[i+2])/wscale,mat=source[i+20],hall=source[i+21]===45;
+  // The two old boxes represented a fountain on the first paving bay.
+  // Preserve every other instance, with its original order and identity.
+  if(hall&&close(width,17)&&mat===10&&close(source[i+5],1.07*.99788)){baseCount++;continue;}
+  if(hall&&close(width,16.5)&&mat===5&&source[i+5]<.07){glassCount++;continue;}
+  data.set(source.subarray(i,i+28),written);
+  if(hall&&close(width,70)&&mat===14&&close(source[i+5],3.1*.99788)){
+   const base=source[i+13]-source[i+5]/2;data[written+5]*=1.61/3.1;data[written+13]=base+data[written+5]/2;beamCount++;
   }
+  written+=28;
  }
- if(matched!==3)throw Error('Review the three Centennial Hall entry solids');
- return {data,geometry,count:data.length/28,spatial:Y.Visibility.prepare(data,geometry)};
+ if(baseCount!==1||glassCount!==1||beamCount!==1)throw Error('Review the Centennial Hall entry solids');
+ const fit=data.subarray(0,written);
+ return {data:fit,geometry,count:written/28,spatial:Y.Visibility.prepare(fit,geometry)};
 }
 // Both street photographs show the rear cornice immediately above the entry
 // face. Use the same footprint and roof pitches as the prepared three-wing model.
@@ -359,5 +594,5 @@ function fitWestWing(key,source,geometry,profile){
 function emit(engine,hallFrame){
  emitStudent(engine);emitHall(engine,hallFrame||engine.buckets?.get(hallKey)?.instances);
 }
-Y.CentralLandmarks={emit,fitHall,fitWestWing,hallKey,plaque};
+Y.CentralLandmarks={emit,fitHall,fitMainBridge,fitWestWing,hallKey,plaque};
 })(YY);
