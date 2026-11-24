@@ -67,6 +67,9 @@ test('discard-free main shading requires actual opaque values in every instance'
  e.compilePrograms();
  for(const program of [e.primaryStone,e.primaryMapped,e.primaryGround,e.primaryOpaque]){
   assert.doesNotMatch(program.f,/\bdiscard;/);assert.match(program.f,/float shadow\(/);
+  assert.doesNotMatch(program.f,/bool gardenPool=/);
+  assert.match(program.f,/if\(mat==17\.\)/);
  }
+ for(const program of [e.main,e.water])assert.match(program.f,/bool gardenPool=/);
  assert.match(e.main.f,/\bdiscard;/);assert.match(e.foliage.f,/\bdiscard;/);
 });

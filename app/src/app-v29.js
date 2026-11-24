@@ -3,8 +3,8 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function project(p,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return[a[0]+dx*t,a[1]+dz*t];}
 class FirstPerson {
- constructor(graph,{ground=()=>0,surface=(x,z)=>ground(x,z)+.12,blocked=()=>false,clear=(p,r)=>!blocked(p),crosses=()=>false,groundClear=()=>true,entryRadius=()=>12,snapBlocked=blocked,stepFloor=null,cameraBlocked=null,canStand=null,clock=null,immediate=()=>false}={}){
-  this.ground=ground;this.surface=surface;this.blocked=blocked;this.clear=clear;this.crosses=crosses;this.groundClear=groundClear;this.entryRadius=entryRadius;this.snapBlocked=snapBlocked;this.stepFloor=stepFloor;this.cameraBlocked=cameraBlocked;this.canStand=canStand;this.clock=clock;this.immediate=immediate;this.position=[0,0];this.yaw=0;this.pitch=0;this.component=null;this.cells=new Map();this.travel=0;this.moving=false;this.thirdDistance=4.5;this.resetCamera();
+ constructor(graph,{ground=()=>0,surface=(x,z)=>ground(x,z)+.12,cameraGround=ground,blocked=()=>false,clear=(p,r)=>!blocked(p),crosses=()=>false,groundClear=()=>true,entryRadius=()=>12,snapBlocked=blocked,stepFloor=null,cameraBlocked=null,canStand=null,clock=null,immediate=()=>false}={}){
+  this.ground=ground;this.cameraGround=cameraGround;this.surface=surface;this.blocked=blocked;this.clear=clear;this.crosses=crosses;this.groundClear=groundClear;this.entryRadius=entryRadius;this.snapBlocked=snapBlocked;this.stepFloor=stepFloor;this.cameraBlocked=cameraBlocked;this.canStand=canStand;this.clock=clock;this.immediate=immediate;this.position=[0,0];this.yaw=0;this.pitch=0;this.component=null;this.cells=new Map();this.travel=0;this.moving=false;this.thirdDistance=4.5;this.resetCamera();
   const roots=graph.nodes.map((_,i)=>i),find=i=>{while(roots[i]!==i){roots[i]=roots[roots[i]];i=roots[i]}return i;};
   for(const e of graph.edges)roots[find(e.a)]=find(e.b);
   this.segments=graph.edges.flatMap(e=>e.points.slice(1).map((b,i)=>({a:e.points[i],b,width:Math.max(.65,(e.w||3)/2-.3),component:find(e.a)}))).filter(s=>distance(s.a,s.b)>.001);
@@ -83,9 +83,19 @@ class FirstPerson {
  follow(route,d,seconds=0){
   if(!route||route.length<=0)return false;
   const p=Y.Network.sample(route.points,d);if(this.blocked(p.point))return false;
+  const moved=distance(this.position,p.point);
+  if((seconds>0||moved<=.18)&&moved>1e-8&&this.stepFloor){
+   // A running guide makes the same swept steps as free walking. Preserve
+   // the reached layer and leave position and feet together on rejection.
+   const start=this.position,point=this.supportPoint,feet=this.supportY,n=Math.ceil(moved/.18);
+   for(let i=1;i<=n;i++){
+    const q=[start[0]+(p.point[0]-start[0])*i/n,start[1]+(p.point[1]-start[1])*i/n];
+    if(!this.tryStep(q)){this.position=start;this.supportPoint=point;this.supportY=feet;return false;}
+   }
+  }else if(moved>1e-8){if(this.canStand&&!this.canStand(p.point))return false;this.position=p.point.slice();}
   const ahead=Y.Network.sample(route.points,Math.min(route.length,d+2.8)),v=distance(p.point,ahead.point)>.05?[ahead.point[0]-p.point[0],ahead.point[1]-p.point[1]]:p.direction;
   if(Math.hypot(...v)>.001){const yaw=Math.atan2(v[0],-v[1]),delta=Math.atan2(Math.sin(yaw-this.yaw),Math.cos(yaw-this.yaw));this.yaw+=delta*(seconds?1-Math.exp(-7*seconds):1);}
-  const moved=distance(this.position,p.point);this.travel+=moved;this.moving ||= moved>.001;this.position=p.point.slice();return true;
+  this.travel+=moved;this.moving ||= moved>.001;return true;
  }
  resetCamera(){this.cameraLength=null;this.cameraTime=null;this.cameraFloor=null;this.floorTime=null;}
  floorHeight(){
@@ -102,7 +112,7 @@ class FirstPerson {
   // The extra bisection queries are bounded and only run at an obstruction.
   const reach=Math.max(wanted,this.cameraLength||0),steps=Math.ceil(reach/.12);
   let safe=.04,previous=p;
-  const clearAt=d=>{const q=[p[0]+direction[0]*d,p[1]+direction[2]*d];const y=target[1]+direction[1]*d;return this.clear(q,.22)&&!this.crosses(previous,q)&&y>=(this.ground(...q)||0)+.22&&!this.cameraBlocked?.(q,y);};
+  const clearAt=d=>{const q=[p[0]+direction[0]*d,p[1]+direction[2]*d];const y=target[1]+direction[1]*d;return this.clear(q,.22)&&!this.crosses(previous,q)&&y>=(this.cameraGround(...q,y)||0)+.22&&!this.cameraBlocked?.(q,y);};
   for(let i=1;i<=steps;i++){
    const d=Math.min(reach,i*.12);
    if(!clearAt(d)){let lo=safe,hi=d;for(let j=0;j<8;j++){const mid=(lo+hi)/2;if(clearAt(mid))lo=mid;else hi=mid;}safe=lo;break;}
@@ -429,7 +439,7 @@ function makeWalker(){
  // Local queries retain the original footprint predicates. A bounded grid
  // avoids rescanning the whole campus at every movement/boom substep.
  const spatial=(items,bounds)=>{
-  const cells=new Map(),wide=[];let lastKey='',last=[];
+  const cells=new Map(),wide=[];let lx,ly,rx,ry,last=[];
   for(const f of items){const b=bounds(f),x0=Math.floor(b[0]/24),z0=Math.floor(b[1]/24),x1=Math.floor(b[2]/24),z1=Math.floor(b[3]/24);
    if((x1-x0+1)*(z1-z0+1)>4096){wide.push(f);continue;}
    for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(f);}
@@ -437,57 +447,114 @@ function makeWalker(){
   return(x0,z0,x1=x0,z1=z0)=>{
    x0=Math.floor(x0/24);z0=Math.floor(z0/24);x1=Math.floor(x1/24);z1=Math.floor(z1/24);
    if((x1-x0+1)*(z1-z0+1)>64)return items;
-   const key=[x0,z0,x1,z1].join(',');if(key===lastKey)return last;
+   if(x0===lx&&z0===ly&&x1===rx&&z1===ry)return last;
+   lx=x0;ly=z0;rx=x1;ry=z1;
+   if(x0===x1&&z0===z1){const group=cells.get(x0+','+z0);return last=group?(wide.length?wide.concat(group):group):wide;}
    const set=new Set(wide);for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)for(const f of cells.get(x+','+z)||[])set.add(f);
-   lastKey=key;return last=[...set];
+   return last=[...set];
   };
  };
  const solids=D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43&&!f.properties.precinct32&&f.geometry.type!=='Point');
  // Same excavations that scene-v29.js cuts from its ground plates and ribbons.
  // They include elevated decks; Landscape42.elevation alone is not their floor.
- const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46].filter(q=>q?.groundCut).map(q=>({type:'Polygon',coordinates:[q.groundCut.excavationRing||q.groundCut.ring]}));
- const near=(p,r,g)=>F.inside(p,g)||F.polygons(g).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));
- const groundClear=(p,r=0)=>!cuts.some(g=>near(p,r,g));
- const entryRadius=p=>Math.max(12,...cuts.filter(g=>near(p,1.2,g)).map(g=>Math.max(...F.polygons(g).flat(2).map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])))+12));
- const waters=D.features.filter(f=>f.properties.kind==='water'&&!f.properties.supersededBy43&&f.geometry.type!=='Point');
+ const terrain=Y.CampusTerrain;
  const footprintObstacle=(geometry,kind)=>{
   const points=F.polygons(geometry).flat(2),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   return {geometry,properties:{kind,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}};
  };
+ const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46].filter(q=>q?.groundCut).map(({groundCut:c})=>{
+  const cut=footprintObstacle({type:'Polygon',coordinates:[c.excavationRing||c.ring]},'excavation');
+  cut.owner=c.pickId;return cut;
+ });
+ const cutByOwner=new Map(cuts.map(c=>[c.owner,c])),cutsNear=spatial(cuts,c=>c.properties.bounds);
+ const near=(p,r,g)=>F.inside(p,g)||F.polygons(g).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));
+ const inBounds=(x,z,r,b)=>x>=b[0]-r&&z>=b[1]-r&&x<=b[2]+r&&z<=b[3]+r;
+ const courtAt=(x,z,r=0)=>cutsNear(x-r,z-r,x+r,z+r).find(c=>inBounds(x,z,r,c.properties.bounds)&&near([x,z],r,c.geometry));
+ const supported=(c,x,z)=>terrain?.courtFloor?.(c.owner,x,z)!=null;
+ const footprintSamples=(p,r,check)=>check(...p)&&(!r||check(p[0]+r,p[1])&&check(p[0]-r,p[1])&&check(p[0],p[1]+r)&&check(p[0],p[1]-r));
+ const cutClear=(c,p,r)=>!!terrain?.hasCourt?.(c.owner)&&footprintSamples(p,r,(x,z)=>!F.inside([x,z],c.geometry)||supported(c,x,z));
+ const groundClear=(p,r=0)=>{const c=courtAt(...p,r);return !c||cutClear(c,p,r);};
+ const entryRadius=p=>Math.max(12,...cuts.filter(c=>near(p,1.2,c.geometry)).map(c=>Math.max(...c.geometry.coordinates[0].map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])))+12));
+ const waters=D.features.filter(f=>f.properties.kind==='water'&&!f.properties.supersededBy43&&f.geometry.type!=='Point');
  // The model cuts this channel through the mapped island and renders open water there.
  if(Y.Landscape42?.channel)waters.push(footprintObstacle(Y.Landscape42.channel,'water'));
- const obstacles=[...solids,...waters,...cuts.map(g=>footprintObstacle(g,'excavation'))];
- const onBridge=(x,z)=>Y.CampusTerrain?.walkFloor(x,z,true)!=null;
- const obstacleQuery=spatial(obstacles,f=>f.properties.bounds);
- const world=D.displayScope45?.bounds;
- const clear=(p,r=0)=>(!world||(p[0]>=world[0]+r&&p[0]<=world[2]-r&&p[1]>=world[1]+r&&p[1]<=world[3]-r))&&!obstacleQuery(p[0]-r,p[1]-r,p[0]+r,p[1]+r).some(f=>{if(f.properties.kind==='water'&&[[0,0],[r,0],[-r,0],[0,r],[0,-r]].every(([dx,dz])=>!F.inside([p[0]+dx,p[1]+dz],f.geometry)||onBridge(p[0]+dx,p[1]+dz))&&onBridge(...p))return false;
- const b=f.properties.bounds;if(p[0]<b[0]-r||p[0]>b[2]+r||p[1]<b[1]-r||p[1]>b[3]+r)return false;return F.inside(p,f.geometry)||F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));});
- // Reject exact footprint-edge crossings too, including barriers narrower than a movement substep.
- const crosses=(a,b)=>obstacleQuery(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])).some(f=>{const box=f.properties.bounds;if(Math.max(a[0],b[0])<box[0]||Math.min(a[0],b[0])>box[2]||Math.max(a[1],b[1])<box[1]||Math.min(a[1],b[1])>box[3])return false;const dx=b[0]-a[0],dz=b[1]-a[1];return F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((c,i)=>{const d=ring[(i+1)%ring.length],ex=d[0]-c[0],ez=d[1]-c[1],den=dx*ez-dz*ex;if(Math.abs(den)<1e-10)return false;const qx=c[0]-a[0],qz=c[1]-a[1],t=(qx*ez-qz*ex)/den,u=(qx*dz-qz*dx)/den;return t>1e-7&&t<=1&&u>=0&&u<=1&&!(f.properties.kind==='water'&&onBridge(a[0]+t*dx,a[1]+t*dz));})));});
- const solidSet=new Set(solids),snapBlocked=p=>obstacleQuery(...p).some(f=>{if(!solidSet.has(f))return false;const b=f.properties.bounds;return p[0]>b[0]&&p[0]<b[2]&&p[1]>b[1]&&p[1]<b[3]&&F.inside(p,f.geometry);});
- const ground=(x,z)=>(Y.Landscape42?.elevation(x,z)||0)+(Y.CampusTerrain?.height(x,z)||0);
+ const obstacles=[...solids,...waters,...cuts];
+ const onBridge=(x,z)=>terrain?.walkFloor(x,z,true)!=null;
+ const obstacleQuery=spatial(obstacles,f=>f.properties.bounds),world=D.displayScope45?.bounds;
+ function clear(p,r=0){
+  if(world&&!inBounds(...p,-r,world))return false;
+  return !obstacleQuery(p[0]-r,p[1]-r,p[0]+r,p[1]+r).some(f=>{
+   if(!inBounds(...p,r,f.properties.bounds)||!near(p,r,f.geometry))return false;
+   if(f.properties.kind==='excavation')return !cutClear(f,p,r);
+   if(f.properties.kind==='water')return !onBridge(...p)||!footprintSamples(p,r,(x,z)=>!F.inside([x,z],f.geometry)||onBridge(x,z));
+   // Only the building that owns a registered open court can admit its own
+   // undercroft. All other building envelopes retain their original clearance.
+   const c=cutByOwner.get(f.properties.pickId);
+   return !c||!terrain?.hasCourt?.(c.owner)||!near(p,r,c.geometry)||!footprintSamples(p,r,(x,z)=>
+    !F.inside([x,z],f.geometry)||supported(c,x,z));
+  });
+ }
+ function crosses(a,b){
+  const dx=b[0]-a[0],dz=b[1]-a[1],x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),z0=Math.min(a[1],b[1]),z1=Math.max(a[1],b[1]);
+  return obstacleQuery(x0,z0,x1,z1).some(f=>{
+   const box=f.properties.bounds;if(x1<box[0]||x0>box[2]||z1<box[1]||z0>box[3])return false;
+   return F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((c,i)=>{
+    const d=ring[(i+1)%ring.length],ex=d[0]-c[0],ez=d[1]-c[1],den=dx*ez-dz*ex;if(Math.abs(den)<1e-10)return false;
+    const qx=c[0]-a[0],qz=c[1]-a[1],t=(qx*ez-qz*ex)/den,u=(qx*dz-qz*dx)/den;
+    if(t<=1e-7||t>1||u<0||u>1)return false;
+    const x=a[0]+t*dx,z=a[1]+t*dz;if(f.properties.kind==='water')return !onBridge(x,z);
+    const cut=f.properties.kind==='excavation'?f:cutByOwner.get(f.properties.pickId);
+    if(!cut||!terrain?.hasCourt?.(cut.owner)||!near([x,z],.025,cut.geometry))return true;
+    // Packed float vertices may miss the exact geographic rim by micrometres.
+    const pad=.02/(Math.hypot(dx,dz)||1);
+    return !supported(cut,x,z)&&!supported(cut,x+dx*pad,z+dz*pad)&&!supported(cut,x-dx*pad,z-dz*pad);
+   })));
+  });
+ }
+ const solidSet=new Set(solids),snapBlocked=p=>obstacleQuery(...p).some(f=>{
+  if(!solidSet.has(f)||!inBounds(...p,0,f.properties.bounds)||!F.inside(p,f.geometry))return false;
+  const c=cutByOwner.get(f.properties.pickId);return !c||!F.inside(p,c.geometry)||!supported(c,...p);
+ });
+ const ground=(x,z)=>(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
  // Match the maintained scene's road, lawn and sports surface heights so shoes
  // meet the ground after leaving a road. This adds no geometry to the scene.
  const surfaces=D.features.filter(f=>['road','landscape','sport'].includes(f.properties.kind)&&!f.properties.supersededBy43);
  const surfaceQuery=spatial(surfaces,f=>{const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;return[b[0]-w,b[1]-w,b[2]+w,b[3]+w];});
  const coverQuery=spatial(D.landcover||[],f=>[Math.min(...f.ring.map(p=>p[0])),Math.min(...f.ring.map(p=>p[1])),Math.max(...f.ring.map(p=>p[0])),Math.max(...f.ring.map(p=>p[1]))]);
  const surface=(x,z,ceiling=Infinity)=>{
-  const floor=Y.CampusTerrain?.walkFloor(x,z,false,ceiling),court=Y.SiteFabric?.courtHeight?.(x,z);
+  const cut=courtAt(x,z,.55);
+  if(cut&&terrain?.hasCourt?.(cut.owner)){
+   const local=terrain.courtFloor(cut.owner,x,z,ceiling);
+   if(F.inside([x,z],cut.geometry))return local??-Infinity;
+   if(local!=null)return Math.max(local,ground(x,z)+.02);
+  }
+  const floor=terrain?.walkFloor(x,z,false,ceiling),court=Y.SiteFabric?.courtHeight?.(x,z);
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
   const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20);}return ground(x,z)+y;};
- const terrain=Y.CampusTerrain;
+ const cameraGround=(x,z,y)=>{
+  const c=courtAt(x,z);
+  return c&&terrain?.hasCourt?.(c.owner)?terrain.courtFloor(c.owner,x,z,y)??-Infinity:ground(x,z);
+ };
  const stepFloor=(walker,q)=>{
-  if(!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position))return;
+  if(!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
+  if(!terrain)return;
   const from=walker.supportHeight(),next=surface(...q,from+.26);
-  if(Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+.23,next+1.68,.22))return null;
+  if(!Number.isFinite(next)||Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+.23,next+1.68,.22))return null;
   return next;
  };
  const cameraBlocked=(q,y)=>terrain?.wallHits(q[0],q[1],y-.10,y+.10,.14);
  const canStand=p=>{
   if(!terrain?.hasWalkWalls(...p))return true;
-  const feet=surface(...p);return !terrain.wallHits(p[0],p[1],feet+.23,feet+1.68,.22);
+  const feet=surface(...p);return Number.isFinite(feet)&&!terrain.wallHits(p[0],p[1],feet+.23,feet+1.68,.22);
  };
- return new Y.FirstPerson(campus.network,{ground,surface,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,clock:()=>performance.now(),immediate:()=>browseMotion.matches});
+ return new Y.FirstPerson(campus.network,{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,clock:()=>performance.now(),immediate:()=>browseMotion.matches});
+}
+function courtyardEntry(id){
+ const model={19:Y.Building008,195:Y.StudentCenterSouth46,286:Y.Building080}[id];
+ if(!model||!Y.CampusTerrain?.hasCourt?.(id))return null;
+ const stops=id===19?[[31,34],[18,32]]:id===195?[[66.8,28.71],[48,28.71]]:[[81,105.5],[81,96]];
+ const [p,q]=stops.map(v=>id===19?model.world(...v):model.world(v));
+ return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1])};
 }
 function enterFirstPerson(start=null){browseCamera.cancel();
  if(!ready||!campus?.network){say('校园加载后即可开始步行');return false;}
@@ -495,8 +562,9 @@ function enterFirstPerson(start=null){browseCamera.cancel();
  walker ||= makeWalker();
  const f=selected&&by.get(selected),eye=mode==='3d'?camera().eye:null;
  const onBank=eye&&eye[1]-((Y.Landscape42?.elevation(eye[0],eye[2])||0)+(Y.CampusTerrain?.height(eye[0],eye[2])||0))<=3;
- const origin=start||(f?point(f):onBank?[eye[0],eye[2]]:mode==='3d'?[orbit.target[0],orbit.target[2]]:[planView.x,planView.z]);
- if(!(start?walker.enter(origin,-orbit.yaw):walker.enterNearby(origin,-orbit.yaw))){say('附近没有可安全落脚的地面，请换一个位置');return false;}
+ const court=!start&&f&&courtyardEntry(f.properties.pickId);
+ const origin=start||court?.p||(f?point(f):onBank?[eye[0],eye[2]]:mode==='3d'?[orbit.target[0],orbit.target[2]]:[planView.x,planView.z]);
+ if(!(start?walker.enter(origin,-orbit.yaw):walker.enterNearby(origin,court?.yaw??-orbit.yaw))){say('附近没有可安全落脚的地面，请换一个位置');return false;}
  walkBackup={orbit:{...orbit,target:[...orbit.target]},plan:{...planView},mode,catalog:!root.classList.contains('catalog-hidden'),selected,labels:state.labels,detail:!$('detail').hidden,route:!$('route-panel').hidden};
  changeMode('3d');closeDetail();$('route-panel').hidden=true;$('environment').hidden=true;root.classList.add('catalog-hidden','first-person');state.firstPerson=true;state.labels=false;$('show-labels').checked=false;walkDetached=true;
  $('walk-hud').hidden=false;$('walk-pad').hidden=false;canvas.setAttribute('aria-label','第一人称校园漫游，WASD 或方向键移动，拖动环顾，Esc 退出');
@@ -511,7 +579,7 @@ function exitFirstPerson(){
  $('view-hint').textContent=mode==='3d'?'左键拖动旋转 · 右键拖动平移 · 滚轮缩放':'拖动平移 · 滚轮缩放';
  syncWalkUI();drawPlan();finishPanelOffset();engine.shadowDirty=true;const returnControl=$('walk-start');if(returnControl.getClientRects().length)returnControl.focus({preventScroll:true});else{const detail=$('detail');if(!detail.hidden)detail.scrollTop=0;(!detail.hidden?$('detail-title'):mode==='3d'?canvas:$('catalog-toggle')).focus({preventScroll:true});}
 }
-function syncWalkPosition(){const p=walker.position;orbit.target=[p[0],1.68+(walker.surface(...p)||0),p[1]];orbit.distance=75;orbit.yaw=-walker.yaw;}
+function syncWalkPosition(){const p=walker.position;orbit.target=[p[0],1.68+walker.supportHeight(),p[1]];orbit.distance=75;orbit.yaw=-walker.yaw;}
 function toggleWalkView(){if(!state.firstPerson)return;state.walkView=state.walkView==='third'?'first':'third';walker.resetCamera();syncWalkUI();canvas.focus({preventScroll:true});}
 function syncWalkUI(){
  const label=(id,text)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;};

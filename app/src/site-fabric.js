@@ -723,6 +723,181 @@ function fitMuseum(key,source,geometry){
  return {geometry:shape,data,spatial:Y.Visibility.prepare(data,shape),count:data.length/28};
 }
 
+// The south opening of the Boya garden is fitted to the existing slanted cut.
+// Rebuild only the intersecting wall panel and its return to the upper landing.
+function gardenStairOpening(geometry){
+ const g=new G.Geometry(),v=geometry.v,left=77.35,right=84.65,inner=101.79;
+ let opened=0;
+ for(let i=0;i<v.length;i+=48){
+  const a=[v[i],v[i+2]],b=[v[i+8],v[i+10]];
+  if(Math.abs(a[0]-57.2)>.001||Math.abs(b[0]-91.3)>.001){g.v.push(...v.slice(i,i+48));continue;}
+  const lip=x=>a[1]+(x-a[0])*(b[1]-a[1])/(b[0]-a[0]);
+  const panel=(lo,hi)=>g.quad([lo,-3.3,lip(lo)],[hi,-3.3,lip(hi)],[hi,.12,lip(hi)],[lo,.12,lip(lo)]);
+  panel(a[0],left);panel(right,b[0]);
+  g.quad([left,.20,inner],[left,.12,lip(left)+.25],[right,.12,lip(right)+.25],[right,.20,inner]);
+  for(const x of [left,right])g.quad([x,-3.3,inner],[x,-3.3,lip(x)],[x,.12,lip(x)],[x,.20,inner]);
+  opened++;
+ }
+ if(opened!==1)throw Error('Boya south retaining edge changed');
+ return {v:new Float32Array(g.v)};
+}
+function gardenRock(){
+ // Bed edges visible in the tourism photographs. Broad split faces and
+ // irregular ledges share vertices around each course of the fitted boulder.
+ const g=new G.Geometry(),rings=[],n=18;
+ for(const [y,r] of [[-.93,.67],[-.71,.95],[-.42,.93],[-.38,1.05],[-.15,.96],[-.10,1.01],[.33,.91],[.37,.94],[.67,.81],[.88,.57]]){
+  const ring=[];
+  for(let i=0;i<n;i++){const a=i*2*Math.PI/n,k=r*(1+.09*Math.cos(3*a+.8)+.055*Math.sin(7*a)),x=Math.cos(a)*k,z=Math.sin(a)*k;
+   ring.push([x+.08*y,y+.12*x-.04*z+.036*Math.sin(3*a),z]);}
+  if(rings.length){const last=rings[rings.length-1];for(let i=0;i<n;i++){const j=(i+1)%n;g.quad(last[i],ring[i],ring[j],last[j]);}}
+  rings.push(ring);
+ }
+ for(let i=0;i<n;i++){const j=(i+1)%n;g.tri([0,.94,0],rings.at(-1)[j],rings.at(-1)[i]);g.tri([0,-.96,0],rings[0][i],rings[0][j]);}
+ return {v:new Float32Array(g.v)};
+}
+// The photographed western water garden has low, stratified overflow lips.
+// Retain the existing fitted ribbon footprint and put each
+// level across that ribbon; heights and overflow widths are visual fits.
+function pondLift(segment){return segment>=6?.57:segment>=3?.30:0;}
+function gardenPool(geometry,water){
+ const v=geometry.v,g=new G.Geometry();
+ if(v.length!==8*48)throw Error('Review the Boya garden pool stations');
+ const raised=(p,h)=>[p[0],p[1]+h,p[2]];
+ for(let i=0;i<8;i++){
+  const points=[0,8,16,40].map(j=>Array.from(v.slice(i*48+j,i*48+j+3)));
+  const [a,b,c,d]=points,h=pondLift(i),prior=pondLift(i-1);
+  g.quad(...points.map(p=>raised(p,h)),[0,1,0]);
+  if(!water){
+   // Course edges project over their lower bed by a few centimetres.
+   const wall=(from,to,out,depth)=>{
+    const levels=[[0,.02],[-.035,.035],[-.055,0],[-depth*.52,-.015],[-depth*.55,.020],[-depth,0]];
+    for(let j=1;j<levels.length;j++){
+     const pt=(p,[y,r])=>[p[0]+out[0]*r,p[1]+h+y,p[2]+out[1]*r];
+     g.quad(pt(from,levels[j-1]),pt(to,levels[j-1]),pt(to,levels[j]),pt(from,levels[j]));
+    }
+   };
+   const along=M.norm([b[0]-a[0],b[2]-a[2]]),left=[-along[1],along[0]];
+   wall(a,b,left,h+.16);wall(c,d,left.map(n=>-n),h+.16);
+   if(h>prior)wall(d,a,along.map(n=>-n),h-prior+.035);
+  }else if(h>prior){
+   // Separate short films show the stone between them. The lower ends join
+   // the downstream pool without a floating slab or a duplicated water plane.
+   for(const [start,end] of [[.07,.29],[.33,.62],[.67,.93]]){
+    const endPoint=(t,y,run)=>{
+     const q=M.lerp(a,d,t),next=M.lerp(b,c,t),dir=M.norm([q[0]-next[0],q[2]-next[2]]);
+     return [q[0]+dir[0]*run,q[1]+y,q[2]+dir[1]*run];
+    };
+    g.quad(endPoint(start,h,0),endPoint(end,h,0),endPoint(end,h-.035,.075),endPoint(start,h-.035,.075));
+    g.quad(endPoint(start,h-.035,.075),endPoint(end,h-.035,.075),endPoint(end,prior,.10),endPoint(start,prior,.10));
+   }
+  }
+ }
+ return {v:new Float32Array(g.v)};
+}
+const hotelTreeParts=new Map([['080-garden-trees-cyl7_0.58','wood'],['080-garden-trees-cyl8_1','shade'],['080-garden-trees-crown','light']]);
+let gardenTreeGeometry,gardenRootRows;
+function registerGardenTrees(trunks){gardenRootRows=trunks?new Float32Array(trunks):null;}
+function gardenTrees(key,source){
+ const part=hotelTreeParts.get(key),roots=gardenRootRows;
+ if(!roots||roots.length!==8*28)throw Error('Boya courtyard planting changed');
+ const rows=new Float32Array(roots.length);
+ gardenTreeGeometry ||= Y.Trees46.geometry('broad',4);
+ for(let j=0;j<roots.length;j+=28){
+  const h=roots[j+5]/.57;
+  rows.set(source.subarray(0,28),j);rows.set(M.transform([roots[j+12],roots[j+13],roots[j+14]],[h,h,h],j/28*2.39996),j);
+  rows.set(M.color(part==='wood'?'#766f60':part==='shade'?'#547447':'#738955'),j+16);
+  rows[j+20]=part==='wood'?6:45;rows[j+22]=part==='wood'?0:1;
+ }
+ const src=gardenTreeGeometry[part],typed=g=>({v:new Float32Array(g.v)}),geometry=typed(src);
+ return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
+}
+function fitCourtyard(key,source,geometry){
+ if(hotelTreeParts.has(key))return gardenTrees(key,source);
+ if(!['080-court-floor','008-court-grass-floor','080-garden-stairs-box','080-court-retaining-wall',
+      '080-garden-pool','080-garden-pool-edge','080-garden-stones-sphereSmooth','studentcenter46-main-door-box','studentcenter195-main-door-bottom-box','studentcenter195-side-stairs-boundary-box'].includes(key))return null;
+ const data=new Float32Array(source);let shape=geometry;
+ if(key.endsWith('floor')){data[20]=0;}
+ else if(key==='080-court-retaining-wall')shape=gardenStairOpening(geometry);
+ else if(key.startsWith('080-garden-pool')){
+  const water=key==='080-garden-pool';shape=gardenPool(geometry,water);
+  if(!water)data.set(M.color('#807968'),16);
+ }
+ else if(key==='080-garden-stones-sphereSmooth'){
+  shape=gardenRock();for(let i=0;i<data.length;i+=28){
+   const a=i/28*2.39996,c=Math.cos(a),s=Math.sin(a),m=data.slice(i,i+12);
+   data.set(M.color(['#908570','#9f937a','#817e73','#a3977f'][i/28%4]),i+16);
+   const lift=pondLift(Math.floor(i/56))*.55;data[i+5]+=lift;data[i+13]+=lift;
+   for(const k of [0,8]){data[i+k]=m[k]*c+m[k+2]*s;data[i+k+2]=-m[k]*s+m[k+2]*c;}
+  }
+ }else if(key==='080-garden-stairs-box'){
+  // Shift along the tread's own depth basis. Keep every original riser.
+  for(let i=0;i<data.length;i+=28){const d=Math.hypot(data[i+8],data[i+10]);
+   data[i+12]-=2.66*data[i+8]/d;data[i+14]-=2.66*data[i+10]/d;}
+ }else if(key.includes('main-door')){
+  // The 2025 exterior and 2026 interior show warm red-brown entrance frames.
+  for(let i=0;i<data.length;i+=28)if(data[i+20]===6)data.set(M.color('#854836'),i+16);
+ }else{
+  // Lower just the central coping to a walkable sill at the first bridge tread.
+  for(let i=0;i<data.length;i+=28){
+   if(Math.abs(Math.hypot(data[i+8],data[i+10])-12.8)>.001)continue;
+   const bottom=data[i+13]-data[i+5]*.5,cap=bottom>0;
+   const low=cap?.12:bottom,high=cap?.20:.14;
+   data[i+5]=high-low;data[i+13]=(low+high)*.5;
+  }
+ }
+ return {geometry:shape,data,count:data.length/28,spatial:Y.Visibility.prepare(data,shape)};
+}
+
+function emitCourtPlanting(engine){
+ if(!Y.Building008||!Y.Building080)return;
+ // The photographs resolve low groups beside paths and water, without a
+ // species inventory. Each group uses the same mesh of arching lance leaves.
+ const g=new G.Geometry(),R=M.rng(418195);
+ for(let j=0;j<24;j++){
+  const a=j*2.39996+R()*.24,reach=.17+R()*.24,h=.20+R()*.38,w=.018+R()*.032;
+  const dx=Math.cos(a),dz=Math.sin(a),base=[dx*R()*.08,0,dz*R()*.08];
+  const point=(t,side)=>[base[0]+dx*reach*t*t-dz*w*side, h*(1.36*t-.55*t*t)-Math.abs(side)*.018,base[2]+dz*reach*t*t+dx*w*side];
+  for(const [lo,hi,low,high] of [[0,.43,.27,1],[.43,.73,1,.68],[.73,1,.68,0]]){
+   const mid=point(lo,0),tip=point(hi,0);
+   if(high){g.quad(point(lo,-low),point(hi,-high),tip,mid);g.quad(mid,tip,point(hi,high),point(lo,low));}
+   else{g.tri(point(lo,-low),tip,mid);g.tri(mid,tip,point(lo,low));}
+  }
+ }
+ const sites=[
+  [286,p=>Y.Building080.world(p),-3.3,[[51.8,72,3.0,.85],[52.7,65,1.6,.85],[51.5,55,2.1,.72],[47.9,44.0,1.8,.83],[57.0,39,2.2,.82],[59,81,2.5,.82]]],
+  [19,p=>Y.Building008.world(...p),-3.8,[[24.7,30.8,2.0,.62],[27.6,39.6,1.7,.57],[34,31.1,2.1,.64],[39.1,39.6,1.6,.67]]]
+ ];
+ for(const [id,world,y,beds] of sites)for(const [u,v,w,scale] of beds){
+  for(let i=0;i<10;i++){const t=(i+.35)/10,a=i*2.39996,rad=Math.sqrt(t),x=u+w*rad*Math.cos(a),z=v+.73*rad*Math.sin(a),q=world([x,z]);
+   const size=scale*(.78+.43*R()),rotation=R()*6.28,color=['#687b49','#788759','#82905c'][i%3];
+   engine.add('site-courtyard-underplanting',g,M.transform([q[0],y+.016,q[1]],[size,size,size],rotation),color,[16,id,0,0]);
+  }
+ }
+}
+
+function emitStudentApron(engine){
+ const model=Y.StudentCenterSouth46,road=Y.CAMPUS?.features?.find(f=>f.properties.id==='way/33455720');
+ if(!model||!road)return;
+ const points=road.geometry.coordinates.map(model.local);
+ // Fit the observed apron between the two side entrances and the west edge
+ // of Wusi Road. The road's own centreline supplies both ends of the seam.
+ const street=v=>{
+  const i=points.findIndex((a,j)=>j+1<points.length&&(v-a[1])*(v-points[j+1][1])<=0&&Math.abs(a[1]-points[j+1][1])>.01);
+  if(i<0)throw Error('Review the Wusi Road approach');
+  const a=points[i],b=points[i+1],slope=(b[0]-a[0])/(b[1]-a[1]);
+  return a[0]+(v-a[1])*slope-road.properties.width*.5*Math.hypot(1,slope);
+ };
+ const g=new G.Geometry(),p=(u,v,h)=>{const [x,z]=model.world([u,v]);return [x,h,z];};
+ const stone=(a,b,c)=>g.tri(...[a,b,c].map(q=>p(...q)),[a,b,c].map(q=>q.slice(0,2)));
+ const vs=[20.5,26.83557,36.92];
+ for(let i=1;i<vs.length;i++){
+  const a=vs[i-1],b=vs[i],lo=[61.19,a,.157],hi=[61.19,b,.157];
+  const outerA=[street(a)+.015,a,.127],outerB=[street(b)+.015,b,.127];
+  stone(lo,hi,outerB);stone(lo,outerB,outerA);
+ }
+ engine.add('site-walk-student-east-apron',g,M.identity(),'#b8afa1',[55,195,0,0]);
+}
+
 function emitMuseumGarden(engine){
  const f=Y.CAMPUS?.features?.find(f=>f.properties.pickId===57);
  if(!f||!Y.ArchitectureAdapter)return;
@@ -792,6 +967,8 @@ function emit(engine,trees,fences){
  emitIslandBough(engine,trees.find(t=>t.id===islandBankTree.id));
  emitScienceEntrance(engine);
  emitMuseumGarden(engine);
+ emitStudentApron(engine);
+ emitCourtPlanting(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
   const surface=new G.Geometry();
@@ -831,7 +1008,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback};
+Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

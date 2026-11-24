@@ -87,3 +87,47 @@ test('the dense floor index retains negative-cell boundaries, overlapping height
  assert.equal(T.walkFloor(-3.9,-1.1),null);
  T.registerDecks([]);
 });
+
+test('courtyard support separates the basin, deck, open water and ordinary bridge ranges',()=>{
+ const tri=(x,y)=>[x,y,0,x+2,y,0,x,y,2];
+ const surface=[...tri(10,.2),...tri(0,-2.65),...tri(0,1.34),...tri(3,-3.3),...tri(3,-3.11)];
+ surface.crossingEnd=0;surface.courts=[[195,3,9],[286,9,12],[-286,12,15]];
+ T.registerDecks(surface);
+ assert.equal(T.hasCourt(195),true);assert.equal(T.hasCourt(19),false);
+ approx(T.courtFloor(195,.3,.3),1.34);approx(T.courtFloor(195,.3,.3,-2.4),-2.65);
+ assert.equal(T.courtFloor(195,.3,.3,-3),null);assert.equal(T.courtFloor(286,3.3,.3),null);
+ assert.equal(T.walkFloor(.3,.3),null);assert.equal(T.walkFloor(.3,.3,true),null);
+ approx(T.walkFloor(10.3,.3),.2);T.registerDecks([]);
+ assert.equal(T.hasCourt(195),false);
+});
+
+test('a wall region decodes only when visited and adjacent regions retain independent walls',()=>{
+ const wall=x=>[x,0,0,x,2,0,x,0,2];let reads=0;
+ const distant=wall(101),first=distant[0];
+ Object.defineProperty(distant,0,{get(){reads++;return first;}});
+ const surface=[];surface.obstacles={version:2,regions:[
+  {owner:195,bounds:[-.3,-.3,.3,2.3],mesh:wall(0)},
+  {owner:286,bounds:[100.7,-.3,101.3,2.3],mesh:distant}]};
+ T.registerDecks(surface);
+ assert.equal(T.hasWalkWalls(50,.4),false);assert.equal(reads,0);
+ assert.equal(T.wallHits(.11,.4,.2,1.7,.22),true);assert.equal(reads,0);
+ assert.equal(T.wallHits(101.1,.4,.2,1.7,.22),true);const once=reads;assert.ok(once>0);
+ assert.equal(T.wallHits(101.1,.4,2.2,3.7,.22),false);assert.equal(reads,once);
+ T.registerDecks([]);assert.equal(T.hasWalkWalls(101,.4),false);
+});
+
+test('the hotel stair meets its sloping rim and the two garden overflows keep continuous pools',()=>{
+ const bits=new Float32Array(28);bits.set(Y.M.identity());bits[21]=286;
+ const bank=new Y.Geo.Geometry();bank.quad([57.2,-3.3,101.6],[91.3,-3.3,102.6],[91.3,.12,102.6],[57.2,.12,101.6]);
+ const g=Y.SiteFabric.fitCourtyard('080-court-retaining-wall',bits,bank).geometry;
+ let landing=0,crossing=0;
+ for(let i=0;i<g.v.length;i+=24){
+  const x=[g.v[i],g.v[i+8],g.v[i+16]];
+  if(Math.min(...x)<81&&Math.max(...x)>81){if(Math.min(g.v[i+1],g.v[i+9],g.v[i+17])<-.1)crossing++;else landing++;}
+ }assert.equal(crossing,0);assert.equal(landing,2);
+ const pond=Y.Geo.ribbon([[35,80],[42,77],[48,69],[48,60],[46,52],[44,45],[48,39],[55,35],[58,32]],3.5,-3.11);
+ const water=Y.SiteFabric.fitCourtyard('080-garden-pool',bits,pond).geometry.v;
+ const levels=new Set();let films=0;
+ for(let i=0;i<water.length;i+=24){if(Math.abs(water[i+4])>.995)levels.add(water[i+1].toFixed(2));else films++;}
+ assert.deepEqual([...levels].sort(),['-2.54','-2.81','-3.11']);assert.ok(films>=12);
+});

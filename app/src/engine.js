@@ -1158,6 +1158,13 @@ void main(){
   }
   w*=mix(.45,1.,openWater);
   n=normalize(vec3(w.x,1.,w.y));
+  bool spilling=gardenPool&&abs(gn.y)<.85;
+  if(spilling){
+   vec3 tangent=normalize(vec3(-gn.z,0.,gn.x));
+   float line=dot(vWorld,tangent)*48.,pulse=vWorld.y*25.+uTime*4.8;
+   float filterWidth=1.-smoothstep(.65,3.14,fwidth(line));
+   n=normalize(gn+tangent*(.045*sin(line+.5*sin(pulse))*filterWidth)+vec3(0.,.025*sin(pulse),0.));
+  }
   vec2 uv=vReflection.xy/vReflection.w*.5+.5;
   vec2 inset=min(uv,1.-uv);
   float edge=gardenPool?1.:smoothstep(.002,.025,min(inset.x,inset.y));
@@ -1193,6 +1200,13 @@ void main(){
    vec3 skyIrradiance=uAmbientSky+uSunColor*.13*max(uSun.y,0.);
    water*=vec3(.21)+skyIrradiance*1.48;
    water*=mix(1.,.74+.26*sh,uDay);
+  }
+  if(spilling){
+   // A vertical film reflects its local sky and stone, not the horizontal
+   // pool mirror. Thin streams retain faint transmitted bed colour.
+   vec3 direction=reflect(-V,n);
+   ref=mix(vec3(.095,.088,.068)*uDay,horizonLight(direction),smoothstep(-.24,.28,direction.y));
+   water+=vec3(.026,.030,.025)*uDay;
   }
   col=mix(water,ref,f);
   float glint=pow(max(0.,dot(n,normalize(V+uSun))),gardenPool?230.:350.);
@@ -1273,7 +1287,10 @@ const GROUNDFRAG=FRAG.replace(/\bvMat\b/g,'0.').replace('flat in float 0.;','');
 // The ordinary main view has no isolation or water-plane clipping. Proved
 // opaque geometry can perform early depth rejection without fragment kills.
 function primaryOpaque(fragment){
- return fragment.replace(/ if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/,'');
+ // Every routed instance was checked to exclude water; no water fragment,
+ // reflection sample, or screen derivative can execute in this program.
+ return fragment.replace(/ if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/, '')
+  .replace(/ if\(mat==4\.\)\{\n  bool gardenPool=[\s\S]*?(?= if\(mat==17\.\))/, '');
 }
 const GLASSFRAG=FRAG.replace('float mat=vMat,','float mat=28.,')
  .replace('frag=vec4(col,1.);','frag=vec4(col,.13+.65*pow(1.-ndv,4.));');
@@ -1884,11 +1901,12 @@ class Engine{
  }this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
  upload(){pickR5Publication(this,'fallback-upload');
   const g=this.gl;this.stats.triangles=0;this.meshResources=[];
+  Y.SiteFabric?.registerGardenTrees?.(this.buckets.get('080-garden-trees-cyl7_0.58')?.instances);
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   const museum=Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry);
-   if(museum)Object.assign(b,museum);else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+   const fit=Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
+   if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    const originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
    const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);

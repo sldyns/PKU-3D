@@ -24,7 +24,7 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  vm.runInContext(source.slice(source.indexOf('function frontObservation46('),source.indexOf('function changeMode(')),c);
  vm.runInContext(source.slice(source.indexOf('function changeMode('),source.indexOf('function credit(')),c);
  vm.runInContext(source.slice(source.indexOf('function camera(){'),source.indexOf('function el(tag)')),c);
- vm.runInContext(source.slice(source.indexOf('function enterFirstPerson('),source.indexOf('function syncWalkPosition(')),c);
+ vm.runInContext(source.slice(source.indexOf('function courtyardEntry('),source.indexOf('function syncWalkPosition(')),c);
  vm.runInContext(source.slice(source.indexOf('function fitRegion('),source.indexOf('function renderReferenceGallery(')),c);
  vm.runInContext(line(source,'resize').split("window.addEventListener")[0],c);
  return {c,el,reads,visible,settle(){for(let i=0;c.browseCamera.goal&&i<240;i++){now+=16;c.browseCamera.step(now)}assert.equal(c.browseCamera.goal,null)}};

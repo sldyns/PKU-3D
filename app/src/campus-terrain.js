@@ -1,7 +1,7 @@
 /* One piecewise-planar metre surface for prepared meshes, walking and inspection. */
 (function(Y){'use strict';
-const fineWalkBins=new Map(),wallBins=new Map(),walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
-let nodes=[],faces=[],limits,epoch=0,groundFaces={},pendingWalkways=null,walkMesh=null,wallBounds=null;
+const fineWalkBins=new Map(),fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
+let nodes=[],faces=[],limits,epoch=0,groundFaces={},pendingWalkways=null,walkMesh=null,courtRanges=new Map(),legacyWalls=null;
 function configure(spec,flat={}){
  groundFaces=flat;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
@@ -34,12 +34,17 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach)$)/.test(key);}
 function registerDecks(surfaceMesh){
- walkBins.clear();fineWalkBins.clear();wallBins.clear();wallBounds=null;walkMesh=null;pendingWalkways=surfaceMesh;
+ walkBins.clear();fineWalkBins.clear();fineWallBins.clear();wallBins.clear();wallRegions.clear();courtRanges.clear();walkMesh=null;pendingWalkways=surfaceMesh;
+ const walls=surfaceMesh?.obstacles;legacyWalls=walls?.version===2?null:walls;
+ if(walls?.version===2)for(const r of walls.regions){
+  const entry={mesh:r.mesh};
+  cells(r.bounds,key=>{let group=wallRegions.get(key);if(!group)wallRegions.set(key,group=[]);group.push(entry);},walkBinSize);
+ }
 }
 function unpackWalkways(input){
  if(Array.isArray(input)){
   const indices=Uint32Array.from({length:input.length/3},(_,i)=>i);
-  return {p:new Float32Array(input),indices,crossingEnd:indices.length};
+  return {p:new Float32Array(input),indices,crossingEnd:input.crossingEnd??indices.length};
  }
  const {vertices,crossingEnd,indexCount}=input;
  if(input.version!==1||!Number.isSafeInteger(vertices)||vertices<0||!Number.isSafeInteger(indexCount)||
@@ -62,21 +67,26 @@ function unpackWalkways(input){
  if(pos!==bytes.length)throw Error('Unexpected campus walk data');
  return {p,indices,crossingEnd};
 }
-function indexWalkways(){
- if(pendingWalkways.obstacles){
-  const {p,indices}=unpackWalkways(pendingWalkways.obstacles);
-  wallBounds=[Infinity,Infinity,-Infinity,-Infinity];
-  for(let i=0;i<indices.length;i+=3){
-   const points=[0,1,2].map(j=>p.subarray(indices[i+j]*3,indices[i+j]*3+3));
-   const xs=points.map(v=>v[0]),zs=points.map(v=>v[2]),ys=points.map(v=>v[1]);
-   // Include the body radius in the index so each move queries one cell.
-   const box=[Math.min(...xs)-.3,Math.min(...zs)-.3,Math.max(...xs)+.3,Math.max(...zs)+.3];
-   const tri={points,box,low:Math.min(...ys),high:Math.max(...ys)};
-   for(const j of [0,1]){wallBounds[j]=Math.min(wallBounds[j],box[j]);wallBounds[j+2]=Math.max(wallBounds[j+2],box[j+2]);}
-   cells(box,key=>{let bin=wallBins.get(key);if(!bin)wallBins.set(key,bin=[]);bin.push(tri);},walkBinSize);
-  }
+function indexWalls(mesh){
+ const {p,indices}=unpackWalkways(mesh);
+ for(let i=0;i<indices.length;i+=3){
+  const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+  const box=[Math.min(p[a],p[b],p[c])-.3,Math.min(p[a+2],p[b+2],p[c+2])-.3,
+   Math.max(p[a],p[b],p[c])+.3,Math.max(p[a+2],p[b+2],p[c+2])+.3];
+  // Keep coordinate offsets. Allocate the three point views only when a body
+  // actually touches this triangle's horizontal and vertical bounds.
+  const tri={p,a,b,c,box,low:Math.min(p[a+1],p[b+1],p[c+1]),high:Math.max(p[a+1],p[b+1],p[c+1]),points:null};
+  cells(box,key=>{let bin=wallBins.get(key);if(!bin)wallBins.set(key,bin=[]);bin.push(tri);},walkBinSize);
  }
- walkMesh=unpackWalkways(pendingWalkways);pendingWalkways=null;
+}
+function indexWalkways(){
+ walkMesh=unpackWalkways(pendingWalkways);
+ let end=walkMesh.indices.length;
+ for(const [id,a,b] of [...pendingWalkways.courts||[]].reverse()){
+  if(!Number.isInteger(id)||courtRanges.has(id)||!Number.isSafeInteger(a)||a%3||a<walkMesh.crossingEnd||a>=b||b!==end)throw Error('Invalid courtyard walk range');
+  courtRanges.set(id,[a,b]);end=a;
+ }
+ walkMesh.pavingEnd=end;pendingWalkways=null;
  const {p,indices}=walkMesh;
  for(let i=0;i<indices.length;i+=3){
   const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
@@ -108,14 +118,13 @@ function floorCandidates(x,z){
  }
  return fine[(Math.floor(z)-iz*walkBinSize)*4+Math.floor(x)-ix*walkBinSize];
 }
-function walkFloor(x,z,crossingOnly=false,ceiling=Infinity){
- if(pendingWalkways)indexWalkways();
+function floorInRange(x,z,start,end,ceiling){
  const group=floorCandidates(x,z);
  if(!group)return null;
- const {p,indices,crossingEnd}=walkMesh;
+ const {p,indices}=walkMesh;
  let best=null;
  for(const i of group){
-  if(crossingOnly&&i>=crossingEnd)break;
+  if(i<start)continue;if(i>=end)break;
   const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
   const bx=p[b]-p[a],bz=p[b+2]-p[a+2],cx=p[c]-p[a],cz=p[c+2]-p[a+2];
   const det=bx*cz-bz*cx;if(Math.abs(det)<1e-9)continue;
@@ -127,9 +136,25 @@ function walkFloor(x,z,crossingOnly=false,ceiling=Infinity){
  }
  return best;
 }
-function hasWalkWalls(x,z){
+function walkFloor(x,z,crossingOnly=false,ceiling=Infinity){
  if(pendingWalkways)indexWalkways();
- return wallBounds&&x>=wallBounds[0]&&x<=wallBounds[2]&&z>=wallBounds[1]&&z<=wallBounds[3];
+ return walkMesh?floorInRange(x,z,0,crossingOnly?walkMesh.crossingEnd:walkMesh.pavingEnd,ceiling):null;
+}
+function hasCourt(id){if(pendingWalkways)indexWalkways();return courtRanges.has(id);}
+function courtFloor(id,x,z,ceiling=Infinity){
+ if(!hasCourt(id))return null;
+ const water=courtRanges.get(-id);
+ if(water&&floorInRange(x,z,water[0],water[1],Infinity)!==null)return null;
+ const [start,end]=courtRanges.get(id);return floorInRange(x,z,start,end,ceiling);
+}
+function hasWalkWalls(x,z){
+ const key=Math.floor(x/walkBinSize)+65536*Math.floor(z/walkBinSize);
+ // The three excavations and museum are far apart. A first walk beside the
+ // lake never decodes their walls. Each region is prepared once on first use.
+ if(legacyWalls){indexWalls(legacyWalls);legacyWalls=null;}
+ const regions=wallRegions.get(key);
+ if(regions){for(const r of regions)if(r.mesh){indexWalls(r.mesh);r.mesh=null;}wallRegions.delete(key);}
+ return wallBins.has(key);
 }
 function clipWall(points,h,above){
  const out=[];
@@ -146,11 +171,26 @@ function clipWall(points,h,above){
 // can pass underneath a landing while another can stand on the same triangle.
 function wallHits(x,z,low,high,radius){
  if(!hasWalkWalls(x,z))return false;
- const group=wallBins.get(Math.floor(x/walkBinSize)+65536*Math.floor(z/walkBinSize));
- if(!group)return false;
+ const ix=Math.floor(x/walkBinSize),iz=Math.floor(z/walkBinSize),key=ix+65536*iz;
+ let group=wallBins.get(key);
+ if(group.length>=64){
+  let fine=fineWallBins.get(key);
+  if(!fine){
+   fine=Array.from({length:16},()=>[]);
+   const ox=ix*walkBinSize,oz=iz*walkBinSize;
+   for(const tri of group){const b=tri.box;
+    const u0=Math.max(0,Math.floor(b[0])-ox),u1=Math.min(3,Math.floor(b[2])-ox);
+    const v0=Math.max(0,Math.floor(b[1])-oz),v1=Math.min(3,Math.floor(b[3])-oz);
+    for(let v=v0;v<=v1;v++)for(let u=u0;u<=u1;u++)fine[v*4+u].push(tri);
+   }
+   fineWallBins.set(key,fine);
+  }
+  group=fine[(Math.floor(z)-iz*walkBinSize)*4+Math.floor(x)-ix*walkBinSize];
+ }
  for(const tri of group){
   const b=tri.box;if(tri.high<low||tri.low>high||x<b[0]||x>b[2]||z<b[1]||z>b[3])continue;
   let poly=tri.points;
+  if(!poly){const {p,a,b,c}=tri;poly=tri.points=[p.subarray(a,a+3),p.subarray(b,b+3),p.subarray(c,c+3)];}
   if(tri.low<low)poly=clipWall(poly,low,true);
   if(tri.high>high)poly=clipWall(poly,high,false);
   let positive=false,negative=false;
@@ -272,7 +312,7 @@ function place(key,data,spatial,geom,changedMesh){
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));
 }
-Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,groundDrawMesh,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,groundDrawMesh,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

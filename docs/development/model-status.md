@@ -130,3 +130,11 @@ The water field stores shoreline distance and the length of uninterrupted water 
 ## Reproducing the canopy survey
 
 The source is the public CHMv2 tile `1321001032`. From its native EPSG:3857 grid, extract band 1 with GDAL window `-srcwin 25872 21646 2014 2810` and preserve its geotransform and byte samples. Run `python app/tools/build-canopy-survey.py campus-window.tif app/data/campus-canopy.json` with NumPy, SciPy, Shapely, rasterio and pyproj. The script checks the decoded input hash and transform. The normal build bakes the fitted instance chunk, its file-origin fallback, the effective manifest, startup packs and picking descriptor using the installed original scene assets. [Source tile](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321001032.tif) · [Acquisition footprints](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/1321001032.geojson)
+
+## 教学区与近期绿化的可定位资料
+
+二教、三教与四教围合的公共庭院有局部下沉。基建工程部 2018 年 4 月的六幅原图记录了木平台、虎皮石墙、玻璃雨棚、架廊、台阶与夜间照明。2022 年的校方项目回顾说明了三栋楼与庭院的关系。院底轮廓、高程、顶层步道和跨院连接仍需配准。[竣工庭院图集](https://jjgcb.pku.edu.cn/gcjs/jgxmly/159257.htm) · [基建工程部项目回顾](https://jjgcb.pku.edu.cn/sylm/zbyd/142333.htm)
+
+2018 年的竣工报道还区分了原有和新植的植物。原有的包括牡丹、杏树和白玉兰，工程补植了碧桃、西府海棠等，并在玻璃雨棚下设紫藤木架，在早园竹丛中安装射灯。这些记录能确定竣工时的种植类型。单株现状、栽植点和灯位仍需与近期地面照片配准。[基建工程部现场报道](https://jjgcb.pku.edu.cn/sylm/bmdt/1059jjgcb65232.htm)
+
+校园服务中心 2026 年 5 月的图文给出了几处尺度更小的种植依据。学一食堂东侧可见大花葱与细茎针茅，东南门主干道有木色花箱，遥感楼前有亮晶女贞。报道也指明英杰交流中心西南侧沿墙种植锦带。各处的外观、植物类型和绝对位置需要分别核对。[校园服务中心现场组图](https://news.pku.edu.cn/info/7961/2596031.htm)

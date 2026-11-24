@@ -77,8 +77,8 @@ function addMesh(g){
  if(compact)m.indices=pack(bytes(new Type(ix)),Type.BYTES_PER_ELEMENT);
  const id=manifest.meshes.length+added.length;added.push(m);meshIds.set(digest,id);return id;
 }
-const walkways={points:[],crossings:[],paving:[],vertices:new Map()};
-const walls={points:[],crossings:[],paving:[],vertices:new Map()};
+const walkways={points:[],crossings:[],paving:[],vertices:new Map(),courts:new Map()};
+const wallRegions=new Map();
 // Keep all authored corner attributes recoverable from the distributed cache.
 // Six words per vertex are already identical. The ordinary triangle UV pattern
 // accounts for most corners, including every uncut triangle on the island.
@@ -99,7 +99,7 @@ function authoredGroundUV(source,draw,authored){
  if(hash(bytes(restored))!==authored.hash)throw Error('Ground UV round trip differs from authored mesh');
  return {sha256:authored.hash,triangle,overridesLE:encoded.toString('base64')};
 }
-function packWalkways({points,crossings,paving}){
+function packWalkways({points,crossings,paving,courts}){
  const bits=new Uint32Array(new Float32Array(points).buffer),bytes=[];
  function word(value){
   value>>>=0;
@@ -108,10 +108,13 @@ function packWalkways({points,crossings,paving}){
  }
  for(let i=0;i<bits.length;i++)word(bits[i]^(i>=3?bits[i-3]:0));
  let previous=0;
- for(const faces of [crossings,paving])for(const index of faces){
+ let indexCount=crossings.length+paving.length;const ranges=[];
+ const streams=[crossings,paving];
+ for(const [id,faces] of courts||[]){ranges.push([id,indexCount,indexCount+faces.length]);indexCount+=faces.length;streams.push(faces);}
+ for(const faces of streams)for(const index of faces){
   const delta=index-previous;word((delta<<1)^(delta>>31));previous=index;
  }
- return {version:1,vertices:points.length/3,crossingEnd:crossings.length,indexCount:crossings.length+paving.length,payload:Buffer.from(bytes).toString('base64')};
+ return {version:1,vertices:points.length/3,crossingEnd:crossings.length,indexCount,...(ranges.length?{courts:ranges}:{}),payload:Buffer.from(bytes).toString('base64')};
 }
 function walkVertex(mesh,p){
  const xyz=p.slice(0,3).map(Math.fround),key=xyz.join(',');
@@ -129,21 +132,58 @@ function museumSurface(key,rows,i){
  if(key==='history240-shell-box')return near(width,.29)&&near(depth,3)||near(width,28.5)&&near(depth,4.3);
  return key==='history240-shell-history240-road-connector';
 }
+// Identify actual load-bearing instances before transforming their vertices.
+// Negative owner ranges describe the garden water masking the lawn beneath it.
+function courtyardPart(key,owner,rows,i){
+ if(owner===195){
+  if(key==='studentcenter46-sunken-court-floor')return 'sheet';
+  if(key==='studentcenter46-stair-bridge-box')return 'solid';
+  if(/^studentcenter195-side-stairs-(?:north|south)-box$/.test(key))return rows[i+20]===24?'solid':'wall';
+  if(key==='studentcenter195-side-stairs-boundary-box')return Math.abs(Math.hypot(rows[i+8],rows[i+10])-12.8)<.001&&rows[i+5]<.2?'solid':'wall';
+  if(/^studentcenter(?:195-(?:side-stairs|rails145|profile146|endcaps181|main-door-bottom)|46-(?:court-stone-walls|east-basement|east-front-(?:masonry|lower)|main-door))/.test(key))return 'wall';
+ }
+ if(owner===286){
+  if(key==='080-garden-pool')return 'water';
+  if(['080-court-floor','080-garden-path'].includes(key))return 'sheet';
+  if(key==='080-court-retaining-wall'||key==='080-garden-stairs-box'||key==='080-garden-pool-edge')return 'solid';
+  if(key==='080-garden-stones-sphereSmooth'||key==='080-garden-trees-cyl7_0.58')return 'wall';
+ }
+ if(owner===19){
+  if(['008-court-grass-floor','008-undercroft-floor','008-court-curved-path'].includes(key))return 'sheet';
+  if(/^008-court-(?:west|central)-/.test(key))return 'wall';
+  if(key==='box'&&rows[i+20]===6){
+   const y=rows[i+13]-T.objectHeight(owner,rows[i+12],rows[i+14]);
+   if(y>=-3.72&&y<=-3.60)return 'solid';
+  }
+ }
+ return null;
+}
 function collectWalkways(key,geometry,rows){
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
  const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
- if(!bridge&&!slab&&!paving&&!path&&!museum&&key!=='box')return;
+ const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter)/.test(key)||key==='box';
+ if(!bridge&&!slab&&!paving&&!path&&!museum&&!courtKey)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
   // The long load-bearing slab connects the narrow joints between the smaller
   // dressed stones. The other boxes of this owner are submerged pier work.
-  if(key==='box'&&(owner!==1110||Math.hypot(rows[i+8],rows[i+10])<7))continue;
-  const target=bridge||owner===1110&&(slab||key==='box')?walkways.crossings:walkways.paving;
-  const floor=!museum||museumSurface(key,rows,i);
+  const kind=courtKey&&courtyardPart(key,owner,rows,i);
+  if(courtKey&&!kind&&!(key==='box'&&owner===1110&&Math.hypot(rows[i+8],rows[i+10])>=7))continue;
+  let target=bridge||owner===1110&&(slab||key==='box')?walkways.crossings:walkways.paving;
+  if(kind&&kind!=='wall'){
+   const id=kind==='water'?-owner:owner;
+   if(!walkways.courts.has(id))walkways.courts.set(id,[]);
+   target=walkways.courts.get(id);
+  }
+  const floor=kind?kind!=='wall':!museum||museumSurface(key,rows,i);
+  const solid=kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  if(solid&&!wallRegions.has(owner))wallRegions.set(owner,{points:[],crossings:[],paving:[],vertices:new Map()});
+  const walls=wallRegions.get(owner);
+  const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   const v=geometry().v,matrix=rows.subarray(i,i+16);
   for(let k=0;k<v.length;k+=24){
    // Ordinary ribbons elsewhere share the planar campus TIN. At these two
@@ -155,8 +195,9 @@ function collectWalkways(key,geometry,rows){
    }
    const p=[0,8,16].map(n=>Y.M.apply(matrix,[...v.subarray(k+n,k+n+3),1]));
    const normal=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
-   if(floor&&normal[1]>.25*Math.hypot(...normal))target.push(...p.map(pt=>walkVertex(walkways,pt)));
-   if(museum&&!key.endsWith('road-connector'))walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
+   if(kind&&p.every(pt=>pt[1]>maxY))continue;
+   if(floor&&(kind==='sheet'||kind==='water'?Math.abs(normal[1]):normal[1])>.25*Math.hypot(...normal))target.push(...p.map(pt=>walkVertex(walkways,pt)));
+   if(solid)walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
   }
  }
 }
@@ -216,7 +257,14 @@ for(const [i,c] of manifest.chunks.entries()){
 effective.stats.triangles=effective.buckets.reduce((s,b)=>s+b.count*effective.meshes[b.mesh].vertexCount/3,0);
 effective.packedStats.compressedBytes=effective.chunks.reduce((a,c)=>a+c.bytes,0);
 fs.writeFileSync(file('relief-effective.json'),JSON.stringify(effective));
-const walkIndex=JSON.stringify({...packWalkways(walkways),obstacles:packWalkways(walls)});
+const regions=[...wallRegions].map(([owner,region])=>{
+ const bounds=[Infinity,Infinity,-Infinity,-Infinity],v=region.points;
+ for(let i=0;i<v.length;i+=3){bounds[0]=Math.min(bounds[0],v[i]-.3);bounds[1]=Math.min(bounds[1],v[i+2]-.3);
+  bounds[2]=Math.max(bounds[2],v[i]+.3);bounds[3]=Math.max(bounds[3],v[i+2]+.3);}
+ return {owner,bounds,mesh:packWalkways(region)};
+});
+const obstacles={version:2,regions,indexCount:regions.reduce((n,r)=>n+r.mesh.indexCount,0)};
+const walkIndex=JSON.stringify({...packWalkways(walkways),obstacles});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
 const patch={parent:manifest.sourceHash,hash:inputHash,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
