@@ -141,3 +141,21 @@ test('both end pavilions carry the image-registered hipped roofs and paired high
  const {g}=tiles[0];let roofFace=0;for(let i=0;i<g.v.length;i+=8)if(g.v[i+4]>.2)roofFace++;
  assert.ok(roofFace>g.v.length/8*.8,'tile surfaces face the sky');
 });
+
+test('the New Sun upper sash is behind the soffit and has six lights between the brick reveals',()=>{
+ const shape=k=>rows.get('new-sun-portal-'+k)[0].g.v,cubeFloats=Y.Geo.box().v.length;
+ const windows=shape('rear-glass'),bars=shape('upper-sash'),soffit=shape('plaster'),jamb=shape('jamb');
+ assert.equal(windows.length/cubeFloats,6);assert.equal(bars.length/cubeFloats,12);
+ function extent(v,axis){const a=[];for(let i=axis;i<v.length;i+=8)a.push(v[i]);return [Math.min(...a),Math.max(...a)];}
+ const [left,right]=extent(bars,2),[bottom,head]=extent(bars,1);
+ assert.ok(right-left>5.0&&right-left<5.19&&head>9.20&&head<9.25&&bottom<5.91);
+ assert.ok(extent(soffit,0)[1]-extent(bars,0)[1]>1.50&&extent(bars,0)[0]-extent(windows,0)[1]>1.8);
+ assert.ok(extent(jamb,2)[0]<-3.24&&extent(jamb,2)[1]>3.24);
+ const model=Y.StudentCenterSouth46,cube=Y.Geo.box(),input=new Float32Array(12*28);
+ for(let i=0;i<12;i++){
+  const [x,z]=model.world([40.74,28.713+(i===0?-5.65:i===11?5.65:(i-5.5)*.55)]);
+  const at=i*28;input.set(Y.M.transform([x,7.9,z],[1,1,1],0),at);input[at+20]=i%3?6:5;input[at+21]=195;
+ }
+ const fitted=Y.CentralLandmarks.fitSunEntrance('studentcenter46-east-front-upper-box',input,cube);
+ assert.equal(fitted.count,2);assert.deepEqual([...fitted.data],[...input.slice(0,28),...input.slice(-28)]);
+});

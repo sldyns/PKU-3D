@@ -926,6 +926,7 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
+ if(key==='studentcenter46-east-front-upper-box'||key==='studentcenter46-east-front-lower-box')return Y.CentralLandmarks.fitSunEntrance(key,source,geometry);
  if(key==='studentcenter46-stair-bridge-box'||key.startsWith('studentcenter195-rails145-steel-'))return Y.CentralLandmarks.fitMainBridge(key,source,geometry);
  if(westProfile&&key.startsWith('studentcenter46-west-'))
   return Y.CentralLandmarks.fitWestWing(key,source,geometry,westProfile);
@@ -953,7 +954,10 @@ function fitCourtyard(key,source,geometry){
    data[i+12]-=2.66*data[i+8]/d;data[i+14]-=2.66*data[i+10]/d;}
  }else if(key.includes('main-door')){
   // The 2025 exterior and 2026 interior show warm red-brown entrance frames.
-  for(let i=0;i<data.length;i+=28)if(data[i+20]===6)data.set(M.color('#854836'),i+16);
+  for(let i=0;i<data.length;i+=28){
+   if(data[i+20]===6)data.set(M.color('#854836'),i+16);
+   if(data[i+20]===5){data.set(M.color('#463b34'),i+16);data[i+19]=5;}
+  }
  }else{
   // Lower just the central coping to a walkable sill at the first bridge tread.
   for(let i=0;i<data.length;i+=28){

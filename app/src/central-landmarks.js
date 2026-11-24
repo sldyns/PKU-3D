@@ -134,8 +134,81 @@ function emitMainBridge(engine){
   engine.add('new-sun-main-'+key,g,frame,c,[24,195,0,0]);
 }
 
+// A central opening spans the width of the bridge axis. Preserve the other
+// eight bays when replacing the two old, nearly flush sheets of blue glass.
+function fitSunEntrance(key,source,geometry){
+ const rows=new Float32Array(source.length),model=Y.StudentCenterSouth46;
+ let n=0,removed=0;
+ for(let i=0;i<source.length;i+=28){
+  const [u,v]=model.local([source[i+12],source[i+14]]);
+  if(source[i+21]===195&&u>40.5&&u<41&&Math.abs(v-28.713)<3.29){removed++;continue;}
+  rows.set(source.subarray(i,i+28),n);n+=28;
+ }
+ if(removed!==10)throw Error('Review the central New Sun glazing in '+key+' ('+removed+')');
+ const data=rows.subarray(0,n);return {data,geometry,count:n/28,spatial:Y.Visibility.prepare(data,geometry)};
+}
+function emitSunEntrance(engine){
+ const mid=28.713,front=41.69,back=40.01,outer=3.25,inner=2.48,cap=10.20,head=9.23,band=5.94;
+ const geometry={},cube=G.box(),frame=sunMatrix(0,0,mid);
+ const part=k=>geometry[k]||=new G.Geometry();
+ // +u faces the street. Separate the exposed returns, the recessed rear
+ // wall and the soffit, so they cast their own shadows at oblique angles.
+ function box(k,u,y,s,du,h,w){
+  const g=part(k),v=cube.v;
+  for(let i=0;i<v.length;i+=8)g.v.push(u+du*v[i],y+h*v[i+1],s+w*v[i+2],...v.slice(i+3,i+8));
+ }
+ const cheek=outer-inner;
+ for(const side of [-1,1]){
+  box('jamb',back+.05,5.93,side*(inner+cheek/2),.30,8.06,cheek);
+  box('jamb',(front+back)/2,6.00,side*(outer-.052),front-back,8.24,.104);
+ }
+ box('plaster',(front+back)/2,cap+.028,0,front-back+.012,.10,outer*2+.018);
+ box('plaster',back-.036,(cap+head)/2,0,.19,cap-head,inner*2+.025);
+ // The existing stone band cuts across the facade in front of the glass.
+ // Continue its pale underside to the window, and give each facing slab a joint.
+ box('plaster',(front+back)/2,5.40,0,front-back,.10,outer*2);
+ for(const s of [-1.66,-.06,1.50])box('seam',front+.214,5.65,s,.012,.55,.025);
+ const bars='upper-sash',top=head-.07,lo=band-.07,h=top-lo;
+ for(let i=0;i<=6;i++)box(bars,back+.075,(top+lo)/2,-inner+i*2*inner/6,.095,h+.08,i%3===0?.094:.065);
+ for(const [y,thick] of [[lo,.09],[6.51,.064],[8.43,.092],[8.58,.066],[top,.10]])box(bars,back+.084,y,0,.11,thick,inner*2+.06);
+ // The roof light and the inner gallery are visible through the top sash in
+ // both photographs. Model the transmitted layers at separate depths.
+ const rear=back-2.02,ri=inner+.49;
+ box('interior-stone',rear-.14,8.88,0,.22,.68,ri*2+.68);
+ box('interior-stone',rear-.11,6.33,0,.28,.87,ri*2+.68);
+ for(const s of [-ri,ri])box('interior-stone',(rear+back)/2,7.54,s,back-rear+.44,3.32,.27);
+ for(let i=0;i<6;i++){
+  const s=(i-2.5)*ri/3;
+  box('rear-glass',rear,7.72,s,.055,1.78,ri/3-.045);
+  box('rear-frame',rear+.057,7.72,s-ri/6,.080,1.83,.055);
+ }
+ for(const y of [7.15,8.12,8.52])box('rear-frame',rear+.075,y,0,.078,.058,ri*2);
+ box('interior-stone',(rear+back)/2,6.78,0,back-rear,.09,ri*2);
+ // Lower side lights and the transom frame the two existing door leaves.
+ // Their threshold is one of the fixed camera controls for the bridge flight.
+ const door=1.29,doorTop=4.47,lowerHead=5.25,bottom=1.85,sideWidth=inner-door;
+ for(const side of [-1,1]){
+  const s=side*(door+sideWidth/2);
+  box('lower-glass',40.81,(doorTop+bottom)/2,s,.056,doorTop-bottom,sideWidth-.055);
+  box('lower-frame',40.94,(lowerHead+bottom)/2,side*(inner-.035),.105,lowerHead-bottom,.081);
+  box('lower-frame',40.94,(doorTop+bottom)/2,side*(door+.027),.12,doorTop-bottom,.085);
+  box('lower-frame',40.95,2.16,s,.086,.057,sideWidth);
+  box('lower-frame',40.95,doorTop,s,.086,.079,sideWidth);
+ }
+ for(const s of [-inner*2/3,0,inner*2/3]){
+  box('lower-glass',40.81,(lowerHead+doorTop)/2,s,.052,lowerHead-doorTop-.06,inner*2/3-.05);
+ }
+ for(const s of [-inner/3,inner/3])box('lower-frame',40.95,(lowerHead+doorTop)/2,s,.094,lowerHead-doorTop+.02,.065);
+ for(const y of [doorTop,lowerHead])box('lower-frame',40.955,y,0,.119,.095,inner*2+.08);
+ const finish={jamb:['#858078',18],plaster:['#d2c6b4',24],seam:['#91897d',24],
+  'upper-sash':['#56463d',6],'interior-stone':['#b9b3a2',24],'rear-glass':['#95a39c',28],'rear-frame':['#7b7b6e',29],
+  'lower-glass':['#494b43',28],'lower-frame':['#744934',6]};
+ for(const [k,g] of Object.entries(geometry))engine.add('new-sun-portal-'+k,g,frame,finish[k][0],[finish[k][1],195,0,0]);
+}
+
+
 function emitStudent(engine){
- emitMainBridge(engine);
+ emitMainBridge(engine);emitSunEntrance(engine);
  const cube=G.box(),stone=Y.SiteFabric.bevelBox([.010,.004,.002]),id=195;
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,id,0,0]);
  const box=(key,u,y,v,d,h,w,c,mat=24)=>add(key,cube,sunMatrix(u,y,v,[d,h,w]),c,mat);
@@ -143,13 +216,12 @@ function emitStudent(engine){
  add('new-sun-stele-stone',stone,sunMatrix(u+.17,mid,v,[.30,height,width]),'#b7afa8',21);
  add('new-sun-stele-stone',stone,sunMatrix(u+.18,.205,v,[.48,.17,width+.26]),'#a39a90',21);
  add('new-sun-stele-inscription',inkGeometry(Y.NewSunInscription),sunMatrix(u+.323,mid,v,[1,1,1],Math.PI/2),'#963138',38);
- // The horizontal bars divide both the broad central window and narrow,
- // recessed upper lights. They meet the original jambs without sealing a bay.
+ // The eight side bays retain their original recessed glass. These bars
+ // run between their existing jambs. The central window has its own sash.
  const centre=28.713;
- for(const offset of [0,-5.65,5.65,-9.25,9.25,-12.85,12.85,-16.45,16.45]){
-  const wide=offset===0;
+ for(const offset of [-5.65,5.65,-9.25,9.25,-12.85,12.85,-16.45,16.45]){
   for(const y of [6.97,8.53]){
-   box('new-sun-transoms',40.759,y,centre+offset,.085,.078,wide?6.34:1.84,'#594a40',6);
+   box('new-sun-transoms',40.759,y,centre+offset,.085,.078,1.84,'#594a40',6);
   }
  }
  // Each nosing returns over the riser, leaving the full established tread
@@ -709,5 +781,5 @@ function fitWestWing(key,source,geometry,profile){
 function emit(engine,hallFrame){
  emitStudent(engine);emitHall(engine,hallFrame||engine.buckets?.get(hallKey)?.instances);
 }
-Y.CentralLandmarks={emit,fitHall,fitMainBridge,fitWestWing,hallKey,plaque};
+Y.CentralLandmarks={emit,fitHall,fitMainBridge,fitSunEntrance,fitWestWing,hallKey,plaque};
 })(YY);

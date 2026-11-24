@@ -54,7 +54,7 @@ const revisedTrees=[],revisedPosts=[],siteFits=[];
 S.registerGardenTrees(original(base.buckets.find(b=>b.key==='080-garden-trees-cyl7_0.58').data));
 for(let i=0;i<base.buckets.length;i++){
  const b=base.buckets[i];
- if(b.key.startsWith('studentcenter46-west-')||b.key==='studentcenter46-stair-bridge-box'||b.key.startsWith('studentcenter195-rails145-steel-')||b.key==='hall45-entry-box'||b.key==='hall45-band151-plaque'||/^(?:history240-shell-|080-(?:court|garden)|008-court-grass-floor|studentcenter195-side-stairs-boundary-box|studentcenter46-main-door-box|studentcenter195-main-door-bottom-box)/.test(b.key)){
+ if(b.key.startsWith('studentcenter46-west-')||b.key==='studentcenter46-east-front-upper-box'||b.key==='studentcenter46-east-front-lower-box'||b.key==='studentcenter46-stair-bridge-box'||b.key.startsWith('studentcenter195-rails145-steel-')||b.key==='hall45-entry-box'||b.key==='hall45-band151-plaque'||/^(?:history240-shell-|080-(?:court|garden)|008-court-grass-floor|studentcenter195-side-stairs-boundary-box|studentcenter46-main-door-box|studentcenter195-main-door-bottom-box)/.test(b.key)){
   const m=base.meshes[b.mesh],unique=original(m.buffer);let v=unique;
   if((b.key==='080-court-retaining-wall'||b.key.startsWith('080-garden-pool')||b.key.startsWith('studentcenter195-rails145-steel-'))&&m.indices){
    const buf=original(m.indices),I=m.indexType==='uint16'?Uint16Array:Uint32Array,ix=new I(buf.buffer,buf.byteOffset,m.vertexCount);

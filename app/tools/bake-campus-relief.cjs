@@ -147,6 +147,7 @@ function museumSurface(key,rows,i){
 function courtyardPart(key,owner,rows,i){
  if(owner===195){
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
+  if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame)$/.test(key))return 'wall';
   if(key==='studentcenter46-stair-bridge-box')return 'solid';
   if(key.startsWith('new-sun-main-'))return key.endsWith('-sides')?'wall':'solid';
   if(/^studentcenter195-side-stairs-(?:north|south)-box$/.test(key))return rows[i+20]===24?'solid':'wall';
@@ -184,7 +185,7 @@ function collectWalkways(key,geometry,rows){
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const hall=key==='hall45-entry-box';
- const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-main-)/.test(key)||key==='box';
+ const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|portal)-)/.test(key)||key==='box';
  if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!hall&&!courtKey)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
