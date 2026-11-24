@@ -155,6 +155,9 @@ approved_codecs = approved_startup_codecs(base_manifest, scene_dir, R / 'data/st
                                          R.parent / 'scripts/build-startup-codec.cjs')
 active_codecs = {i: row for i, row in approved_codecs.items() if scene_manifest['chunks'][i]['sha256'] == row['rawSHA256']}
 active_codecs.update({int(i): row for i, row in relief['derived'].items()})
+instance_columns = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-instance-columns.cjs'), str(scene_dir)], text=True))
+pinned.update(instance_columns['pinned'])
+active_codecs.update({int(i): row for i, row in instance_columns['derived'].items()})
 scene_transport = build_startup_packs(
     scene_manifest, R / 'assets/runtime-v46/scene',
     destination / 'runtime/scene',

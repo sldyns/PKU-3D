@@ -85,7 +85,8 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  }
  const modernCodec='gzip-meshopt-attributes-v1',maxCodecBytes=64*1024*1024;
  const deltaCodecs={'gzip-u32x8-zigzag-v1':[4,8],'gzip-u32-zigzag-v1':[4,1],'gzip-u16-zigzag-v1':[2,1]};
- let prefetched,modernDisabled=false,deltaDisabled=false,decoderReady;
+ const columnCodec='gzip-instance-columns-v1';
+ let prefetched,modernDisabled=false,deltaDisabled=false,columnsDisabled=false,decoderReady;
  function discardPrefetch(){
   const pending=prefetched;prefetched=null;
   if(pending){pending.controller.abort();pending.promise.then(r=>r.body?.cancel()).catch(()=>{});}
@@ -142,6 +143,30 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   if(inflated.byteLength!==m.rawBytes)throw Error('Incomplete scene chunk');
   const buffer=m.shuffle?unshuffle(inflated,m.shuffle):inflated;
   return prepare(buffer,m,false);
+ }
+ async function decodeColumns(m){
+  const t=m.transport;
+  if(m.shuffle!==4||!Number.isSafeInteger(m.rawBytes)||m.rawBytes<=0||m.rawBytes%4||m.rawBytes>maxCodecBytes||
+     !Number.isSafeInteger(t.bytes)||t.bytes<=0||t.bytes>maxCodecBytes||t.buffer.byteLength!==t.bytes||!m.buckets?.length)throw Error('Invalid instance column descriptor');
+  let largest=0;
+  for(const b of m.buckets){
+   if(!Number.isSafeInteger(b.count)||b.count<0)throw Error('Invalid instance column count');
+   for(const [r,width] of [[b.data,28],[b.spatial,5]]){
+    if(!Number.isSafeInteger(r.offset)||r.offset<0||r.offset%4||r.length!==b.count*width||r.offset+r.length*4>m.rawBytes)throw Error('Invalid instance column span');
+    if(b.count>1)largest=Math.max(largest,r.length);
+   }
+  }
+  const inflated=await inflate(t.buffer);
+  if(inflated.byteLength!==m.rawBytes)throw Error('Incomplete instance columns');
+  if(typeof t.buffer.transfer==='function')t.buffer.transfer(0);
+  const buffer=unshuffle(inflated,4),words=new Uint32Array(buffer),scratch=new Uint32Array(largest);
+  if(typeof inflated.transfer==='function')inflated.transfer(0);
+  function restore(r,width,rows){
+   const start=r.offset/4;scratch.set(words.subarray(start,start+r.length));
+   for(let c=0;c<width;c++)for(let j=0;j<rows;j++)words[start+j*width+c]=scratch[c*rows+j];
+  }
+  for(const b of m.buckets)if(b.count>1){restore(b.data,28,b.count);restore(b.spatial,5,b.count);}
+  return prepare(buffer,m,true);
  }
  async function decodeDelta(m){
   const [unit,lanes]=deltaCodecs[m.transport.codec],width=unit*lanes;
@@ -220,7 +245,10 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  }
  self.onmessage=async({data:m})=>{try{
   let result,codec='legacy',fallbackReason;
-  if(deltaCodecs[m.transport?.codec]&&!deltaDisabled){
+  if(m.transport?.codec===columnCodec&&!columnsDisabled){
+   try{result=await decodeColumns(m);codec=columnCodec;}
+   catch(e){columnsDisabled=true;discardPrefetch();fallbackReason=String(e).slice(0,160);result=await decodeLegacy(m);}
+  }else if(deltaCodecs[m.transport?.codec]&&!deltaDisabled){
    try{result=await decodeDelta(m);codec=m.transport.codec;}
    catch(e){deltaDisabled=true;discardPrefetch();fallbackReason=String(e).slice(0,160);result=await decodeLegacy(m);}
   }else if(modernAvailable(m)){
@@ -298,6 +326,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
     const delta={'gzip-u32x8-zigzag-v1':[4,8],'gzip-u32-zigzag-v1':[4,1],'gzip-u16-zigzag-v1':[2,1]}[e.codec];
     if(!selected||!Number.isSafeInteger(e.bytes)||e.bytes<=0||e.bytes>limit)return null;
     if(delta){const [unit,lanes]=delta;if(c.kind!=='mesh'||!Number.isSafeInteger(c.rawBytes)||c.rawBytes<=0||c.rawBytes%(unit*lanes)||!(lanes===8?[0,32].includes(c.shuffle):c.shuffle===unit)||e.bytes>selected.bytes*.95)return null;}
+    else if(e.codec==='gzip-instance-columns-v1'){if(c.kind!=='instances'||c.shuffle!==4||!Number.isSafeInteger(c.rawBytes)||c.rawBytes<=0||c.rawBytes%4||c.rawBytes>64*1024*1024||e.bytes>c.bytes*.95)return null;}
     else if(e.codec!==(modern?'gzip-meshopt-attributes-v1':'legacy')||e.bytes!==selected.bytes)return null;
     entries.push({...e,part:pi});total+=e.bytes;
    }
@@ -398,7 +427,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   const decode=(worker,index,chunk,encoded,prefetchURL,prefetchAlternative,transport)=>new Promise((resolve,reject)=>{
    rejectJobs.add(reject);
    const alternative=alternativeFor(chunk);
-   worker.onmessage=({data:r})=>{rejectJobs.delete(reject);if(r.error){reject(Error(r.error));return;}const modern=r.codec==='gzip-meshopt-attributes-v1',delta=['gzip-u32x8-zigzag-v1','gzip-u32-zigzag-v1','gzip-u16-zigzag-v1'].includes(r.codec);if(delta)codecStats.deltaChunks=(codecStats.deltaChunks||0)+1;else codecStats[modern?'modernChunks':'legacyChunks']++;if(r.fallbackReason)codecStats.fallbackChunks++;codecStats.selectedCompressedBytes+=delta?transport.bytes:modern?alternative.bytes:chunk.bytes;resolve(r);};
+   worker.onmessage=({data:r})=>{rejectJobs.delete(reject);if(r.error){reject(Error(r.error));return;}const modern=r.codec==='gzip-meshopt-attributes-v1',delta=['gzip-u32x8-zigzag-v1','gzip-u32-zigzag-v1','gzip-u16-zigzag-v1'].includes(r.codec);const columns=r.codec==='gzip-instance-columns-v1';if(columns)codecStats.instanceColumnChunks=(codecStats.instanceColumnChunks||0)+1;else if(delta)codecStats.deltaChunks=(codecStats.deltaChunks||0)+1;else codecStats[modern?'modernChunks':'legacyChunks']++;if(r.fallbackReason)codecStats.fallbackChunks++;codecStats.selectedCompressedBytes+=delta||columns?transport.bytes:modern?alternative.bytes:chunk.bytes;resolve(r);};
    worker.onerror=e=>{rejectJobs.delete(reject);reject(Error(e.message||'Scene decoder failed'));};
    try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
   });

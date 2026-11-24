@@ -239,3 +239,4 @@ node_modules/
 !/app/tests/campus-relief.test.cjs
 !/app/tools/bake-canopy-coverage.py
 !/app/assets/appearance/canopy-coverage.png
+!/app/tools/bake-instance-columns.cjs

@@ -31,3 +31,26 @@ test('integer SIMD kernel provenance, imported arena and three-tile carry/reset 
  for(const rows of [16385,8193]){const raw=fixture(codec,rows);raw[0]=rows&255;const packed=gzipSync(producer.encodeRaw(raw,codec));await scope.onmessage({data:{index:0,url:'https://scene.test/a.gz',rawBytes:raw.length,sha256:hash(raw),shuffle:32,buckets:[],transport:{codec,bytes:packed.length,buffer:Uint8Array.from(packed).buffer}}});assert.equal(scope.last.codec,codec);assert.deepEqual(Buffer.from(scope.last.buffer),Buffer.from(raw));assert.equal(scope.inspect().active,true);assert.equal(scope.inspect().bytes,524288);}
  assert.throws(()=>scope.inspect().memory.grow(1),RangeError);
 });
+
+test('column startup restores both record strides, untouched padding and opaque bits in the actual worker',async()=>{
+ const {shuffle4,reorder}=require('../tools/bake-instance-columns.cjs');
+ const raw=Buffer.alloc(292*4);
+ for(let i=0;i<292;i++)raw.writeUInt32LE(Math.imul(i+1,0x6c8e9cf5)>>>0,i*4);
+ for(const [i,word] of [0x80000000,0x7fc01234,0x7fffffff,0xffffffff].entries())raw.writeUInt32LE(word,(10+i)*4);
+ const record=(count,data,spatial)=>({count,detailWidth:0,data:{offset:data*4,length:28*count},spatial:{offset:spatial*4,length:5*count}});
+ const buckets=[record(2,205,275),record(6,3,173)];
+ const spans=buckets.flatMap(b=>[{...b.data,width:28},{...b.spatial,width:5}]).sort((a,b)=>a.offset-b.offset);
+ const encoded=reorder(raw,spans,true),packed=gzipSync(shuffle4(encoded,true));
+ assert.deepEqual(reorder(encoded,spans,false),raw);
+ for(const corrupt of [false,true]){
+  const scope={Blob,Response,DecompressionStream,ReadableStream,Uint8Array,Uint16Array,Uint32Array,Float32Array,Float64Array,DataView,ArrayBuffer,Map,Set,WebAssembly,crypto:webcrypto,setTimeout,clearTimeout};
+  const visibility={YY:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/visibility.js'),'utf8'),visibility);
+  scope.self=scope;scope.compileVisibility=visibility.YY.Visibility.compile;const posts=[],calls=[];
+  scope.fetch=async url=>{calls.push(url);return new Response(gzipSync(shuffle4(raw,true)));};
+  scope.postMessage=x=>posts.push(x);vm.runInNewContext(outer.YY.__worker,scope);
+  const input=Uint8Array.from(packed);if(corrupt)input[input.length-5]^=2;
+  await scope.onmessage({data:{index:0,url:'https://scene.test/instances.gz',rawBytes:raw.length,sha256:hash(raw),shuffle:4,buckets,transport:{codec:'gzip-instance-columns-v1',bytes:input.byteLength,buffer:input.buffer}}});
+  assert.equal(posts.length,1);assert.equal(posts[0].error,undefined);assert.deepEqual(Buffer.from(posts[0].buffer),raw);
+  assert.equal(posts[0].codec,corrupt?'legacy':'gzip-instance-columns-v1');assert.equal(calls.length,corrupt?1:0);
+ }
+});
