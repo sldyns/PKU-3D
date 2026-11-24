@@ -254,9 +254,73 @@ function emitLakeHeritage(engine){
  }
 }
 
+// The November 2026 opening photographs identify the east forecourt and its
+// permanent name. Local x follows the photographed portal toward the north.
+function emitScienceEntrance(engine){
+ const lettering=Y.Science3EastLettering;
+ if(!lettering)return;
+ const cx=408.5635,cz=172.442,nx=.9990178658161439,nz=-.044309183925647574;
+ const yaw=Math.atan2(nx,nz);
+ const transform=(x,y,z,scale=[1,1,1])=>M.transform([cx+x*nz+z*nx,y,cz-x*nx+z*nz],scale,yaw);
+ const box=G.box(),stone=[24,8,0,0];
+ // June and August pictures show pale stone at the tread and a darker inset
+ // in the forecourt. Keep its fitted footprint within the open east approach.
+ const paving=[new G.Geometry(),new G.Geometry()];
+ function patch(left,right,near,far,group){
+  const at=(u,v)=>{
+   const x=cx+u*nz+v*nx,z=cz-u*nx+v*nz;
+   return [x,Y.Landscape42.elevation(x,z)+.115,z];
+  };
+  paving[group].quad(at(left,near),at(left,far),at(right,far),at(right,near));
+ }
+ patch(-8.65,8.65,4.00,5.15,0);
+ patch(-8.65,-7.45,5.15,13.4,0);
+ patch(7.45,8.65,5.15,13.4,0);
+ patch(-7.45,7.45,5.15,13.4,1);
+ patch(-8.65,8.65,13.4,14.25,0);
+ engine.add('site-walk-science3-border',paving[0],M.identity(),'#b2b0a6',[26,8,0,0]);
+ engine.add('site-walk-science3-inset',paving[1],M.identity(),'#757776',[26,8,0,0]);
+
+ function fascia(x,y,z,w,h,d){
+  engine.add('site-science3-fascia',box,transform(x,y,z,[w,h,d]),'#c7c4c0',stone);
+ }
+ // Raised rails and the four aligned pier heads frame the three recessed bays.
+ fascia(0,5.10,2.95,17.3,.94,.16);
+ fascia(0,5.62,3.005,17.3,.14,.23);
+ fascia(0,4.66,3.005,17.3,.13,.23);
+ for(const x of [-8.1,-3.7,3.7,8.1])fascia(x,5.14,3.01,1.05,.83,.22);
+
+ const position=transform(0,0,0),letters=new G.Geometry();
+ const points=lettering.xy.map(([x,y])=>[-1.92+(x-42)*.002073,4.89+(y+259)*.00201]);
+ const front=points.map(([x,y])=>[x,y,3.072]),back=points.map(([x,y])=>[x,y,3.032]);
+ for(let i=0;i<lettering.triangles.length;i+=3){
+  const t=lettering.triangles;
+  letters.tri(front[t[i]],front[t[i+1]],front[t[i+2]]);
+ }
+ for(const ring of lettering.rings){
+  for(let i=0;i<ring.length;i++){
+   const a=ring[i],b=ring[(i+1)%ring.length];
+   letters.quad(back[a],back[b],front[b],front[a]);
+  }
+ }
+ engine.add('site-science3-name',letters,position,'#cba35a',[9,8,0,0]);
+
+ const disc=new G.Geometry(),rim=new G.Geometry(),segments=36;
+ const mark=(angle,radius,z)=>[-2.53+Math.cos(angle)*radius,5.14+Math.sin(angle)*radius,z];
+ for(let i=0;i<segments;i++){
+  const a=2*Math.PI*i/segments,b=2*Math.PI*(i+1)/segments;
+  disc.tri([-2.53,5.14,3.079],mark(a,.202,3.079),mark(b,.202,3.079));
+  rim.quad(mark(a,.202,3.078),mark(a,.253,3.078),mark(b,.253,3.078),mark(b,.202,3.078));
+  rim.quad(mark(a,.253,3.032),mark(b,.253,3.032),mark(b,.253,3.078),mark(a,.253,3.078));
+ }
+ engine.add('site-science3-emblem-face',disc,position,'#495378',[29,8,0,0]);
+ engine.add('site-science3-emblem-rim',rim,position,'#d5d2c8',[9,8,0,0]);
+}
+
 function emit(engine,trees,fences){
  if(!data)return;
  emitLakeHeritage(engine);
+ emitScienceEntrance(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
   const surface=new G.Geometry();

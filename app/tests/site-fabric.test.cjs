@@ -66,3 +66,31 @@ test('ordered group compaction preserves full source words, LOD counts, selectio
  }
  rows[21]=950035;assert.equal(c.YY.groupTest.groupRunProof(b),false);
 });
+
+test('the science east entrance retains the open portal and a continuous walkable forecourt',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Uint32Array,Map,Set});
+ for(const name of ['math','geometry','site-fabric','campus-terrain'])vm.runInContext(read('src/'+name+'.js'),scope);
+ const y=scope.YY;
+ y.CAMPUS={features:[]};
+ y.Landscape42={elevation:()=>0};
+ y.Science3EastLettering=JSON.parse(read('data/science3-east-lettering.json'));
+ assert.equal(y.Science3EastLettering.text,'地球与空间科学学院');
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const rows=[];
+ y.SiteFabric.emit({add:(key,g,m,colour,meta)=>rows.push({key,g,m,meta})},[],[]);
+ const name=rows.find(r=>r.key==='site-science3-name');
+ assert.ok(name&&name.g.v.length>2400&&rows.every(r=>r.meta[1]===8));
+ for(let j=0;j<name.g.v.length;j+=8)assert.ok(name.g.v[j+1]>4.85&&name.g.v[j+1]<5.45);
+ const paving=rows.filter(r=>r.key.startsWith('site-walk-science3-'));
+ assert.equal(paving.length,2);
+ let area=0;
+ for(const {key,g} of paving){
+  assert.ok(y.CampusTerrain.deckTop(key)&&y.CampusTerrain.isSurface(key));
+  for(let j=0;j<g.v.length;j+=24){
+   const [a,b,c]=[0,8,16].map(k=>g.v.slice(j+k,j+k+3));
+   const normal=y.M.cross(y.M.sub(b,a),y.M.sub(c,a));
+   assert.ok(normal[1]>0);area+=normal[1]/2;
+  }
+ }
+ assert.ok(Math.abs(area-17.3*(14.25-4))<.001);
+});

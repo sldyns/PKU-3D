@@ -4,7 +4,8 @@ const root=path.resolve(__dirname,'..'),dir=path.join(root,'assets/runtime-v46/s
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex'),base=JSON.parse(fs.readFileSync(path.join(dir,'canopy-effective.json')));
 const survey=read('data/site-survey.json'),finishes=read('data/facade-finishes.json'),shapes=read('data/crown-shapes.json'),c=vm.createContext({YY:{},Float32Array,Map,Set});
 for(const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','trees-v46','visibility','site-fabric'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});
-const Y=c.YY,S=Y.SiteFabric;S.configure(JSON.parse(survey),JSON.parse(finishes),JSON.parse(shapes));
+const lettering=read('data/science3-east-lettering.json');
+const Y=c.YY,S=Y.SiteFabric;Y.Science3EastLettering=JSON.parse(lettering);S.configure(JSON.parse(survey),JSON.parse(finishes),JSON.parse(shapes));
 const groups=new Map(),meshes=[],buckets=[],updates=[],chunks=[],originals=new Map(),meshIds=new Map(base.meshes.map((m,i)=>[m.hash,i])),pinned={};
 const bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength),pending=[],limit=1536*1024;let length=0,kind='mesh';
 function flush(){
@@ -74,7 +75,7 @@ function instanceRefs(rows,spatial){const d=bytes(rows),s=bytes(spatial);return{
 for(const [i,key,f] of [...revisedTrees,...revisedPosts])updates.push([i,{key,count:f.count,...instanceRefs(f.data,f.spatial)}]);
 for(const b of buckets){const v=groups.get(b.key),d=new Float32Array(v.rows);Object.assign(b,instanceRefs(d,Y.Visibility.prepare(d,{v:new Float32Array(v.g.v)})));}
 flush();
-const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,survey,finishes,shapes,read('src/site-fabric.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
+const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,survey,finishes,shapes,lettering,read('src/site-fabric.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
  meshOffset:base.meshes.length,chunkOffset:base.chunks.length,meshes,buckets,updates,chunks,stats:{...base.stats}};
 // Bake contiguous material runs once. The two decode workers use a shared small
 // palette after verifying the original payload; no live colour matching on startup.
@@ -104,5 +105,5 @@ const effective=S.apply(base,patch);
 for(const k of ['instances','triangles'])effective.stats[k]=effective.buckets.reduce((sum,b)=>sum+(k==='instances'?b.count:b.count*effective.meshes[b.mesh].vertexCount/3),0);
 if(revisedTrees.reduce((s,[i,,f])=>s+base.buckets[i].count-f.count,0)!==JSON.parse(survey).willows.length*3)throw Error('Incomplete willow replacement');
 fs.writeFileSync(path.join(dir,'site-effective.json'),JSON.stringify(effective));
-fs.writeFileSync(path.join(dir,'site-layout.js'),'YY.SiteFabric.configure('+survey.trim()+','+finishes.trim()+','+shapes.trim()+');\nYY.SCENE_PACKAGE46=YY.SiteFabric.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
+fs.writeFileSync(path.join(dir,'site-layout.js'),'YY.Science3EastLettering='+lettering.trim()+';\nYY.SiteFabric.configure('+survey.trim()+','+finishes.trim()+','+shapes.trim()+');\nYY.SCENE_PACKAGE46=YY.SiteFabric.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
 process.stdout.write(JSON.stringify({pinned}));

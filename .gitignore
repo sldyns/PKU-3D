@@ -240,3 +240,5 @@ node_modules/
 !/app/tools/bake-canopy-coverage.py
 !/app/assets/appearance/canopy-coverage.png
 !/app/tools/bake-instance-columns.cjs
+!/app/data/science3-east-lettering.json
+!/app/tools/bake-entrance-lettering.py

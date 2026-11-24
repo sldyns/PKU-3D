@@ -44,3 +44,7 @@
 卫星底图中心点的 World Imagery 元数据标注为 2026 年 1 月 11 日的 Vantor Vivid Advanced（WV02）影像，源分辨率 0.5 米，报告平面精度 8.47 米。该日期和精度对应中央查询点。[Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9)
 
 2026 年 10 月 23 日，北大校园服务中心的植物观察路线从廖凯原楼经未名湖南岸通向西侧门花境。当天照片可见低垂的柳枝、步道路缘和花境的不同种植层次。报道给出了路线，两张照片的确切机位仍待定位。[校方现场记录](https://news.pku.edu.cn/info/7921/3324241.htm)
+
+## 理科三号楼东门
+
+地球与空间科学学院于 2026 年 11 月 4 日在理科三号楼东门前广场举行大楼启用仪式。正面照片可见三开间浅石门廊、石材横带、圆形院徽和金色院名。按中间两柱的净宽拟合门楣、文字与徽章的比例。院名采用开源马善政字体近似，徽章内纹仍待核。广场红毯为当日活动布置。6 月和 8 月未铺红毯的入口照片可见浅石踏步和前场深灰铺装。铺装范围按照片、门廊和现有地图拟合。[北大新闻网现场照片](https://news.pku.edu.cn/info/7921/3325621.htm) · [马善政字体](https://github.com/google/fonts/tree/main/ofl/mashanzheng) · [6 月入口照片](https://sess.pku.edu.cn/info/1033/31531.htm) · [8 月入口照片](https://sess.pku.edu.cn/info/1033/32161.htm)

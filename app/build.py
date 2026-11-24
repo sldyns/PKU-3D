@@ -202,6 +202,12 @@ for file in scripts:
     if file == 'assets/runtime-v46/scene/canopy-layout.js':
         source = 'YY.CanopySurvey.survey=' + (R / 'data/campus-canopy.json').read_text().strip() + ';'
     if file == 'assets/runtime-v46/scene/site-layout.js':
+        # The prepared scene already contains the sign mesh. Load outlines on demand
+        # only if the source builder reconstructs the campus.
+        letters = 'YY.Science3EastLettering=' + (R / 'data/science3-east-lettering.json').read_text().strip() + ';'
+        name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
+        (destination / name).write_text(letters)
+        builder_data.append({'key': 'Science3EastLettering', 'file': name})
         source = 'YY.SiteFabric.configure(' + (R / 'data/site-survey.json').read_text().strip() + ',' + (R / 'data/facade-finishes.json').read_text().strip() + ',' + (R / 'data/crown-shapes.json').read_text().strip() + ');'
     if file == 'assets/runtime-v46/scene/relief-layout.js':
         # Coplanar footprint recovery is source geometry for the procedural builder.

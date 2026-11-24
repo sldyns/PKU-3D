@@ -31,3 +31,5 @@ The cloud-field and surface-relief textures derive from CC0 images provided by P
 ## Canopy heights
 
 Meta and World Resources Institute (WRI), 2026. *Version 2 High Resolution Canopy Height Maps (CHMv2)*. Source imagery for CHM © 2016 Vantor. Accessed 24 November 2026. The CHMv2 values used for the height fits and approximate crown placements in `app/data/campus-canopy.json` and scene instances are adapted from the CC BY 4.0 dataset. The derivation registers the raster to campus coordinates, filters continuous cover, fits heights, selects locations and quantizes the output. Geographic masks use the campus database credited above. [Source and attribution](https://registry.opendata.aws/dataforgood-fb-forestsv2/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+The nine glyph outlines used on the Science Building No. 3 entrance were derived from Ma Shan Zheng Regular, copyright 2018 The Ma Shan Zheng Project Authors, licensed under the SIL Open Font License 1.1. [Font source and license](https://github.com/google/fonts/tree/main/ofl/mashanzheng).
