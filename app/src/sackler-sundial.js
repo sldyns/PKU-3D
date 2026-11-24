@@ -26,7 +26,7 @@ if(!previouslyMapped){
  Y.CAMPUS={...Y.CAMPUS,features:[...Y.CAMPUS.features,feature]};
 }
 const registered=previouslyMapped||feature;
-const stoneTop=2.337,axis=[0,sin(latitude),-cos(latitude)],diskCentre=[0,2.587,.045];
+const stoneTop=2.337,axis=[0,sin(latitude),-cos(latitude)],back=[0,-axis[1],-axis[2]],diskCentre=[0,2.587,.045];
 
 // A succession of chamfered square rings retains the narrowing stele, overhangs
 // and two lotus mouldings. Dimensions are visual fits to the documented height.
@@ -74,28 +74,40 @@ function dialPoint(x,rise,normal){
  return [diskCentre[0]+x,diskCentre[1]+cos(latitude)*rise+axis[1]*normal,
   diskCentre[2]+sin(latitude)*rise+axis[2]*normal];
 }
-function radial(g,profile,sides){
+function radial(g,profile,sides,caps=false){
  const rings=profile.map(([offset,r])=>Array.from({length:sides},(_,i)=>{
   const a=tau*i/sides;return dialPoint(r*cos(a),r*sin(a),offset);
  }));
- for(let k=1;k<rings.length;k++)for(let i=0;i<sides;i++){
-  const j=(i+1)%sides;g.quad(rings[k-1][i],rings[k][i],rings[k][j],rings[k-1][j]);
+ for(let k=1;k<rings.length;k++){
+  const [z,r]=profile[k],[previousZ,previousR]=profile[k-1];
+  // All coplanar faces share the geographic normal, including in the offline builder.
+  const normal=z===previousZ?(r>previousR?back:axis):undefined;
+  for(let i=0;i<sides;i++){
+   const j=(i+1)%sides;g.quad(rings[k-1][i],rings[k][i],rings[k][j],rings[k-1][j],normal);
+  }
+ }
+ if(caps)for(const k of [0,rings.length-1]){
+  const centre=dialPoint(0,0,profile[k][0]),n=k===0?back:axis;
+  for(let i=0;i<sides;i++){
+   const j=(i+1)%sides;g.tri(centre,rings[k][k===0?i:j],rings[k][k===0?j:i],undefined,[n,n,n]);
+  }
  }
 }
 function dial(){
  const stone=new G.Geometry(),bronze=new G.Geometry(),marks=new G.Geometry();
- radial(stone,[[-.043,.009],[-.043,.320],[-.040,.335],[-.032,.344],[.029,.344],[.039,.337],[.042,.322],[.042,.009]],96);
+ radial(stone,[[-.043,.009],[-.043,.320],[-.040,.335],[-.032,.344],[.029,.344],[.039,.337],[.042,.322],[.042,.009],[-.043,.009]],96);
  // The lower arc sits in a small inclined marble cradle on the cap.
  const seat=[[-.100,-.304],[.100,-.304],[.100,-.176],[-.100,-.176]];
  const top=seat.map(([x,r])=>dialPoint(x,r,-.033));
  const foot=top.map(q=>[q[0],stoneTop-.008,q[2]-.022]);
  for(let i=0;i<4;i++){const j=(i+1)%4;stone.quad(foot[i],foot[j],top[j],top[i]);}
  stone.quad(...top);
- radial(bronze,[[-.61,.001],[-.55,.005],[-.31,.008],[.30,.008],[.53,.0052],[.64,.0006]],18);
+ radial(bronze,[[-.61,.001],[-.55,.005],[-.31,.008],[.30,.008],[.53,.0052],[.64,.0006]],18,true);
  for(const side of [-1,1])for(let i=0;i<48;i++){
   const a=tau*i/48,start=i%2?.297:.275,end=.317,w=i%2?.0020:.0028;
   const p=(r,u)=>dialPoint(r*cos(a)-u*sin(a),r*sin(a)+u*cos(a),side*.043);
-  marks.quad(p(start,-w),p(end,-w),p(end,w),p(start,w));
+  if(side<0)marks.quad(p(start,-w),p(end,-w),p(end,w),p(start,w),back);
+  else marks.quad(p(start,-w),p(start,w),p(end,w),p(end,-w),axis);
  }
  return {stone,bronze,marks};
 }

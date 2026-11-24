@@ -28,6 +28,13 @@ test('the photographed through-pin crosses the dial at Beijing latitude and the 
  const lat=39.9940324*Math.PI/180,offset=p=>(p[1]-2.587)*Math.sin(lat)-(p[2]-.045)*Math.cos(lat);
  const along=points.map(offset);assert.ok(Math.abs(Math.max(...along)-.64)<1e-6&&Math.abs(Math.min(...along)+.61)<1e-6);
  assert.ok(points.every(p=>Math.abs(p[0])<=.00801));
+ const marks=rows.get('hour-lines').geometry.v;
+ for(let i=0;i<marks.length;i+=24){
+  const side=Math.sign(offset(marks.slice(i,i+3))),a=marks.slice(i,i+3),b=marks.slice(i+8,i+11),d=marks.slice(i+16,i+19);
+  const n=c.YY.M.cross(c.YY.M.sub(b,a),c.YY.M.sub(d,a));
+  assert.ok(n[1]*marks[i+4]+n[2]*marks[i+5]>0);
+  assert.equal(marks[i+3],0);assert.ok(Math.abs(marks[i+4]-side*Math.sin(lat))<1e-7&&Math.abs(marks[i+5]+side*Math.cos(lat))<1e-7);
+ }
  const turn=Math.atan2(rows.get('stele').matrix[8],rows.get('stele').matrix[0]);assert.ok(Math.abs(turn*180/Math.PI-(5+49/60))<1e-5);
  const walk=c.YY.CAMPUS.features.find(f=>f.properties.id==='way/876533969'),centre=feature.properties.centre;
  const coords=walk.geometry.coordinates;let clearance=Infinity;
