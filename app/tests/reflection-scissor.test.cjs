@@ -71,6 +71,37 @@ function horizontalCamera(){
  const m=vp.slice();m[0]=.01;m[5]=0;m[9]=.01;m[6]=1;m[10]=0;return m;
 }
 const canvas={width:1440,height:1000},target={w:896,h:620};
+test('a stepped garden keeps every water sample and filter tap inside the marked reflection region',()=>{
+ const pool=planeWater(34,-17),matrix=pool.data,mirror=horizontalCamera();
+ mirror[4]=.0009;mirror[5]=.0017;
+ pool.resource={waterLocalBox:[0,.7,0,3,.42,6]};pool.waterMaterial=true;pool.uniformId=matrix[21]=286;
+ const lake=planeWater(-32,8),visible={items:[{b:pool},{b:lake}],drawItems:[{b:pool},{b:lake}],water:[pool,lake]};
+ const window=()=>coverage.gardenWindow(visible,mirror,target,{},286),initial=window();
+ assert.equal(initial.bucket,pool);
+ const mask=coverage.build(visible,mirror,mirror,canvas,target,{}, {},initial);
+ assert.ok(mask&&mask.occupied<coverage.columns*coverage.rows/2);
+ for(const u of [initial.uv[0],initial.uv[2]])for(const v of [initial.uv[1],initial.uv[3]]){
+  for(const dx of [-1,1])for(const dy of [-1,1]){
+   const x=(u+dx/target.w-.5)*200,z=(v+dy/target.h-.5)*200;
+   assert.equal(coverage.misses(mask,mirror,[x,0,z,0,0,0],new Float64Array(4)),false);
+  }
+ }
+ for(const x of [-3,3])for(const y of [-.42,.42])for(const z of [-6,6]){
+  const height=.7+y;
+  const u=((matrix[12]+x)*mirror[0]+height*mirror[4])*.5+.5;
+  const v=((matrix[14]+z)*mirror[9]+height*mirror[5])*.5+.5;
+  assert.ok(u-.003>=initial.uv[0]&&u+.003<=initial.uv[2]&&v-.003>=initial.uv[1]&&v+.003<=initial.uv[3]);
+ }
+ matrix[12]+=23;assert.ok(window().uv[0]>initial.uv[0]+.1);
+ for(const state of [{reflectionCoverage:false},{specializedWater:false},{explode:1},{isolate:286}])
+  assert.equal(coverage.gardenWindow(visible,mirror,target,state,286),null);
+ visible.drawItems[0].combinedBuckets=true;assert.equal(window(),null);delete visible.drawItems[0].combinedBuckets;
+ visible.water.push(pool);assert.equal(window(),null);visible.water.pop();
+ matrix[22]=1;assert.equal(window(),null);matrix[22]=0;
+ const crossing=mirror.slice();crossing[3]=1;crossing[15]=-matrix[12];
+ assert.equal(coverage.gardenWindow(visible,crossing,target,{},286),null);
+ assert.equal(coverage.build(visible,mirror,mirror,canvas,target,{}, {}),null);
+});
 function hardwareMask(water,main=horizontalCamera(),mirror=main,store={},state={}){
  const visible={items:water.map(b=>({b})),water};
  return coverage.build(visible,main,mirror,canvas,target,state,store);

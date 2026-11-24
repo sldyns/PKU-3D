@@ -11,6 +11,8 @@ function configure(spec,flat={}){
  for(let i=0;i<spec.vertices.length;i+=3)nodes.push([spec.vertices[i],spec.vertices[i+1],spec.vertices[i+2]/100]);
  limits=[Math.min(...nodes.map(p=>p[0])),Math.min(...nodes.map(p=>p[1])),Math.max(...nodes.map(p=>p[0])),Math.max(...nodes.map(p=>p[1]))];
  for(const [id,cm] of spec.anchors)anchors.set(id,cm/100);
+ // Keep above-water bank and bridge casters on both sides of the scene origin.
+ Y.CampusTerrain.shadowFloor=.48+Math.min(0,anchors.get(252)??0);
  for(let i=0;i<spec.triangles.length;i+=3){
   let [a,b,c]=spec.triangles.slice(i,i+3).map(j=>nodes[j]);let det=cross(a,b,c[0],c[1]);
   if(det<0){[b,c]=[c,b];det=-det;}if(!det)throw Error('Degenerate terrain triangle');

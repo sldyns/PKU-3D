@@ -565,6 +565,46 @@ const ReflectionCoverage=(()=>{
   }
   return true;
  }
+ function fillUV(field,xmin,ymin,xmax,ymax,padX,padY){
+  const clamp=x=>Math.min(.999,Math.max(.001,x));
+  const x0=Math.max(0,Math.floor((clamp(xmin)-padX)*columns)),x1=Math.min(columns,1+Math.floor((clamp(xmax)+padX)*columns));
+  const y0=Math.max(0,Math.floor((clamp(ymin)-padY)*rows)),y1=Math.min(rows,1+Math.floor((clamp(ymax)+padY)*rows));
+  for(let y=y0;y<y1;y++)field.fill(1,y*columns+x0,y*columns+x1);
+ }
+ // A stepped pool spans several heights and has almost vertical spill faces.
+ // Project its complete decoded mesh box. The water program also binds this
+ // window, so extrapolation at an MSAA edge cannot read an unwritten texel.
+ function gardenWindow(visible,mirror,target,state,calmId){
+  if(state.reflectionCoverage===false||state.specializedWater===false||state.isolate||state.explode||
+     !(target?.w>0&&target.h>0)||!Number.isFinite(calmId)||!visible.water?.length)return null;
+  let pool=null;
+  for(const b of visible.water)if(b.uniformId===calmId){if(pool)return null;pool=b;}
+  if(!pool?.waterMaterial||pool.resource?.reflectionFootprint||!pool.resource?.waterLocalBox||pool.count!==1||
+     !visible.drawItems?.some(item=>item.b===pool&&!item.combinedBuckets&&!item.pageRange208))return null;
+  if(visible.items.some(({b})=>b.materials.has(4)&&(b.uniformMaterial!==4||b.count!==1)))return null;
+  const m=pool.data,local=pool.resource.waterLocalBox;
+  if(m?.length!==28||m[21]!==calmId||m[22]!==0||m[3]||m[7]||m[11]||m[15]!==1||local.length!==6)return null;
+  // Use the current instance transform even if the scene has republished it.
+  const box=new Float64Array(6);
+  for(let k=0;k<3;k++){
+   const x=m[k]*local[0],y=m[4+k]*local[1],z=m[8+k]*local[2];
+   const radius=Math.abs(m[k])*local[3]+Math.abs(m[4+k])*local[4]+Math.abs(m[8+k])*local[5];
+   const rounding=32*epsilon*(Math.abs(x)+Math.abs(y)+Math.abs(z)+Math.abs(m[12+k])+radius+1);
+   box[k]=x+y+z+m[12+k];box[3+k]=radius+rounding+.10;
+  }
+  if(!box.every(Number.isFinite))return null;
+  const w=mirror[3]*box[0]+mirror[7]*box[1]+mirror[11]*box[2]+mirror[15];
+  const radius=Math.abs(mirror[3])*box[3]+Math.abs(mirror[7])*box[4]+Math.abs(mirror[11])*box[5];
+  if(!(w-radius>.01))return null;
+  const clip=new Float64Array(4);
+  if(!project(mirror,box,clip)||!clip.every(Number.isFinite))return null;
+  // Include all physically projected samples, ripple distortion and a generous
+  // edge apron for interpolation. The mask adds a separate filter footprint.
+  const padX=.003+8/target.w,padY=.003+8/target.h,clamp=x=>Math.max(.001,Math.min(.999,x));
+  const uv=new Float32Array([clamp(clip[0]*.5+.5-padX),clamp(clip[1]*.5+.5-padY),
+   clamp(clip[2]*.5+.5+padX),clamp(clip[3]*.5+.5+padY)]);
+  return {bucket:pool,uv};
+ }
  function mark(field,rect,left,right,padX,padY){
   let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity,sign=0;
   for(const h of [left,right])for(let j=0;j<4;j++){
@@ -575,25 +615,24 @@ const ReflectionCoverage=(()=>{
    if(!Number.isFinite(u)||!Number.isFinite(v))return false;
    xmin=Math.min(xmin,u);xmax=Math.max(xmax,u);ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);
   }
-  const clamp=x=>Math.min(.999,Math.max(.001,x));
-  const x0=Math.max(0,Math.floor((clamp(xmin)-padX)*columns)),x1=Math.min(columns,1+Math.floor((clamp(xmax)+padX)*columns));
-  const y0=Math.max(0,Math.floor((clamp(ymin)-padY)*rows)),y1=Math.min(rows,1+Math.floor((clamp(ymax)+padY)*rows));
-  for(let y=y0;y<y1;y++)field.fill(1,y*columns+x0,y*columns+x1);
+  fillUV(field,xmin,ymin,xmax,ymax,padX,padY);
   return true;
  }
- function build(visible,main,mirror,canvas,target,state,store){
+ function build(visible,main,mirror,canvas,target,state,store,garden=null){
   if(state.reflectionCoverage===false||state.isolate||state.explode||!visible.water?.length||
      !(canvas.width>=8&&canvas.height>=8&&target.w>0&&target.h>0))return null;
   const sources=[];
   if(visible.items.some(({b})=>b.materials.has(4)&&(b.uniformMaterial!==4||b.count!==1)))return null;
-  for(const b of visible.water){const s=worldPieces(b);if(!s)return null;sources.push(s);}
+  for(const b of visible.water){if(b===garden?.bucket)continue;const s=worldPieces(b);if(!s)return null;sources.push(s);}
   if(store.last&&store.last.visible===visible&&store.last.sources.length===sources.length&&
+     store.last.garden?.bucket===garden?.bucket&&(!garden||garden.uv.every((n,i)=>n===store.last.garden.uv[i]))&&
      sources.every((s,i)=>s===store.last.sources[i])&&store.last.main.every((n,i)=>n===main[i])&&
      store.last.mirror.every((n,i)=>n===mirror[i])&&store.last.dimensions===canvas.width+','+canvas.height+','+target.w+','+target.h)return store.last.mask;
   const field=store.field||(store.field=new Uint8Array(columns*rows));field.fill(0);
   const rx=4/canvas.width+64*epsilon,ry=4/canvas.height+64*epsilon,rect=new Float64Array(4);
   const padX=.003+3/target.w+64*epsilon,padY=.003+3/target.h+64*epsilon;
   const transfers=new Map();store.last=null;
+  if(garden)fillUV(field,...garden.uv,3/target.w+64*epsilon,3/target.h+64*epsilon);
   for(const s of sources){
    let h=transfers.get(s.y);
    if(!h||h.padY!==s.padY){
@@ -611,7 +650,7 @@ const ReflectionCoverage=(()=>{
   const stride=columns+1,table=store.table||(store.table=new Uint16Array(stride*(rows+1)));
   for(let y=0;y<rows;y++){let n=0;for(let x=0;x<columns;x++){n+=field[y*columns+x];table[(y+1)*stride+x+1]=table[y*stride+x+1]+n;}}
   const occupied=table[table.length-1],mask=occupied<columns*rows?{table,occupied,padX:3/target.w,padY:3/target.h}:null;
-  store.last={visible,sources,main:Array.from(main),mirror:Array.from(mirror),dimensions:canvas.width+','+canvas.height+','+target.w+','+target.h,mask};
+  store.last={visible,sources,garden,main:Array.from(main),mirror:Array.from(mirror),dimensions:canvas.width+','+canvas.height+','+target.w+','+target.h,mask};
   return mask;
  }
  // Tighten the original scissor and reject large holes before fragment shading.
@@ -730,7 +769,7 @@ const ReflectionCoverage=(()=>{
   }
   return covered===expected&&removed>=3072&&result.length<=(original?.length||1)+10?{kept:result,removed}:null;
  }
- return {build,misses,runs,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,columns,rows};
+ return {build,misses,runs,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,gardenWindow,columns,rows};
 })();
 
 const horizonGLSL=`
@@ -1336,7 +1375,11 @@ const MAPPEDFRAG=FRAG.replace(/\bvMat\b/g,'6.').replace('flat in float 6.;','');
 // Ground retains its original atlas, relief, two noise scales and season response.
 // All vertices in a certified water bucket carry material 4. Constant folding
 // removes the general surface branches from large foreground water fragments.
-const WATERFRAG=FRAG.replace(/\bvMat\b/g,'4.').replace('flat in float 4.;','');
+const WATERFRAG=FRAG.replace(/\bvMat\b/g,'4.').replace('flat in float 4.;','')
+ .replace('in vec3 vWorld;','uniform vec4 uGardenReflectionBounds;in vec3 vWorld;')
+ .replace('vec3 reflected=texture(uReflectionMap,reflectionUV).rgb;',
+  'if(gardenPool)reflectionUV=clamp(reflectionUV,uGardenReflectionBounds.xy,uGardenReflectionBounds.zw);vec3 reflected=texture(uReflectionMap,reflectionUV).rgb;');
+const fullWaterUV=new Float32Array([.001,.001,.999,.999]);
 const GROUNDFRAG=FRAG.replace(/\bvMat\b/g,'0.').replace('flat in float 0.;','');
 // The ordinary main view has no isolation or water-plane clipping. Proved
 // opaque geometry can perform early depth rejection without fragment kills.
@@ -1356,7 +1399,7 @@ const MEMBRANEFRAG=FRAG.replace('float mat=vMat,','float mat=47.,')
  .replace('if(mat==5.||mat==28.||mat==44.)','if(mat==5.||mat==28.||mat==44.||mat==47.)')
  .replace('frag=vec4(col,1.);','frag=vec4(col,.68+.20*pow(1.-ndv,4.));');
 const SHADOWF=`#version 300 es
-precision highp float;in vec3 vWorld;in vec2 vUV;flat in float vId;flat in float vMat;uniform float uIsolate;uniform float uSeason;
+precision highp float;in vec3 vWorld;in vec2 vUV;flat in float vId;flat in float vMat;uniform float uIsolate;uniform float uSeason;uniform float uShadowFloor;
 ${CANOPY_SPRAY}
 bool vegetation46Visible(float mat,vec2 uv,float season){
  if(uv.y< -5.)return (mat!=45.||season<=2.5)&&leafSilhouette(6.,uv);
@@ -1373,7 +1416,7 @@ bool vegetation46Visible(float mat,vec2 uv,float season){
  if(mat==45.&&season>2.5)return false;
  return true;
 }
-void main(){if(vWorld.y<.48)discard;if((vMat==45.||vMat==46.)&&!vegetation46Visible(vMat,vUV,uSeason))discard;if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.)discard;if(vMat==4.||vMat==8.||(vMat==54.&&abs(vId-124.)<.1))discard;if(vMat==16.){vec2 q=fract(vUV*3.)-.5;float cell=floor(vUV.x*3.)+floor(vUV.y*3.)*3.;float a=cell*2.399;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q;if(dot(r*vec2(3.1,2.05),r*vec2(3.1,2.05))>1.)discard;if(uSeason>2.5)discard;}}`;
+void main(){if(vWorld.y<uShadowFloor)discard;if((vMat==45.||vMat==46.)&&!vegetation46Visible(vMat,vUV,uSeason))discard;if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.)discard;if(vMat==4.||vMat==8.||(vMat==54.&&abs(vId-124.)<.1))discard;if(vMat==16.){vec2 q=fract(vUV*3.)-.5;float cell=floor(vUV.x*3.)+floor(vUV.y*3.)*3.;float a=cell*2.399;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q;if(dot(r*vec2(3.1,2.05),r*vec2(3.1,2.05))>1.)discard;if(uSeason>2.5)discard;}}`;
 // At a fixed clip depth the unnormalised world ray is affine across the screen.
 // Interpolate it from the three existing fullscreen vertices for both skies.
 const SKYV=`#version 300 es
@@ -2300,7 +2343,8 @@ fenceInstancePool239(pass,cached=null){
   this.uniform(p,'uIsolate',s.isolate);
   this.uniform(p,'uExplode',s.explode);
   this.uniform(p,'uFog',this.fog);
-  this.uniform(p,'uWaterLevel',this.waterLevel||.5);
+  this.uniform(p,'uWaterLevel',this.waterLevel??.5);
+  if(pass===2)this.uniform(p,'uShadowFloor',Y.CampusTerrain?.shadowFloor??.48);
   this.uniform(p,'uHDR',this.hdr?1:0);
   this.uniform(p,'uFogSky',this.fogSky);
   this.uniform(p,'uSolarDirection',this.lighting.solar);
@@ -2325,6 +2369,7 @@ fenceInstancePool239(pass,cached=null){
   this.uniform(p,'uShoreId',this.shoreId);
   this.uniform(p,'uShoreRange',this.shoreRange);
   this.uniform(p,'uCalmWaterId',this.calmWaterId);
+  if(p===this.water)this.uniform(p,'uGardenReflectionBounds',this.gardenReflectionWindow?.uv||fullWaterUV);
   this.uniform(p,'uPass',pass);
   this.uniform(p,'uSelection',s.selection||[0,0,0,0]);
  }
@@ -2355,7 +2400,7 @@ fenceInstancePool239(pass,cached=null){
  }
  visibleRanges(b,planes,slot,state=this.state,waterLevel=this.waterLevel){
   if(!b.worldRanges||state.meshCulling===false)return null;
-  const out=[],lift=b.data[21]===state.selected?state.explode*b.data[23]:0,clip=slot===2?.48:slot===3?waterLevel-.025:-Infinity;
+  const out=[],lift=b.data[21]===state.selected?state.explode*b.data[23]:0,clip=slot===2?(Y.CampusTerrain?.shadowFloor??.48):slot===3?waterLevel-.025:-Infinity;
   const accept=b.rangeAccept;
   if(accept){
    const a=accept.bounds,scale=accept.scale,verticalScale=scale[1]+Math.abs(lift),roundoff=32*Number.EPSILON;
@@ -2478,7 +2523,7 @@ fenceInstancePool239(pass,cached=null){
     Object.getPrototypeOf(this)===Engine.prototype&&Number.isFinite(focal)&&focal>0&&
     planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
    const crossingPlanes=[];
-   const clipFloor=slot===3?waterLevel-.025:slot===2?.48:-Infinity;
+   const clipFloor=slot===3?waterLevel-.025:slot===2?(Y.CampusTerrain?.shadowFloor??.48):-Infinity;
    let batch=0;try{
    for(const[name,b]of (state.bucketSpatialIndex===false?this.buckets:Y.Visibility.indexedBuckets(this.bucketIndex,this.buckets,planes,state,this.bucketIndexEpoch))){
     if(cooperative&&++batch%16===0)yield;
@@ -2810,16 +2855,19 @@ fenceInstancePool239(pass,cached=null){
  this.people?.prepare(this.vp,nextRefVP,this.state);
  if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDirty=false}
 
- const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade].join(',');
+ this.gardenReflectionWindow=this.qualityPreset==='high'&&this.water?
+  ReflectionCoverage.gardenWindow(mainVisible,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
+ const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',');
  if(mainVisible.hasWater&&(reflectKey!==this.lastReflectKey||this.frame++%3===0||this.lastReflection<0)){
   this.lastReflectKey=reflectKey;this.refVP=nextRefVP;
   const t=this.reflectTarget;
   g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
   const descriptor=this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state);
   this.reflectionCullRect=descriptor.scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;
-  this.activeWaterMask=this.qualityPreset==='high'?ReflectionCoverage.build(mainVisible,this.vp,this.refVP,this.canvas,t,state,this.waterCoverageStore||(this.waterCoverageStore={})):null;
+  this.activeWaterMask=this.qualityPreset==='high'?ReflectionCoverage.build(mainVisible,this.vp,this.refVP,this.canvas,t,state,this.waterCoverageStore||(this.waterCoverageStore={}),this.gardenReflectionWindow):null;
   const raster=state.reflectionRasterMask===false?null:ReflectionCoverage.rasterWindow(this.activeWaterMask,descriptor.scissor,t);
   const scissor=raster?.rect||descriptor.scissor;
+  if(this.gardenReflectionWindow&&raster)this.reflectionCullRect=scissor;
   if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
   try{
    g.clear(g.DEPTH_BUFFER_BIT);

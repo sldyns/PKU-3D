@@ -75,17 +75,99 @@ def survey_patch(original, adjusted, area):
             if vertices[index][2]!=h:
                 raise ValueError('Mismatched terrain heights on the survey boundary')
             indices.append(index)
+    check_edges(vertices,indices)
+    return dict(adjusted,vertices=np.array(vertices).flatten().tolist(),triangles=indices)
+
+def check_edges(vertices,indices):
     # Require a watertight interior. A seam cannot discard a triangle or end
     # a subdivided edge at the middle of an unsubdivided one.
     uses={}
-    for face in np.array(indices).reshape(-1,3):
+    for face in np.asarray(indices).reshape(-1,3):
         for i,j in zip(face,np.roll(face,-1)):
-            key=edge(i,j);uses[key]=uses.get(key,0)+1
-    hull=box(*old[:,:2].min(axis=0),*old[:,:2].max(axis=0)).boundary
+            key=(i,j) if i<j else (j,i);uses[key]=uses.get(key,0)+1
+    xy=np.asarray(vertices)[:,:2]
+    hull=box(*xy.min(axis=0),*xy.max(axis=0)).boundary
     for (i,j),count in uses.items():
         if count!=2 and not (count==1 and all(hull.covers(Point(vertices[k][:2])) for k in (i,j))):
             raise ValueError('Open or overlapping edge in the terrain patch')
-    return dict(adjusted,vertices=np.array(vertices).flatten().tolist(),triangles=indices)
+
+
+def displace_surface(spec, displacement, west, north, spacing, tolerance=4):
+    """Fit a local centimetre displacement on the existing triangular surface."""
+    original=np.array(spec['vertices']).reshape(-1,3)
+    field=np.asarray(displacement,dtype=float)
+    rows,cols=field.shape
+    def delta(xz):
+        return map_coordinates(field,[(xz[:,1]-north)/spacing,(xz[:,0]-west)/spacing],
+                               order=1,mode='nearest')
+    nodes=[[int(x),int(z),int(h+dh)] for (x,z,h),dh in zip(original,delta(original[:,:2]))]
+    faces=[];edges={};max_error=0.
+    def add(point,value):
+        x,z=(int(v) if float(v).is_integer() else float(v) for v in point)
+        nodes.append([x,z,round(float(value))])
+        return len(nodes)-1
+    def edge_points(a,b):
+        key=tuple(sorted((int(a),int(b))))
+        if key in edges:return edges[key]
+        start,end=original[list(key)]
+        length=np.linalg.norm(end[:2]-start[:2])
+        n=2**int(np.ceil(np.log2(max(1,length/(spacing/2)))))
+        pos=start+np.linspace(0,1,n+1)[:,None]*(end-start)
+        heights=pos[:,2]+delta(pos[:,:2]);heights[[0,n]]=[nodes[i][2] for i in key]
+        spans=[(0,n)];split=[]
+        while spans:
+            lo,hi=spans.pop()
+            if hi-lo<2:continue
+            prediction=np.linspace(heights[lo],heights[hi],hi-lo+1)
+            error=np.abs(heights[lo+1:hi]-prediction[1:-1])
+            offset=int(np.argmax(error))
+            if error[offset]<=tolerance/2:continue
+            j=lo+1+offset
+            heights[j]=round(heights[j])
+            split.append(add(pos[j,:2],heights[j]))
+            spans.extend(((lo,j),(j,hi)))
+        edges[key]=split
+        return split
+    for face in np.array(spec['triangles']).reshape(-1,3):
+        base=original[face];xz=base[:,:2]
+        lo=np.floor((xz.min(axis=0)-[west,north])/spacing).astype(int)
+        hi=np.ceil((xz.max(axis=0)-[west,north])/spacing).astype(int)+1
+        i,j=max(0,lo[0]),max(0,lo[1])
+        tile=field[j:min(rows,hi[1]),i:min(cols,hi[0])]
+        if tile.min()==tile.max():
+            faces.extend(map(int,face));continue
+        zz,xx=np.indices(tile.shape)
+        samples=np.column_stack((west+(i+xx.ravel())*spacing,north+(j+zz.ravel())*spacing))
+        uv=(samples-xz[0])@np.linalg.inv(xz[1:]-xz[0])
+        inside=(uv.min(axis=1)>1e-8)&(uv.sum(axis=1)<1-1e-8)
+        samples=samples[inside]
+        desired=base[0,2]+uv[inside]@(base[1:,2]-base[0,2])+tile.ravel()[inside]
+        indices=list(map(int,face))
+        for a,b in zip(face,np.roll(face,-1)):indices.extend(edge_points(a,b))
+        while True:
+            vertices=np.array([nodes[k] for k in indices])
+            if len(indices)==3:
+                triangles=np.array([[0,1,2]])
+                groups=np.zeros(len(samples),dtype=int)
+                predicted=vertices[0,2]+uv[inside]@(vertices[1:,2]-vertices[0,2])
+            else:
+                tin=Delaunay(vertices[:,:2]);triangles=tin.simplices
+                groups=tin.find_simplex(samples,tol=1e-8)
+                if np.any(groups<0):raise ValueError('Lost a point inside a terrain face')
+                tr=tin.transform[groups];xy=np.einsum('ijk,ik->ij',tr[:,:2],samples-tr[:,2])
+                v=vertices[triangles[groups],2]
+                predicted=v[:,2]+np.sum(xy*(v[:,:2]-v[:,2,None]),axis=1)
+            error=np.abs(desired-predicted)
+            bad=np.flatnonzero(error>tolerance)
+            if not len(bad):
+                if len(error):max_error=max(max_error,float(error.max()))
+                faces.extend(map(int,np.asarray(indices)[triangles].flat));break
+            # Insert one worst point per failing triangle, then re-evaluate its neighbors.
+            ranked=bad[np.argsort(-error[bad],kind='stable')]
+            _,which=np.unique(groups[ranked],return_index=True)
+            for k in ranked[which]:indices.append(add(samples[k],desired[k]))
+    check_edges(nodes,faces)
+    return dict(spec,vertices=[v for point in nodes for v in point],triangles=faces),max_error
 
 def derive(campus, sources, output, receipt):
     data = json.loads(campus.read_text())
@@ -155,7 +237,8 @@ def derive(campus, sources, output, receipt):
     ground+=.74*smooth(lake_edges/6)*(1-smooth((lake_edges-7)/19))
     ground[wet]=0
     island=next(f for f in data['features'] if f['properties']['id']=='precinct/531')
-    island_mask=mask([shape(island['geometry']).buffer(3)])
+    island_geometry=shape(island['geometry'])
+    island_mask=mask([island_geometry.buffer(3)])
     ground*=smooth(distance_transform_edt(~island_mask)*spacing/12)
     cx,cz=features[390]['properties']['centre']
     centre=float(sample(ground,[cx],[cz])[0]); blend=smooth((np.hypot(X-cx,Z-cz)-22)/13)
@@ -172,13 +255,30 @@ def derive(campus, sources, output, receipt):
     athletics_lift=round(float(np.median(offsets)),2)
     athletics=mask([geometries[i] for i in SPORT_PRECINCT])
     athletics_distance=distance_transform_edt(~athletics)*spacing
-    def fit_surface(ground):
-        ids={island['properties']['pickId']:0};pads=[]
+    # Give each beam equal weight within the newest screened open-water pass.
+    water=[s for s in controls['samples'] if s['role']=='seasonal-water' and s['place']==252]
+    lake_date=max(s['granule'][6:14] for s in water)
+    latest=[s for s in water if s['granule'][6:14]==lake_date]
+    beam_levels=[float(np.median([s['egm2008'] for s in latest if s['beam']==beam]))
+                 for beam in sorted({s['beam'] for s in latest})]
+    authored_levels={s['surfaceOffset'] for s in latest}
+    if len(authored_levels)!=1:raise ValueError('Inconsistent source water surface')
+    lake_shift=round(float(np.median(beam_levels))-DATUM-authored_levels.pop(),2)
+    # The island and its bridge channel share the basin. Keep the immediate
+    # shoreline freeboard and recover the regional ground over a fitted apron.
+    basin=geometries[252].union(island_geometry)
+    lake_distance=distance_transform_edt(~mask([basin]))*spacing
+    lake_weight=1-smooth((lake_distance-8)/56)
+    lake_wet=mask([geometries[252]])
+    def pad_ground(ground,water_shift=0):
+        ids={island['properties']['pickId']:int(round(100*water_shift))};pads=[]
         for i,f in features.items():
             p=f['properties']; kind=p['kind']
             if kind not in ('building','sport','heritage','gate','pier','water'):continue
             x,z=p['centre'];g=geometries.get(i)
-            if kind in ('water','pier') or p['id'] in ('heritage/lake-flat-bridge','heritage/stone-fish') or i==1102:ids[i]=0;continue
+            if kind in ('water','pier') or p['id'] in ('heritage/lake-flat-bridge','heritage/stone-fish') or i==1102:
+                ids[i]=int(round(100*water_shift)) if basin.distance(Point(x,z))<=8 else 0
+                continue
             if kind=='building' and g is not None and g.area>1:
                 q=g.representative_point();x,z=q.x,q.y
             h=float(sample(ground,[x],[z])[0]);ids[i]=int(round(h*100))
@@ -201,9 +301,14 @@ def derive(campus, sources, output, receipt):
         weight=1-smooth(distance_transform_edt(~pad)*spacing/7)
         ground=(1-weight)*ground+weight*ids[court['id']]/100
         ground[wet]=0
+        ground[lake_wet]=water_shift
+        return np.rint(ground*100).astype('int16'),ids,len(pads)
+
+    def fit_surface(ground):
+        cm,ids,pad_count=pad_ground(ground)
         # A compact triangulated irregular network defines precisely one walking and rendering
         # surface. Add first the largest local errors, sharing vertices on every triangle edge.
-        cm=np.rint(ground*100).astype('int16'); nh,nw=cm.shape
+        nh,nw=cm.shape
         zz,xx=np.mgrid[:nh,:nw]; points=np.column_stack((xx.ravel(),zz.ravel()))
         selected={i*nw+j for i in [*range(0,nh,30),nh-1] for j in [*range(0,nw,30),nw-1]}
         for _ in range(24):
@@ -225,12 +330,20 @@ def derive(campus, sources, output, receipt):
         verts=np.column_stack((xs[pos[:,0]],zs[pos[:,1]],cm.ravel()[order])).astype(int)
         spec=dict(version=1,datum=DATUM,vertices=verts.flatten().tolist(),triangles=tin.simplices.flatten().tolist(),
                   anchors=[[int(i),v] for i,v in sorted(ids.items())])
-        return spec, dict(fieldMinCM=int(cm.min()),fieldMaxCM=int(cm.max()),pads=len(pads),rasterMaxFitErrorCM=float(err.max()),anchors=ids)
+        return spec, dict(fieldMinCM=int(cm.min()),fieldMaxCM=int(cm.max()),pads=pad_count,rasterMaxFitErrorCM=float(err.max()),anchors=ids), cm
 
-    original,_=fit_surface(ground.copy())
-    adjusted,metrics=fit_surface(ground+athletics_lift*(1-smooth((athletics_distance-9)/72)))
+    original,_,base_grid=fit_surface(ground.copy())
+    adjusted,metrics,_=fit_surface(ground+athletics_lift*(1-smooth((athletics_distance-9)/72)))
     area=unary_union([geometries[i] for i in SPORT_PRECINCT]).buffer(105)
-    spec=survey_patch(original,adjusted,area)
+    athletics_spec=survey_patch(original,adjusted,area)
+    lake_grid,lake_anchors,_=pad_ground(ground+lake_shift*lake_weight,lake_shift)
+    spec,error=displace_surface(athletics_spec,lake_grid-base_grid,west,north,spacing)
+    # Keep the independent athletics pads when merging the two local surveys.
+    anchors=dict(athletics_spec['anchors']);base_anchors=dict(original['anchors'])
+    anchors.update((i,h) for i,h in lake_anchors.items() if h!=base_anchors[i])
+    spec['anchors']=[[i,h] for i,h in sorted(anchors.items())]
+    metrics.update(lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
+                   lakeMaxDisplacementErrorCM=error,fieldMinCM=min(metrics['fieldMinCM'],int(lake_grid.min())),anchors=anchors)
     output.write_text(json.dumps(spec,separators=(',',':'))+'\n')
     metrics.update(acceptedOpenPosts=len(obs),openCandidates=orig,demMedianBias=bias,athleticsLift=athletics_lift,
                    vertices=len(spec['vertices'])//3,triangles=len(spec['triangles'])//3,regionalTerrainRanges=[44.5,45.5,48.6,50.56])

@@ -48,11 +48,16 @@ test('the published sports slabs agree with the fitted track and the held-out no
  assert.ok(groups.fit.every(e=>Math.abs(e)<.03));
  assert.ok(Math.abs(groups.check[0])<.09);
 });
-test('the model links the southeast plateau, three heritage shoulders and fourteen level waters',()=>{
- for(const [id,x,z] of [[1109,-192,-125],[96,152.4,-71.4],[154,-81.6,-29.4],[248,266,631]])assert.ok(T.objectHeight(id,x,z)>3);
+test('the dated Weiming surface links the island and the hills to the independently fitted plateau',()=>{
+ const samples=JSON.parse(read('data/campus-laser-controls.json')).samples.filter(s=>s.role==='seasonal-water'&&s.place===252);
+ const date=samples.map(s=>s.granule.slice(6,14)).sort().at(-1),latest=samples.filter(s=>s.granule.slice(6,14)===date);
+ const shift=T.objectHeight(252,-109,-107);
+ for(const s of latest)approx(grid.datum+shift+s.surfaceOffset,s.egm2008,.03);
+ approx(T.shadowFloor,shift+.5-.02);
+ for(const id of [143,849,1102,1110])approx(T.objectHeight(id,-80,-194),shift);
+ for(const [id,x,z] of [[1109,-192,-125],[96,152.4,-71.4],[154,-81.6,-29.4],[248,266,631]])assert.ok(T.objectHeight(id,x,z)-shift>3);
  assert.ok(T.objectHeight(248,266,631)-T.height(-23,-225)>4);
- for(const f of Y.CAMPUS.features.filter(f=>f.properties.kind==='water'))assert.equal(T.objectHeight(f.properties.pickId,...f.properties.centre),0);
- assert.equal(T.objectHeight(849,-50,-160),0);
+ for(const f of Y.CAMPUS.features.filter(f=>f.properties.kind==='water'&&f.properties.pickId!==252))assert.equal(T.objectHeight(f.properties.pickId,...f.properties.centre),0);
 });
 test('building slabs, independent roots and long sloping masonry preserve their individual supports',()=>{
  const geom={v:new Float32Array(Y.Geo.box().v)},rows=new Float32Array(56);
@@ -73,7 +78,8 @@ test('a road crossing the bell hill is split on the same surface used by walkers
  approx(area,62*44,.02);
 });
 test('temple landing covers the mapped promontory and graded stair treads are level and walkable',()=>{
- assert.ok(Y.SiteFabric.courtHeight(23,-99)>.6);assert.equal(Y.SiteFabric.courtHeight(23,-112),null);
+ approx(Y.SiteFabric.courtHeight(23,-99),T.objectHeight(site.court.id,23,-99)+site.court.surface);
+ assert.ok(Y.SiteFabric.courtHeight(23,-99)>(.5+T.objectHeight(252,23,-99))+.1);assert.equal(Y.SiteFabric.courtHeight(23,-112),null);
  const g=Y.SiteFabric.gradedSteps('site-steps-31',T.height);let count=0,lo=Infinity,hi=-Infinity;
  for(let i=0;i<g.v.length;i+=24){const a=g.v.slice(i,i+8),b=g.v.slice(i+8,i+16),h=g.v.slice(i+16,i+24);if(Math.abs(a[4])<.99)continue;
   approx(a[1],b[1]);approx(a[1],h[1]);approx(a[1],Y.SiteFabric.treadHeight((a[0]+b[0]+h[0])/3,(a[2]+b[2]+h[2])/3));

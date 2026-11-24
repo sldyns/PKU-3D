@@ -29,7 +29,7 @@ def verify(directory):
                     raise ValueError(f'Invalid photon ranges for {granule} segment {segment}')
                 photons = beam['heights']
                 confidence = photons['signal_conf_ph'][rows,0]
-                if sample['role'] == 'seasonal-water':
+                if sample['role'] in ('seasonal-water', 'winter-lake-check'):
                     confidence = np.maximum(confidence, photons['signal_conf_ph'][rows,4])
                 if np.any(photons['quality_ph'][rows] != 0) or np.any(confidence < survey['method']['minimumSignalConfidence']):
                     raise ValueError(f'Signal flags disagree for {granule} segment {segment}')
