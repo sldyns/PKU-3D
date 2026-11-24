@@ -558,7 +558,10 @@ function courtyardEntry(id){
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1])};
 }
 function syncLandmarkWalks(id){
- $('walk-stone').hidden=id!==195;
+ const stone=$('walk-stone');
+ stone.hidden=id!==195&&id!==45;
+ stone.textContent=id===45?'看门楣石刻':'看语录碑';
+ stone.setAttribute('aria-label',id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
  $('walk-here').textContent=id===195?'沿台阶下行':id===45?'从广场走近':'在附近步行';
 }
 function landmarkApproach(id,stone=false){
@@ -572,7 +575,12 @@ function landmarkApproach(id,stone=false){
  }else if(id===45&&Y.Hall45Entry){
   const {frame:f,sourceFrame:s}=Y.Hall45Entry,c=Math.cos(f.r),a=Math.sin(f.r);
   const world=(x,z)=>{x=(x-s.centre[0])*(f.w-.15)/s.w;z=(z-s.centre[1])*(f.d-.15)/s.d;return [f.centre[0]+c*x+a*z,f.centre[1]-a*x+c*z];};
-  p=world(12.6,76.2);q=world(11.2,30.1);pitch=.13;
+  if(stone){
+   p=world(0,50.8);q=world(0,30.849);
+   const stoneHeight=(Y.CampusTerrain?.objectHeight(45,...q)??0)+10.225*.99788;
+   const eyeHeight=(Y.CampusTerrain?.walkHeight(...p)??0)+.23+1.68;
+   pitch=Math.atan2(stoneHeight-eyeHeight,Math.hypot(p[0]-q[0],p[1]-q[1]));
+  }else{p=world(12.6,76.2);q=world(11.2,30.1);pitch=.13;}
  }else return null;
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch};
 }

@@ -63,6 +63,10 @@ The World Imagery record at the centre of the campus export identifies Vantor Vi
 
 On 23 October 2026 the campus services team led a walk from the Leo KoGuan Building past the south shore of Weiming Lake to the flower border at the west side gate. The photographs show low willow branches, a path curb and layered planting. The university identifies the route and leaves the individual camera positions unspecified. [University field account](https://news.pku.edu.cn/info/7921/3324241.htm)
 
+## Centennial Hall entrance carving
+
+Two oblique photographs from 2011 and 2012 resolve the hall name, centenary dates, scrolls and narrow outer band above the southeast doors. A December 2023 frontal photograph and the university's 1 November 2026 event photograph show the same arrangement. The carving's depth and shading strength are proportional fits. [Source photographs and adaptation licence](../DATA_LICENSE.md#centennial-hall-carved-stone) · [November 2026 university photograph](https://pkunews.pku.edu.cn/info/7921/3324781.htm)
+
 ## Science Building No. 3 east entrance
 
 The School of Earth and Space Sciences held its opening ceremony on the east forecourt on 4 November 2026. Frontal photographs show a recessed stone fascia above the three portals, a round emblem and gold lettering. Their proportions are fitted to the existing central clear span. The lettering uses Ma Shan Zheng as a typographic approximation. The inner emblem artwork remains unresolved. The red carpet belonged to the ceremony. June and August photographs taken before the ceremony show pale treads and a darker stone inset. The paving extent is fitted to the porch and mapped approach. [University photographs](https://news.pku.edu.cn/info/7921/3325621.htm) · [Ma Shan Zheng font](https://github.com/google/fonts/tree/main/ofl/mashanzheng) · [June entrance photographs](https://sess.pku.edu.cn/info/1033/31531.htm) · [August entrance photographs](https://sess.pku.edu.cn/info/1033/32161.htm)

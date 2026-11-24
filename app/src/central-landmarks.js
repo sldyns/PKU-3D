@@ -208,9 +208,16 @@ function emitHall(engine,root){
   box('centennial-tower-stone',side*(left+outer[1])/2,(lo+hi)/2,14.82,outer[1]-left,hi-lo,.44,'#dfd8c8',14);
   for(const [y,h] of [[hi+.27,.54],[lo-.18,.36]])box('centennial-tower-stone',side*(outer[0]+outer[1])/2,y,14.82,outer[1]-outer[0],h,.44,'#dfd8c8',14);
  }
- // Only the framing, recess and proportions of the relief are resolved by the sources.
- for(const x of [-4.84,4.84])box('centennial-plaque-frame',x,10.225,30.835,.18,3.28,.095,'#b4a793');
- for(const y of [8.66,11.79])box('centennial-plaque-frame',0,y,30.835,9.52,.15,.095,'#b4a793');
+ // The plain stone allowance and the narrow moulding surround the complete
+ // photographed field. The front is a separate lit face for the carved stone.
+ const surround=new G.Geometry(),profile=[[4.18,1.675,30.801],[4.00,1.62,30.827],[3.94,1.59,30.872],[3.87,1.57,30.849]];
+ const corners=([x,y,z])=>[[-x,10.225-y,z],[x,10.225-y,z],[x,10.225+y,z],[-x,10.225+y,z]];
+ for(let j=1;j<profile.length;j++){
+  const outer=corners(profile[j-1]),inner=corners(profile[j]);
+  for(let i=0;i<4;i++){const next=(i+1)%4;surround.quad(outer[i],outer[next],inner[next],inner[i]);}
+ }
+ add('centennial-plaque-frame',surround,frame,'#c9c2b6',21);
+ add('centennial-carved-stone',G.plane(),matrix(0,10.225,30.849,[7.74,3.14,1]),'#d1c9b9',59);
  // Rectangular and clipped-corner stone inlays around the polished central
  // platform. Split the faces at each band so the paving has no coplanar overlays.
  const surfaces=[new G.Geometry(),new G.Geometry()];
@@ -291,6 +298,12 @@ function emitHall(engine,root){
  }
 }
 function fitHall(key,source,geometry){
+ if(key==='hall45-band151-plaque'){
+  const data=new Float32Array(source);
+  if(data.length!==28||data[20]!==14||data[21]!==45)throw Error('Review the Centennial Hall plaque backing');
+  for(const k of [0,1,2])data[k]*=.836;
+  return {data,geometry,count:1,spatial:Y.Visibility.prepare(data,geometry)};
+ }
  if(key!=='hall45-entry-box')return null;
  const data=new Float32Array(source),wscale=(52-.15)/73;
  let matched=0;

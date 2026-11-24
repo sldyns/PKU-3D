@@ -910,7 +910,7 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
- if(key==='hall45-entry-box')return Y.CentralLandmarks?.fitHall(key,source,geometry);
+ if(key==='hall45-entry-box'||key==='hall45-band151-plaque')return Y.CentralLandmarks?.fitHall(key,source,geometry);
  if(hotelTreeParts.has(key))return gardenTrees(key,source);
  if(!['080-court-floor','008-court-grass-floor','080-garden-stairs-box','080-court-retaining-wall',
       '080-garden-pool','080-garden-pool-edge','080-garden-stones-sphereSmooth','studentcenter46-main-door-box','studentcenter195-main-door-bottom-box','studentcenter195-side-stairs-boundary-box'].includes(key))return null;

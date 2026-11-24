@@ -135,6 +135,7 @@ manifest = scene_manifest
 texture_data = {'materials': 'data:image/jpeg;base64,' + base64.b64encode((R / 'assets/materials-display.jpg').read_bytes()).decode(), 'atlas': 'data:image/png;base64,' + base64.b64encode((R / 'assets/runtime-v46/scene' / manifest['atlas']).read_bytes()).decode()}
 appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
                     'surfaceRelief': 'assets/appearance/surface-relief.webp',
+                    'centennialCarving': 'assets/appearance/centennial-carving.png',
                     'waveSlope': 'assets/appearance/wave-slope.png',
                     'mountainProfile': 'assets/appearance/beijing-horizon.png',
                     'campusShelter': 'assets/appearance/campus-shelter.png',

@@ -964,7 +964,7 @@ vec2 campusShelterAt(vec3 p,vec3 normal){
  float cover=smoothstep(1.25,4.,field.b*96.-p.y);
  return vec2(openSky,1.-cover);
 }
-uniform vec3 uZenith;uniform float uSkyCover;uniform highp sampler2D uSurfaceRelief;uniform mat4 uReflectionVP;
+uniform vec3 uZenith;uniform float uSkyCover;uniform highp sampler2D uSurfaceRelief;uniform highp sampler2D uCentennialCarving;uniform mat4 uReflectionVP;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // Equal-frequency foliage grain without four per-fragment sine evaluations.
@@ -1133,6 +1133,13 @@ void main(){
  if(mat==8.){base=texture(uAtlas,vUV).rgb;rough=.8;}
  if(mat>=48.&&mat<=53.&&abs(vId-1119.)<.1){base=texture(uScan1119,vec3(vUV,mat-48.)).rgb;rough=.8;}
  if(mat==54.&&abs(vId-124.)<.1){base=texture(uScan1119,vec3(vUV,6.)).rgb;rough=.8;}
+ if(mat==59.&&vId==45.&&textureSize(uCentennialCarving,0).x>1){
+  vec3 stone=texture(uCentennialCarving,vec2(vUV.x,1.-vUV.y)).rgb;
+  vec2 slope=(stone.rg*255.-128.)*(1.7/127.);
+  vec3 right=normalize(cross(vec3(0.,1.,0.),gn)),up=cross(gn,right);
+  n=normalize(gn+right*slope.x+up*slope.y);
+  base*=mix(.82,1.,stone.b);rough=.82;
+ }
  if(mat==9.){rough=.30;metal=.72;}
  if(mat==10.||mat==14.)rough=.62;
  if(mat==5.){
@@ -1810,7 +1817,7 @@ class Engine{
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}for(const page of this.geometryPages||[])if(!deleted208.has(page.buffer))g.deleteBuffer(page.buffer);
   this.geometryPages?.clear();this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
-  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
+  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
@@ -2267,7 +2274,7 @@ fenceInstancePool239(pass,cached=null){
    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(neutral));
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,key==='campusShelter'?g.CLAMP_TO_EDGE:g.REPEAT);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,key==='campusShelter'||key==='centennialCarving'?g.CLAMP_TO_EDGE:g.REPEAT);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,repeatT?g.REPEAT:g.CLAMP_TO_EDGE);
    const url='assets/appearance/'+filename;
    try{
@@ -2295,7 +2302,7 @@ fenceInstancePool239(pass,cached=null){
       g.generateMipmap(g.TEXTURE_2D);
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
      }
-     if(repeatT){
+     if(repeatT||key==='centennialCarving'){
       const ext=g.getExtension('EXT_texture_filter_anisotropic');
       if(ext)g.texParameterf(g.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
      }
@@ -2306,6 +2313,7 @@ fenceInstancePool239(pass,cached=null){
   };
   this.appearanceStatus={};
   const results=await Promise.allSettled([load('cloudField','cloud-field.webp',false),load('surfaceRelief','surface-relief.webp',true),
+   load('centennialCarving','centennial-carving.png',false,[128,128,255,255]),
    load('waveSlope','wave-slope.png',true,[128,128,128,128]),load('mountainProfile','beijing-horizon.png',false,[0,0,0,0]),
    load('campusShelter','campus-shelter.png',false,[255,255,0,255]),
    load('facadeEnvironment','facade-environment.png',false,[0,0,0,0]),
@@ -2364,6 +2372,7 @@ fenceInstancePool239(pass,cached=null){
    if(this.facadeEnvironment)this.sampler(p,'uFacadeEnvironment',11,this.facadeEnvironment,textureState,true);
    if(this.barkBroad)this.sampler(p,'uBarkBroad',13,this.barkBroad,textureState,true);
    if(this.barkWillow)this.sampler(p,'uBarkWillow',14,this.barkWillow,textureState,true);
+   this.sampler(p,'uCentennialCarving',15,this.centennialCarving||this.dummy,textureState,true);
   }
   this.uniform(p,'uShoreBounds',this.shoreBounds);
   this.uniform(p,'uShoreId',this.shoreId);

@@ -7,6 +7,16 @@ const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,
 const {frame,sourceFrame}=Y.Hall45Entry,root=Y.M.multiply(Y.M.transform([frame.centre[0],0,frame.centre[1]],[(frame.w-.15)/sourceFrame.w,1,(frame.d-.15)/sourceFrame.d],frame.r),Y.M.transform([0,0,-sourceFrame.centre[1]],[1,1,1],0));
 const rows=new Map();
 Y.CentralLandmarks.emit({add(key,g,m,c,meta){if(!rows.has(key))rows.set(key,[]);rows.get(key).push({g,m,meta});}},root);
+test('the Centennial inscription is one outward-facing relief inside its stone surround',()=>{
+ const [{g,m,meta}]=rows.get('centennial-carved-stone'),[{g:frameMesh}]=rows.get('centennial-plaque-frame');
+ const width=Math.hypot(m[0],m[1],m[2]),height=m[5];
+ assert.ok(width/height>1.70&&width/height<1.80);
+ assert.deepEqual(Array.from(meta.slice(0,2)),[59,45]);
+ assert.equal(g.v.length,6*8);assert.equal(frameMesh.v.length,12*6*8);
+ for(let i=0;i<g.v.length;i+=8){
+  assert.equal(g.v[i+5],1);assert.equal(g.v[i+6],g.v[i]+.5);assert.equal(g.v[i+7],g.v[i+1]+.5);
+ }
+});
 test('the photographed inscription has three body lines and a right-aligned signature facing the visitor',()=>{
  const {g,m,meta}=rows.get('new-sun-stele-inscription')[0],lines=[0,0,0,0];
  for(let i=0;i<ink.points.length;i+=2){
