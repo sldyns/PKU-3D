@@ -1312,7 +1312,7 @@ void main(){
  if(uIsolate<.5&&uExplode==0.&&vWorld.y<96.&&
     (mat==0.||mat==1.||mat==2.||mat==6.||mat==7.||mat==10.||mat==14.||mat==15.||
      (mat>=18.&&mat<=22.)||mat==24.||(mat==25.&&(uWeather==1.||uWeather==3.))||
-     mat==26.||mat==34.||mat==35.||mat==36.||mat==40.)){
+     mat==26.||mat==34.||mat==35.||mat==36.||mat==40.||mat==62.)){
   shelter=campusShelterAt(vWorld,gn);
  }
  if(uSeason>2.5&&(mat==2.||mat==7.))base=mix(base,vec3(.89,.93,.94),smoothstep(.10,.8,gn.y)*shelter.y);
@@ -1330,7 +1330,7 @@ void main(){
  if(mat==0.&&uSeason<=2.5)base*=mix(1.,.65,uDaylightShape);
  float ndl=max(0.,dot(n,uSun)),ndv=max(.001,dot(n,V)),sh=shadow(gn,ndl);vec3 H=normalize(V+uSun);float ndh=max(0.,dot(n,H)),hdv=max(0.,dot(H,V));
  float a=rough*rough,a2=a*a,den=ndh*ndh*(a2-1.)+1.;float D=a2/(PI*den*den+.0001);float k=(rough+1.)*(rough+1.)/8.;float G=ndv/(ndv*(1.-k)+k)*ndl/(ndl*(1.-k)+k);
- vec3 F=vec3(.04),spec=vec3(0.);if(mat==5.||mat==9.||mat==4.||mat==10.||mat==28.||mat==29.||mat==32.||mat==37.||mat==43.||mat==18.||mat==19.||mat==20.||mat==24.||mat==25.){float dielectric=mat==24.?.025:mat==18.?.030:(mat==19.||mat==25.)?.032:.04;F=fresnel(hdv,mix(vec3(dielectric),base,metal));spec=D*G*F/(4.*ndv*ndl+.001);}vec3 kd=(1.-F)*(1.-metal);
+ vec3 F=vec3(.04),spec=vec3(0.);if(mat==5.||mat==9.||mat==4.||mat==10.||mat==28.||mat==29.||mat==32.||mat==37.||mat==43.||mat==18.||mat==19.||mat==20.||mat==24.||mat==25.||mat==62.){float dielectric=mat==24.?.025:mat==18.?.030:(mat==19.||mat==25.)?.032:.04;F=fresnel(hdv,mix(vec3(dielectric),base,metal));spec=D*G*F/(4.*ndv*ndl+.001);}vec3 kd=(1.-F)*(1.-metal);
  float ao=mix(.78,1.,smoothstep(.0,6.,vWorld.y));vec3 amb=mix(uAmbientGround,uAmbientSky,clamp(n.y*.5+.5,0.,1.));vec3 sunCol=uSunColor;
  // Uniform sky is only the broad lobe; zenith sky and ground bounce face
  // different directions. This shades form without a screen-space contrast filter.

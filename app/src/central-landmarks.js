@@ -261,7 +261,7 @@ function emitStudent(engine){
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,id,0,0]);
  const box=(key,u,y,v,d,h,w,c,mat=24)=>add(key,cube,sunMatrix(u,y,v,[d,h,w]),c,mat);
  const {u,v,width,height,bottom}=plaque,mid=bottom+height/2;
- add('new-sun-stele-stone',stone,sunMatrix(u+.17,mid,v,[.30,height,width]),'#b7afa8',21);
+ add('new-sun-stele-stone',stone,sunMatrix(u+.17,mid,v,[.30,height,width]),'#b1a9a4',62);
  add('new-sun-stele-stone',stone,sunMatrix(u+.18,.205,v,[.48,.17,width+.26]),'#a39a90',21);
  add('new-sun-stele-inscription',inkGeometry(Y.NewSunInscription),sunMatrix(u+.323,mid,v,[1,1,1],Math.PI/2),'#963138',38);
  for(const s of sideBays)for(const side of [-1,1])for(const y of [6.97,8.53])
@@ -657,7 +657,7 @@ function emitHallFascia(engine,frame){
   for(let j=0;j<4;j++){const n=(j+1)%4;fittings.quad(outer[j],outer[n],centre[n],centre[j]);}
   insets.quad(...centre,[0,0,1]);
  }
- for(const [key,g,c,mat] of [['joint',trim,'#b4a79a',24],['stone',panels,'#d6c8b9',14],['pendants',fittings,'#9d9283',21],['insets',insets,'#bcae97',21]])
+ for(const [key,g,c,mat] of [['joint',trim,'#b4a79a',24],['stone',panels,'#cdc1b6',62],['pendants',fittings,'#9d9283',21],['insets',insets,'#bcae97',21]])
   engine.add('centennial-fascia-'+key,g,frame,c,[mat,45,0,0]);
 }
 
@@ -718,7 +718,7 @@ function emitHall(engine,root){
   cheeks.quad([x-width/2,sill,glassFace],[x+width/2,sill,glassFace],
    [x+width/2,sill,back],[x-width/2,sill,back],[0,-1,0]);
  }
- add('centennial-upper-pier-returns',cheeks,frame,'#d2c8b9',14);
+ add('centennial-upper-pier-returns',cheeks,frame,'#c9beb2',62);
  // The raised entrance landing continues beneath the paired stone piers.
  // Its paving stays level between the outside treads and the glazed threshold.
  const porch=new G.Geometry(),porchCorners=[[-32.65,25.79],[-32.65,30.10],[32.65,30.10],[32.65,25.79]];
@@ -957,6 +957,7 @@ function fitHall(key,source,geometry){
     data[written+12+k]+=source[i+k]*shift/.44+source[i+8+k]*dz;
     data[written+k]*=hallPiers.width/.44;data[written+8+k]*=depth/.70;
    }
+   data[written+20]=62;data.set(M.color('#d1c6ba'),written+16);
    piers++;
   }
   if(hall&&close(width,70)&&mat===14&&close(source[i+5],3.1*.99788)){

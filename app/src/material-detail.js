@@ -26,6 +26,22 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
  }
 }
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+ if(mat==62.){
+  // Three unlettered patches in the university tablet photo retain a
+  // correlated neighbour at 6 mm and little correlation by 25 mm. Rotate the
+  // two mineral fields independently. Integrate out subpixel grains at distance.
+  float footprint=max(length(dFdx(st)),length(dFdy(st)));
+  float coarse=1.-smoothstep(.004,.019,footprint),fine=1.-smoothstep(.0018,.008,footprint);
+  float grain=0.;
+  if(coarse>0.){
+   vec2 p=mat2(.9703,.2419,-.2419,.9703)*st*69.;
+   float value=leafNoise(p)-.5;
+   grain=(value-.70*(value*value-.041))*coarse;
+   if(fine>0.)grain+=.46*(leafNoise(mat2(.69,-.724,.724,.69)*st*136.)-.5)*fine;
+  }
+  base*=1.+(vId==195.?.32:.19)*grain;
+  rough=clamp(.76-.10*grain,.65,.85);
+ }
  if(mat==61.){
   // Metric decking. Filter the narrow board joints and longitudinal fibres
   // separately so that they disappear smoothly as the camera pulls back.

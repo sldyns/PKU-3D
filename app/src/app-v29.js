@@ -564,7 +564,7 @@ function syncLandmarkWalks(id){
  stone.setAttribute('aria-label',id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
  $('walk-south').hidden=id!==195;
  const primary=$('walk-here');
- primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===1109?'到钟亭台边':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===1103?'到湖石前':id===1109?'到钟亭台边':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
  primary.setAttribute('aria-label',id===195?'从新太阳北侧台阶下行':primary.textContent);
 }
 function landmarkApproach(id,stone=false,south=false){
@@ -582,6 +582,10 @@ function landmarkApproach(id,stone=false,south=false){
    const first=Math.atan2(eye+drop/s.steps,setback+s.tread),last=Math.atan2(eye+drop,setback+Math.abs(n.end-n.start));
    pitch=-(first+last)/2;
   }
+ }else if(id===1103){
+  const [x,z]=by.get(id).properties.centre;
+  // On the paved west bank, the tower appears just left of the inscribed face.
+  p=[x-5.8,z-2.02];q=[x,z];pitch=.055;
  }else if(id===1109){
   const f=D.features.find(f=>f.properties.pickId===id),[cx,cz]=f.properties.centre;
   p=[cx,cz+12.2];q=[cx,cz];pitch=.21;
@@ -764,7 +768,7 @@ async function init(recover=false){finishPanelOffset();
    }else if(params.has('place')&&by.has(Number(params.get('place')))){
     const id=Number(params.get('place')),walk=params.get('walk');
     select(id,true);finishPanelOffset();
-    const visits={195:['stairs','south-stairs','inscription','court'],45:['plaza','carving'],92:['courtyard']};
+    const visits={195:['stairs','south-stairs','inscription','court'],45:['plaza','carving'],92:['courtyard'],1103:['shore']};
     if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));
    }
   }

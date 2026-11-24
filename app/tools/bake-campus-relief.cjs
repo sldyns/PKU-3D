@@ -132,6 +132,26 @@ function walkVertex(mesh,p){
  if(index===undefined){index=mesh.points.length/3;mesh.vertices.set(key,index);mesh.points.push(...xyz);}
  return index;
 }
+// A first step only needs the current district's floors. Triangle coordinates
+// and their order within each crossing, paved area and courtyard stay exact.
+function tileWalkways(source){
+ const tileSize=32,tiles=new Map(),courtIds=Array.from(source.courts.keys());
+ const streams=[['crossings',source.crossings],['paving',source.paving],...source.courts];
+ for(const [kind,indices] of streams)for(let i=0;i<indices.length;i+=3){
+  const corners=indices.slice(i,i+3).map(j=>source.points.slice(j*3,j*3+3));
+  const xs=corners.map(v=>Math.floor(v[0]/tileSize)),zs=corners.map(v=>Math.floor(v[2]/tileSize));
+  for(let z=Math.min(...zs);z<=Math.max(...zs);z++)for(let x=Math.min(...xs);x<=Math.max(...xs);x++){
+   const key=x+65536*z;
+   let tile=tiles.get(key);
+   if(!tile){tile={points:[],vertices:new Map(),crossings:[],paving:[],courts:new Map()};tiles.set(key,tile);}
+   if(typeof kind==='number'&&!tile.courts.has(kind))tile.courts.set(kind,[]);
+   const faces=typeof kind==='number'?tile.courts.get(kind):tile[kind];
+   for(const q of corners)faces.push(walkVertex(tile,q));
+  }
+ }
+ return {version:2,tileSize,courtIds,indexCount:streams.reduce((count,[,s])=>count+s.length,0),
+  tiles:Array.from(tiles,([key,tile])=>[key,packWalkways(tile)])};
+}
 // The same cube occurs in thresholds, transoms, glass and stair treads. Only
 // the load-bearing instances contribute floors; other faces can obstruct a body.
 function museumSurface(key,rows,i){
@@ -151,7 +171,7 @@ function courtyardPart(key,owner,rows,i){
   if(key==='hall45-entry-box'){
    const width=Math.hypot(rows[i],rows[i+2])/((52-.15)/73),mat=rows[i+20];
    if(mat===10&&Math.abs(width-69)<.02&&rows[i+5]<.70)return 'solid';
-   if((mat===10&&(Math.abs(width-.84)<.01||Math.abs(width-.44)<.01)&&rows[i+5]>10)||(mat===5&&Math.abs(width-67)<.02))return 'wall';
+   if(((mat===10||mat===62)&&(Math.abs(width-.84)<.01||Math.abs(width-.44)<.01)&&rows[i+5]>10)||(mat===5&&Math.abs(width-67)<.02))return 'wall';
   }
  }
  if(owner===92&&key.startsWith('teaching-court-')){
@@ -196,11 +216,11 @@ function isCourtSlab(rows,i){
 function collectWalkways(key,geometry,rows){
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
- const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
+ const paving=key.startsWith('heritage31-stone-paving307-')||/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  const field=/^sport-(?:49|50|177|198|248|287|288|289|488|759|768)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
- const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt';
+ const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const pavilionDeck=key==='bell-plinth-deck';
  const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
@@ -358,7 +378,7 @@ const regions=[...wallRegions].map(([owner,region])=>{
  return {owner,bounds,mesh:packWalkways(region)};
 });
 const obstacles={version:2,regions,indexCount:regions.reduce((n,r)=>n+r.mesh.indexCount,0)};
-const walkIndex=JSON.stringify({...packWalkways(walkways),obstacles});
+const walkIndex=JSON.stringify({...tileWalkways(walkways),obstacles});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
 const patch={parent:manifest.sourceHash,hash:inputHash,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};

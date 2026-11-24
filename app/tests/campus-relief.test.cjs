@@ -153,9 +153,27 @@ test('the scene catalogue retains every primary and quality mesh while excluding
  const q=T.liveMeshes({meshes:['low','retired','medium','full'],buckets:b});
  assert.deepEqual(Array.from(q.meshes),['low','medium','full']);assert.deepEqual(Array.from(q.buckets[0].lods),[1,0]);assert.equal(q.buckets[1].mesh,2);assert.equal(b[0].mesh,3);
 });
+const overlappingWalkFloors='gICAgAyAgID8A4CAgIAMAACAgICADICAgIAMAICAgIAMgICAgAyAgID8BwAAAICAgIAMgICAgAwAgICAgAwAAgICAgI=';
+test('walking decodes only visited floor tiles and retains local court and bridge ranges',()=>{
+ const packed=overlappingWalkFloors;
+ let local=0,distant=0;
+ const mesh={version:1,vertices:6,crossingEnd:3,indexCount:6,courts:[[195,3,6]],get payload(){local++;return packed;}};
+ const remote={version:1,vertices:0,crossingEnd:0,indexCount:0,get payload(){distant++;return '';}};
+ T.registerDecks({version:2,tileSize:32,courtIds:[195],tiles:[[-65537,mesh],[2,remote]]});
+ assert.ok(T.hasCourt(195));assert.equal(T.courtFloor(195,33,1),null);
+ assert.equal(local+distant,0);
+ assert.equal(T.walkFloor(-1.5,-1.5,true),1);
+ assert.equal(T.courtFloor(195,-1.5,-1.5),2);
+ assert.equal(T.courtFloor(195,-1.5,-1.5,1.5),null);
+ assert.equal(T.walkFloor(-1.5,-1.5),1);
+ assert.equal(local,1);assert.equal(distant,0);
+ assert.equal(T.walkFloor(64,1),null);assert.equal(distant,1);
+ T.registerDecks([]);assert.equal(T.hasCourt(195),false);assert.equal(T.walkFloor(-1.5,-1.5),null);
+});
+
 test('a quay or path above a crossing cannot open the channel to a walker',()=>{
  // Two overlapping triangles in a negative-coordinate cell at elevations 1 and 2.
- const payload='gICAgAyAgID8A4CAgIAMAACAgICADICAgIAMAICAgIAMgICAgAyAgID8BwAAAICAgIAMgICAgAwAgICAgAwAAgICAgI=';
+ const payload=overlappingWalkFloors;
  T.registerDecks({version:1,vertices:6,crossingEnd:3,indexCount:6,payload});
  assert.equal(T.walkFloor(-1.5,-1.5),2);
  assert.equal(T.walkFloor(-1.5,-1.5,true),1);

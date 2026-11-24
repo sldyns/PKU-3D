@@ -67,13 +67,23 @@ The World Imagery record at the centre of the campus export identifies Vantor Vi
 
 On 23 October 2026 the campus services team led a walk from the Leo KoGuan Building past the south shore of Weiming Lake to the flower border at the west side gate. The photographs show low willow branches, a path curb and layered planting. The university identifies the route and leaves the individual camera positions unspecified. [University field account](https://news.pku.edu.cn/info/7921/3324241.htm)
 
+## New Sun Student Center tablet and east entrance
+
+The university's photograph of 7 June 2025 records the three lines of Mao Zedong's inscription and the signature at lower right. Pigment boundaries on the rectified stone supply the stroke outlines and counters. Three unlettered patches supply the distribution of the dark and light grain. The model width of 4.12 m sets the approximate texture scale. The university's east entrance photograph locates the bridge and lower doors, and a campus guide describes descending the outdoor stairs to the bookstore. The two flights, their 18 steps and their 2.87 m drop are photographic fits. [University tablet photograph](https://www.bjnews.com.cn/detail/174926315819294.html) · [University east entrance photograph](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [Bookstore route](https://www.sis.pku.edu.cn/docs/20200429125501418760.pdf)
+
 ## Centennial Hall entrance carving
 
 Two oblique photographs from 2011 and 2012 resolve the hall name, centenary dates, scrolls and narrow outer band above the southeast doors. A December 2023 frontal photograph and the university's 1 November 2026 event photograph show the same arrangement. The carving's depth and shading strength are proportional fits. [Source photographs and adaptation licence](../DATA_LICENSE.md#centennial-hall-carved-stone) · [November 2026 university photograph](https://pkunews.pku.edu.cn/info/7921/3324781.htm)
 
+The university's Education Foundation identifies granite cladding on the exterior. Its photograph and the designers' view support the pale warm-grey paired piers and stone fascia at the entrance. Their grain is a material fit. [University Education Foundation](https://www.pkuef.org/info/1034/4383.htm) · [Designers' project record](https://www.cctc.cn/szgc/ywzx/glgc/2022/74046.shtml)
+
 ## Science Building No. 3 east entrance
 
 The School of Earth and Space Sciences held its opening ceremony on the east forecourt on 4 November 2026. Frontal photographs show a recessed stone fascia above the three portals, a round emblem and gold lettering. Their proportions are fitted to the existing central clear span. The lettering uses Ma Shan Zheng as a typographic approximation. The inner emblem artwork remains unresolved. The red carpet belonged to the ceremony. June and August photographs taken before the ceremony show pale treads and a darker stone inset. The paving extent is fitted to the porch and mapped approach. [University photographs](https://news.pku.edu.cn/info/7921/3325621.htm) · [Ma Shan Zheng font](https://github.com/google/fonts/tree/main/ofl/mashanzheng) · [June entrance photographs](https://sess.pku.edu.cn/info/1033/31531.htm) · [August entrance photographs](https://sess.pku.edu.cn/info/1033/32161.htm)
+
+## Weiming Stone on the west bank
+
+Photograph 11 from the 16 November 2026 walk records the inscribed face, its sloping left shoulder, a small mark beside the three larger characters and willow branches hanging over the camera. The alumni association photograph shows the same face from another direction and irregular paving at the water. The model fits the visible outline and pigment. The small mark remains unidentified. The rear depth, groove depths and individual slabs along the mapped shoreline are approximate. The willow uses the site's existing representative tree and canopy-height estimate. [November 2026 walk](https://www.meipian.cn/5r2oek9x) · [Alumni association photograph](https://www.pku.org.cn/info/1210/5013.htm) · [Mapped stone](https://www.openstreetmap.org/node/10060807295)
 
 ## Western Style Flat Bridge, north side of the lake island
 

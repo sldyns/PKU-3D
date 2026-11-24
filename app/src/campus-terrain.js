@@ -1,7 +1,7 @@
 /* One piecewise-planar metre surface for prepared meshes, walking and inspection. */
 (function(Y){'use strict';
-const fineWalkBins=new Map(),fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
-let nodes=[],faces=[],limits,epoch=0,groundFaces={},pendingWalkways=null,walkMesh=null,courtRanges=new Map(),legacyWalls=null;
+const fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
+let nodes=[],faces=[],limits,epoch=0,groundFaces={},floorTiles=null,walkTileSize=0,singleFloor=null,knownCourts=new Set(),legacyWalls=null;
 let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null;
 function configure(spec,flat={}){
  sampleX=sampleZ=NaN;sampleFaces=fullCell=null;
@@ -87,7 +87,16 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach)$)/.test(key);}
 function registerDecks(surfaceMesh){
- walkBins.clear();fineWalkBins.clear();fineWallBins.clear();wallBins.clear();wallRegions.clear();courtRanges.clear();walkMesh=null;pendingWalkways=surfaceMesh;
+ fineWallBins.clear();wallBins.clear();wallRegions.clear();
+ floorTiles=null;singleFloor=null;knownCourts=new Set();
+ if(surfaceMesh?.version===2){
+  const {tileSize,tiles,courtIds}=surfaceMesh;
+  if(!Number.isSafeInteger(tileSize)||tileSize<walkBinSize||tileSize%walkBinSize)throw Error('Invalid campus walk tile size');
+  walkTileSize=tileSize;floorTiles=new Map(tiles);knownCourts=new Set(courtIds);
+ }else if(surfaceMesh){
+  singleFloor={source:surfaceMesh};
+  knownCourts=new Set((surfaceMesh.courts||[]).map(row=>row[0]));
+ }
  const walls=surfaceMesh?.obstacles;legacyWalls=walls?.version===2?null:walls;
  if(walls?.version===2)for(const r of walls.regions){
   const entry={mesh:r.mesh};
@@ -132,32 +141,43 @@ function indexWalls(mesh){
   cells(box,key=>{let bin=wallBins.get(key);if(!bin)wallBins.set(key,bin=[]);bin.push(tri);},walkBinSize);
  }
 }
-function indexWalkways(){
- walkMesh=unpackWalkways(pendingWalkways);
- let end=walkMesh.indices.length;
- for(const [id,a,b] of [...pendingWalkways.courts||[]].reverse()){
-  if(!Number.isInteger(id)||courtRanges.has(id)||!Number.isSafeInteger(a)||a%3||a<walkMesh.crossingEnd||a>=b||b!==end)throw Error('Invalid courtyard walk range');
+function indexWalkways(source){
+ const mesh=unpackWalkways(source),courtRanges=new Map(),walkBins=new Map();
+ let end=mesh.indices.length;
+ for(const [id,a,b] of [...source.courts||[]].reverse()){
+  if(!Number.isInteger(id)||courtRanges.has(id)||!Number.isSafeInteger(a)||a%3||a<mesh.crossingEnd||a>=b||b!==end)throw Error('Invalid courtyard walk range');
   courtRanges.set(id,[a,b]);end=a;
  }
- walkMesh.pavingEnd=end;pendingWalkways=null;
- const {p,indices}=walkMesh;
+ mesh.pavingEnd=end;
+ const {p,indices}=mesh;
  for(let i=0;i<indices.length;i+=3){
   const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
   const bounds=[Math.min(p[a],p[b],p[c]),Math.min(p[a+2],p[b+2],p[c+2]),
    Math.max(p[a],p[b],p[c]),Math.max(p[a+2],p[b+2],p[c+2])];
   cells(bounds,key=>{let bin=walkBins.get(key);if(!bin)walkBins.set(key,bin=[]);bin.push(i);},walkBinSize);
  }
+ return {...mesh,courts:courtRanges,bins:walkBins,fine:new Map()};
+}
+function floorRegion(x,z){
+ if(!floorTiles){
+  if(singleFloor?.source)singleFloor=indexWalkways(singleFloor.source);
+  return singleFloor;
+ }
+ const key=Math.floor(x/walkTileSize)+65536*Math.floor(z/walkTileSize);
+ let region=floorTiles.get(key);
+ if(region&&!region.bins){region=indexWalkways(region);floorTiles.set(key,region);}
+ return region;
 }
 // Dense rock and stair meshes can put hundreds of triangles in one 4 m cell.
 // Refine only visited dense cells, preserving the original triangle order.
-function floorCandidates(x,z){
+function floorCandidates(mesh,x,z){
  const ix=Math.floor(x/walkBinSize),iz=Math.floor(z/walkBinSize),key=ix+65536*iz;
- const coarse=walkBins.get(key);
+ const coarse=mesh.bins.get(key);
  if(!coarse||coarse.length<48)return coarse;
- let fine=fineWalkBins.get(key);
+ let fine=mesh.fine.get(key);
  if(!fine){
   fine=Array.from({length:16},()=>[]);
-  const {p,indices}=walkMesh,ox=ix*walkBinSize,oz=iz*walkBinSize;
+  const {p,indices}=mesh,ox=ix*walkBinSize,oz=iz*walkBinSize;
   for(const i of coarse){
    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
    // Include the same barycentric tolerance used by walkFloor at child edges.
@@ -167,14 +187,14 @@ function floorCandidates(x,z){
    const z0=Math.max(0,Math.floor(Math.min(p[a+2],p[b+2],p[c+2])-oz-ez)),z1=Math.min(3,Math.floor(Math.max(p[a+2],p[b+2],p[c+2])-oz+ez));
    for(let v=z0;v<=z1;v++)for(let u=x0;u<=x1;u++)fine[v*4+u].push(i);
   }
-  fineWalkBins.set(key,fine);
+  mesh.fine.set(key,fine);
  }
  return fine[(Math.floor(z)-iz*walkBinSize)*4+Math.floor(x)-ix*walkBinSize];
 }
-function floorInRange(x,z,start,end,ceiling){
- const group=floorCandidates(x,z);
+function floorInRange(mesh,x,z,start,end,ceiling){
+ const group=floorCandidates(mesh,x,z);
  if(!group)return null;
- const {p,indices}=walkMesh;
+ const {p,indices}=mesh;
  let best=null;
  for(const i of group){
   if(i<start)continue;if(i>=end)break;
@@ -190,15 +210,17 @@ function floorInRange(x,z,start,end,ceiling){
  return best;
 }
 function walkFloor(x,z,crossingOnly=false,ceiling=Infinity){
- if(pendingWalkways)indexWalkways();
- return walkMesh?floorInRange(x,z,0,crossingOnly?walkMesh.crossingEnd:walkMesh.pavingEnd,ceiling):null;
+ const mesh=floorRegion(x,z);
+ return mesh?floorInRange(mesh,x,z,0,crossingOnly?mesh.crossingEnd:mesh.pavingEnd,ceiling):null;
 }
-function hasCourt(id){if(pendingWalkways)indexWalkways();return courtRanges.has(id);}
+function hasCourt(id){return knownCourts.has(id);}
 function courtFloor(id,x,z,ceiling=Infinity){
  if(!hasCourt(id))return null;
- const water=courtRanges.get(-id);
- if(water&&floorInRange(x,z,water[0],water[1],Infinity)!==null)return null;
- const [start,end]=courtRanges.get(id);return floorInRange(x,z,start,end,ceiling);
+ const mesh=floorRegion(x,z),area=mesh?.courts.get(id);
+ if(!area)return null;
+ const water=mesh.courts.get(-id);
+ if(water&&floorInRange(mesh,x,z,water[0],water[1],Infinity)!==null)return null;
+ return floorInRange(mesh,x,z,area[0],area[1],ceiling);
 }
 function hasWalkWalls(x,z){
  const key=Math.floor(x/walkBinSize)+65536*Math.floor(z/walkBinSize);
@@ -260,7 +282,7 @@ function wallHits(x,z,low,high,radius){
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key==='sport-177'||key==='teaching-court-upper-lawn'||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals in every
 // render pass. These two authored surfaces have UV seams on individual triangles.

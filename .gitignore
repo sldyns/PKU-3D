@@ -60,6 +60,8 @@ node_modules/
 !/app/tools/atlas-input879.cjs
 !/app/tools/build-appearance.py
 !/app/tools/bake-centennial-carving.py
+!/app/tools/bake-new-sun-inscription.py
+!/app/tools/bake-weiming-stone.py
 !/app/tools/verify-campus-laser.py
 !/app/tools/build-campus-horizon.py
 !/app/tools/bake-campus-shelter.cjs
@@ -255,6 +257,7 @@ node_modules/
 
 !/app/data/museum-inscription-strokes.json
 !/app/data/new-sun-inscription.json
+!/app/data/weiming-stone-face.json
 !/app/data/new-sun-west-profile.json
 !/app/tests/central-landmarks.test.cjs
 

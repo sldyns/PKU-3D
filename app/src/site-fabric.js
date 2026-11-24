@@ -929,7 +929,114 @@ function gardenTrees(key,source){
  const src=gardenTreeGeometry[part],typed=g=>({v:new Float32Array(g.v)}),geometry=typed(src);
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
+// Fitted to the recorded west-bank stone and the mapped straight bank segment.
+// Axes are along the water and back onto dry ground. Each slab uses the same
+// campus grade as the sand in its joints and the walker's feet.
+let shorePaving;
+function stoneApron(){
+ if(shorePaving)return shorePaving;
+ const lake=Y.CAMPUS.features.find(f=>f.properties.pickId===252).geometry.coordinates[0];
+ const marker=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties.centre;
+ let distance=Infinity,a,b;
+ for(let j=1;j<lake.length;j++){
+  const d=Y.Footprints.distSegment(marker,lake[j-1],lake[j]);
+  if(d<distance){distance=d;a=lake[j-1];b=lake[j];}
+ }
+ if(a[0]>b[0])[a,b]=[b,a];
+ const len=Math.hypot(b[0]-a[0],b[1]-a[1]),tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len;
+ const xyz=([u,v],y)=>[marker[0]+tx*u-tz*(v-distance),y,marker[1]+tz*u+tx*(v-distance)];
+ const outline=[[-8.28,1.03],[-5.7,.78],[-2.9,.57],[-1.0,.70],[1.3,.38],[3.24,.73],[5.9,.47],[7.03,1.14],[6.8,2.37],[5.0,3.55],[2.1,4.56],[.42,6.13],[-1.63,6.22],[-3.8,4.85],[-5.89,3.82],[-8.18,3.21],[-8.65,2.07]];
+ const bed=new G.Geometry(),slabs=Array.from({length:6},()=>new G.Geometry()),rng=M.rng(11031116);
+ const ring=[...outline,outline[0]];
+ for(const t of Y.Footprints.capTriangles([ring])){
+  const world=t.map(p=>xyz(p,.138));if(M.cross(M.sub(world[1],world[0]),M.sub(world[2],world[0]))[1]<0)world.reverse();
+  bed.tri(...world);
+ }
+ // Clip each joint at its neighbours' bisectors; the same clipped polygons
+ // tile the shore. Small opposing setbacks expose sand between the stones.
+ const seeds=[];
+ for(let v=-.4;v<7.2;v+=.83)for(let u=-9.4;u<8.4;u+=1.19)
+  seeds.push([u+(rng()-.5)*.77+(Math.round(v/.83)%2)*.34,v+(rng()-.5)*.56]);
+ function clip(poly,nx,nz,h){
+  const result=[];let a=poly.at(-1),da=a[0]*nx+a[1]*nz-h;
+  for(const b of poly){const db=b[0]*nx+b[1]*nz-h;
+   if((da<0)!==(db<0)){const t=da/(da-db);result.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}
+   if(db<=0)result.push(b);a=b;da=db;
+  }
+  return result;
+ }
+ for(const [i,p] of seeds.entries()){
+  let poly=outline;
+  for(const q of seeds){
+   const du=q[0]-p[0],dv=q[1]-p[1],d=Math.hypot(du,dv);
+   if(!d||d>3.4)continue;
+   poly=clip(poly,du,dv,(q[0]*q[0]+q[1]*q[1]-p[0]*p[0]-p[1]*p[1])/2-.020*d);
+   if(poly.length<3)break;
+  }
+  if(poly.length<3)continue;
+  const g=slabs[i%6],top=.156+rng()*.019,slope=(rng()-.5)*.014;
+  const face=poly.map(q=>xyz(q,top+slope*(q[0]-p[0])));
+  for(let j=1;j+1<face.length;j++)g.tri(face[0],face[j+1],face[j]);
+  for(let j=0;j<face.length;j++){
+   const k=(j+1)%face.length;g.quad(face[k],xyz(poly[k],.134),xyz(poly[j],.134),face[j]);
+  }
+ }
+ // Broken, shallow ledges between the paved turnout and the water. Rock
+ // shoulders overlap the landward ends; their wet toes disappear below grade.
+ const ledges=[[-5.9,.08,1.18,.64,.26],[-4.55,.51,.78,.48,.25],[-2.74,.07,1.28,.72,.31],
+  [-1.27,.48,.69,.47,.22],[.42,.02,1.34,.72,.33],[1.96,.42,.79,.53,.27],
+  [3.66,-.05,1.19,.68,.29],[5.18,.40,.90,.54,.26],[6.38,.08,.72,.58,.22]];
+ for(const [i,[u,v,r,t,h]] of ledges.entries()){
+  const g=slabs[(i+4)%6],outline=[],count=8+i%3,angle=rng()*.6;
+  for(let j=0;j<count;j++){
+   const a=angle+2*Math.PI*j/count,shape=.77+.27*rng();
+   outline.push([Math.cos(a)*r*shape,Math.sin(a)*t*shape]);
+  }
+  const ring=(scale,y,shift)=>outline.map(([x,z])=>xyz([u+scale*x+shift,v+scale*z],y+z*.094+rng()*.027));
+  const toe=ring(.97,-.14,.04),shoulder=ring(1,.073,0),cap=ring(.77,h,-.08);
+  for(let j=0;j<count;j++){const k=(j+1)%count;
+   g.quad(toe[j],shoulder[j],shoulder[k],toe[k]);g.quad(shoulder[j],cap[j],cap[k],shoulder[k]);
+   g.tri(xyz([u-.13,v+.06],h+.035),cap[k],cap[j]);
+  }
+ }
+ return shorePaving={bed,slabs};
+}
+
+// November photographs resolve this face and the small inscription to its left.
+function stoneFacets(name){
+ const data=Y.WeimingStoneFace,mesh=new G.Geometry(),coords=data.points,scale=data.unitsPerMetre;
+ const p=i=>[coords[3*i]/scale,coords[3*i+1]/scale,coords[3*i+2]/scale],indices=data[name];
+ for(let j=0;j<indices.length;j+=3){
+  const a=p(indices[j]),b=p(indices[j+1]),c=p(indices[j+2]);
+  mesh.tri(a,b,c,[a.slice(0,2),b.slice(0,2),c.slice(0,2)]);
+ }
+ return mesh;
+}
 function fitCourtyard(key,source,geometry){
+ if(key.startsWith('heritage31-stone-paving307-')&&Y.WeimingStoneFace){
+  const index=Number(key.slice(key.lastIndexOf('-')+1)),g=stoneApron().slabs[index];
+  if(!g?.v.length||source.length!==28||source[21]!==1103)throw Error('Review the lake marker paving');
+  const mesh={v:new Float32Array(g.v)},data=new Float32Array(source);
+  data.set(M.identity());data.set(M.color(['#b8afa5','#afaba3','#b1a9a0','#bcb1a4','#a3a39d','#b5b2a8'][index]),16);
+  data[20]=24;
+  return {geometry:mesh,data,count:1,spatial:Y.Visibility.prepare(data,mesh)};
+ }
+ if(Y.WeimingStoneFace&&key==='plane'){
+  const kept=[];
+  for(let i=0;i<source.length;i+=28){
+   if(source[i+21]===1103&&source[i+20]===8)continue;
+   kept.push(...source.subarray(i,i+28));
+  }
+  if(kept.length!==source.length-84)throw Error('Review the three former Weiming Stone labels');
+  const data=new Float32Array(kept);
+  return {geometry,data,count:data.length/28,spatial:Y.Visibility.prepare(data,geometry)};
+ }
+ if(Y.WeimingStoneFace&&key==='heritage31-inscription-rock307'){
+  if(source.length!==28||source[21]!==1103)throw Error('Review the Weiming Stone site frame');
+  const mesh={v:new Float32Array(stoneFacets('body').v)},data=new Float32Array(source);
+  data.set(M.color('#656961'),16);
+  return {geometry:mesh,data,count:1,spatial:Y.Visibility.prepare(data,mesh)};
+ }
  if(Y.NewSunCourt?.sourceKeys.has(key))return Y.NewSunCourt.fit(key,source,geometry);
  if(Y.HallStageRoof&&key===Y.HallStageRoof.roofKey)return Y.HallStageRoof.fitField(source,geometry);
  if(Y.BellPavilion?.sourceKeys.has(key))return Y.BellPavilion.fit(key,source,geometry);
@@ -1153,6 +1260,13 @@ function emitWusiFrontage(engine,trees){
 function emit(engine,trees,fences,hallFrame){
  if(!data)return;
  emitLakeHeritage(engine);
+ if(Y.WeimingStoneFace){
+  const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;
+  const frame=M.transform([centre[0],.06,centre[1]],[1,1,1],rotation);
+  engine.add('site-walk-weiming-stone-joints',stoneApron().bed,M.identity(),'#9d927e',[22,pickId,0,0]);
+  for(const [name,colour] of [['ink','#c02d39'],['seal','#8b4543']])
+   engine.add('weiming-stone-'+name,stoneFacets(name),frame,colour,[38,pickId,0,0]);
+ }
  emitIslandBridge(engine);
  emitIslandPath(engine);
  emitIslandBough(engine,trees.find(t=>t.id===islandBankTree.id));

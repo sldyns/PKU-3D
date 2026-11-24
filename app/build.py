@@ -219,7 +219,8 @@ for file in scripts:
         # only if the source builder reconstructs the campus.
         for key, file_name in [('Science3EastLettering', 'science3-east-lettering.json'),
                                ('MuseumInscriptionStrokes', 'museum-inscription-strokes.json'),
-                               ('NewSunInscription', 'new-sun-inscription.json')]:
+                               ('NewSunInscription', 'new-sun-inscription.json'),
+                               ('WeimingStoneFace', 'weiming-stone-face.json')]:
             letters = 'YY.' + key + '=' + (R / 'data' / file_name).read_text().strip() + ';'
             name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
             (destination / name).write_text(letters)
