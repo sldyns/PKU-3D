@@ -236,11 +236,14 @@ node_modules/
 !/app/data/campus-relief.json
 !/app/data/terrain-ground-faces.json
 !/app/tools/bake-campus-relief.cjs
+!/app/tools/tree-root-support.cjs
 !/app/tools/derive-campus-relief.py
 !/app/tools/derive-ground-faces.py
 !/app/tests/campus-relief.test.cjs
 !/app/tools/bake-canopy-coverage.py
 !/app/assets/appearance/canopy-coverage.png
+!/app/assets/appearance/bark-broad.webp
+!/app/assets/appearance/bark-willow.webp
 !/app/tools/bake-instance-columns.cjs
 !/app/data/science3-east-lettering.json
 !/app/tools/bake-entrance-lettering.py

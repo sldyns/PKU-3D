@@ -5,6 +5,7 @@
 | Software and original documentation | [MIT](../LICENSE) |
 | OSM-derived geographic database and project database modifications | [ODbL 1.0](../DATA_LICENSE.md), with © OpenStreetMap contributors attribution |
 | Procedural surface textures and original interface graphics | MIT, to the extent of the contributors' rights |
+| Photographic bark textures | Poly Haven CC0. Rob Tuytel created Bark Brown 01. Dimitrios Savva photographed Bark Willow and Dario Barresi processed it. [Bark Brown 01](https://polyhaven.com/a/bark_brown_01) · [Bark Willow](https://polyhaven.com/a/bark_willow) · [License](https://polyhaven.com/license) |
 | Reference photos, videos and third-party map imagery | Not covered by MIT or by the project's database license |
 | Buildings, sculpture, inscriptions and marks depicted in the scene | Any underlying third-party rights remain with their holders |
 

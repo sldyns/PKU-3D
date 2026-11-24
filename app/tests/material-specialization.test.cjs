@@ -15,9 +15,16 @@ test('specialized sources preserve the full material expression by literal subst
  for(const [name,mat]of [['ground',0],['mapped',6],['stone',21]]){
   const predicates=[...e.main.v.matchAll(/\biMeta\.x==(\d+\.)/g)];
   assert.ok(predicates.length>0);
-  assert.ok(predicates.every(([,literal])=>(mat===Number(literal))===(25===Number(literal))));
-  assert.equal(e[name].v,e.main.v.replace(/\biMeta\.x(?===)/g,'25.0'));
-  assert.equal(e[name].v,e.ceramic.v);
+  if(mat===6){
+   // Architectural wood and fitted tree roots share the material. Both mapped
+   // routes need the same displacement as picking, reflections and shadows.
+   assert.ok(predicates.some(([,literal])=>Number(literal)===6));
+   for(const program of [e.mapped,e.primaryMapped,e.shadow])assert.equal(program.v,e.main.v);
+  }else{
+   assert.ok(predicates.every(([,literal])=>(mat===Number(literal))===(25===Number(literal))));
+   assert.equal(e[name].v,e.main.v.replace(/\biMeta\.x(?===)/g,'25.0'));
+   assert.equal(e[name].v,e.ceramic.v);
+  }
   assert.equal(e[name].f,e.main.f.replace(/\bvMat\b/g,mat+'.').replace('flat in float '+mat+'.;',''));
  }
 });

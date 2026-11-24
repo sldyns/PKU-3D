@@ -13,12 +13,12 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,grid,flat,read('src/campus-terrain.js'),read('src/canopy-branches.js'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
  const old=JSON.parse(fs.readFileSync(previous));
- if(old.sourceHash===inputHash&&['relief-layout.js','relief-effective.json','relief-walkways.json',...Object.keys(old.pinned)].every(n=>fs.existsSync(file(n)))&&hash(fs.readFileSync(file('relief-walkways.json')))===old.walkwayHash&&Object.entries(old.pinned).every(([n,h])=>hash(fs.readFileSync(file(n)))===h)){process.stdout.write(JSON.stringify(old));return;}
+ if(old.sourceHash===inputHash&&['relief-layout.js','relief-effective.json','relief-walkways.json','relief-tree-roots.json',...Object.keys(old.pinned)].every(n=>fs.existsSync(file(n)))&&hash(fs.readFileSync(file('relief-walkways.json')))===old.walkwayHash&&hash(fs.readFileSync(file('relief-tree-roots.json')))===old.rootHash&&Object.entries(old.pinned).every(([n,h])=>hash(fs.readFileSync(file(n)))===h)){process.stdout.write(JSON.stringify(old));return;}
 }
 const raw=new Map(),touched=new Set(),pinned={},added=[],updates=[],changedChunks=[],meshCache=new Map(),meshIds=new Map(manifest.meshes.map((m,i)=>[m.hash,i]));
 function chunk(i){
@@ -98,6 +98,16 @@ function authoredGroundUV(source,draw,authored){
  }
  if(hash(bytes(restored))!==authored.hash)throw Error('Ground UV round trip differs from authored mesh');
  return {sha256:authored.hash,triangle,overridesLE:encoded.toString('base64')};
+}
+// Archive the two original words per corner outside the GPU streams. They
+// repeat heavily around the stems. Verify all eight words in original order.
+function authoredBarkUV(source,draw){
+ const original=bytes(source.v),restored=Buffer.from(bytes(draw.v)),uv=Buffer.alloc(original.length/4);
+ for(let i=0;i<original.length;i+=32)original.copy(uv,i/4,i+24,i+32);
+ const compressed=zlib.deflateRawSync(uv,{level:9}),recovered=zlib.inflateRawSync(compressed);
+ for(let i=0;i<restored.length;i+=32)recovered.copy(restored,i+24,i/4,i/4+8);
+ if(!restored.equals(original))throw Error('Bark vertex attributes failed to round trip');
+ return {sha256:hash(original),deflateRawLE:compressed.toString('base64')};
 }
 function packWalkways({points,crossings,paving,courts}){
  const bits=new Uint32Array(new Float32Array(points).buffer),bytes=[];
@@ -207,13 +217,22 @@ function collectWalkways(key,geometry,rows){
  }
 }
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
+const rootSupport=require('./tree-root-support.cjs')(),rootBuckets=[],willowNormals={};
+for(const b of manifest.buckets){
+ if(B.keyForm(b.key)?.part!=='wood')continue;
+ const rows=view(b.data);
+ if(B.metricBark(b.key,rows)){
+  const g=sourceMesh(b.mesh),rings=B.rootRings(g);
+  rootSupport.register(rows,rings,T.objectHeight,B.collarCorners(g,rings));
+ }
+}
 for(let i=0;i<manifest.buckets.length;i++){
  const b=manifest.buckets[i],d=view(b.data),sp=view(b.spatial),delta={key:b.key};
  const originalGeom={v:view(manifest.meshes[b.mesh].buffer)},surface=T.isSurface(b.key);
  const tree=B.keyForm(b.key);let geom=originalGeom;
  if(T.metricGround(b.key,d)){
   const original=sourceMesh(b.mesh);
-  geom=T.groundDrawMesh(original);
+  geom=T.metricDrawMesh(original);
   const previousMeshCount=added.length;delta.mesh=addMesh(geom);
   if(delta.mesh!==b.mesh){
    const authored=manifest.meshes[b.mesh];
@@ -222,19 +241,39 @@ for(let i=0;i<manifest.buckets.length;i++){
   }
  }
  if(surface||(tree&&tree.part==='wood')){
+  const bark=B.metricBark(b.key,d);
   const make=(index,level)=>{const reuse=b.key+'/'+index+'/'+level;if(replacements.has(reuse))return replacements.get(reuse);
-   const src=sourceMesh(index),g=surface?T.warp(b.key,src):B.wood(b.key,src,level),ans={g,index:addMesh(g)};replacements.set(reuse,ans);return ans;};
+   const src=sourceMesh(index),authored=surface?T.warp(b.key,src):B.wood(b.key,src,level);
+   if(bark&&level&&b.key.startsWith('site-willow-')){
+    const words=new Uint32Array(src.v.buffer,src.v.byteOffset,src.v.length),sparse=[];
+    for(let i=0;i<words.length;i+=8)for(let k=3;k<6;k++)if(Math.abs(src.v[i+k])<1e-12&&words[i+k])sparse.push(i+k,words[i+k]);
+    willowNormals[b.key+'-'+level]=sparse;
+   }
+   const g=bark?B.barkDrawMesh(authored,level):authored,mesh=addMesh(g);
+   const ans={g,index:mesh};
+   if(bark)ans.authoredUV=authoredBarkUV(authored,g);
+   replacements.set(reuse,ans);return ans;};
   const result=make(b.mesh,0);delta.mesh=result.index;geom=result.g;
-  if(b.lods)delta.lods=b.lods.map((index,j)=>make(index,j+1).index);
+  const lods=(b.lods||[]).map((index,j)=>make(index,j+1));
+  if(b.lods)delta.lods=lods.map(lod=>lod.index);
+  if(bark){delta.authoredBarkUV=[result,...lods].map(lod=>lod.authoredUV);rootBuckets.push({b,delta});}
   if(surface){fitted++;groundVertices+=geom.v.length/8;}
  }
  const infield=b.key==='track40-infield';
  if(infield){geom=T.stadiumInfield(sourceMesh(b.mesh),d);delta.mesh=addMesh(geom);}
  B.leaves(b.key,d);T.place(b.key,d,sp,geom,surface);if(infield||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
+ if(rootSupport.isSoil(b.key))rootSupport.sample(d,surface||T.metricGround(b.key,d)?geom:sourceMesh(b.mesh));
  collectWalkways(b.key,()=>surface||infield?geom:sourceMesh(b.mesh),d);
  const dh=hash(bytes(d)),sh=hash(bytes(sp));
  if(dh!==b.dataHash||sh!==b.spatialHash){touched.add(b.data.chunk);touched.add(b.spatial.chunk);delta.dataHash=dh;delta.spatialHash=sh;rowsMoved+=b.count;}
  if(Object.keys(delta).length>1)updates.push([i,delta]);
+}
+Y.BarkSupport={roots:rootSupport.offsets(),willowNormals};
+const rootIndex=JSON.stringify(Y.BarkSupport);fs.writeFileSync(file('relief-tree-roots.json'),rootIndex);
+for(const {b,delta} of rootBuckets){
+ const d=view(b.data),sp=view(b.spatial);B.fitRoots(d,sp,B.keyForm(b.key).type==='willow');
+ delta.dataHash=hash(bytes(d));delta.spatialHash=hash(bytes(sp));
+ touched.add(b.data.chunk);touched.add(b.spatial.chunk);
 }
 for(const s of streams.values())flush(s);
 for(const i of [...touched].sort((a,b)=>a-b)){
@@ -275,6 +314,6 @@ const walkIndex=JSON.stringify({...packWalkways(walkways),obstacles});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
 const patch={parent:manifest.sourceHash,hash:inputHash,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
-fs.writeFileSync(file('relief-layout.js'),init+'\nYY.SCENE_PACKAGE46=YY.CampusTerrain.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
-const summary={sourceHash:inputHash,walkwayHash:hash(walkIndex),pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
+fs.writeFileSync(file('relief-layout.js'),init+'\nYY.BarkSupport='+rootIndex+';\nYY.SCENE_PACKAGE46=YY.CampusTerrain.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
+const summary={sourceHash:inputHash,walkwayHash:hash(walkIndex),rootHash:hash(rootIndex),pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
 fs.writeFileSync(previous,JSON.stringify(summary));process.stdout.write(JSON.stringify(summary));

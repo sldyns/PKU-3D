@@ -19,9 +19,87 @@ function leaves(key,data){
  const f=keyForm(key);if(!f||f.part==='wood')return;
  for(let i=0;i<data.length;i+=28)data[i+24]=2*(northGinkgo.has(data[i+21])?8:stoneBoatAsh.has(data[i+21])?9:islandMaples.has(data[i+21])?7:forms[f.type]);
 }
+// Bark samples the metric projection of position and normal in every render
+// pass. Leaf sprites and mixed-material buckets still need their authored UVs.
+function metricBark(key,rows){
+ if(keyForm(key)?.part!=='wood'||!rows.length||rows.length%28)return false;
+ for(let i=20;i<rows.length;i+=28)if(rows[i]!==6)return false;
+ return true;
+}
+// Each of the five original buttresses follows four trunk sections and their
+// collar. Check the actual terminal rings at every quality before tagging them.
+function rootRings(geometry,lod=0){
+ const v=geometry.v,sides=lod===0?8:lod===1?6:4,trunkSides=lod===0?10:sides;
+ const start=5*(3*trunkSides-2)*3,count=(3*sides-2)*3;
+ if(v.length<(start+5*count)*8)return [];
+ const roots=[];
+ for(let k=0;k<5;k++){
+  const first=start+k*count,ring=[];
+  for(let side=0;side<sides;side++){
+   const i=(first+side*6+2)*8;ring.push([v[i],v[i+1],v[i+2]]);
+  }
+  const centre=[0,1,2].map(axis=>ring.reduce((sum,p)=>sum+p[axis],0)/sides);
+  if(Math.abs(centre[1]-.008)>.0001||Math.hypot(centre[0],centre[2])<.047||Math.hypot(centre[0],centre[2])>.065)return [];
+  roots.push({first,count,sides,ring,centre});
+ }
+ return roots;
+}
+function collarCorners(geometry,rings,lod=0){
+ const corners=[];if(!rings.length)return corners;
+ // Interpolate the foot of the trunk and the flared collar between the
+ // adjacent root directions. Their upper rings and the crown stay in place.
+ const sides=lod===0?10:lod===1?6:4,section=(3*sides-2)*3;
+ for(const first of [0,4*section])for(let j=0;j<sides*6;j++){
+  if(j%6===2||j%6>=4)continue;
+  const vertex=first+j,i=vertex*8,x=geometry.v[i],z=geometry.v[i+2];
+  for(let k=0;k<5;k++){
+   const a=rings[k].centre,b=rings[(k+1)%5].centre,det=a[0]*b[2]-a[2]*b[0];
+   const u=(x*b[2]-z*b[0])/det,v=(a[0]*z-a[2]*x)/det;
+   if(u< -1e-6||v< -1e-6)continue;
+   corners.push({vertex,k,u:Math.max(0,u),v:Math.max(0,v),p:[x,geometry.v[i+1],z]});break;
+  }
+ }
+ return corners;
+}
+function barkDrawMesh(geometry,lod=0){
+ const draw=Y.CampusTerrain.metricDrawMesh(geometry),rings=rootRings(geometry,lod);
+ for(const [k,root] of rings.entries()){
+  for(let j=0;j<root.count;j++){
+   const i=(root.first+j)*8,outer=j>=root.sides*6||j%6===2||j%6>=4;
+   draw.v[i+6]=k+1+root.centre[0];draw.v[i+7]=(outer?2:-2)+root.centre[2];
+  }
+ }
+ for(const {vertex,k,u,v} of collarCorners(geometry,rings,lod)){draw.v[vertex*8+6]=16+k+u;draw.v[vertex*8+7]=v;}
+ return draw;
+}
+let fitSource,rootFits;
+function fitRoots(rows,spatial,willow=false){
+ const fits=Y.BarkSupport?.roots;if(!fits)return;
+ if(fitSource!==fits){fitSource=fits;rootFits=new Map(fits.map(row=>[row[0],row]));}
+ for(let i=0,j=0;i<rows.length;i+=28,j+=5){
+  if(rows[i+20]!==6)continue;
+  const fit=rootFits.get(rows[i+21]),tag=willow?-128:-64;
+  if(!fit){rows.fill(0,i+24,i+28);rows[i+19]=tag;continue;}
+  for(let k=0;k<4;k++)rows[i+24+k]=fit[k+1]/1000;
+  rows[i+19]=tag+fit[5]/1000;
+  // Reserve a packed integer only for a collar that rises clear of a
+  // nonplanar patch. Both millimetre values fit exactly in one Float32.
+  const sink=fit[6]||0;
+  if(sink)rows[i+27]=8192*sink+4096+fit[4];
+  // Only the terminal rings move. Bound their transformed local box, keeping
+  // the original sphere when it already contains all five displaced ends.
+  const offsets=fit.slice(1,6),lo=(Math.min(0,...offsets)-sink)/1000,hi=Math.max(0,...offsets)/1000;
+  for(const x of [-.07,.07])for(const y of [-.004,.012])for(const z of [-.07,.07]){
+   const dx=rows[i]*x+rows[i+4]*y+rows[i+8]*z+rows[i+12]-spatial[j];
+   const dy=rows[i+1]*x+rows[i+5]*y+rows[i+9]*z+rows[i+13]-spatial[j+1];
+   const dz=rows[i+2]*x+rows[i+6]*y+rows[i+10]*z+rows[i+14]-spatial[j+2];
+   spatial[j+3]=Math.max(spatial[j+3],Math.hypot(dx,Math.max(Math.abs(dy+lo),Math.abs(dy+hi)),dz)+.0001);
+  }
+ }
+}
 // Grow tapered forks off actual outer boughs. Preserve original roots, wood,
 // leaf geometry and quality meshes, including a visible twig hierarchy in winter.
-function wood(key,geometry,lod=0){
+function wood(key,geometry,lod=0,metricUV=false){
  const f=keyForm(key);if(!f||f.part!=='wood')return null;
  const src=geometry.v,g=new Y.Geo.Geometry(),r=M.rng(70091+f.variant*347+forms[f.type]*97);
  const conifer=f.type==='pine'||f.type==='cypress',willow=f.type==='willow';
@@ -47,7 +125,16 @@ function wood(key,geometry,lod=0){
    if(!lod)stem(end2,tip(end2,q+s*.38,spread*.4,willow?-.058:.024),.00065,.00017);}
  }
  const combined=new Float32Array(src.length+g.v.length);combined.set(src);combined.set(g.v,src.length);
- return {v:combined,detailWidth:geometry.detailWidth||0};
+ const originalNormals=lod&&metricUV&&Y.BarkSupport?.willowNormals[key+'-'+lod];
+ if(originalNormals){
+  // On almost axial willow faces, JS engines can round a near-zero cross
+  // product differently. Restore the source normal bits before GPU upload.
+  const words=new Uint32Array(combined.buffer);
+  for(let i=0;i<src.length;i+=8)for(let k=3;k<6;k++)if(Math.abs(combined[i+k])<1e-12)words[i+k]=0;
+  for(let i=0;i<originalNormals.length;i+=2)words[originalNormals[i]]=originalNormals[i+1];
+ }
+ const result={v:combined,detailWidth:geometry.detailWidth||0};
+ return metricUV?barkDrawMesh(result,lod):result;
 }
-Y.CanopyBranches={configure,leaves,wood,keyForm,maples:islandMaples,ginkgo:northGinkgo,ash:stoneBoatAsh};
+Y.CanopyBranches={configure,leaves,wood,keyForm,metricBark,rootRings,collarCorners,barkDrawMesh,fitRoots,maples:islandMaples,ginkgo:northGinkgo,ash:stoneBoatAsh};
 })(YY);

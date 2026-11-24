@@ -580,6 +580,98 @@ function emitIslandBough(engine,tree){
  engine.add('site-island-bank-bough',wood,matrix,'#685e4d',[6,tree.id,0,0]);
  engine.add('site-island-bank-sprays',leaves,matrix,'#81934f',[45,tree.id,0,0],[18,0,1,1]);
 }
+// The November north-bank photographs show upright reeds between the road and
+// open water. A few fitted stands follow the mapped shore. Their ends and stem
+// density are estimates. The same rooted geometry supplies colour, depth and IDs.
+function emitNorthBankReeds(engine){
+ const lake=Y.CAMPUS.features.find(f=>f.properties.id==='way/838526031');
+ if(!lake)return;
+ const ring=lake.geometry.coordinates[0],id=lake.properties.pickId;
+ function northBank(x){
+  let z=Infinity;
+  for(let j=1;j<ring.length;j++){
+   const a=ring[j-1],b=ring[j];
+   if((a[0]<=x)===(b[0]<=x))continue;
+   z=Math.min(z,a[1]+(x-a[0])*(b[1]-a[1])/(b[0]-a[0]));
+  }
+  return z;
+ }
+ function tuft(variant){
+  const g=new G.Geometry(),r=M.rng(60261106+variant*137);
+  // Vertical UV bands distinguish culm, leaf and seed head within one draw.
+  function face(a,b,c,band){
+   g.tri(a,b,c,[[a[1]+.5,band],[b[1]+.5,band],[c[1]+.5,band]]);
+  }
+  function stem(a,b,lo,hi,band){
+   const side=M.norm(M.cross(M.sub(b,a),[0,0,1])),across=M.norm(M.cross(M.sub(b,a),side));
+   const dirs=[side,M.add(M.mul(side,-.5),M.mul(across,.8660254)),M.add(M.mul(side,-.5),M.mul(across,-.8660254))];
+   for(let j=0;j<3;j++){const d=dirs[j],e=dirs[(j+1)%3],p=M.add(a,M.mul(d,lo)),q=M.add(a,M.mul(e,lo)),s=M.add(b,M.mul(e,hi));
+    if(a[1]===-.5)p[1]=q[1]=a[1];
+    face(p,q,s,band);face(p,s,M.add(b,M.mul(d,hi)),band);}
+  }
+  function blade(root,angle,length,rise,drop,width,band){
+   const dx=Math.cos(angle),dz=Math.sin(angle);
+   const point=(t,offset,fold)=>[root[0]+dx*length*t-dz*offset,root[1]+(rise-drop)*t+rise*Math.sin(t*Math.PI)+fold,root[2]+dz*length*t+dx*offset];
+   let prev=[root,root,root];
+   for(const [t,w] of [[.34,width],[.66,width*.79],[.86,width*.39],[1,0]]){
+    const row=[point(t,w,0),point(t,0,w*.34),point(t,-w,0)];
+    for(let j=0;j<2;j++){
+     if(prev[0]!==root)face(prev[j],prev[j+1],row[j+1],band);
+     if(w)face(prev[j],row[j+1],row[j],band);
+    }
+    prev=row;
+   }
+  }
+  function spikelet(root,angle,reach,dy,width,band){
+   const dx=Math.cos(angle),dz=Math.sin(angle),mx=root[0]+dx*reach*.46,mz=root[2]+dz*reach*.46;
+   const l=[mx-dz*width,root[1]+dy*.46+width*.40,mz+dx*width],h=[mx+dz*width,root[1]+dy*.46-width*.40,mz-dx*width];
+   const tip=[root[0]+dx*reach,root[1]+dy,root[2]+dz*reach];
+   face(root,l,h,band);face(l,tip,h,band);
+  }
+  for(let k=0;k<10;k++){
+   const a=k*2.39996+r()*.67,dx=Math.cos(a),dz=Math.sin(a),radius=.47*Math.sqrt(r());
+   const x=dx*radius,z=dz*radius,h=.74+.32*r(),lean=.13+.49*r(),foot=[x,-.5,z];
+   const at=t=>[x+dx*lean*t*t,-.5+h*t,z+dz*lean*t*t];
+   const neck=at(.85),tip=at(1);
+   stem(foot,neck,.0068,.0039,-12);stem(neck,tip,.0039,.0018,-12);
+   for(let j=0;j<5;j++){
+    const t=.23+j*.119,angle=a+j*2.38+r()*.36;
+    blade(at(t),angle,.24+.20*r(),.037+.077*r(),.06+.18*r(),.011+.010*r(),-8);
+   }
+   // Branching plumes bow away from the culm. Fine paired spikelets leave
+   // gaps for the actual sky, water reflection and backlight to show through.
+   const plume=.20+.097*r(),fall=.15+.21*r(),bend=.27+.48*r();
+   const rachis=t=>[tip[0]+dx*fall*t*(.26+.74*t),tip[1]+plume*t*(1-bend*t),tip[2]+dz*fall*t*(.26+.74*t)];
+   for(let j=0;j<3;j++)stem(rachis(j/3),rachis((j+1)/3),.0028-j*.00065,.00215-j*.00065,-4);
+   for(let j=0;j<12;j++){
+    const t=.08+j*.072,start=rachis(t),angle=a+j*2.39996,reach=(.10+.073*r())*(1-.54*t);
+    const lift=.046+.036*r(),ax=Math.cos(angle),az=Math.sin(angle);
+    const panicle=u=>[start[0]+ax*reach*u+dx*.038*u*u,start[1]+lift*u*(1-.87*u),start[2]+az*reach*u+dz*.038*u*u];
+    const fork=panicle(.52);stem(start,fork,.0024,.0017,-5);stem(fork,panicle(1),.0017,.00065,-5);
+    for(let k=0;k<6;k++){
+     const u=.17+k*.145,side=k%2?1:-1;
+     spikelet(panicle(u),angle+side*(.32+.38*r()),.032+.034*r(),.016+.023*r()-.022*u,.0045+.004*r(),k%3?-4:-4.7);
+    }
+   }
+  }
+  return g;
+ }
+ const clumps=[tuft(0),tuft(1),tuft(2)],r=M.rng(6110626);
+ for(const [west,east] of [[-20,-10.5],[-9.2,5.8],[8.1,19.5]]){
+  for(let x=west+.3;x<east;x+=.76+.36*r()){
+   const edge=Math.min(1,(x-west)/1.8,(east-x)/1.8);
+   const rows=edge>.47&&r()<.66?2:1;
+   for(let j=0;j<rows;j++){
+    const px=x+(r()-.5)*.42,z=northBank(px)+.52+.28*r()+j*(.58+.32*r());
+    const width=.75+.39*r(),height=1.83+.55*r()-.18*(1-edge),variant=Math.floor(r()*clumps.length);
+    // The lake mesh is at y=.5. A .34 m submerged stem keeps the roots
+    // below the surface. Existing wind is exactly zero at local y=-.5.
+    const m=M.transform([px,.5-.34+height*.5,z],[width,height,width],r()*Math.PI*2);
+    engine.add('site-north-reeds-'+variant,clumps[variant],m,'#82965b',[3,id,1,0]);
+   }
+  }
+ }
+}
 function emitLakeHeritage(engine){
  const court=data.court;
  if(court){
@@ -1000,6 +1092,7 @@ function emit(engine,trees,fences){
   const m=M.transform([t.point[0],elevation(...t.point),t.point[1]],[t.height,t.height,t.height],rand()*Math.PI*2);
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
  }
+ emitNorthBankReeds(engine);
 }
 function treesWithForms(trees){
  return trees.map(t=>{

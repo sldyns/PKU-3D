@@ -132,7 +132,9 @@ appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
                     'mountainProfile': 'assets/appearance/beijing-horizon.png',
                     'campusShelter': 'assets/appearance/campus-shelter.png',
                     'facadeEnvironment': 'assets/appearance/facade-environment.png',
-                    'canopyMask': 'assets/appearance/canopy-coverage.png'}
+                    'canopyMask': 'assets/appearance/canopy-coverage.png',
+                    'barkBroad': 'assets/appearance/bark-broad.webp',
+                    'barkWillow': 'assets/appearance/bark-willow.webp'}
 for name, filename in appearance_files.items():
     mime = 'image/png' if filename.endswith('.png') else 'image/webp'
     texture_data[name] = 'data:' + mime + ';base64,' + base64.b64encode((R / filename).read_bytes()).decode()
@@ -214,7 +216,8 @@ for file in scripts:
     if file == 'assets/runtime-v46/scene/relief-layout.js':
         # Coplanar footprint recovery is source geometry for the procedural builder.
         # The normal renderer already holds its exact triangulated result.
-        contours = 'YY.TerrainGroundFaces=' + (R / 'data/terrain-ground-faces.json').read_text().strip() + ';'
+        contours = ('YY.TerrainGroundFaces=' + (R / 'data/terrain-ground-faces.json').read_text().strip()
+                    + ';YY.BarkSupport=' + (scene_dir / 'relief-tree-roots.json').read_text().strip() + ';')
         name = 'builder-data-' + hashlib.sha256(contours.encode()).hexdigest()[:24] + '.js'
         (destination / name).write_text(contours)
         builder_data.append({'key': 'TerrainGroundFaces', 'file': name})

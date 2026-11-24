@@ -213,7 +213,7 @@ function metricGround(key,rows){
  const owner=key==='island42-relief'?849:key==='xiaojing42-hill-pond-ground-cut-3'?390:null;
  return owner!==null&&rows.length===28&&rows[20]===0&&rows[21]===owner&&rows[22]===0;
 }
-function groundDrawMesh(geometry){
+function metricDrawMesh(geometry){
  const v=new Float32Array(geometry.v);
  for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
  return {...geometry,v};
@@ -341,7 +341,7 @@ function place(key,data,spatial,geom,changedMesh){
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));
 }
-Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,groundDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

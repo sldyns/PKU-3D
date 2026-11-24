@@ -43,6 +43,10 @@
 
 西北岸垂柳、东北岸银杏、湖心岛东侧红枫和石舫一带白蜡的形态来自当地观察和秋季影像。按可辨树冠选择代表树，树位和树种关系仍有推定。11 月新闻视频提供同季水面、秋叶和逆光下的轮廓。图集日期为发布日期，航拍原片的拍摄日未标明。[北大新闻网《未名湖六题》](https://news.pku.edu.cn/info/2991/270501.htm) · [校方 10 月图集](https://photo.pku.edu.cn/detail/277.html) · [11 月 6 日银杏视频](https://www.bjnews.com.cn/detail/1793952886129545.html) · [11 月 9 日塔影视频](https://www.bjnews.com.cn/detail/1794225439129814.html) · [11 月 15 日校方图文](https://www.bjnews.com.cn/detail/1794719271019784.html)
 
+2026 年 11 月 6 日的现场视频将芦苇定位在未名湖北岸。同日刊出的摄影图集从骑行步道和水边两个角度拍到了博雅塔，近处可见下部尚绿的叶片、转黄的长叶和弯垂的浅褐色花序。模型沿北岸水线拟合了几段疏密不一的芦苇。丛带端点、宽度和单株高度均为影像估计。[新京报现场视频](https://www.bjnews.com.cn/detail/1793890335129147.html) · [京报网步道与芦穗近照](https://news.bjd.com.cn/2026/11/06/12019884.shtml)
+
+湖心岛 11 月 16 日的步行照片可辨认土坡、树基、步道和石舫的位置关系。板根终点与树干底缘按模型的地表三角面贴合；根的条数、走向和地下形态均为建模近似。树皮使用 Poly Haven 的一米见方摄影样本，普通树与垂柳分别取材。它们提供纹理尺度，燕园单株的纹理仍待实地核验。[湖心岛步行记录](https://www.meipian.cn/5r2oek9x) · [通用粗树皮样本](https://polyhaven.com/a/bark_brown_01) · [柳树皮样本](https://polyhaven.com/a/bark_willow)
+
 黄喆拍摄、校方于 2026 年 11 月 17 日展示的湖岸照片中，近岸低垂的柳冠仍呈深绿，对岸树冠已转为橙红和赭黄。模型保留秋柳大部分底色，只让部分枝梢泛黄。11 月 13 日高子涵的照片提供了银杏叶与彩绘檐口的近景参照。影像色彩也受光线和相机处理影响。[北大首页摄影档案](https://www.pku.edu.cn/close-up_pku2026.html)
 
 卫星底图中心点的 World Imagery 元数据标注为 2026 年 1 月 11 日的 Vantor Vivid Advanced（WV02）影像，源分辨率 0.5 米，报告平面精度 8.47 米。该日期和精度对应中央查询点。[Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9)

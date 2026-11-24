@@ -769,6 +769,11 @@ layout(location=3) in mat4 iMatrix;layout(location=7) in vec4 iColor;layout(loca
 uniform mat4 uVP;uniform mat4 uLightVP;uniform mat4 uReflectionVP;uniform float uTime;uniform float uSelected;uniform float uExplode;
 out vec3 vWorld;out vec3 vNormal;out vec4 vColor;out vec2 vUV;out vec2 vSurfaceUV;out vec4 vShadow;out vec4 vReflection;
 flat out float vId;flat out float vMat;
+float rootShift(int k){
+ if(k==4)return iColor.a+(iColor.a< -96.?128.:64.);
+ if(k==3&&iUV.w>4095.)return (mod(iUV.w,8192.)-4096.)*.001;
+ return iUV[clamp(k,0,3)];
+}
 void main(){vec4 w=iMatrix*vec4(aPosition,1.0);
  if(iMeta.z>0.5&&iMeta.z<1.5){float tip=max(0.0,aPosition.y+.5);w.x+=sin(uTime*1.35+iMatrix[3].x*.21+iMatrix[3].z*.09)*tip*.4;w.z+=cos(uTime*.8+iMatrix[3].z*.1)*tip*.25;}
  // Unrouted ambient bicycles remain parked; do not move through walls.
@@ -776,6 +781,24 @@ void main(){vec4 w=iMatrix*vec4(aPosition,1.0);
  if(abs(iMeta.y-uSelected)<.1&&uSelected>.5){w.y+=uExplode*iMeta.w;}
  vec3 nx=iMatrix[0].xyz,ny=iMatrix[1].xyz,nz=iMatrix[2].xyz;
  vNormal=normalize(nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz));
+ if(iMeta.x==6.&&iColor.a< -32.&&aUV.x>.5){
+  if(aUV.x>=16.){
+   int sector=int(floor(aUV.x))-16;
+   w.y+=fract(aUV.x)*rootShift(sector)+aUV.y*rootShift((sector+1)%5);
+   if(iUV.w>4095.)w.y-=floor(iUV.w/8192.)*.001;
+  }else{
+  // Each tapered buttress has two rings. Its upper junction stays at the
+  // trunk. Slide the outer ring vertically to the sampled soil, in metres.
+  int root=int(floor(aUV.x+.5));
+  float dy=rootShift(root-1);
+  bool outer=aUV.y>0.;
+  if(outer)w.y+=dy;
+  vec3 axis=vec3(aUV.x-float(root),-.030,aUV.y-(outer?2.:-2.));
+  vec3 gradient=(nx*axis.x/dot(nx,nx)+ny*axis.y/dot(ny,ny)+nz*axis.z/dot(nz,nz))/dot(axis,axis);
+  // Cofactor of the shear along the original stem, including its end cap.
+  vNormal=normalize(vNormal*(1.+dy*gradient.y)-gradient*(dy*vNormal.y));
+  }
+ }
  float normalCode=0.;bool encodedProjection=false;
  if(iMeta.y==54.&&(iMeta.x==9.||iMeta.x==20.)){
   normalCode=dot(aNormal,aNormal);encodedProjection=normalCode>1024.&&normalCode<147456.;
@@ -871,6 +894,7 @@ ${horizonGLSL}
 // structural height. Look just outside a facade to sample its exterior.
 uniform highp sampler2D uCampusShelter;
 uniform highp sampler2D uFacadeEnvironment;
+uniform highp sampler2D uBarkBroad;uniform highp sampler2D uBarkWillow;
 // Per-building azimuth profiles at three real heights. The repeated endpoint
 // makes the north seam continuous; each sample stays within its owner's row.
 vec3 facadeEnvironment(vec3 incoming,vec3 ray,vec3 p,float id,float season,vec3 diffuse){
@@ -972,7 +996,19 @@ void main(){
  vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;vec3 n=gn,V=normalize(uEye-vWorld),base=vColor.rgb;float mat=vMat,dist=length(uEye-vWorld);float rough=.83,metal=0.;vec2 st=vSurfaceUV;vec2 shelter=vec2(1.);
  // Atlas derivatives must precede the nonuniform distance branch. Keep its
  // cross products and normalization conditional, with the same near detail.
- if(mat<18.&&mat!=4.&&mat!=5.&&mat!=8.&&mat!=12.&&mat!=3.&&mat!=16.){float scale=2.4;if(mat==14.)scale=4.8;if(mat==0.)scale=3.6;if(mat==2.)scale=2.;if(mat==6.)scale=2.1;vec4 t=material(mat,st/scale);float footprint=max(length(dFdx(st)),length(dFdy(st)));base*=mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));float relief=.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
+ if(mat<18.&&mat!=4.&&mat!=5.&&mat!=8.&&mat!=12.&&mat!=3.&&mat!=16.){
+  float scale=2.4;if(mat==14.)scale=4.8;if(mat==0.)scale=3.6;if(mat==2.)scale=2.;if(mat==6.)scale=2.1;
+  vec2 dx=dFdx(st),dy=dFdy(st);vec4 t;
+  bool bark=mat==6.&&vColor.a< -32.,willow=vColor.a< -96.;
+  if(bark&&(willow?textureSize(uBarkWillow,0).x:textureSize(uBarkBroad,0).x)>1){
+   // Both scans cover one metre. Offset each tree within the repeating
+   // sample and keep the photographed grooves aligned with the trunk.
+   vec2 dir=vec2(1.,-1.),uv=st*dir+vec2(mod(vId,37.)/37.,mod(vId,23.)/23.);
+   t=willow?textureGrad(uBarkWillow,uv,dx*dir,dy*dir):textureGrad(uBarkBroad,uv,dx*dir,dy*dir);
+   t.rgb*=2.04;
+  }else t=material(mat,st/scale);
+  float footprint=max(length(dx),length(dy));base*=mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));
+  float relief=bark?.011:.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
 
  campusMaterialDetail(mat,st,dist,base,n,rough);
  // Existing road atlas stays full-resolution; separate its mineral body from
@@ -1019,7 +1055,16 @@ void main(){
    if(vUV.y< -6.)base=mix(vec3(.37,.31,.19),vec3(.72,.56,.26),dry)*(uSeason==2.?1.:.82);
    else if(uSeason>1.5)base=mix(vec3(.43,.40,.27),vec3(.67,.61,.41),dry);
   }
-  if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));rough=.88;}
+  if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));
+  if(mat==3.&&vId==252.&&vUV.y< -3.){
+   bool head=vUV.y> -6.,blade=vUV.y> -10.&&!head;
+   float height=clamp(vUV.x,0.,1.),dry=uSeason>2.5?1.:uSeason>1.5?.47+.51*height:.08;
+   vec3 green=head?vec3(.46,.40,.35):(blade?vec3(.28,.40,.16):vec3(.44,.48,.23));
+   vec3 plume=mix(vec3(.51,.37,.31),vec3(.82,.71,.63),smoothstep(-5.,-4.,vUV.y));
+   vec3 straw=head?plume:(blade?vec3(.73,.44,.16):vec3(.75,.53,.25));
+   base=mix(green,straw,dry)*(.92+.13*noise(vWorld.xz*1.7));
+  }
+  rough=.88;}
  // Trees46: evergreen needles stay green, deciduous crowns reveal the branch hierarchy in winter.
  if(mat==45.||mat==46.){float tone=leafHash(vec2(vId,41.));
   base*=mix(vec3(.79,.85,.73),vec3(1.,1.02,.91),tone)*(.94+.09*leafNoise(vWorld.xz*1.7));rough=.89;
@@ -1241,7 +1286,9 @@ void main(){
 // actual varying while folding only predicates with the same result throughout
 // the routed family. Wind, normal transforms and explode offsets stay dynamic.
 function materialPredicates(source,representative){return source.replace(/\biMeta\.x(?===)/g,representative);}
-const COMMON_OPAQUE_VERT=materialPredicates(VERT,'25.0'); // ceramic, wood, masonry and ground
+// The mapped wood program uses VERT, since only tree bark can move its roots.
+// Other opaque families and foliage can discard the complete deformation.
+const COMMON_OPAQUE_VERT=materialPredicates(VERT,'25.0'); // ceramic, masonry and ground
 const FOLIAGEVERT=materialPredicates(VERT,'45.0').replace(/ vec3 metric=[\s\S]*?(?= vWorld=w.xyz;)/,' vSurfaceUV=vec2(0.);\n')
  .replace('vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);','vReflection=vec4(0.);')
  .replace('nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz)',s=>`(iColor.a==7.?(${s}):mat3(iMatrix)*aNormal)`);
@@ -1563,7 +1610,7 @@ class Engine{
   this.programError=null;this.programsReady=false;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
-  try{this.main=this.program(VERT,FRAG);this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(COMMON_OPAQUE_VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(COMMON_OPAQUE_VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
+  try{this.main=this.program(VERT,FRAG);this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
    if(preparePeople&&Y.Pedestrians46?.createShadowProgram)this.peopleShadow=Y.Pedestrians46.createShadowProgram(this);
    this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch};
   }catch(error){
@@ -1713,7 +1760,7 @@ class Engine{
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}for(const page of this.geometryPages||[])if(!deleted208.has(page.buffer))g.deleteBuffer(page.buffer);
   this.geometryPages?.clear();this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
-  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
+  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
@@ -1916,13 +1963,17 @@ class Engine{
    Y.SiteFabric?.paint(key,b.data);
    if(Y.CampusTerrain?.ready){
     const surface=Y.CampusTerrain.warp(key,originalGeometry);
-    const wood=Y.CanopyBranches?.wood(key,originalGeometry);
+    const bark=Y.CanopyBranches?.metricBark(key,b.data);
+    const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
     const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
-    b.geometry=surface||wood||infield||(Y.CampusTerrain.metricGround(key,b.data)?Y.CampusTerrain.groundDrawMesh(originalGeometry):originalGeometry);
-    if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,g,i+1));
+    b.geometry=surface||wood||infield||(Y.CampusTerrain.metricGround(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
+    // The baked alternatives read their parent rings from Float32 storage.
+    // Use those same coordinates before selecting and extending a lower-tier fork.
+    if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));
     Y.CanopyBranches?.leaves(key,b.data);
     Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface);
     if(wood||infield)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+    if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');
    }
    const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,b.geometry.v,g.STATIC_DRAW);
@@ -2208,7 +2259,8 @@ fenceInstancePool239(pass,cached=null){
    load('waveSlope','wave-slope.png',true,[128,128,128,128]),load('mountainProfile','beijing-horizon.png',false,[0,0,0,0]),
    load('campusShelter','campus-shelter.png',false,[255,255,0,255]),
    load('facadeEnvironment','facade-environment.png',false,[0,0,0,0]),
-   load('canopyMask','canopy-coverage.png',false,[255,255,255,255])]);
+   load('canopyMask','canopy-coverage.png',false,[255,255,255,255]),
+   load('barkBroad','bark-broad.webp',true),load('barkWillow','bark-willow.webp',true)]);
   for(const result of results)if(result.status==='rejected')throw result.reason;
  }
  async loadMaterials(){
@@ -2259,6 +2311,8 @@ fenceInstancePool239(pass,cached=null){
    this.sampler(p,'uWaveSlope',8,this.waveSlope,textureState,true);
    this.sampler(p,'uCampusShelter',10,this.campusShelter,textureState,true);
    if(this.facadeEnvironment)this.sampler(p,'uFacadeEnvironment',11,this.facadeEnvironment,textureState,true);
+   if(this.barkBroad)this.sampler(p,'uBarkBroad',13,this.barkBroad,textureState,true);
+   if(this.barkWillow)this.sampler(p,'uBarkWillow',14,this.barkWillow,textureState,true);
   }
   this.uniform(p,'uShoreBounds',this.shoreBounds);
   this.uniform(p,'uShoreId',this.shoreId);

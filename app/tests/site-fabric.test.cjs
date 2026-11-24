@@ -121,6 +121,27 @@ test('the island footbridge has five open lintels, six coursed supports and adjo
  for(let i=1;i<5;i++)assert.ok(Math.abs(lintels[i].m[14]-lintels[i-1].m[14]-1.43)<.0001);
  for(const {g} of lintels)for(let i=1;i<g.v.length;i+=8)assert.ok(g.v[i]>.94&&g.v[i]<1.3);
 });
+test('north-bank reed roots stay inside the lake below water with stable wind anchors',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map});
+ for(const name of ['data','math','geometry','models','footprints','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
+ const y=scope.YY,lake=y.CAMPUS.features.find(f=>f.properties.id==='way/838526031');
+ y.CAMPUS={features:[lake]};y.Landscape42={elevation:()=>0};
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const rows=[];
+ y.SiteFabric.emit({add:(key,g,m,col,meta)=>rows.push({key,g,m,meta})},[],[]);
+ assert.ok(rows.length>20&&rows.every(r=>r.key.startsWith('site-north-reeds-')));
+ assert.equal(new Set(rows.map(r=>r.g)).size,3);
+ for(const {g,m,meta} of rows){
+  assert.deepEqual([...meta],[3,252,1,0]);assert.ok(y.Footprints.inside([m[12],m[14]],lake.geometry));
+  assert.ok(m[14]<-240&&m[14]>-248&&m[12]>-21&&m[12]<20);
+  assert.ok(Math.abs(m[13]-.5*m[5]-.16)<1e-5);
+ }
+ for(const g of new Set(rows.map(r=>r.g))){
+  const bands=new Set();let lo=Infinity,hi=-Infinity;
+  for(let i=0;i<g.v.length;i+=8){bands.add(g.v[i+7]);lo=Math.min(lo,g.v[i+1]);hi=Math.max(hi,g.v[i+1]);}
+  assert.deepEqual([...bands].sort((a,b)=>a-b),[-12,-8,-5,-4.7,-4]);assert.equal(lo,-.5);assert.ok(hi>.6);
+ }
+});
 test('irregular flagstones stay on the mapped eastern island path and leave open joints',()=>{
  const scope=vm.createContext({YY:{},Float32Array,Set,Map});
  for(const name of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);

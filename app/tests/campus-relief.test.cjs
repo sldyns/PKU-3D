@@ -93,6 +93,55 @@ test('only the two fixed soil receivers may share vertices across authored UV se
  assert.deepEqual([...draw.v],[1,2,3,0,1,0,0,0]);
  assert.deepEqual([...original.v],[1,2,3,0,1,0,.25,.75]);
 });
+test('only complete bark records opt into the metric projection at every tree quality',()=>{
+ const B=Y.CanopyBranches,rows=new Float32Array(56),key='tree46-spreading-2-wood';
+ rows[20]=rows[48]=6;
+ assert.ok(B.metricBark(key,rows));assert.ok(B.metricBark('site-willow-1-wood',rows));
+ assert.equal(B.metricBark(key,rows.subarray(0,45)),false);
+ assert.equal(B.metricBark('tree46-spreading-2-light',rows),false);
+ rows[48]=45;assert.equal(B.metricBark(key,rows),false);
+ const tree={v:new Float32Array(Y.Geo.box().v)};
+ for(const lod of [0,1,2]){
+  const authored=B.wood(key,tree,lod),draw=T.metricDrawMesh(authored);
+  assert.equal(draw.v.length,authored.v.length);
+  assert.ok(authored.v.some((value,i)=>i%8>=6&&value!==0));
+  assert.ok(draw.v.every((value,i)=>i%8<6?Object.is(value,authored.v[i]):value===0));
+ }
+});
+test('five buttress terminal rings keep their junctions and follow the highest ground triangle under each ring',()=>{
+ const B=Y.CanopyBranches;
+ vm.runInContext(read('src/trees-v46.js'),c);
+ const tree=Y.Trees46.geometry('broad',2).wood;
+ const row=new Float32Array(28);row.set(Y.M.transform([-12,0,-9],[12,12,12],.73));row[20]=6;row[21]=850001;
+ const sampler=require(path.join(root,'tools/tree-root-support.cjs'))();
+ const rings=B.rootRings(tree,0);assert.equal(rings.length,5);
+ sampler.register(row,rings,()=>0);
+ const face=new Y.Geo.Geometry(),height=(x,z)=>.15+.57*(x+12)-.30*(z+9);
+ const vertices=[[-15,-12],[-9,-12],[-9,-6],[-15,-6]].map(([x,z])=>[x,height(x,z),z]);
+ face.quad(...vertices);
+ const identity=new Float32Array(28);identity.set(Y.M.identity());sampler.sample(identity,face);
+ const lower=vertices.map(([x,y,z])=>[x,y-.7,z]);sampler.sample(identity,new Y.Geo.Geometry().quad(...lower));
+ const fits=sampler.offsets();assert.equal(fits.length,1);Y.BarkSupport={roots:fits,willowNormals:{}};
+ const bounds=Y.Visibility.prepare(row,tree);B.fitRoots(row,bounds);
+ for(const [k,ring] of rings.entries()){
+  const delta=k===4?row[19]+64:row[24+k];
+  const gap=Math.min(...ring.ring.map(([x,y,z])=>{const p=Y.M.apply(row,[x,y,z,1]);return p[1]+delta-height(p[0],p[2]);}));
+  assert.ok(gap>=-.0341&&gap<=.0181);
+ }
+ for(const [level,g] of [tree,...tree.qualityLods].entries()){
+  const draw=B.barkDrawMesh(g,level),slots=B.rootRings(g,level);
+  assert.equal(slots.length,5);
+  for(const [k,slot] of slots.entries()){
+   for(let j=0;j<slot.count;j++){
+    const a=(slot.first+j)*8;assert.equal(Math.round(draw.v[a+6]),k+1);
+    assert.equal(draw.v[a+7]>0,j>=slot.sides*6||j%6===2||j%6>=4);
+   }
+   assert.equal(draw.v[(slot.first+slot.count-1)*8+7]>0,true);
+  }
+  assert.ok(draw.v[6]>=16&&draw.v[6]<21);assert.equal(draw.v.at(-2),0);
+ }
+ delete Y.BarkSupport;
+});
 test('two entrance levels can share plan coordinates and the wall test follows the height of the body',()=>{
  const patch=h=>[0,h,0,2,h,0,0,h,2];
  const surface=[...patch(.12),...patch(3.1)];
