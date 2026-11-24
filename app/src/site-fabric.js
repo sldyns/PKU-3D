@@ -14,10 +14,16 @@ const rules=[
 // The November walk locates a spreading deciduous crown above the uphill
 // outcrop beside the Stone Boat. Its individual root and lean are a visual fit.
 const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
+// The May 2026 match photographs show the running surface and both turf meshes.
+// Reuse the precomputed finish runs, including the original pigment and material checks.
+const stadiumFinishes={
+ 248:{colours:[[22,'b79078','b45556'],[0,'88a58a','6c9657']]},
+ 488:{colours:[[0,'91aa93','6c9657']]}
+};
 let data,roof,finishes,willowIds,willowRoots,crownShapes,painted;
 function configure(survey,facades,shapes=[]){
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
- finishes=new Map(Object.entries(facades).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
+ finishes=new Map(Object.entries({...stadiumFinishes,...facades}).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
  crownShapes=new Map(shapes.map(([id,yaw,x,z])=>[id,[yaw/4096,x/1024,z/1024]]));
  willowIds=new Set(survey.willows);willowRoots=new Map((survey.willowRoots||[]).map(([id,x,z,height])=>[id,{point:[x,z],height}]));painted=new WeakMap();
 }

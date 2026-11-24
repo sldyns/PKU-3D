@@ -5,6 +5,17 @@ const read=name=>fs.readFileSync(path.join(app,name),'utf8');
 for(const f of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+f+'.js'),c);
 const S=c.YY.SiteFabric,fit=JSON.parse(read('data/site-survey.json')),finishes=JSON.parse(read('data/facade-finishes.json'));
 const record=(id,mat,hex)=>{const a=new Float32Array(28);a[0]=a[5]=a[10]=a[15]=1;a.set([...c.YY.M.color(hex),1,mat,id],16);return a;};
+test('the stadium tint reaches the track and both grass surfaces while retaining lines and the shot-put sector',()=>{
+ S.configure(fit,finishes);
+ for(const [key,id,mat,before,after] of [
+  ['sport-248',248,22,'b79078','b45556'],['track40-infield',248,0,'88a58a','6c9657'],
+  ['sport-488',488,0,'91aa93','6c9657'],['sport-759',759,0,'91aa93','91aa93'],
+  ['track40-lanes',248,10,'ece9d9','ece9d9']
+ ]){
+  const row=record(id,mat,before),expected=record(id,mat,after);
+  S.paint(key,row);assert.deepEqual(row,expected);
+ }
+});
 test('calibration is per owner, original pigment and material, and safe under repeated publication',()=>{
  S.configure(fit,finishes);
  const arr=new Float32Array(84);arr.set(record(44,5,'526e67'));arr.set(record(244,5,'526e67'),28);arr.set(record(44,5,'020304'),56);

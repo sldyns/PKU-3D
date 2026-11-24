@@ -6,6 +6,21 @@ for(const n of ['data','math','geometry','models','footprints','architecture-v30
 const Y=c.YY,T=Y.CampusTerrain,grid=JSON.parse(read('data/campus-relief.json')),site=JSON.parse(read('data/site-survey.json'));
 T.configure(grid);Y.SiteFabric.configure(site,{},[]);
 function approx(x,y,epsilon=1e-4){assert.ok(Math.abs(x-y)<epsilon,x+' compared with '+y);}
+test('the stadium turf stops at the shot-put sector in its rotated local frame',()=>{
+ const ring=Y.CAMPUS.features.find(f=>f.properties.pickId===759).geometry.coordinates[0];
+ const box=[[230,680],[305,680],[305,715],[230,715],[230,680]],local=([x,z])=>[700-z,x-260];
+ const source=Y.Footprints.surface({type:'Polygon',coordinates:[box.map(local)]},.18);
+ const row=new Float32Array(28);row.set([0,0,-1,0,0,1,0,0,1,0,0,0,260,0,700,1]);row[21]=248;
+ const cut=T.stadiumInfield(source,row).v;
+ let area=0;
+ for(let j=0;j<cut.length;j+=24){
+  const p=[0,8,16].map(i=>[260+cut[j+i+2],700-cut[j+i]]);
+  area+=Math.abs(Y.Footprints.area([...p,p[0]]));
+  assert(!Y.Footprints.insideRing([p.reduce((s,q)=>s+q[0],0)/3,p.reduce((s,q)=>s+q[1],0)/3],ring));
+  approx(cut[j+1],.18);
+ }
+ approx(area,75*35-Math.abs(Y.Footprints.area(ring)),.002);
+});
 test('the published sports slabs agree with the fitted track and the held-out northern court',()=>{
  const controls=JSON.parse(read('data/campus-laser-controls.json')).samples;
  const groups={fit:[],check:[]};

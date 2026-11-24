@@ -1917,11 +1917,12 @@ class Engine{
    if(Y.CampusTerrain?.ready){
     const surface=Y.CampusTerrain.warp(key,originalGeometry);
     const wood=Y.CanopyBranches?.wood(key,originalGeometry);
-    b.geometry=surface||wood||(Y.CampusTerrain.metricGround(key,b.data)?Y.CampusTerrain.groundDrawMesh(originalGeometry):originalGeometry);
+    const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
+    b.geometry=surface||wood||infield||(Y.CampusTerrain.metricGround(key,b.data)?Y.CampusTerrain.groundDrawMesh(originalGeometry):originalGeometry);
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,g,i+1));
     Y.CanopyBranches?.leaves(key,b.data);
     Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface);
-    if(wood)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+    if(wood||infield)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    }
    const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,b.geometry.v,g.STATIC_DRAW);

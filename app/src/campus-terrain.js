@@ -230,6 +230,35 @@ function clipAgainst(poly,a,b){
  }
  return out;
 }
+// The mapped shot-put sector has its own surface at the same height as the turf.
+// Remove the covered portion in the turf's local frame, retaining its rim and UVs.
+function stadiumInfield(geometry,row){
+ const sector=Y.CAMPUS.features.find(f=>f.properties.pickId===759&&f.properties.tags?.athletics==='shot_put');
+ if(!sector||row.length!==28||row[21]!==248)return geometry;
+ const det=row[0]*row[10]-row[2]*row[8];
+ const ring=sector.geometry.coordinates[0].slice(0,-1).map(([x,z])=>{
+  const dx=Math.fround(x)-row[12],dz=Math.fround(z)-row[14];
+  return [(row[10]*dx-row[8]*dz)/det,(row[0]*dz-row[2]*dx)/det];
+ });
+ if(cross(ring[0],ring[1],...ring[2])<0)ring.reverse();
+ const src=new Float32Array(geometry.v),out=[];
+ const area=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ for(let i=0;i<src.length;i+=24){
+  const triangle=[0,8,16].map(j=>Array.from(src.subarray(i+j,i+j+8)));
+  let core=triangle;const pieces=[];
+  for(let j=0;j<ring.length&&core.length>=3;j++){
+   const a=ring[j],b=ring[(j+1)%ring.length];
+   pieces.push(clipAgainst(core,b,a));core=clipAgainst(core,a,b);
+  }
+  // Leave triangles disjoint from the sector bit-for-bit intact.
+  if(!core.some((v,j)=>j>1&&Math.abs(area(core[0],core[j-1],v))>1e-8)){
+   out.push(...triangle[0],...triangle[1],...triangle[2]);continue;
+  }
+  for(const poly of pieces)for(let j=2;j<poly.length;j++)
+   if(Math.abs(area(poly[0],poly[j-1],poly[j]))>1e-8)out.push(...poly[0],...poly[j-1],...poly[j]);
+ }
+ return {...geometry,v:new Float32Array(out)};
+}
 // Split ground, road and bank triangles on the same edges. Interpolate source UVs,
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
@@ -312,7 +341,7 @@ function place(key,data,spatial,geom,changedMesh){
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));
 }
-Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,groundDrawMesh,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,groundDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

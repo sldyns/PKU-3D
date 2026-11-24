@@ -228,8 +228,10 @@ for(let i=0;i<manifest.buckets.length;i++){
   if(b.lods)delta.lods=b.lods.map((index,j)=>make(index,j+1).index);
   if(surface){fitted++;groundVertices+=geom.v.length/8;}
  }
- B.leaves(b.key,d);T.place(b.key,d,sp,geom,surface);if(tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
- collectWalkways(b.key,()=>surface?geom:sourceMesh(b.mesh),d);
+ const infield=b.key==='track40-infield';
+ if(infield){geom=T.stadiumInfield(sourceMesh(b.mesh),d);delta.mesh=addMesh(geom);}
+ B.leaves(b.key,d);T.place(b.key,d,sp,geom,surface);if(infield||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
+ collectWalkways(b.key,()=>surface||infield?geom:sourceMesh(b.mesh),d);
  const dh=hash(bytes(d)),sh=hash(bytes(sp));
  if(dh!==b.dataHash||sh!==b.spatialHash){touched.add(b.data.chunk);touched.add(b.spatial.chunk);delta.dataHash=dh;delta.spatialHash=sh;rowsMoved+=b.count;}
  if(Object.keys(delta).length>1)updates.push([i,delta]);
