@@ -253,6 +253,7 @@ node_modules/
 
 !/app/data/museum-inscription-strokes.json
 !/app/data/new-sun-inscription.json
+!/app/data/new-sun-west-profile.json
 !/app/tests/central-landmarks.test.cjs
 
 !/app/src/sackler-sundial.js

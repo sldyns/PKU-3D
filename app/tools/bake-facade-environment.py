@@ -103,8 +103,11 @@ def bake(campus, scene, finishes, output, audit=None, relief=None):
     tones=facade_colours(scene,finishes,ids)
     for ident,rgb in tones.items():colours[ident]=rgb
     if audit:audit.write_text(json.dumps(tones,separators=(',',':')))
+    manifest_path=scene if scene.is_file() else scene/'manifest.json'
+    fits=json.loads(manifest_path.read_text()).get('siteHeightFits',{})
     for p,g in buildings:
-        heights[p['pickId']]=p['height']+heights_by_id.get(p['pickId'],0)/100
+        height=fits.get(str(p['pickId']),p['height'])
+        heights[p['pickId']]=height+heights_by_id.get(p['pickId'],0)/100
     roof=heights[owners]
     trees=np.zeros_like(roof)
     for t in data['trees']:

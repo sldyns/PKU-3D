@@ -23,8 +23,15 @@ const stadiumFinishes={
 // These mapped stair centre lines cross the built New Sun flights, the open
 // excavation or its photographed level apron. Their map and route IDs remain.
 const studentStairWays=new Set(['way/1119535555','way/1157605809','way/1157605810','way/1159305417']);
-let data,stepRuns,roof,finishes,willowIds,willowRoots,crownShapes,painted;
-function configure(survey,facades,shapes=[]){
+let data,stepRuns,westProfile,roof,finishes,willowIds,willowRoots,crownShapes,painted;
+function configure(survey,facades,shapes=[],streetProfile=null){
+ westProfile=streetProfile;
+ if(westProfile){
+  const id='way/445016209',record=Y.CAMPUS?.features?.find(f=>f.properties.id===id)?.properties;
+  for(const p of [record,Y.ARCHIVE?.rows?.find(row=>row.id===id)]){
+   if(p){p.height=westProfile.westRidge;p.heightSource=westProfile.heightSource;}
+  }
+ }
  const replaced=new Set((Y.CAMPUS?.features||[]).filter(f=>studentStairWays.has(f.properties.id)).map(f=>f.properties.pickId));
  stepRuns=(survey.stepRuns||[]).map(run=>replaced.has(run[0])?null:run);
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
@@ -919,6 +926,8 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
+ if(westProfile&&key.startsWith('studentcenter46-west-'))
+  return Y.CentralLandmarks.fitWestWing(key,source,geometry,westProfile);
  if(key==='hall45-entry-box'||key==='hall45-band151-plaque')return Y.CentralLandmarks?.fitHall(key,source,geometry);
  if(hotelTreeParts.has(key))return gardenTrees(key,source);
  if(!['080-court-floor','008-court-grass-floor','080-garden-stairs-box','080-court-retaining-wall',
@@ -1161,7 +1170,7 @@ YY.SiteFabric.apply=function(base,patch){
  const buckets=base.buckets.slice(),registry=base.campus.registryIds,landmark=YY.SacklerSundial?.feature.properties.pickId;
  if(landmark&&registry?.includes(landmark))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
- return {...base,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
+ return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
   campus:{...base.campus,registryIds:registry&&landmark?[...registry,landmark]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
 };

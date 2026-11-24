@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=path.resolve(__dirname,'..'),ctx=vm.createContext({YY:{},Float32Array,Map,Set});
-for(const file of ['data','math','geometry','models','footprints','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','studentcenter195-side-stairs','central-landmarks','site-fabric']){
+for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','studentcenter195-side-stairs','central-landmarks','site-fabric']){
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),ctx,{filename:file});
 }
 const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-inscription.json')));
@@ -39,6 +39,25 @@ test('both stair finishes point outward and stay within five millimetres of the 
    assert.ok(t<2?n[1]>.999:n[2]*side>.995);
   }
  }
+});
+test('the west cornice meets its photo profile with the same roof pitch, atrium sill and stone base',()=>{
+ const profile=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-west-profile.json')));
+ const geometry=Y.Geo.box(),heights=Y.StudentCenterSouth46.heights;
+ function span(key,lo,hi){
+  const original=new Float32Array(28);
+  original.set(Y.M.transform([5,(lo+hi)/2,12],[2,hi-lo,3],.4));
+  const fit=Y.CentralLandmarks.fitWestWing('studentcenter46-west-'+key,original,geometry,profile);
+  assert.equal(fit.count,1);assert.equal(fit.geometry,geometry);
+  assert.ok(fit.spatial.every(Number.isFinite));
+  for(const i of [0,2,8,10,12,14])assert.equal(fit.data[i],original[i]);
+  return [fit.data[13]-fit.data[5]/2,fit.data[13]+fit.data[5]/2];
+ }
+ const match=(pair,a,b)=>assert.ok(Math.abs(pair[0]-a)<1e-5&&Math.abs(pair[1]-b)<1e-5);
+ match(span('hip',heights.westEave,heights.westRidge),profile.westEave,profile.westRidge);
+ match(span('outside-masonry-box',-.1,heights.entrance),-.1,heights.entrance);
+ match(span('above-atrium-masonry-box',heights.glass,heights.westEave),heights.glass,profile.westEave);
+ match(span('northeast-upper-masonry-box',heights.wingEave,heights.westEave),heights.wingEave,profile.westEave);
+ assert.equal(profile.westRidge-profile.westEave,heights.westRidge-heights.westEave);
 });
 test('the two tapered street posts leave the centre of the main stair open',()=>{
  const posts=rows.get('new-sun-entrance-bollards');assert.equal(posts.length,2);

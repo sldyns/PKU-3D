@@ -339,8 +339,25 @@ function fitHall(key,source,geometry){
  if(matched!==3)throw Error('Review the three Centennial Hall entry solids');
  return {data,geometry,count:data.length/28,spatial:Y.Visibility.prepare(data,geometry)};
 }
+// Both street photographs show the rear cornice immediately above the entry
+// face. Use the same footprint and roof pitches as the prepared three-wing model.
+function fitWestWing(key,source,geometry,profile){
+ const h=Y.StudentCenterSouth46.heights,data=new Float32Array(source);
+ const roof=/^studentcenter46-west-(?:hip|tile-lines|ridge-|soffit|ceiling)/.test(key);
+ const base=key.includes('-above-atrium-')?h.glass:key.includes('-upper-masonry-')?h.wingEave:h.entrance;
+ const scale=roof?(profile.westRidge-profile.westEave)/(h.westRidge-h.westEave)
+                 :(profile.westEave-base)/(h.westEave-base);
+ const from=roof?h.westEave:base,to=roof?profile.westEave:base;
+ for(let i=0;i<data.length;i+=28){
+  // Keep the existing stone base below the entrance floor.
+  if(!roof&&data[i+13]<base)continue;
+  for(const k of [1,5,9])data[i+k]*=scale;
+  data[i+13]=to+(data[i+13]-from)*scale;
+ }
+ return {data,geometry,count:data.length/28,spatial:Y.Visibility.prepare(data,geometry)};
+}
 function emit(engine,hallFrame){
  emitStudent(engine);emitHall(engine,hallFrame||engine.buckets?.get(hallKey)?.instances);
 }
-Y.CentralLandmarks={emit,fitHall,hallKey,plaque};
+Y.CentralLandmarks={emit,fitHall,fitWestWing,hallKey,plaque};
 })(YY);

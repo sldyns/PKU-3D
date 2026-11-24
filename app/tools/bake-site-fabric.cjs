@@ -6,7 +6,9 @@ const survey=read('data/site-survey.json'),finishes=read('data/facade-finishes.j
 for(const file of ['data','math','geometry','models','footprints','architecture-adapter','architecture-v30','building008-v46','building080-v46','south-studentcenter46','studentcenter195-side-stairs','landscape-v42','trees-v46','visibility','sackler-sundial','central-landmarks','site-fabric'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});
 const lettering=read('data/science3-east-lettering.json'),museumStrokes=read('data/museum-inscription-strokes.json');
 const studentInk=read('data/new-sun-inscription.json');
-const Y=c.YY,S=Y.SiteFabric;Y.NewSunInscription=JSON.parse(studentInk);Y.Science3EastLettering=JSON.parse(lettering);Y.MuseumInscriptionStrokes=JSON.parse(museumStrokes);S.configure(JSON.parse(survey),JSON.parse(finishes),JSON.parse(shapes));
+const {westEave,westRidge,heightSource}=JSON.parse(read('data/new-sun-west-profile.json'));
+const streetProfile=JSON.stringify({westEave,westRidge,heightSource});
+const Y=c.YY,S=Y.SiteFabric;Y.NewSunInscription=JSON.parse(studentInk);Y.Science3EastLettering=JSON.parse(lettering);Y.MuseumInscriptionStrokes=JSON.parse(museumStrokes);S.configure(JSON.parse(survey),JSON.parse(finishes),JSON.parse(shapes),JSON.parse(streetProfile));
 const groups=new Map(),meshes=[],buckets=[],updates=[],chunks=[],originals=new Map(),meshIds=new Map(base.meshes.map((m,i)=>[m.hash,i])),pinned={};
 const bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength),pending=[],limit=1536*1024;let length=0,kind='mesh';
 function flush(){
@@ -52,7 +54,7 @@ const revisedTrees=[],revisedPosts=[],siteFits=[];
 S.registerGardenTrees(original(base.buckets.find(b=>b.key==='080-garden-trees-cyl7_0.58').data));
 for(let i=0;i<base.buckets.length;i++){
  const b=base.buckets[i];
- if(b.key==='hall45-entry-box'||b.key==='hall45-band151-plaque'||/^(?:history240-shell-|080-(?:court|garden)|008-court-grass-floor|studentcenter195-side-stairs-boundary-box|studentcenter46-main-door-box|studentcenter195-main-door-bottom-box)/.test(b.key)){
+ if(b.key.startsWith('studentcenter46-west-')||b.key==='hall45-entry-box'||b.key==='hall45-band151-plaque'||/^(?:history240-shell-|080-(?:court|garden)|008-court-grass-floor|studentcenter195-side-stairs-boundary-box|studentcenter46-main-door-box|studentcenter195-main-door-bottom-box)/.test(b.key)){
   const m=base.meshes[b.mesh],unique=original(m.buffer);let v=unique;
   if((b.key==='080-court-retaining-wall'||b.key.startsWith('080-garden-pool'))&&m.indices){
    const buf=original(m.indices),I=m.indexType==='uint16'?Uint16Array:Uint32Array,ix=new I(buf.buffer,buf.byteOffset,m.vertexCount);
@@ -90,7 +92,7 @@ for(const [i,key,f,m] of siteFits)updates.push([i,{key,...m,count:f.count,...ins
 for(const [i,key,f] of [...revisedTrees,...revisedPosts])updates.push([i,{key,count:f.count,...instanceRefs(f.data,f.spatial)}]);
 for(const b of buckets){const v=groups.get(b.key),d=new Float32Array(v.rows);Object.assign(b,instanceRefs(d,Y.Visibility.prepare(d,{v:new Float32Array(v.g.v)})));}
 flush();
-const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,survey,finishes,shapes,lettering,museumStrokes,studentInk,read('src/central-landmarks.js'),read('src/sackler-sundial.js'),read('src/site-fabric.js'),read('src/trees-v46.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
+const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,survey,finishes,shapes,lettering,museumStrokes,studentInk,streetProfile,read('src/central-landmarks.js'),read('src/sackler-sundial.js'),read('src/site-fabric.js'),read('src/trees-v46.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
  meshOffset:base.meshes.length,chunkOffset:base.chunks.length,meshes,buckets,updates,chunks,stats:{...base.stats}};
 // Bake contiguous material runs once. The two decode workers use a shared small
 // palette after verifying the original payload; no live colour matching on startup.
@@ -115,10 +117,10 @@ for(let i=0;i<base.buckets.length+buckets.length;i++){
  else if(merged.has(i))merged.get(i).finishRuns=runs;
  else updates.push([i,{key:b.key,finishRuns:runs}]);
 }
-patch.siteColours=colours;
+patch.siteColours=colours;patch.heightFits={195:westRidge};
 const effective=S.apply(base,patch);
 for(const k of ['instances','triangles'])effective.stats[k]=effective.buckets.reduce((sum,b)=>sum+(k==='instances'?b.count:b.count*effective.meshes[b.mesh].vertexCount/3),0);
 if(revisedTrees.reduce((s,[i,,f])=>s+base.buckets[i].count-f.count,0)!==JSON.parse(survey).willows.length*3)throw Error('Incomplete willow replacement');
 fs.writeFileSync(path.join(dir,'site-effective.json'),JSON.stringify(effective));
-fs.writeFileSync(path.join(dir,'site-layout.js'),'YY.Science3EastLettering='+lettering.trim()+';\nYY.MuseumInscriptionStrokes='+museumStrokes.trim()+';\nYY.NewSunInscription='+studentInk.trim()+';\nYY.SiteFabric.configure('+survey.trim()+','+finishes.trim()+','+shapes.trim()+');\nYY.SCENE_PACKAGE46=YY.SiteFabric.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
+fs.writeFileSync(path.join(dir,'site-layout.js'),'YY.Science3EastLettering='+lettering.trim()+';\nYY.MuseumInscriptionStrokes='+museumStrokes.trim()+';\nYY.NewSunInscription='+studentInk.trim()+';\nYY.SiteFabric.configure('+survey.trim()+','+finishes.trim()+','+shapes.trim()+','+streetProfile+');\nYY.SCENE_PACKAGE46=YY.SiteFabric.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
 process.stdout.write(JSON.stringify({pinned}));

@@ -221,7 +221,9 @@ for file in scripts:
             name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
             (destination / name).write_text(letters)
             builder_data.append({'key': key, 'file': name})
-        source = 'YY.SiteFabric.configure(' + (R / 'data/site-survey.json').read_text().strip() + ',' + (R / 'data/facade-finishes.json').read_text().strip() + ',' + (R / 'data/crown-shapes.json').read_text().strip() + ');'
+        profile = json.loads((R / 'data/new-sun-west-profile.json').read_text())
+        street_profile = json.dumps({k: profile[k] for k in ('westEave', 'westRidge', 'heightSource')}, ensure_ascii=False, separators=(',', ':'))
+        source = 'YY.SiteFabric.configure(' + (R / 'data/site-survey.json').read_text().strip() + ',' + (R / 'data/facade-finishes.json').read_text().strip() + ',' + (R / 'data/crown-shapes.json').read_text().strip() + ',' + street_profile + ');'
     if file == 'assets/runtime-v46/scene/relief-layout.js':
         # Coplanar footprint recovery is source geometry for the procedural builder.
         # The normal renderer already holds its exact triangulated result.

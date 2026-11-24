@@ -86,6 +86,8 @@ The fixed-condition comparison completed all 24 phases with stable inputs and ow
 
 **新太阳东入口街面。** 主桥梯脚外有一道浅色石带，再向五四路过渡到深色铺面。两侧可辨圆形井盖和有条形槽孔的雨水箅。2025 年校方照片中的深色方柱位于主梯两端的街侧，中央通道留空。井盖位置按两端梯脚配准，方柱截面、铺面坡度及槽孔深度均为模型拟合。公开路网中四段台阶线覆盖了已建模的梯段、院口或平地，平面图保留其记录，三维场景采用实建梯面和院底。沿街进入时，语录碑的石座延伸到土面，两根方柱整件贴合铺面。[北京大学新太阳东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [设计方发表的入口原图](https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg)
 
+**从东入口看西翼。** 用中央桥梯和门洞登记两组正面照片，对照前厅上沿，后排窗带在街对面的视角几乎完全被前厅遮住。按照这条轮廓把西翼檐口拟合为 17.4 米、屋脊拟合为 19.9 米。九月发表的另一张斜向照片可见屋檐下的一小条上窗。三段屋面沿用原有平面位置与坡度，玻璃大厅顶标高和两处下楼入口保留原位。当前模型参数在 `app/data/new-sun-west-profile.json`，旧基础场景中的 23.5 米是早期参考高度。照片允许校对遮挡关系，精确檐高、背街面的楼层和分窗仍需实测资料。[北京大学东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [设计方东入口照片](https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg) · [2025 年 9 月现场侧照](https://note.com/tokaiasiaculb/n/n481d515aeed2)
+
 **百讲南广场。** 灯柱底脚按灯座周边的铺面取高。斜向回廊柱及花池根部按整个底面向下补足，石材顶线、土面和树位分别沿用其原有标高。安装高差来自场景中的铺地与建筑基准，校方照片用于核对广场与正门的关系。[2026 年 11 月 1 日南广场现场](https://pkunews.pku.edu.cn/info/7921/3324781.htm)
 
 **博雅国际酒店。** 花园南端原有的十八级踏步在地形开口内接到斜向边缘。围墙在梯口收边，两侧仍挡住院外与院底的高差。西侧水景采用照片可辨识的层状石缘、低落差溢水、沿岸草丛和树群。水面分级、园路曲线、八处树位、树形以及院深 3.30 米均沿用或细化场景拟合。照片未给出庭院平面测绘和单株树种。[北京旅游网庭院摄影报道](https://lyzz.visitbeijing.com.cn/news/detail?id=24680)

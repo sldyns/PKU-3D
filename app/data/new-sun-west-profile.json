@@ -1,0 +1,11 @@
+{
+  "westEave": 17.4,
+  "westRidge": 19.9,
+  "heightSource": "西翼檐口与屋脊依东入口两组照片、中央门面及三翼屋面位置拟合。脊线约 20 米，未经测量。",
+  "evidence": [
+    "https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg",
+    "https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg",
+    "https://note.com/tokaiasiaculb/n/n481d515aeed2"
+  ],
+  "limits": "保留底层基址、东西向屋面进深、坡度和既有窗数。不同照片的透视、相机高度与屋面遮挡使檐脊标高仍有不确定性。"
+}
