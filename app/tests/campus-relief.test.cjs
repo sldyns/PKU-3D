@@ -6,6 +6,21 @@ for(const n of ['data','math','geometry','models','footprints','architecture-v30
 const Y=c.YY,T=Y.CampusTerrain,grid=JSON.parse(read('data/campus-relief.json')),site=JSON.parse(read('data/site-survey.json'));
 T.configure(grid);Y.SiteFabric.configure(site,{},[]);
 function approx(x,y,epsilon=1e-4){assert.ok(Math.abs(x-y)<epsilon,x+' compared with '+y);}
+test('walking cells retain both grades, the diagonal and clamped edges after a new survey',()=>{
+ const local=vm.createContext({YY:{},Math,Float32Array,Set,Map});
+ vm.runInContext(read('src/campus-terrain.js'),local);
+ const t=local.YY.CampusTerrain,vertices=[0,0,0,8,0,0,0,8,800,8,8,1600];
+ for(const offset of [0,100]){
+  t.configure({version:1,vertices:vertices.map((v,i)=>i%3===2?v+offset:v),triangles:[0,1,2,1,3,2],anchors:[]});
+  for(const [cx,cz] of [[0,0],[4,0],[4,4],[0,4],[-2,8],[8,-2],[0,0]]){
+   for(const [dx,dz] of [[0,0],[2,2],[1,3],[3,1],[3.5,1.5],[.5,.25]]){
+    const x=Math.max(0,Math.min(8,cx+dx)),z=Math.max(0,Math.min(8,cz+dz));
+    approx(t.walkHeight(cx+dx,cz+dz),(x+z<=8?z:x+2*z-8)+offset/100);
+    assert.equal(t.walkHeight(cx+dx,cz+dz),t.height(cx+dx,cz+dz));
+   }
+  }
+ }
+});
 test('the stadium turf stops at the shot-put sector in its rotated local frame',()=>{
  const ring=Y.CAMPUS.features.find(f=>f.properties.pickId===759).geometry.coordinates[0];
  const box=[[230,680],[305,680],[305,715],[230,715],[230,680]],local=([x,z])=>[700-z,x-260];

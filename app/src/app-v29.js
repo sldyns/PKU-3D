@@ -515,7 +515,8 @@ function makeWalker(){
   if(!solidSet.has(f)||!inBounds(...p,0,f.properties.bounds)||!F.inside(p,f.geometry))return false;
   const c=cutByOwner.get(f.properties.pickId);return !c||!F.inside(p,c.geometry)||!supported(c,...p);
  });
- const ground=(x,z)=>(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
+ const sampleHeight=terrain?.walkHeight||terrain?.height;
+ const ground=(x,z)=>(Y.Landscape42?.elevation(x,z)||0)+(sampleHeight?.(x,z)||0);
  // Match the maintained scene's road, lawn and sports surface heights so shoes
  // meet the ground after leaving a road. This adds no geometry to the scene.
  const surfaces=D.features.filter(f=>['road','landscape','sport'].includes(f.properties.kind)&&!f.properties.supersededBy43);

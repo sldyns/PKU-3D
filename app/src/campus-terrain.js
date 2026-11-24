@@ -2,7 +2,9 @@
 (function(Y){'use strict';
 const fineWalkBins=new Map(),fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
 let nodes=[],faces=[],limits,epoch=0,groundFaces={},pendingWalkways=null,walkMesh=null,courtRanges=new Map(),legacyWalls=null;
+let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null;
 function configure(spec,flat={}){
+ sampleX=sampleZ=NaN;sampleFaces=fullCell=null;
  groundFaces=flat;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
  bins.clear();anchors.clear();faces=[];nodes=[];
@@ -28,6 +30,38 @@ function locate(x,z){
  return bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize))?.find(t=>inside(t,x,z));
 }
 function height(x,z){const t=locate(x,z);return t?t.dx*Math.max(limits[0],Math.min(limits[2],x))+t.dz*Math.max(limits[1],Math.min(limits[3],z))+t.constant:0;}
+// Keep one four-metre walking cell. Test each edge at its two extrema so the
+// reduced list retains the original first-face rule even on a shared edge.
+function prepareHeightCell(group){
+ sampleFaces=[];
+ const right=sampleX+4,bottom=sampleZ+4;
+ for(const t of group||[]){
+  let covers=true;
+  function outside(a,b){
+   const highX=b[1]<a[1]?right:sampleX,highZ=b[0]>a[0]?bottom:sampleZ;
+   if(cross(a,b,highX,highZ)<-1e-7)return true;
+   const lowX=b[1]<a[1]?sampleX:right,lowZ=b[0]>a[0]?sampleZ:bottom;
+   if(cross(a,b,lowX,lowZ)<-1e-7)covers=false;
+   return false;
+  }
+  if(outside(t.a,t.b)||outside(t.b,t.c)||outside(t.c,t.a))continue;
+  if(covers){fullCell=t;break;}
+  sampleFaces.push(t);
+ }
+}
+function walkHeight(x,z){
+ if(!limits)return 0;
+ x=Math.max(limits[0],Math.min(limits[2],x));z=Math.max(limits[1],Math.min(limits[3],z));
+ let t;
+ if(x>=sampleX&&x<sampleX+4&&z>=sampleZ&&z<sampleZ+4){
+  if(!sampleFaces)prepareHeightCell(bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize)));
+  t=fullCell;for(const candidate of sampleFaces)if(inside(candidate,x,z)){t=candidate;break;}
+ }else{
+  sampleX=4*Math.floor(x/4);sampleZ=4*Math.floor(z/4);sampleFaces=fullCell=null;
+  t=bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize))?.find(face=>inside(face,x,z));
+ }
+ return t?t.dx*x+t.dz*z+t.constant:0;
+}
 function objectHeight(id,x,z){return anchors.get(id)??height(x,z);}
 function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
@@ -341,7 +375,7 @@ function place(key,data,spatial,geom,changedMesh){
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));
 }
-Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.
