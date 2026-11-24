@@ -230,3 +230,12 @@ node_modules/
 
 !/app/data/crown-shapes.json
 !/app/tools/derive-crown-shapes.py
+
+!/app/data/campus-relief.json
+!/app/data/terrain-ground-faces.json
+!/app/tools/bake-campus-relief.cjs
+!/app/tools/derive-campus-relief.py
+!/app/tools/derive-ground-faces.py
+!/app/tests/campus-relief.test.cjs
+!/app/tools/bake-canopy-coverage.py
+!/app/assets/appearance/canopy-coverage.png

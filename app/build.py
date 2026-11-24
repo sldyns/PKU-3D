@@ -114,10 +114,11 @@ base_manifest = scene_manifest
 scene_dir = R / 'assets/runtime-v46/scene'
 canopy = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-canopy-cache.cjs')], text=True))
 site = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-site-fabric.cjs')], text=True))
-scene_manifest = json.loads((scene_dir / 'site-effective.json').read_text())
+relief = json.loads(subprocess.check_output(['node', '--max-old-space-size=6144', str(R / 'tools/bake-campus-relief.cjs')], text=True))
+scene_manifest = json.loads((scene_dir / 'relief-effective.json').read_text())
 
 # Audit existing range bytes at build time; no browser or scene regeneration.
-pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R), str(R / 'data/pick-cull-profile.json'), str(scene_dir / 'site-effective.json')],
+pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R), str(R / 'data/pick-cull-profile.json'), str(scene_dir / 'relief-effective.json')],
                            check=True, capture_output=True, text=True).stdout.strip()
 json.loads(pick_cull)
 
@@ -130,7 +131,8 @@ appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
                     'waveSlope': 'assets/appearance/wave-slope.png',
                     'mountainProfile': 'assets/appearance/beijing-horizon.png',
                     'campusShelter': 'assets/appearance/campus-shelter.png',
-                    'facadeEnvironment': 'assets/appearance/facade-environment.png'}
+                    'facadeEnvironment': 'assets/appearance/facade-environment.png',
+                    'canopyMask': 'assets/appearance/canopy-coverage.png'}
 for name, filename in appearance_files.items():
     mime = 'image/png' if filename.endswith('.png') else 'image/webp'
     texture_data[name] = 'data:' + mime + ';base64,' + base64.b64encode((R / filename).read_bytes()).decode()
@@ -148,12 +150,16 @@ scene_prefix = 'app/assets/runtime-v46/scene/'
 pinned = {row['path'][len(scene_prefix):]: row['sha256'] for row in asset_manifest['files'] if row['path'].startswith(scene_prefix)}
 pinned[canopy['file']] = canopy['sha256']
 pinned.update(site['pinned'])
+pinned.update(relief['pinned'])
+approved_codecs = approved_startup_codecs(base_manifest, scene_dir, R / 'data/startup-codec-v1.json',
+                                         R.parent / 'scripts/build-startup-codec.cjs')
+active_codecs = {i: row for i, row in approved_codecs.items() if scene_manifest['chunks'][i]['sha256'] == row['rawSHA256']}
+active_codecs.update({int(i): row for i, row in relief['derived'].items()})
 scene_transport = build_startup_packs(
     scene_manifest, R / 'assets/runtime-v46/scene',
     destination / 'runtime/scene',
     pinned,
-    derived=approved_startup_codecs(base_manifest, R / 'assets/runtime-v46/scene',
-                                  R / 'data/startup-codec-v1.json', R.parent / 'scripts/build-startup-codec.cjs'))
+    derived=active_codecs)
 page = (R / 'index.html').read_text()
 runtime_script_pattern = r'<script(?: data-runtime-only)? src="([^"]+)"></script>'
 scripts = re.findall(runtime_script_pattern, page)
@@ -194,6 +200,14 @@ for file in scripts:
         source = 'YY.CanopySurvey.survey=' + (R / 'data/campus-canopy.json').read_text().strip() + ';'
     if file == 'assets/runtime-v46/scene/site-layout.js':
         source = 'YY.SiteFabric.configure(' + (R / 'data/site-survey.json').read_text().strip() + ',' + (R / 'data/facade-finishes.json').read_text().strip() + ',' + (R / 'data/crown-shapes.json').read_text().strip() + ');'
+    if file == 'assets/runtime-v46/scene/relief-layout.js':
+        # Coplanar footprint recovery is source geometry for the procedural builder.
+        # The normal renderer already holds its exact triangulated result.
+        contours = 'YY.TerrainGroundFaces=' + (R / 'data/terrain-ground-faces.json').read_text().strip() + ';'
+        name = 'builder-data-' + hashlib.sha256(contours.encode()).hexdigest()[:24] + '.js'
+        (destination / name).write_text(contours)
+        builder_data.append({'key': 'TerrainGroundFaces', 'file': name})
+        source = 'YY.CampusTerrain.registerDecks(' + (scene_dir / 'relief-walkways.json').read_text() + ');YY.CampusTerrain.configure(' + (R / 'data/campus-relief.json').read_text().strip() + ');' + 'YY.CanopyBranches.configure(YY.SCENE_PACKAGE46?.campus?.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));'
     if file == 'src/scene-package46.js':
         effective = 'YY.SCENE_PACKAGE46=' + json.dumps({'base': 'assets/runtime-v46/scene/', **scene_manifest}, ensure_ascii=False, separators=(',', ':')) + ';'
         projected = runtime_scene_package(effective, scene_transport)

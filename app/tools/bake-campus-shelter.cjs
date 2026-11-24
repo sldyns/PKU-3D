@@ -87,6 +87,11 @@ async function bake() {
       return [dx,dz,1/(metres*Math.hypot(dx,dz))];
     });
   });
+  const ground=new Float32Array(width*height);
+  for(let z=0;z<height;z++)for(let x=0;x<width;x++){
+    const xx=xmin+(x+.5)*metres,zz=zmin+(z+.5)*metres;
+    ground[z*width+x]=YY.CampusTerrain?.ground(xx,zz)||0;
+  }
   const canvas=document.createElement('canvas'); canvas.width=width; canvas.height=height;
   const ctx=canvas.getContext('2d'), data=ctx.createImageData(width,height);
   for (let z=0;z<height;z++) for (let x=0;x<width;x++) {
@@ -96,13 +101,13 @@ async function bake() {
       for (const [dx,dz,invRadius] of direction) {
         const xx=x+dx,zz=z+dz;
         if (xx<0||xx>=width||zz<0||zz>=height) continue;
-        const h=heights[zz*width+xx];
+        const j=zz*width+xx,h=Math.max(heights[j],ground[j])-ground[i];
         slope0=Math.max(slope0,h*invRadius); slope12=Math.max(slope12,(h-12)*invRadius);
       }
       sky0+=1/(1+slope0*slope0); sky12+=1/(1+slope12*slope12);
     }
     data.data[4*i]=255*sky0/directions.length; data.data[4*i+1]=255*sky12/directions.length;
-    data.data[4*i+2]=255*heights[i]/96; data.data[4*i+3]=255;
+    data.data[4*i+2]=255*heights[i]/96; data.data[4*i+3]=255-Math.round(Math.min(9,Math.max(0,ground[i]))*8);
   }
   ctx.putImageData(data,0,0);
   return {png:canvas.toDataURL('image/png').split(',')[1],width,height,occupied,peak,draws:draws.length,instances:matrices.length/16};

@@ -1,0 +1,140 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),vm=require('node:vm');
+const root=path.resolve(__dirname,'..'),dir=path.join(root,'assets/runtime-v46/scene');
+const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n);
+const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
+const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
+const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','visibility','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
+const groundContours=JSON.parse(flat);
+for(const [key,fit] of Object.entries(groundContours)){
+ const bucket=manifest.buckets.find(b=>b.key===key);
+ if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
+}
+Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/campus-terrain.js'),read('src/canopy-branches.js'),fs.readFileSync(__filename)].join('\n'));
+const codec=require('../../scripts/build-startup-codec.cjs');
+const previous=file('relief-build.json');
+if(fs.existsSync(previous)){
+ const old=JSON.parse(fs.readFileSync(previous));
+ if(old.sourceHash===inputHash&&['relief-layout.js','relief-effective.json','relief-walkways.json',...Object.keys(old.pinned)].every(n=>fs.existsSync(file(n)))&&Object.entries(old.pinned).every(([n,h])=>hash(fs.readFileSync(file(n)))===h)){process.stdout.write(JSON.stringify(old));return;}
+}
+const raw=new Map(),touched=new Set(),pinned={},added=[],updates=[],changedChunks=[],meshCache=new Map(),meshIds=new Map(manifest.meshes.map((m,i)=>[m.hash,i]));
+function chunk(i){
+ if(raw.has(i))return raw.get(i);
+ const c=manifest.chunks[i],inflated=zlib.gunzipSync(fs.readFileSync(file(c.file)));let b=inflated;
+ if(c.shuffle){b=Buffer.allocUnsafe(inflated.length);let n=0;for(let j=0;j<c.shuffle;j++)for(let k=j;k<b.length;k+=c.shuffle)b[k]=inflated[n++];}
+ if(hash(b)!==c.sha256)throw Error('Invalid input chunk '+i);raw.set(i,b);return b;
+}
+function view(ref,type=Float32Array){const b=chunk(ref.chunk);return new type(b.buffer,b.byteOffset+ref.offset,ref.length*4/type.BYTES_PER_ELEMENT);}
+function sourceMesh(i){
+ if(meshCache.has(i))return meshCache.get(i);
+ const m=manifest.meshes[i],unique=view(m.buffer);let v=unique;
+ if(m.indices){const idx=view(m.indices,m.indexType==='uint16'?Uint16Array:Uint32Array);v=new Float32Array(idx.length*8);for(let j=0;j<idx.length;j++)v.set(unique.subarray(idx[j]*8,idx[j]*8+8),j*8);}
+ const g={v,detailWidth:m.detailWidth||0};meshCache.set(i,g);return g;
+}
+function seal(b,kind,stride){
+ let source=b;
+ if(stride){source=Buffer.allocUnsafe(b.length);let n=0;for(let j=0;j<stride;j++)for(let k=j;k<b.length;k+=stride)source[n++]=b[k];}
+ const gzip=zlib.gzipSync(source,{level:6}),digest=hash(gzip),key=digest.slice(0,24),name='chunk-'+key+'.bin.gz',fallback='chunk-'+key+'.js';
+ fs.writeFileSync(file(name),gzip);fs.writeFileSync(file(fallback),'YY.SceneCache46.receive('+JSON.stringify(key)+','+JSON.stringify(gzip.toString('base64'))+');');pinned[name]=digest;
+ return {kind,key,file:name,fallback,bytes:gzip.length,rawBytes:b.length,shuffle:stride,sha256:hash(b)};
+}
+const newChunks=[],streams=new Map(),derived={};
+function preferDelta(index,q,buf){
+ const encoding=codec.codecFor(q);
+ if(encoding&&buf.length%(q.shuffle||1)===0){
+  const bytes=codec.encodeRaw(buf,encoding),z=zlib.gzipSync(bytes,{level:9});
+  if(z.length<q.bytes*.95&&Buffer.from(codec.decodeRaw(zlib.gunzipSync(z),encoding)).equals(buf)){
+   const digest=hash(z),name='startup-delta-'+digest.slice(0,24)+'.bin.gz';fs.writeFileSync(file(name),z);pinned[name]=digest;
+   derived[index]={codec:encoding,file:name,sha256:digest,bytes:z.length,rawSHA256:q.sha256};
+  }
+ }
+}
+function flush(s){
+ if(!s||!s.length)return;
+ const buf=Buffer.concat(s.parts,s.length),q=seal(buf,'mesh',s.stride);newChunks[s.index]=q;
+ preferDelta(manifest.chunks.length+s.index,q,buf);
+ s.parts=[];s.length=0;s.index=-1;
+}
+function pack(buf,stride){
+ let s=streams.get(stride);if(!s){s={parts:[],length:0,index:-1,stride};streams.set(stride,s);}
+ if(s.length&&s.length+buf.length>2*1024*1024)flush(s);
+ if(s.index<0){s.index=newChunks.length;newChunks.push(null);}
+ const ref={chunk:manifest.chunks.length+s.index,offset:s.length,length:buf.length/4};
+ s.parts.push(buf);s.length+=buf.length;
+ const pad=(4-s.length%4)%4;if(pad){s.parts.push(Buffer.alloc(pad));s.length+=pad;}return ref;
+}
+function addMesh(g){
+ const src=bytes(g.v),digest=hash(src);if(meshIds.has(digest))return meshIds.get(digest);
+ const unique=[],keys=new Map(),ix=[],ranges=g.v.length/8>=6000?[]:null;
+ for(let i=0;i<src.length;i+=32){const key=src.toString('hex',i,i+32);let j=keys.get(key);
+  if(j===undefined){j=unique.length;unique.push(src.subarray(i,i+32));keys.set(key,j);}ix.push(j);}
+ const count=ix.length,small=unique.length<=65535,Type=small?Uint16Array:Uint32Array,compact=unique.length*32+ix.length*Type.BYTES_PER_ELEMENT<src.length*.95;
+ if(ranges)for(let start=0;start<count;start+=1536){const n=Math.min(1536,count-start),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let j=start*8;j<(start+n)*8;j+=8)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],g.v[j+k]);hi[k]=Math.max(hi[k],g.v[j+k]);}ranges.push([start,n,...lo,...hi]);}
+ const m={hash:digest,vertexCount:count,uniqueVertexCount:compact?unique.length:count,indexType:compact?(small?'uint16':'uint32'):null,detailWidth:g.detailWidth||0,ranges,buffer:pack(compact?Buffer.concat(unique):src,32)};
+ if(compact)m.indices=pack(bytes(new Type(ix)),Type.BYTES_PER_ELEMENT);
+ const id=manifest.meshes.length+added.length;added.push(m);meshIds.set(digest,id);return id;
+}
+const walkways=[];
+let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
+for(let i=0;i<manifest.buckets.length;i++){
+ const b=manifest.buckets[i],d=view(b.data),sp=view(b.spatial),delta={key:b.key};
+ const originalGeom={v:view(manifest.meshes[b.mesh].buffer)},surface=T.isSurface(b.key);
+ const tree=B.keyForm(b.key);let geom=originalGeom;
+ if(surface||(tree&&tree.part==='wood')){
+  const make=(index,level)=>{const reuse=b.key+'/'+index+'/'+level;if(replacements.has(reuse))return replacements.get(reuse);
+   const src=sourceMesh(index),g=surface?T.warp(b.key,src):B.wood(b.key,src,level),ans={g,index:addMesh(g)};replacements.set(reuse,ans);return ans;};
+  const result=make(b.mesh,0);delta.mesh=result.index;geom=result.g;
+  if(b.lods)delta.lods=b.lods.map((index,j)=>make(index,j+1).index);
+  if(surface){fitted++;groundVertices+=geom.v.length/8;}
+ }
+ B.leaves(b.key,d);T.place(b.key,d,sp,geom,surface);if(tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
+ if(T.deckTop(b.key)){
+  const top=surface?geom:sourceMesh(b.mesh);
+  for(let j=0;j<d.length;j+=28)for(let k=0;k<top.v.length;k+=24){
+   const pts=[0,8,16].map(n=>Y.M.apply(d.subarray(j,j+16),[...top.v.subarray(k+n,k+n+3),1]));
+   const norm=Y.M.cross(Y.M.sub(pts[1],pts[0]),Y.M.sub(pts[2],pts[0]));
+   if(norm[1]<=.25*Math.hypot(...norm))continue;
+   for(const p of pts)walkways.push(...p.slice(0,3));
+  }
+ }
+ const dh=hash(bytes(d)),sh=hash(bytes(sp));
+ if(dh!==b.dataHash||sh!==b.spatialHash){touched.add(b.data.chunk);touched.add(b.spatial.chunk);delta.dataHash=dh;delta.spatialHash=sh;rowsMoved+=b.count;}
+ if(Object.keys(delta).length>1)updates.push([i,delta]);
+}
+for(const s of streams.values())flush(s);
+for(const i of [...touched].sort((a,b)=>a-b)){
+ const c=manifest.chunks[i];if(c.kind!=='instances')throw Error('Expected isolated instance chunk');
+ changedChunks.push([i,seal(raw.get(i),'instances',c.shuffle||4)]);
+}
+let effective={...manifest,sourceHash:inputHash,chunks:manifest.chunks.slice().concat(newChunks),meshes:manifest.meshes.concat(added),buckets:manifest.buckets.slice(),stats:{...manifest.stats},packedStats:{...manifest.packedStats}};
+for(const [i,q] of changedChunks)effective.chunks[i]=q;
+for(const [i,q] of updates)effective.buckets[i]={...effective.buckets[i],...q};
+effective=T.liveMeshes(effective);
+const spans=new Map();
+for(const m of effective.meshes)for(const ref of [m.buffer,m.indices])if(ref){
+ let ranges=spans.get(ref.chunk);if(!ranges)spans.set(ref.chunk,ranges=[]);
+ ranges.push([ref.offset,ref.offset+ref.length*4]);
+}
+let unusedRaw=0;
+for(const [i,c] of manifest.chunks.entries()){
+ if(c.kind!=='mesh')continue;
+ const ranges=spans.get(i)||[],live=ranges.reduce((n,[a,b])=>n+b-a,0);
+ if(live>c.rawBytes*.82)continue;
+ const original=chunk(i),last=Math.max(c.shuffle||32,...ranges.map(r=>r[1])),compact=Buffer.alloc(Math.ceil(last/(c.shuffle||32))*(c.shuffle||32));
+ for(const [a,b] of ranges)original.copy(compact,a,a,b);
+ const q=seal(compact,'mesh',c.shuffle);if(q.bytes>=(c.alternative?.bytes||c.bytes)*.95)continue;
+ // All visible ranges are bit-identical; absent offsets are never published.
+ changedChunks.push([i,q]);effective.chunks[i]=q;preferDelta(i,q,compact);unusedRaw+=c.rawBytes-live;
+}
+effective.stats.triangles=effective.buckets.reduce((s,b)=>s+b.count*effective.meshes[b.mesh].vertexCount/3,0);
+effective.packedStats.compressedBytes=effective.chunks.reduce((a,c)=>a+c.bytes,0);
+fs.writeFileSync(file('relief-effective.json'),JSON.stringify(effective));
+fs.writeFileSync(file('relief-walkways.json'),JSON.stringify(walkways));
+const init='YY.CampusTerrain.registerDecks('+JSON.stringify(walkways)+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
+const patch={parent:manifest.sourceHash,hash:inputHash,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
+fs.writeFileSync(file('relief-layout.js'),init+'\nYY.SCENE_PACKAGE46=YY.CampusTerrain.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
+const summary={sourceHash:inputHash,pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
+fs.writeFileSync(previous,JSON.stringify(summary));process.stdout.write(JSON.stringify(summary));

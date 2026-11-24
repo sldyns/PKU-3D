@@ -18,6 +18,12 @@ produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Def
 
 The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
 
+The campus relief field also derives from Copernicus GLO-30. [WorldDEM-30 licence and attribution](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
+
+produced using Copernicus WorldDEM™-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-30.
+
 ## Surface and sky textures
 
 The cloud-field and surface-relief textures derive from CC0 images provided by Poly Haven. The source documents credit each photographer and material author. [CC0 licence](https://polyhaven.com/license)

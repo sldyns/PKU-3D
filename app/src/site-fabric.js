@@ -11,12 +11,12 @@ const rules=[
  [188,/^058-main-058-face-2-058-window-[012]-box$/, .012],
  [254,/^071-main-east-071-window-box$/, .010],[308,/^091-roof-south-wing-trim-box$/, .012]
 ];
-let data,roof,finishes,willowIds,crownShapes,painted;
+let data,roof,finishes,willowIds,willowRoots,crownShapes,painted;
 function configure(survey,facades,shapes=[]){
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
  finishes=new Map(Object.entries(facades).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
  crownShapes=new Map(shapes.map(([id,yaw,x,z])=>[id,[yaw/4096,x/1024,z/1024]]));
- willowIds=new Set(survey.willows);painted=new WeakMap();
+ willowIds=new Set(survey.willows);willowRoots=new Map((survey.willowRoots||[]).map(([id,x,z,height])=>[id,{point:[x,z],height}]));painted=new WeakMap();
 }
 function paint(key,rows){
  if(!data||!rows.length)return;
@@ -143,8 +143,27 @@ function willowGeometry(variant){
     twigs.quad(edge(a,-w),edge(b,-w*.8),edge(b,w*.8),edge(a,w));
     for(const side of [-1,1]){const tip=edge(b,side*(.016+.009*Math.sin(j*2+n))),mid=M.lerp(a,tip,.46);
      tip[1]-=.023;const u=[mid[0]-c*.005,mid[1],mid[2]-s*.005],v=[mid[0]+c*.005,mid[1],mid[2]+s*.005];
-     const sample=[[.15,.15],[.17,.17],[.16,.16]];leaves.tri(a,u,tip,sample);leaves.tri(a,tip,v,sample);
+     const sample=[[0,-2],[.5,-1.4],[1,-2]];leaves.tri(a,u,tip,sample);leaves.tri(a,tip,v,sample);
     }
+   }
+  }
+  // Each curved spray carries several overlapping pendant shoots. The shared
+  // silhouette mask resolves the leaves in colour, depth and reflection passes.
+  const fanRand=M.rng(71033+variant*79);
+  for(const [p,c,s] of anchors)for(let n=0;n<5;n++){
+   const side=(n-2)*.043+(fanRand()-.5)*.033,reach=.064+fanRand()*.105,drop=.24+fanRand()*.245;
+   const width=.047+fanRand()*.052,twist=(fanRand()-.5)*1.3,offset=fanRand()*.035;
+   if(lod&&n%(lod===1?2:3))continue;
+   const count=lod===2?2:lod===1?3:5;
+   function edge(t,sign){
+    const bulge=Math.sin(Math.PI*t*.78),fan=side*(.25+.94*t),w=width*(.38+.73*Math.sin(Math.PI*(.11+.74*t)));
+    const cc=Math.cos(twist*t),ss=Math.sin(twist*t);
+    return [p[0]+c*(reach*bulge-offset)-s*fan+sign*w*(-s*cc+c*ss),p[1]+.028*Math.sin(3*t)-drop*(.26*t+.74*t*t),p[2]+s*(reach*bulge-offset)+c*fan+sign*w*(c*cc+s*ss)];
+   }
+   for(let j=0;j<count;j++){
+    const t=j/count,u=(j+1)/count,a=edge(t,-1),b=edge(t,1),c0=edge(u,1),d=edge(u,-1);
+    leaves.tri(a,b,c0,[[0,-8+t],[1,-8+t],[1,-8+u]]);
+    leaves.tri(a,c0,d,[[0,-8+t],[1,-8+u],[0,-8+u]]);
    }
   }
  }
@@ -152,8 +171,9 @@ function willowGeometry(variant){
 }
 // Across fitted relief, successive horizontal treads meet through a riser whose
 // height follows the existing terrain. Flat map lines keep their existing grade.
-function stepSurface(width,line){
- const g=new G.Geometry(),level=Y.Landscape42.walkElevation||Y.Landscape42.elevation;
+function stepSurface(width,line,grade=null){
+ const g=new G.Geometry(),original=Y.Landscape42.walkElevation||Y.Landscape42.elevation;
+ const level=grade?(x,z)=>original(x,z)+grade(x,z):original;
  let previous=null;
  for(let i=1;i<line.length;i++){
   const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
@@ -171,8 +191,72 @@ function stepSurface(width,line){
  }
  return g;
 }
+
+function gradedSteps(key,grade){
+ const run=data?.stepRuns[Number(key.slice('site-steps-'.length))];
+ return run&&stepSurface(run[1],run[2],grade);
+}
+function treadHeight(x,z){
+ if(!data||!Y.CampusTerrain?.ready)return null;
+ let best=null;
+ const ground=(a,b)=>(Y.Landscape42.walkElevation||Y.Landscape42.elevation)(a,b)+Y.CampusTerrain.height(a,b);
+ for(const [,width,line] of data.stepRuns)for(let j=1;j<line.length;j++){
+  const a=line[j-1],b=line[j],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+  const along=((x-a[0])*dx+(z-a[1])*dz)/(l*l);
+  if(along<0||along>1||Math.abs((x-a[0])*dz-(z-a[1])*dx)>l*(width*.5-.035))continue;
+  const n=Math.max(1,Math.round(l/.34)),t=Math.min(n-1,Math.floor(along*n))/n,u=t+1/n;
+  const h=Math.max(ground(a[0]+t*dx,a[1]+t*dz),ground(a[0]+u*dx,a[1]+u*dz))+.139;
+  best=Math.max(best??-Infinity,h);
+ }
+ return best;
+}
+function courtHeight(x,z){
+ const court=data?.court;if(!court||x<11||x>35||z< -108||z> -87)return null;
+ if(!Y.Footprints.insideRing([x,z],court.edge.concat(court.rear,[court.edge[0]])))return null;
+ return (Y.CampusTerrain?.objectHeight(court.id,x,z)||0)+court.surface;
+}
+function emitLakeHeritage(engine){
+ const court=data.court;
+ if(court){
+  const ring=court.edge.concat(court.rear),top=new G.Geometry(),wall=new G.Geometry(),cap=new G.Geometry();
+  const pt=(p,h)=>[p[0],h,p[1]],h=court.surface;
+  for(const tri of Y.Footprints.capTriangles([ring.concat([ring[0]])]))top.tri(...tri.map(p=>pt(p,h)),tri.map(([x,z])=>[x,z]));
+  // The front wall follows the mapped curve. Block joints in the exposed
+  // facing are staggered; the two courses run below the actual lake level.
+  for(const [i,a] of ring.entries()){
+   const b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),nx=-dz/l,nz=dx/l;
+   if(i===court.edge.length)continue;
+   const at=(s,y,inset=0)=>[a[0]+dx*s+nx*inset,y,a[1]+dz*s+nz*inset];
+   for(let course=0;course<5;course++){
+    const y=h-.105-.275*course,count=Math.max(1,Math.ceil(l/1.1)),shift=course%2?.5:0;
+    for(let n=-1;n<count;n++){const t=Math.max(0,(n+shift)/count)+.004/l,u=Math.min(1,(n+1+shift)/count)-.004/l;if(u<=t)continue;
+     wall.quad(at(t,y),at(u,y),at(u,y-.266),at(t,y-.266));}
+   }
+   // Coping and chamfered nose meet the flagstones; all coordinates share a single datum.
+   cap.quad(at(0,h-.002,.19),at(1,h-.002,.19),at(1,h+.005,-.028),at(0,h+.005,-.028));
+   cap.quad(at(0,h+.005,-.028),at(1,h+.005,-.028),at(1,h-.104,-.009),at(0,h-.104,-.009));
+  }
+  for(const [name,g,color,mat] of [['court',top,'#aaa99f',55],['facing',wall,'#837f71',21],['coping',cap,'#a6a599',21]])
+   engine.add('site-temple-'+name,g,M.identity(),color,[mat,court.id,0,0]);
+ }
+ const f=Y.CAMPUS.features.find(f=>f.properties.pickId===1109);if(!f)return;
+ const [cx,cz]=f.properties.centre,box=G.box(),n=6;
+ // The photograph resolves the open, stepped lattice below all painted bays.
+ // Timber sizes fit the existing six column centres and beam soffit.
+ for(let i=0;i<n;i++){
+  const a=(i+.5)*Math.PI/3,c=Math.cos(a),s=Math.sin(a),yaw=Math.PI/2-a;
+  const add=(u,y,w,h,col)=>engine.add('site-bell-lattice',box,M.transform([cx+2.97*c+u*s, .10+y,cz+2.97*s-u*c],[w,h,.048],yaw),col,[20,1109,0,0]);
+  for(const side of [-1,1]){
+   add(side*.83,4.42,1.53,.045,'#387976');add(side*.63,4.60,1.05,.041,'#538b80');
+   add(side*1.12,4.52,.042,.218,'#498278');add(side*.24,4.30,.042,.242,'#498278');
+   add(side*.20,4.42,.041,.488,'#96553e');
+  }
+ }
+}
+
 function emit(engine,trees,fences){
  if(!data)return;
+ emitLakeHeritage(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
   const surface=new G.Geometry();
@@ -193,7 +277,7 @@ function emit(engine,trees,fences){
  for(const f of fences){if(!f.campus||!['rubble','masonry'].includes(f.style))continue;const stone=f.style==='rubble';
   laid('site-wall-coping',caps,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a699':'#92958b',21,f.pickId||0,1.15);}
  const geometry=new Map();
- for(const t of trees){if(!willowIds.has(t.id))continue;
+ for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};
   const i=t.id%3;if(!geometry.has(i))geometry.set(i,willowGeometry(i));const g=geometry.get(i),rand=M.rng(Y.Trees46.seedOf(t.id));
   const m=M.transform([t.point[0],elevation(...t.point),t.point[1]],[t.height,t.height,t.height],rand()*Math.PI*2);
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
@@ -201,7 +285,7 @@ function emit(engine,trees,fences){
 }
 function treesWithForms(trees){
  return trees.map(t=>{
-  if(willowIds.has(t.id))return {...t,type:'willow',crownRadius:t.height*.49,basis:'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
+  if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*.56,basis:'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
   const shape=crownShapes.get(t.id);
   if(!shape)return t;
   return {...t,crownRadius:(t.crownRadius??t.height*.5)*Math.max(shape[1],shape[2]),crownYaw:shape[0],crownScale:shape.slice(1),
@@ -210,7 +294,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitCrowns,filterTrees,filterPosts,emit,treesWithForms,compiledFallback};
+Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

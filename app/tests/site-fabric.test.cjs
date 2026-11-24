@@ -31,7 +31,7 @@ test('the two adjoining mapped roads, outdoor stair segments, selected crowns an
  assert.deepEqual([...new Set(fit.pavements.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
  assert.deepEqual([...new Set(fit.curbs.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
  assert.equal(new Set(fit.stepRuns.map(a=>a[0])).size,34);
- assert.equal(new Set(fit.willows).size,7);assert.equal(new Set(fit.roofFactors.map(a=>a[0])).size,127);
+ assert.equal(new Set(fit.willows).size,13);assert.equal(new Set(fit.roofFactors.map(a=>a[0])).size,127);
  for(const row of fit.roofFactors)assert(row.slice(1).every(n=>Number.isInteger(n)&&n>=890&&n<=1160));
 });
 test('a fitted canopy keeps its root and measured height across wood and leaves, with new native bounds',()=>{

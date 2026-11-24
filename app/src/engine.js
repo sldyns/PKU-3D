@@ -804,6 +804,60 @@ void main(){vec4 w=iMatrix*vec4(aPosition,1.0);
  }
  vId=iMeta.y;vMat=iMeta.x;vShadow=uLightVP*w;vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);gl_Position=uVP*w;
 }`;
+// Signed silhouettes of connected sprays on the existing two-sided foliage cards.
+// All cameras, picking and the depth pass execute the same cutout.
+const CANOPY_SPRAY=`
+uniform highp sampler2D uCanopyMask;
+bool willowCurtain(vec2 uv){
+ float t=clamp(uv.y+8.,0.,1.),x=fract(uv.x);
+ float edge=abs(2.*x-1.);if(edge>1.-.29*t*t)return false;
+ float u=x*15.+.32*sin(4.7*t+9.*x)+.13*sin(t*13.-x*6.),strand=floor(u);
+ float branch=fract(strand*.618+.29);
+ if(t>.72+.28*branch)return false;
+ float across=fract(u)-.5,side=step(0.,across),reach=abs(across)*2.;
+ // Alternating lanceolate blades grow from a thin common shoot. The space
+ // between successive leaves stays open even on tall, close-up curtain cards.
+ float rows=t*(23.+7.*branch)+branch+.47*side-.63*reach;
+ float y=abs(fract(rows+.5)-.5),shape=4.*reach*(1.-reach);
+ return reach<.036*(1.-.46*t)||y<.205*shape*(1.-.24*t);
+
+}
+bool canopySpray(float form,vec2 uv){
+ vec2 q=clamp(fract(uv),0.,1.)-vec2(.5,0.);
+ float t=q.y;
+ float axis=.045*t*(1.-t)*4.+.017*(2.*t-1.);
+ float x=q.x-axis;
+ bool pine=form==4.,scale=form==5.,willow=form==6.,maple=form==7.,ginkgo=form==8.,ash=form==9.;
+ float pairs=pine?7.:scale?6.:willow?5.:ash?4.:form==3.?4.:3.;
+ float span=willow?.245:pine?.355:scale?.30:.49;
+ float reach=span*(.56+.44*(1.-abs(t*1.76-.83)));
+ float u=abs(x)/reach;
+ if(abs(x)<.014*(1.19-.63*t)&&t>.04&&t<.97)return true;
+ if(u>1.)return false;
+ float signSide=x<0.?0.:1.;
+ float sweep=willow?-.13:pine?.10:scale?.115:.155;
+ float rows=(t-sweep*u)*pairs-.39-signSide*(ash?.045:.34);
+ float row=floor(rows+.5);
+ if(row<0.||row>=pairs)return false;
+ float taper=max(0.,4.*u*(1.-u));
+ float width=pine?.102:scale?.245:willow?.21:form==3.?.35:.45;
+ float edge=width*taper;
+ if(ginkgo)edge=.47*smoothstep(.16,.86,u)*(1.-smoothstep(.81,1.,u))+.039*taper;
+ if(maple)edge*=.79+.21*cos(u*18.);
+ return abs(rows-row)<edge;
+}
+bool leafSilhouette(float form,vec2 uv){
+ bool curtain=uv.y< -5.;vec2 q=curtain?vec2(fract(uv.x),clamp(uv.y+8.,0.,1.)):fract(uv);
+ // The analytic shape remains available on very close leaf cards and on
+ // missing assets. The prefiltered lookup is shared by all ordinary views.
+ if(textureSize(uCanopyMask,0).x==2064&&max(fwidth(uv.x),fwidth(uv.y))>.0012){
+  float id=curtain?9.:form-1.;vec2 tile=vec2(mod(id,4.),floor(id*.25));
+  vec2 at=(tile*516.+2.+q*512.)/vec2(2064.,1548.);
+  return textureLod(uCanopyMask,at,0.).r>.50;
+ }
+ return curtain?willowCurtain(uv):canopySpray(form,uv);
+}
+`;
 const FRAG=`#version 300 es
 precision highp float;
 in vec3 vWorld;in vec3 vNormal;in vec4 vColor;in vec2 vUV;in vec2 vSurfaceUV;in vec4 vShadow;in vec4 vReflection;flat in float vId;flat in float vMat;
@@ -823,7 +877,9 @@ vec3 facadeEnvironment(vec3 incoming,vec3 ray,vec3 p,float id,float season,vec3 
  ivec2 size=textureSize(uFacadeEnvironment,0);
  if(size.x!=99||id<.5||id>=float(size.y))return incoming;
  float a=fract(atan(ray.z,ray.x)*.1591549431+1.)*32.+.5;
- float band=p.y<11.?0.:1.,t=band==0.?clamp((p.y-2.)/9.,0.,1.):clamp((p.y-11.)/16.,0.,1.);
+ vec2 floorUV=(p.xz+vec2(768.,896.))/vec2(2048.,2560.);
+ float localY=p.y-(1.-textureLod(uCampusShelter,clamp(floorUV,vec2(0.),vec2(1.)),0.).a)*31.875;
+ float band=localY<11.?0.:1.,t=band==0.?clamp((localY-2.)/9.,0.,1.):clamp((localY-11.)/16.,0.,1.);
  float row=(floor(id+.5)+.5)/float(size.y);
  vec4 lo=textureLod(uFacadeEnvironment,vec2((band*33.+a)/99.,row),0.);
  vec4 hi=textureLod(uFacadeEnvironment,vec2(((band+1.)*33.+a)/99.,row),0.);
@@ -838,9 +894,10 @@ vec2 campusShelterAt(vec3 p,vec3 normal){
  if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return vec2(1.);
  // The base level preserves the two-metre spacing of the model grid
  // when a screen quad crosses a material or the ground meets a wall.
- vec3 field=textureLod(uCampusShelter,uv,0.).rgb;
- float openSky=mix(field.r,field.g,smoothstep(0.,12.,p.y));
- openSky=mix(openSky,1.,smoothstep(12.,36.,p.y));
+ vec4 field=textureLod(uCampusShelter,uv,0.);
+ float localY=p.y-(1.-field.a)*31.875;
+ float openSky=mix(field.r,field.g,smoothstep(0.,12.,localY));
+ openSky=mix(openSky,1.,smoothstep(12.,36.,localY));
  float cover=smoothstep(1.25,4.,field.b*96.-p.y);
  return vec2(openSky,1.-cover);
 }
@@ -889,7 +946,12 @@ vec3 acesInput(vec3 display){
  vec3 a=2.51-2.43*y,b=.03-.59*y;
  return (-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);
 }
+${CANOPY_SPRAY}
 bool vegetation46Visible(float mat,vec2 uv,float season){
+ if(uv.y< -5.)return (mat!=45.||season<=2.5)&&leafSilhouette(6.,uv);
+ if(uv.y<-.5)return mat!=45.||season<=2.5;
+ float form=floor(uv.x*.5);
+ if(form>=1.)return (mat!=45.||season<=2.5)&&leafSilhouette(form,uv);
  vec2 q=fract(uv*3.)-.5;
  float cell=floor(fract(uv.x)*3.)+floor(fract(uv.y)*3.)*3.;
  // Only nine leaf orientations exist; evaluate their trigonometry at compile time.
@@ -947,10 +1009,19 @@ void main(){
  // Trees46: evergreen needles stay green, deciduous crowns reveal the branch hierarchy in winter.
  if(mat==45.||mat==46.){float tone=leafHash(vec2(vId,41.));
   base*=mix(vec3(.79,.85,.73),vec3(1.,1.02,.91),tone)*(.94+.09*leafNoise(vWorld.xz*1.7));rough=.89;
+  if(vUV.y< -5.){float tuft=fract(floor(fract(vUV.x)*15.)*.618+tone);base*=mix(vec3(.73,.79,.72),vec3(.99,.95,.80),tuft);}
   if(mat==45.){if(uSeason>1.5&&uSeason<2.5){
+   vec3 greenLeaf=base;
    float branch=leafNoise(vWorld.xz*.72+vWorld.y*.19);
    vec3 ochre=mix(vec3(.45,.23,.078),vec3(.82,.59,.17),clamp(tone*.66+branch*.46,0.,1.));
    base=mix(base,ochre*(.76+.30*branch),smoothstep(.09,.78,tone+(branch-.5)*.24));
+   float form=floor(vUV.x*.5);
+   // Late-autumn lake photographs retain green willow sprays beside russet crowns.
+   if(form==6.){float fringe=smoothstep(.53,.91,branch*.74+tone*.26);
+    base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);}
+   if(form==8.)base=mix(base,mix(vec3(.59,.36,.055),vec3(.96,.78,.17),branch),.88);
+   if(form==9.)base=mix(base,mix(vec3(.48,.42,.092),vec3(.82,.75,.22),branch),.83);
+   if(form==7.)base=mix(base,mix(vec3(.41,.085,.035),vec3(.79,.27,.065),branch),.85);
   }if(uSeason<.5)base=mix(base,vec3(.48,.65,.28),.18);}
   else if(uSeason>2.5)base=mix(base,vec3(.83,.87,.86),smoothstep(.72,.98,gn.y)*.22);
  }
@@ -1138,7 +1209,12 @@ void main(){
 // Specialize the existing surface shader for leaf-card draws. Keep the exact
 // foliage/lighting expressions; omit only unreachable stone, glass and water
 // branches. Vertex UVs used by masonry/reflections are dead on these materials.
-const FOLIAGEVERT=VERT.replace(/ vec3 metric=[\s\S]*?(?= vWorld=w.xyz;)/,' vSurfaceUV=vec2(0.);\n')
+// These routes validate every instance material before drawing. Preserve its
+// actual varying while folding only predicates with the same result throughout
+// the routed family. Wind, normal transforms and explode offsets stay dynamic.
+function materialPredicates(source,representative){return source.replace(/\biMeta\.x(?===)/g,representative);}
+const COMMON_OPAQUE_VERT=materialPredicates(VERT,'25.0'); // ceramic, wood, masonry and ground
+const FOLIAGEVERT=materialPredicates(VERT,'45.0').replace(/ vec3 metric=[\s\S]*?(?= vWorld=w.xyz;)/,' vSurfaceUV=vec2(0.);\n')
  .replace('vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);','vReflection=vec4(0.);')
  .replace('nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz)',s=>`(iColor.a==7.?(${s}):mat3(iMatrix)*aNormal)`);
 const FOLIAGEFRAG=FRAG
@@ -1151,7 +1227,6 @@ const FOLIAGEFRAG=FRAG
 // Same ceramic equations, with a compile-time material ID so unreachable branches
 // and their vertex varyings can be removed by the GPU compiler.
 // Ceramic route guarantees material 25 for every original instance.
-const CERAMICVERT=VERT.replace(/\biMeta\.x(?===)/g,'25.0');
 const CERAMICFRAG=FRAG.replace(/\bvMat\b/g,'25.').replace('flat in float 25.;','')
  .replace(/\n if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/,'\n');
 // Beyond the existing fine-relief endpoint, the original surface equations
@@ -1197,7 +1272,12 @@ const MEMBRANEFRAG=FRAG.replace('float mat=vMat,','float mat=47.,')
  .replace('frag=vec4(col,1.);','frag=vec4(col,.68+.20*pow(1.-ndv,4.));');
 const SHADOWF=`#version 300 es
 precision highp float;in vec3 vWorld;in vec2 vUV;flat in float vId;flat in float vMat;uniform float uIsolate;uniform float uSeason;
+${CANOPY_SPRAY}
 bool vegetation46Visible(float mat,vec2 uv,float season){
+ if(uv.y< -5.)return (mat!=45.||season<=2.5)&&leafSilhouette(6.,uv);
+ if(uv.y<-.5)return mat!=45.||season<=2.5;
+ float form=floor(uv.x*.5);
+ if(form>=1.)return (mat!=45.||season<=2.5)&&leafSilhouette(form,uv);
  vec2 q=fract(uv*3.)-.5;
  float cell=floor(fract(uv.x)*3.)+floor(fract(uv.y)*3.)*3.;
  // Only nine leaf orientations exist; evaluate their trigonometry at compile time.
@@ -1452,7 +1532,7 @@ class Engine{
   this.programError=null;this.programsReady=false;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
-  try{this.main=this.program(VERT,FRAG);this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(CERAMICVERT,CERAMICFRAG);this.distantCeramic=this.program(CERAMICVERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
+  try{this.main=this.program(VERT,FRAG);this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(COMMON_OPAQUE_VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(COMMON_OPAQUE_VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
    if(preparePeople&&Y.Pedestrians46?.createShadowProgram)this.peopleShadow=Y.Pedestrians46.createShadowProgram(this);
    this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch};
   }catch(error){
@@ -1602,7 +1682,7 @@ class Engine{
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}for(const page of this.geometryPages||[])if(!deleted208.has(page.buffer))g.deleteBuffer(page.buffer);
   this.geometryPages?.clear();this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
-  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
+  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
@@ -1792,11 +1872,8 @@ class Engine{
   const g=this.gl;this.stats.triangles=0;this.meshResources=[];
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
-   const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};
-   this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,b.geometry.v,g.STATIC_DRAW);
-   b.resource=resource;b.vertexCount=resource.vertexCount;b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   if(b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,b.geometry.v);
-   if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(geometry.v),g.STATIC_DRAW);return m;});b.lodResources=alternatives;}
+   const originalGeometry=b.geometry;
+   b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
    b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
    const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);
@@ -1804,6 +1881,20 @@ class Engine{
    const crownFit=Y.SiteFabric?.fitCrowns(key,b.data,b.spatial,b.geometry);
    if(crownFit)Object.assign(b,crownFit);
    Y.SiteFabric?.paint(key,b.data);
+   if(Y.CampusTerrain?.ready){
+    const surface=Y.CampusTerrain.warp(key,originalGeometry);
+    const wood=Y.CanopyBranches?.wood(key,originalGeometry);
+    b.geometry=surface||wood||originalGeometry;
+    if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,g,i+1));
+    Y.CanopyBranches?.leaves(key,b.data);
+    Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface);
+    if(wood)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+   }
+   const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};
+   this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,b.geometry.v,g.STATIC_DRAW);
+   b.resource=resource;b.vertexCount=resource.vertexCount;
+   if(b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,b.geometry.v);
+   if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(geometry.v),g.STATIC_DRAW);return m;});b.lodResources=alternatives;}
    b.geometry=null;b.passes=new Map();this.compileBucket(b);this.stats.triangles+=b.vertexCount/3*b.count;if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.qualityLods=null;
   }
   g.bindVertexArray(null);this.visibilityCaches.clear();
@@ -1994,29 +2085,41 @@ fenceInstancePool239(pass,cached=null){
  if(this.disposed)throw Error('Scan texture loading was interrupted');
  const images=settled.map(x=>x.value),W=spec.width,H=spec.height;
  images.forEach((img,i)=>{if(img.width!==spec.layers[i].width||img.height!==spec.layers[i].height||img.width>W||img.height>H)throw Error('Original scan dimensions changed');});
- const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
  const texture=g.createTexture();this.scan1119=texture;
+ const source=g.createTexture(),read=g.createFramebuffer(),draw=g.createFramebuffer();
+ const original=document.createElement('canvas');const pixels=original.getContext('2d');
  try{
  g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
  g.texImage3D(g.TEXTURE_2D_ARRAY,0,g.RGBA8,W,H,images.length,0,g.RGBA,g.UNSIGNED_BYTE,null);
+ // A native upload per image and GPU blits reproduce nearest-edge padding.
+ // Keep individual submissions within the original 2 MiB scheduling bound.
  for(let layer=0;layer<images.length;layer++){
   if(this.disposed)throw Error('Scan texture loading was interrupted');
-  const img=images[layer],w=img.width,h=img.height;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);ctx.drawImage(img,0,0);
-  // Extend only padding pixels. The source rectangle is copied at exactly 1:1.
-  if(w<W)ctx.drawImage(img,w-1,0,1,h,w,0,W-w,h);
-  if(h<H)ctx.drawImage(img,0,h-1,w,1,0,h,w,H-h);
-  if(w<W&&h<H)ctx.drawImage(img,w-1,h-1,1,1,w,h,W-w,H-h);
-  g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
-  g.texSubImage3D(g.TEXTURE_2D_ARRAY,0,0,0,layer,W,H,1,g.RGBA,g.UNSIGNED_BYTE,canvas);
-  // Bound each main-thread texture upload to one 2 MiB layer.
+  const img=images[layer],w=img.width,h=img.height;
+  const previousRead=g.getParameter(g.READ_FRAMEBUFFER_BINDING),previousDraw=g.getParameter(g.DRAW_FRAMEBUFFER_BINDING),previousTexture=g.getParameter(g.TEXTURE_BINDING_2D),scissor=g.isEnabled(g.SCISSOR_TEST);
+  try{
+   g.bindTexture(g.TEXTURE_2D,source);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
+   original.width=w;original.height=h;pixels.imageSmoothingEnabled=false;pixels.drawImage(img,0,0);
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,original);
+   g.bindFramebuffer(g.READ_FRAMEBUFFER,read);g.framebufferTexture2D(g.READ_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,source,0);
+   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,draw);g.framebufferTextureLayer(g.DRAW_FRAMEBUFFER,g.COLOR_ATTACHMENT0,texture,0,layer);
+   if(g.checkFramebufferStatus(g.READ_FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE||g.checkFramebufferStatus(g.DRAW_FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Scan texture framebuffer is incomplete');
+   if(scissor)g.disable(g.SCISSOR_TEST);
+   const copy=(x,y,dx,dy,dw,dh)=>g.blitFramebuffer(x,y,w,h,dx,dy,dw,dh,g.COLOR_BUFFER_BIT,g.NEAREST);
+   copy(0,0,0,0,w,h);
+   if(w<W)copy(w-1,0,w,0,W,h);
+   if(h<H)copy(0,h-1,0,h,w,H);
+   if(w<W&&h<H)copy(w-1,h-1,w,h,W,H);
+  }finally{
+   if(scissor)g.enable(g.SCISSOR_TEST);g.bindFramebuffer(g.READ_FRAMEBUFFER,previousRead);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,previousDraw);g.bindTexture(g.TEXTURE_2D,previousTexture);
+  }
   await new Promise(resolve=>setTimeout(resolve,0));
  }
- if(this.disposed)throw Error('Scan texture loading was interrupted');
  g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.generateMipmap(g.TEXTURE_2D_ARRAY);
  g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MAG_FILTER,g.LINEAR);
  g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
  const ext=g.getExtension('EXT_texture_filter_anisotropic');if(ext)g.texParameterf(g.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
- }catch(error){if(this.scan1119===texture){g.deleteTexture(texture);this.scan1119=null;}throw error;}
+ }catch(error){if(this.scan1119===texture){g.deleteTexture(texture);this.scan1119=null;}throw error;}finally{g.deleteTexture(source);g.deleteFramebuffer(read);g.deleteFramebuffer(draw);}
  }
 
  async loadAppearance(){
@@ -2053,7 +2156,7 @@ fenceInstancePool239(pass,cached=null){
      g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,img);
      // Facade rows are independent discrete building IDs and the program
      // explicitly samples level zero. Their lower mip levels have no consumers.
-     if(key!=='facadeEnvironment'){
+     if(key!=='facadeEnvironment'&&key!=='canopyMask'){
       g.generateMipmap(g.TEXTURE_2D);
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
      }
@@ -2070,7 +2173,8 @@ fenceInstancePool239(pass,cached=null){
   const results=await Promise.allSettled([load('cloudField','cloud-field.webp',false),load('surfaceRelief','surface-relief.webp',true),
    load('waveSlope','wave-slope.png',true,[128,128,128,128]),load('mountainProfile','beijing-horizon.png',false,[0,0,0,0]),
    load('campusShelter','campus-shelter.png',false,[255,255,0,255]),
-   load('facadeEnvironment','facade-environment.png',false,[0,0,0,0])]);
+   load('facadeEnvironment','facade-environment.png',false,[0,0,0,0]),
+   load('canopyMask','canopy-coverage.png',false,[255,255,255,255])]);
   for(const result of results)if(result.status==='rejected')throw result.reason;
  }
  async loadMaterials(){
@@ -2097,6 +2201,7 @@ fenceInstancePool239(pass,cached=null){
   this.uniform(p,'uSky',this.skyColor);
   this.uniform(p,'uDay',this.day);
   this.uniform(p,'uSeason',s.season);
+  if(this.canopyMask)this.sampler(p,'uCanopyMask',12,this.canopyMask,textureState,true);
   this.uniform(p,'uWeather',s.weather);
   this.uniform(p,'uSelected',s.selected);
   this.uniform(p,'uIsolate',s.isolate);

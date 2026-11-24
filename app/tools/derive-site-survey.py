@@ -26,6 +26,14 @@ def polygons(g):
         for part in getattr(g, 'geoms', ()):
             yield from polygons(part)
 
+
+def gate_court(lake):
+    # The mapped convex promontory agrees with the user-supplied third flight.
+    # Follow its survey polyline. The dry rear edge and masonry sizes are visual fits.
+    edge=[[x,z] for x,z in lake.exterior.coords if 12.45<=x<=33.73 and -108<z<-96.9]
+    assert 10<=len(edge)<=16 and all(a[0]<=b[0]+.25 for a,b in zip(edge,edge[1:]))
+    return {'id':1108,'edge':edge,'rear':[[31.6,-90.25],[16.2,-87.75]],'surface':.251}
+
 def run(args):
     data = json.loads(args.campus.read_text())
     extent = json.loads(args.extent.read_text())['extent']
@@ -107,10 +115,15 @@ def run(args):
     willows=[]
     for t in sorted(data['trees'],key=lambda a:(-a['height'],a['id'])):
         x,z=t['point']
-        if not ((-104<x<48 and z<-201) or (-130<x<-36 and -193<z<-136) or (48<x<138 and -144<z<-70)):continue
-        if t['height']<7 or t['type'] not in ('broad','spreading','upright') or Point(x,z).distance(lake.boundary)>13:continue
+        if not ((-268<x<-178 and -206<z<-167 and Point(x,z).distance(lake.boundary)<9) or (-104<x<48 and z<-201) or (-130<x<-36 and -193<z<-136) or (48<x<138 and -144<z<-70)):continue
+        if t['height']<7 or t['type'] not in ('broad','spreading','upright','willow') or Point(x,z).distance(lake.boundary)>13:continue
         if any((x-u[1])**2+(z-u[2])**2<14**2 for u in willows):continue
         willows.append([t['id'],x,z])
+    # Two inferred trunks fall inside the photographed open forecourt. The paired
+    # willow positions follow its two dry shoulders. A 5 x 5 pixel CHMv2 patch
+    # at each new position has a 10 m 85th percentile.
+    willow_roots=[[800200,11,-95,10],[800422,34.6,-96.3,10]]
+    assert set(row[0] for row in willow_roots).issubset({t['id'] for t in data['trees']})
     # These OSM lines identify stairs, but do not carry measured elevations or tread counts.
     # Keep the modelled building stairs, bridges, covered stairs and actual water clear.
     obstructions=unary_union([shape(f['geometry']).buffer(1.5) for f in data['features']
@@ -125,7 +138,7 @@ def run(args):
         for part in parts:
             if part.geom_type=='LineString' and part.length>2.1:
                 steps.append([ident,width,[[round(x,3),round(z,3)] for x,z in part.coords]])
-    result={'stepRuns':steps,'roofFactors':sorted(roofs),'pavements':walks,'curbs':curbs,'willows':sorted(v[0] for v in willows)}
+    result={'court':gate_court(lake),'stepRuns':steps,'roofFactors':sorted(roofs),'pavements':walks,'curbs':curbs,'willowRoots':willow_roots,'willows':sorted({v[0] for v in willows+willow_roots})}
     args.output.write_text(json.dumps(result,separators=(',',':'))+'\n')
     if args.audit:args.audit.write_text(json.dumps(records,ensure_ascii=False,indent=1))
     print(len(records),'buildings,',len(roofs),'roof cores,',len(walks),'pavement polygons,',len(curbs),'curb lines,',len(willows),'shore groups')

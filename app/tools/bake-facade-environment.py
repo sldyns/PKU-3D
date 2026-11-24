@@ -62,8 +62,28 @@ def facade_colours(folder, finishes, building_ids):
         if weights.sum()>=20:result[ident]=np.rint(np.average(rgb,axis=0,weights=weights)).astype(int).tolist()
     return result
 
-def bake(campus, scene, finishes, output, audit=None):
+def bake(campus, scene, finishes, output, audit=None, relief=None):
     data=json.loads(campus.read_text())
+    from scipy.spatial import cKDTree
+    if relief:
+        model=json.loads(relief.read_text()); v=np.asarray(model['vertices']).reshape(-1,3)
+        faces=np.asarray(model['triangles']).reshape(-1,3); tri=v[faces]; mid=tri[:,:,:2].mean(axis=1); near=cKDTree(mid)
+        heights_by_id=dict(model['anchors'])
+        def grade(x,z):
+            # Use the supplied TIN connectivity and its signed barycentric weights.
+            point=np.array([x,z]); _,ix=near.query(point,k=min(48,len(mid)))
+            def interpolate(candidates):
+                t=tri[candidates]; a=t[:,1,:2]-t[:,0,:2]; b=t[:,2,:2]-t[:,0,:2]; d=point-t[:,0,:2]
+                det=a[:,0]*b[:,1]-a[:,1]*b[:,0]; u=(d[:,0]*b[:,1]-d[:,1]*b[:,0])/det; w=(a[:,0]*d[:,1]-a[:,1]*d[:,0])/det
+                match=np.flatnonzero((u>=-1e-7)&(w>=-1e-7)&(u+w<=1+1e-7))
+                if len(match):
+                    j=match[0];return (t[j,0,2]*(1-u[j]-w[j])+t[j,1,2]*u[j]+t[j,2,2]*w[j])/100
+            value=interpolate(ix)
+            if value is None:value=interpolate(np.arange(len(tri)))
+            return value if value is not None else 0.
+    else:
+        heights_by_id={}
+        def grade(x,z):return 0.
     buildings=[(f['properties'],shape(f['geometry']).buffer(0)) for f in data['features'] if f['properties']['kind']=='building']
     ids=[p['pickId'] for p,_ in buildings]; assert len(set(ids))==len(ids)
     west=min(g.bounds[0] for _,g in buildings)-190; north=min(g.bounds[1] for _,g in buildings)-190
@@ -78,7 +98,7 @@ def bake(campus, scene, finishes, output, audit=None):
     for ident,rgb in tones.items():colours[ident]=rgb
     if audit:audit.write_text(json.dumps(tones,separators=(',',':')))
     for p,g in buildings:
-        heights[p['pickId']]=p['height']
+        heights[p['pickId']]=p['height']+heights_by_id.get(p['pickId'],0)/100
     roof=heights[owners]
     trees=np.zeros_like(roof)
     for t in data['trees']:
@@ -96,7 +116,7 @@ def bake(campus, scene, finishes, output, audit=None):
             d=((dx*c-dz*s)/(major*sx))**2+((dx*s+dz*c)/(major*sz))**2
         else:
             d=(dx**2+dz**2)/r**2
-        head=np.where(d<1,h*(.64+.36*np.sqrt(np.maximum(0,1-d))),0)
+        head=np.where(d<1,grade(x,z)+h*(.64+.36*np.sqrt(np.maximum(0,1-d))),0)
         np.maximum(trees[za:zb,xa:xb],head,out=trees[za:zb,xa:xb])
     result=np.zeros((max(ids)+1,(SECTORS+1)*len(HEIGHTS),4),dtype=np.uint8)
     distances=np.r_[np.arange(3.,36,2),np.arange(36.,86,3),np.arange(86.,183,6)]
@@ -112,7 +132,7 @@ def bake(campus, scene, finishes, output, audit=None):
             ix=np.clip(((x-west)/STEP).astype(int),0,width-1);iz=np.clip(((z-north)/STEP).astype(int),0,rows-1)
             owner=owners[iz,ix];rh=np.where(owner==ident,0,roof[iz,ix]);th=trees[iz,ix]
             for k,h in enumerate(HEIGHTS):
-                slope=(np.maximum(rh,th)-h)/distances;n=int(np.argmax(slope))
+                slope=(np.maximum(rh,th)-(h+heights_by_id.get(ident,0)/100))/distances;n=int(np.argmax(slope))
                 if slope[n]<=0:continue
                 leaf=th[n]>rh[n]
                 # Alpha encodes elevation. Green-dominant RGB identifies a canopy and can follow season.
@@ -126,4 +146,5 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('campus','scene','finishes','output'):parser.add_argument(key,type=Path)
     parser.add_argument('--audit',type=Path)
-    a=parser.parse_args();bake(a.campus,a.scene,a.finishes,a.output,a.audit)
+    parser.add_argument('--relief',type=Path)
+    a=parser.parse_args();bake(a.campus,a.scene,a.finishes,a.output,a.audit,a.relief)

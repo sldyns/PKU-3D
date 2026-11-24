@@ -1,0 +1,163 @@
+/* One piecewise-planar metre surface for prepared meshes, walking and inspection. */
+(function(Y){'use strict';
+const walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32;
+let nodes=[],faces=[],limits,epoch=0,groundFaces={};
+function configure(spec,flat={}){
+ groundFaces=flat;
+ if(!spec||spec.version!==1)throw Error('Unknown campus relief');
+ bins.clear();anchors.clear();faces=[];nodes=[];
+ for(let i=0;i<spec.vertices.length;i+=3)nodes.push([spec.vertices[i],spec.vertices[i+1],spec.vertices[i+2]/100]);
+ limits=[Math.min(...nodes.map(p=>p[0])),Math.min(...nodes.map(p=>p[1])),Math.max(...nodes.map(p=>p[0])),Math.max(...nodes.map(p=>p[1]))];
+ for(const [id,cm] of spec.anchors)anchors.set(id,cm/100);
+ for(let i=0;i<spec.triangles.length;i+=3){
+  let [a,b,c]=spec.triangles.slice(i,i+3).map(j=>nodes[j]);let det=cross(a,b,c[0],c[1]);
+  if(det<0){[b,c]=[c,b];det=-det;}if(!det)throw Error('Degenerate terrain triangle');
+  const dx=((b[2]-a[2])*(c[1]-a[1])-(c[2]-a[2])*(b[1]-a[1]))/det;
+  const dz=((b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]))/det;
+  const tri={a,b,c,dx,dz,constant:a[2]-a[0]*dx-a[1]*dz,stamp:0};
+  tri.box=[Math.min(a[0],b[0],c[0]),Math.min(a[1],b[1],c[1]),Math.max(a[0],b[0],c[0]),Math.max(a[1],b[1],c[1])];faces.push(tri);
+  cells(tri.box,(key)=>{let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);bin.push(tri);});
+ }
+}
+function cells(box,fn){for(let j=Math.floor(box[1]/binSize);j<=Math.floor(box[3]/binSize);j++)for(let i=Math.floor(box[0]/binSize);i<=Math.floor(box[2]/binSize);i++)fn(i+j*65536);}
+function cross(a,b,x,z){return (b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);}
+function inside(t,x,z){return cross(t.a,t.b,x,z)>=-1e-7&&cross(t.b,t.c,x,z)>=-1e-7&&cross(t.c,t.a,x,z)>=-1e-7;}
+function locate(x,z){
+ if(!limits)return null;
+ x=Math.max(limits[0],Math.min(limits[2],x));z=Math.max(limits[1],Math.min(limits[3],z));
+ return bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize))?.find(t=>inside(t,x,z));
+}
+function height(x,z){const t=locate(x,z);return t?t.dx*Math.max(limits[0],Math.min(limits[2],x))+t.dz*Math.max(limits[1],Math.min(limits[3],z))+t.constant:0;}
+function objectHeight(id,x,z){return anchors.get(id)??height(x,z);}
+function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
+// Navigable tops use the very same world triangles as the visible deck. Road
+// joins share their exact terrain grade; tapered sides and coping do not admit a walker.
+function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|047-(?:deck|approach)$)/.test(key);}
+function registerDecks(vertices){
+ walkBins.clear();
+ for(let i=0;i<vertices.length;i+=9){
+  const p=[0,3,6].map(j=>vertices.slice(i+j,i+j+3)),[a,b,c]=p;
+  const det=(b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]);if(Math.abs(det)<1e-9)continue;
+  const box=[Math.min(a[0],b[0],c[0]),Math.min(a[2],b[2],c[2]),Math.max(a[0],b[0],c[0]),Math.max(a[2],b[2],c[2])];
+  const t={a,b,c,det};cells(box,k=>{if(!walkBins.has(k))walkBins.set(k,[]);walkBins.get(k).push(t);});
+ }
+}
+function walkFloor(x,z){
+ let best=null;
+ // The original island footbridge is a distinct, level heritage structure.
+ if(Math.abs(x+80.775)<1.3&&z> -198&&z< -190.75)best=1.26+height(x,z);
+ const group=walkBins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize));if(!group)return best;
+ for(const {a,b,c,det} of group){
+  const u=((x-a[0])*(c[2]-a[2])-(z-a[2])*(c[0]-a[0]))/det;
+  const v=((b[0]-a[0])*(z-a[2])-(b[2]-a[2])*(x-a[0]))/det;
+  if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7)best=Math.max(best??-Infinity,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
+ }
+ return best;
+}
+function isSurface(key){
+ return /^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+}
+function clipAgainst(poly,a,b){
+ const out=[];let p=poly[poly.length-1],pv=cross(a,b,p[0],p[2]);if(Math.abs(pv)<1e-8)pv=0;
+ for(const q of poly){
+  let qv=cross(a,b,q[0],q[2]);if(Math.abs(qv)<1e-8)qv=0;
+  if((pv>0&&qv<0)||(pv<0&&qv>0)){
+   const f=pv/(pv-qv);out.push(p.map((val,k)=>val+(q[k]-val)*f));
+  }
+  if(qv>=0)out.push(q);
+  p=q;pv=qv;
+ }
+ return out;
+}
+// Split ground, road and bank triangles on the same edges. Interpolate source UVs,
+// original relief, cuts and vertex normals, including vertical retaining faces.
+function warp(key,g){
+ if(!limits||!isSurface(key))return null;
+ if(key.startsWith('site-steps-')&&Y.SiteFabric){const steps=Y.SiteFabric.gradedSteps(key,height);if(steps)return {v:new Float32Array(steps.v)};}
+ const out=[];
+ let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
+ const flat=(Y.TerrainGroundFaces||groundFaces)[key];
+ if(flat&&flat.sourceVertices===src.length/8){
+  // These cut ground materials use world coordinates for their surface detail.
+  // The verified coplanar union retains every excavation and shoreline opening.
+  const simplified=new Float32Array(flat.triangles.length*8),v=flat.points;
+  for(let i=0;i<flat.triangles.length;i+=3){
+   const ids=flat.triangles.slice(i,i+3);const [a,b,c]=ids.map(j=>[v[2*j],v[2*j+1]]);
+   if(cross(a,b,c[0],c[1])>0)ids.reverse();
+   ids.forEach((j,k)=>simplified.set([v[2*j],flat.y,v[2*j+1],0,1,0,k?1:0,k===2?1:0],(i+k)*8));
+  }
+  src=simplified;
+ }
+ if(key.startsWith('yannan319-')){
+  const v=src.slice();
+  for(let i=0;i<v.length;i+=8){const x=v[i],z=v[i+2],t=locate(x,z);
+   if(!t)continue;v[i+1]+=t.dx*x+t.dz*z+t.constant;
+   const nx=v[i+3]-t.dx*v[i+4],ny=v[i+4],nz=v[i+5]-t.dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
+   v[i+3]=nx*n;v[i+4]=ny*n;v[i+5]=nz*n;
+  }
+  return {v,detailWidth:g.detailWidth||0};
+ }
+ function write(p,t){
+  const ny=p[4],nx=p[3]-t.dx*ny,nz=p[5]-t.dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
+  out.push(p[0],p[1]+t.dx*p[0]+t.dz*p[2]+t.constant,p[2],nx*n,ny*n,nz*n,p[6],p[7]);
+ }
+ function triangle(a,b,c,t){
+  const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+  if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
+  write(a,t);write(b,t);write(c,t);
+ }
+ for(let i=0;i<src.length;i+=24){
+  const poly=[0,8,16].map(j=>Array.from(src.slice(i+j,i+j+8))),[a,b,c]=poly;
+  const first=locate(a[0],a[2]);
+  if(first&&inside(first,b[0],b[2])&&inside(first,c[0],c[2])){triangle(a,b,c,first);continue;}
+  const box=[Math.min(a[0],b[0],c[0]),Math.min(a[2],b[2],c[2]),Math.max(a[0],b[0],c[0]),Math.max(a[2],b[2],c[2])];
+  const stamp=++epoch,vertical=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))<1e-10;
+  cells(box,key=>{for(const t of bins.get(key)||[]){
+   if(t.stamp===stamp)continue;t.stamp=stamp;
+   if(t.box[2]<box[0]||t.box[0]>box[2]||t.box[3]<box[1]||t.box[1]>box[3])continue;
+   let p=clipAgainst(poly,t.a,t.b);if(p.length<3)continue;
+   p=clipAgainst(p,t.b,t.c);if(p.length<3)continue;p=clipAgainst(p,t.c,t.a);if(p.length<3)continue;
+   if(vertical){let x=0,z=0;for(const v of p){x+=v[0];z+=v[2];}if(locate(x/p.length,z/p.length)!==t)continue;}
+   for(let j=1;j+1<p.length;j++)triangle(p[0],p[j],p[j+1],t);
+  }});
+ }
+ if(!out.length)throw Error('No terrain support for '+key);
+ return {v:new Float32Array(out),detailWidth:g.detailWidth||0};
+}
+function place(key,data,spatial,geom,changedMesh){
+ if(!limits)return;
+ if(changedMesh){spatial.set(Y.Visibility.prepare(data,geom));return;}
+ const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
+ let altered=false;
+ for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  const x=data[i+12],z=data[i+14],id=data[i+21];
+  const dy=objectHeight(id,x,z);
+  // Long rails, sills and kerbs follow their two supports while upright posts stay plumb.
+  if((site||id===0&&key==='box')&&!anchors.has(id)){
+   const ax=data[i],az=data[i+2],bx=data[i+8],bz=data[i+10],lx=Math.hypot(ax,az),lz=Math.hypot(bx,bz);
+   if(lx>.72&&lx>lz*1.45){data[i+1]+=height(x+ax*.5,z+az*.5)-height(x-ax*.5,z-az*.5);altered=true;}
+   else if(lz>.72&&lz>lx*1.45){data[i+9]+=height(x+bx*.5,z+bz*.5)-height(x-bx*.5,z-bz*.5);altered=true;}
+  }
+  data[i+13]+=dy;spatial[j+1]+=dy;
+ }
+ if(altered)spatial.set(Y.Visibility.prepare(data,geom));
+}
+Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,registerDecks,isSurface,warp,place,get ready(){return !!limits;}};
+})(YY);
+// Publish the transitive mesh/LOD set once. Superseded source meshes retain their
+// original checksummed files in the source package and have no live GPU users.
+YY.CampusTerrain.liveMeshes=function(scene){
+ const ids=new Set();
+ for(const b of scene.buckets){ids.add(b.mesh);for(const i of b.lods||[])ids.add(i);}
+ const order=Array.from(ids).sort((a,b)=>a-b),map=new Map(order.map((id,i)=>[id,i]));
+ return {...scene,meshes:order.map(i=>scene.meshes[i]),buckets:scene.buckets.map(b=>{
+  const row={...b,mesh:map.get(b.mesh)};if(b.lods)row.lods=b.lods.map(i=>map.get(i));return row;
+ })};
+};
+YY.CampusTerrain.apply=function(base,patch){
+ if(!base||base.sourceHash!==patch.parent)throw Error('Terrain belongs to a different campus build');
+ const chunks=base.chunks.concat(patch.chunks),buckets=base.buckets.slice();
+ for(const [i,c] of patch.replacements)chunks[i]=c;
+ for(const [i,d] of patch.updates){if(buckets[i].key!==d.key)throw Error('Different terrain bucket order');buckets[i]={...buckets[i],...d};}
+ return YY.CampusTerrain.liveMeshes({...base,sourceHash:patch.hash,meshes:base.meshes.concat(patch.meshes),chunks,buckets,stats:patch.stats,packedStats:patch.packedStats});
+};

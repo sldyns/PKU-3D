@@ -30,3 +30,13 @@
 树带采用 Meta 与世界资源研究所（WRI）的 2026 年版 CHMv2 米级树冠高度估计。覆盖燕园的影像采集于 2019 年 10 月 1 日。模型在校园米制坐标中按 2 米网格采样，用连续的高冠层校正已有树群并补充冠群。树高以 0.25 米为数据存储步长，单株位置和树种仍为景观近似。屋面、道路、场地、静园草坪中央和湖心岛桥下水道均有单独的排除范围。[数据登记与许可](https://registry.opendata.aws/dataforgood-fb-forestsv2/) · [数据方法](https://arxiv.org/abs/2603.06382)
 
 未名湖的岸形、岛上林地和博雅塔的遮挡关系还参照了校园底图、校方导览和航拍片段。湖景相机位于未名湖北路，从岸边隔水望塔。水面波纹随主波方向上的连续水面长度变化，岛后和近岸更平静。风浪与水色为光照模拟。[校园导览](https://www.pku.edu.cn/visit.html) · [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [未名湖航拍](https://www.youtube.com/watch?v=HEXhNWX_B_k&t=108s) · [湖畔望塔](https://www.youtube.com/watch?v=phPLwla1cx4&t=117s)
+
+## 燕园地形、水岸与林相
+
+规划资料将燕园分为西北侧原河道低地（海拔 44.50–45.50 米）和东南侧原河岸台地（48.60–50.56 米）。毕琼《朗润园东、中、西三所考》的图一及正文记录了湖区南侧的 46 米等高线。模型用两幅约 30 米间距的 Copernicus 地表高程瓦片估计区域趋势，排除水面、屋面和浓密树冠后保留 1,296 个样点。模型中未名湖的相对水面对应名义海拔 45 米。局部丘顶、坡长、驳岸和建筑散水高程按影像拟合。[北大保护规划](https://zys.pku.edu.cn/web_zys/htmlsub/h30.html) · [《朗润园东、中、西三所考》](https://ccj.pku.edu.cn/Article/DownLoad?id=271012924&type=ArticleFile) · [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
+
+钟亭土山、博雅塔东南岸高地及临湖轩的坡地位置按校方文物记录建模。慈济寺山门前的石铺平台取自《航拍燕园》第三集 1 分 25 秒至 1 分 29 秒，平面沿用地图中的弧形岸线。钟亭六开间的透空花格依据校方照片，石块尺度、花格截面和被树遮挡的边缘为拟合。[钟亭](https://fdcb.pku.edu.cn/yyww/wwxx/a2eee7429a1a414980df8cbd041a6196.htm) · [博雅塔](https://fdcb.pku.edu.cn/yyww/wwxx/0322a24e16a748928a26e260ff721b76.htm) · [临湖轩](https://fdcb.pku.edu.cn/yyww/wwxx/d62e3420935d45dc98ed70558ee302f8.htm) · [山门航拍镜头](https://www.youtube.com/watch?v=phPLwla1cx4&t=85s)
+
+西北岸垂柳、东北岸银杏、湖心岛东侧红枫和石舫一带白蜡的形态来自当地观察和秋季影像。按可辨树冠选择代表树，树位和树种关系仍有推定。11 月新闻视频提供同季水面、秋叶和逆光下的轮廓。图集日期为发布日期，航拍原片的拍摄日未标明。[北大新闻网《未名湖六题》](https://news.pku.edu.cn/info/2991/270501.htm) · [校方 10 月图集](https://photo.pku.edu.cn/detail/277.html) · [11 月 6 日银杏视频](https://www.bjnews.com.cn/detail/1793952886129545.html) · [11 月 9 日塔影视频](https://www.bjnews.com.cn/detail/1794225439129814.html) · [11 月 15 日校方图文](https://www.bjnews.com.cn/detail/1794719271019784.html)
+
+黄喆拍摄、校方于 2026 年 11 月 17 日展示的湖岸照片中，近岸低垂的柳冠仍呈深绿，对岸树冠已转为橙红和赭黄。模型保留秋柳大部分底色，只让部分枝梢泛黄。11 月 13 日高子涵的照片提供了银杏叶与彩绘檐口的近景参照。影像色彩也受光线和相机处理影响。[北大首页摄影档案](https://www.pku.edu.cn/close-up_pku2026.html)
