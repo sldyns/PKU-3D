@@ -235,7 +235,7 @@ function say(s,ms=3000){$('status').textContent=s;clearTimeout(toastTimer);toast
 function title(f){return f.properties.label}function bounds(f){return f.properties.bounds}function point(f){return f.properties.centre}
 function query(){return $('search').value.trim().toLocaleLowerCase()}
 function renderCatalog(){const q=query();let items=selectable.filter(f=>{let p=f.properties;return q?([p.label,...p.aliases||[]].join(' ').toLocaleLowerCase().includes(q)):(filter==='精选'?featured.includes(p.id)||p.name==='未名湖':filter==='全部'||p.category===filter)});items.sort((a,b)=>{const score=f=>{let n=featured.indexOf(f.properties.id);return n<0?100:n};return score(a)-score(b)||title(a).localeCompare(title(b),'zh-CN')});$('result-count').textContent=q?`${items.length} 个匹配地点`:`${items.length} 个${filter==='全部'?'地点':filter+'地点'}`;const fragment=document.createDocumentFragment();for(const f of items){const p=f.properties,b=document.createElement('button');b.className='place';b.setAttribute('aria-pressed',String(p.pickId===selected));b.dataset.place=p.pickId;b.innerHTML=`<span class="place-name"><strong>${esc(p.label)}</strong><small>${esc(p.category)}</small></span>`;b.onclick=()=>select(p.pickId,true);fragment.append(b)}if(!items.length){const p=document.createElement('p');p.className='small';p.textContent='没有找到对应地点，试试简称或楼名。';fragment.append(p)}$('place-list').replaceChildren(fragment)}
-function select(id,focus=false){if(state.firstPerson)exitFirstPerson();const parent=by.get(+id)?.properties.supersededBy43;if(parent)id=bySource.get(parent).properties.pickId;if(by.get(+id)?.properties.id==='node/1422005424')id=bySource.get('way/226703926').properties.pickId;const f=by.get(+id);if(!f||f.properties.kind==='road')return;setDetailCompact(false);selected=+id;state.selected=selected;const p=f.properties;state.selection=[p.centre[0],p.centre[1],Math.max(p.bounds[2]-p.bounds[0],p.bounds[3]-p.bounds[1])/2,0];if(state.isolate&&state.isolate!==selected)exitIsolate(false);$('detail').hidden=false;$('detail').scrollTop=0;$('environment').hidden=true;$('detail-category').textContent=p.category;$('detail-title').textContent=p.label;$('ne-view').hidden=p.id!=='way/33457546';$('detail-summary').textContent=p.architecture?.summary||(p.pickId===252?'博雅塔在东南岸，石舫在岛东侧。':'');let facts=`<dt>平面来源</dt><dd>${p.confidence==='user-located-form-approximate'?'使用者标注':p.candidate32?'卫星屋顶补绘 / 编号校图':p.precinct32?'当前地图与校图片区对应':p.heritage31?'具名地图点 / 地面影像':p.reviewed?'2026 影像描绘':'OpenStreetMap'}</dd>`;if(p.envelopeMetres)facts+=`<dt>外包尺寸</dt><dd>约 ${p.envelopeMetres.map(value=>Number(value.toFixed(1))).join(' × ')} 米</dd>`;if(p.kind==='building')facts+=`<dt>模型高度</dt><dd>${(p.modelEnvelopeHeight??p.height).toFixed(1)} 米</dd><dt>高度依据</dt><dd>${esc(p.heightSource)}</dd>`;$('detail-facts').innerHTML=facts;renderReferenceGallery(p);$('detail-note').textContent=p.scopeNote||'地图参考数据，未完成独立测绘复核。';$('detail-links').innerHTML=(p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.candidate32||p.precinct32?'查看定位依据':'查看原始地图要素'} ↗</a>`:'')+(developmentReferences?(p.references||[]):[]).filter(r=>/^https?:\/\//.test(r.url||'')).slice(0,2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>`).join('');$('detail-reference').textContent=developmentReferences&&p.kind==='building'?'参考照片不覆盖全部立面；高度、坡度和未见细部仍有拟合。外包尺寸不等于建筑面积。':'';$('isolate').disabled=!['building','pier','heritage','gate','sport'].includes(p.kind);$('isolate').hidden=$('isolate').disabled;$('place-views').hidden=$('isolate').disabled;$('route-to').value=String(selected);if(innerWidth<=650||focus)root.classList.add('catalog-hidden');if(focus)focusFeature(f);renderCatalog();drawPlan();if(engine)engine.shadowDirty=true;}
+function select(id,focus=false){if(state.firstPerson)exitFirstPerson();const parent=by.get(+id)?.properties.supersededBy43;if(parent)id=bySource.get(parent).properties.pickId;if(by.get(+id)?.properties.id==='node/1422005424')id=bySource.get('way/226703926').properties.pickId;const f=by.get(+id);if(!f||f.properties.kind==='road')return;setDetailCompact(false);selected=+id;state.selected=selected;syncLandmarkWalks(selected);const p=f.properties;state.selection=[p.centre[0],p.centre[1],Math.max(p.bounds[2]-p.bounds[0],p.bounds[3]-p.bounds[1])/2,0];if(state.isolate&&state.isolate!==selected)exitIsolate(false);$('detail').hidden=false;$('detail').scrollTop=0;$('environment').hidden=true;$('detail-category').textContent=p.category;$('detail-title').textContent=p.label;$('ne-view').hidden=p.id!=='way/33457546';$('detail-summary').textContent=p.architecture?.summary||(p.pickId===252?'博雅塔在东南岸，石舫在岛东侧。':'');let facts=`<dt>平面来源</dt><dd>${p.confidence==='user-located-form-approximate'?'使用者标注':p.candidate32?'卫星屋顶补绘 / 编号校图':p.precinct32?'当前地图与校图片区对应':p.heritage31?'具名地图点 / 地面影像':p.reviewed?'2026 影像描绘':'OpenStreetMap'}</dd>`;if(p.envelopeMetres)facts+=`<dt>外包尺寸</dt><dd>约 ${p.envelopeMetres.map(value=>Number(value.toFixed(1))).join(' × ')} 米</dd>`;if(p.kind==='building')facts+=`<dt>模型高度</dt><dd>${(p.modelEnvelopeHeight??p.height).toFixed(1)} 米</dd><dt>高度依据</dt><dd>${esc(p.heightSource)}</dd>`;$('detail-facts').innerHTML=facts;renderReferenceGallery(p);$('detail-note').textContent=p.scopeNote||'地图参考数据，未完成独立测绘复核。';$('detail-links').innerHTML=(p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.candidate32||p.precinct32?'查看定位依据':'查看原始地图要素'} ↗</a>`:'')+(developmentReferences?(p.references||[]):[]).filter(r=>/^https?:\/\//.test(r.url||'')).slice(0,2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>`).join('');$('detail-reference').textContent=developmentReferences&&p.kind==='building'?'参考照片不覆盖全部立面；高度、坡度和未见细部仍有拟合。外包尺寸不等于建筑面积。':'';$('isolate').disabled=!['building','pier','heritage','gate','sport'].includes(p.kind);$('isolate').hidden=$('isolate').disabled;$('place-views').hidden=$('isolate').disabled;$('route-to').value=String(selected);if(innerWidth<=650||focus)root.classList.add('catalog-hidden');if(focus)focusFeature(f);renderCatalog();drawPlan();if(engine)engine.shadowDirty=true;}
 function closeDetail(){if($('detail').contains(document.activeElement))(mode==='3d'?canvas:$('catalog-toggle')).focus({preventScroll:true});setDetailCompact(false);selected=0;state.selected=0;$('detail').hidden=true;exitIsolate(false);renderCatalog();drawPlan()}
 function fitRegion(name){browseCamera.cancel();if(state.firstPerson)exitFirstPerson();orbit.fov=.8;const b=presets[name]||presets.campus;closeDetail();routePlaying=false;const cx=(b[0]+b[2])/2,cz=(b[1]+b[3])/2,w=b[2]-b[0],h=b[3]-b[1],aspect=innerWidth/innerHeight;planView.x=cx;planView.z=cz;const frame=mapFrame45();planView.w=Math.max(w*innerWidth/frame.w,h*innerWidth/frame.h)*1.07;orbit.target=[cx,Y.CampusTerrain?.height(cx,cz)||0,cz];orbit.elevation=1.13;orbit.yaw=0;
 // Fit the full precinct box in perspective, leaving room for top/bottom controls.
@@ -556,15 +556,35 @@ function courtyardEntry(id){
  const [p,q]=stops.map(v=>id===19?model.world(...v):model.world(v));
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1])};
 }
-function enterFirstPerson(start=null){browseCamera.cancel();
+function syncLandmarkWalks(id){
+ $('walk-stone').hidden=id!==195;
+ $('walk-here').textContent=id===195?'沿台阶下行':id===45?'从广场走近':'在附近步行';
+}
+function landmarkApproach(id,stone=false){
+ let p,q,pitch;
+ if(id===195&&Y.StudentCenterSouth46&&Y.StudentCenter195SideStairs){
+  const s=Y.StudentCenter195SideStairs,n=s.plans[0],world=Y.StudentCenterSouth46.world;
+  if(stone){
+   const face=Y.NewSunTablet,dist=Math.max(4.3,4.45*innerHeight/innerWidth);
+   p=world([face.u+.323+dist,face.v]);q=world([face.u+.323,face.v]);pitch=-Math.atan2(.58,dist);
+  }else{p=world([s.u,n.start-n.side*.65]);q=world([s.u,n.end]);pitch=-.34;}
+ }else if(id===45&&Y.Hall45Entry){
+  const {frame:f,sourceFrame:s}=Y.Hall45Entry,c=Math.cos(f.r),a=Math.sin(f.r);
+  const world=(x,z)=>{x=(x-s.centre[0])*(f.w-.15)/s.w;z=(z-s.centre[1])*(f.d-.15)/s.d;return [f.centre[0]+c*x+a*z,f.centre[1]-a*x+c*z];};
+  p=world(12.6,76.2);q=world(11.2,30.1);pitch=.13;
+ }else return null;
+ return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch};
+}
+function enterFirstPerson(start=null,entrance=null){browseCamera.cancel();
  if(!ready||!campus?.network){say('校园加载后即可开始步行');return false;}
  if(state.firstPerson)return true;
  walker ||= makeWalker();
  const f=selected&&by.get(selected),eye=mode==='3d'?camera().eye:null;
  const onBank=eye&&eye[1]-((Y.Landscape42?.elevation(eye[0],eye[2])||0)+(Y.CampusTerrain?.height(eye[0],eye[2])||0))<=3;
- const approach=!start&&f&&(f.properties.walkApproach||courtyardEntry(f.properties.pickId));
+ const approach=entrance||!start&&f&&(f.properties.walkApproach||courtyardEntry(f.properties.pickId));
  const origin=start||approach?.p||(f?point(f):onBank?[eye[0],eye[2]]:mode==='3d'?[orbit.target[0],orbit.target[2]]:[planView.x,planView.z]);
  if(!(start?walker.enter(origin,-orbit.yaw):walker.enterNearby(origin,approach?.yaw??-orbit.yaw))){say('附近没有可安全落脚的地面，请换一个位置');return false;}
+ if(entrance)walker.pitch=entrance.pitch;
  walkBackup={orbit:{...orbit,target:[...orbit.target]},plan:{...planView},mode,catalog:!root.classList.contains('catalog-hidden'),selected,labels:state.labels,detail:!$('detail').hidden,route:!$('route-panel').hidden};
  changeMode('3d');closeDetail();$('route-panel').hidden=true;$('environment').hidden=true;root.classList.add('catalog-hidden','first-person');state.firstPerson=true;state.labels=false;$('show-labels').checked=false;walkDetached=true;
  $('walk-hud').hidden=false;$('walk-pad').hidden=false;canvas.setAttribute('aria-label','第一人称校园漫游，WASD 或方向键移动，拖动环顾，Esc 退出');
@@ -603,7 +623,8 @@ function toggleTravel(){
  if(!walker.enter(p.point,walker.yaw)||!walker.follow(route,routeDistance)){if(!wasWalking)exitFirstPerson();say('此处道路经过建筑或尚不支持步行的下沉庭院、台阶，请换一个起点');return;}
  walkDetached=false;routePlaying=true;syncWalkPosition();syncWalkUI();canvas.focus({preventScroll:true});
 }
-$('walk-start').onclick=()=>enterFirstPerson();$('walk-here').onclick=()=>enterFirstPerson();
+$('walk-start').onclick=()=>enterFirstPerson();$('walk-here').onclick=()=>enterFirstPerson(null,landmarkApproach(selected));
+$('walk-stone').onclick=()=>enterFirstPerson(null,landmarkApproach(selected,true));
 $('walk-exit').onclick=exitFirstPerson;$('walk-pause').onclick=toggleTravel;
 for(const button of document.querySelectorAll('[data-walk-key]')){
  button.addEventListener('pointerdown',e=>{if(!state.firstPerson)return;e.preventDefault();pauseTravel();walkDetached=true;button.setPointerCapture(e.pointerId);keys.add(button.dataset.walkKey);button.classList.add('pressed');syncWalkUI();});
@@ -691,7 +712,7 @@ async function init(recover=false){finishPanelOffset();
  if(!recover){
   routeOptions();credit();
   const params=new URLSearchParams(location.search),requested=params.get('view');
-  const view=requested==='campus'||Object.hasOwn(scenicViews,requested)?requested:'lake';
+  const view=requested==='campus'||Object.hasOwn(scenicViews,requested)?requested:params.has('place')&&by.has(Number(params.get('place')))?'campus':'lake';
   const hour=params.has('hour')?Number(params.get('hour')):NaN;
   state.hour=Number.isFinite(hour)&&hour>=5&&hour<=21?Math.round(hour*4)/4:(view==='campus'?10.5:18.5);
   syncLightControls();
@@ -710,11 +731,11 @@ async function init(recover=false){finishPanelOffset();
   campus=scene;next.people=Y.Pedestrians46.create(next,campus,state);$('show-people').disabled=false;$('walkers-view').disabled=false;$('quality-preset').disabled=false;ready=true;syncHighCPUControl();lastVisualKey='';lastInput=null;last=lastDraw=0;root.dataset.ready='true';$('coverage').textContent=`${D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43).length} 个建筑对象`;$('status').textContent='';
   window.Yanyuan={version:'1.5.6',data:D,engine,campus,state,orbit,planView,get mode(){return mode},get walker(){return walker},select,changeMode,fitRegion};
   if(!recover){
-   const game=new URLSearchParams(location.search).get('game'),matches=next.people?.matches;
+   const params=new URLSearchParams(location.search),game=params.get('game'),matches=next.people?.matches;
    if(/^[0-6]$/.test(game??'')&&matches?.games[Number(game)]){
     closeDetail();root.classList.add('catalog-hidden');state.people=true;$('show-people').checked=true;
     Object.assign(orbit,matches.view(Number(game)),{fov:.8});finishPanelOffset();
-   }
+   }else if(params.has('place')&&by.has(Number(params.get('place')))){select(Number(params.get('place')),true);finishPanelOffset();}
   }
   if(!recover&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
    cancelAnimationFrame(frameRequest);frameRequest=requestAnimationFrame(tick);

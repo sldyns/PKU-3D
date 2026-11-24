@@ -35,7 +35,9 @@ def scene_values(folder,manifest):
 
 def facade_colours(folder, finishes, building_ids):
     """Weight opaque vertical surfaces by their transformed vertical extent and breadth."""
-    manifest=json.loads((folder/'manifest.json').read_text())
+    manifest_path=folder if folder.is_file() else folder/'manifest.json'
+    folder=manifest_path.parent
+    manifest=json.loads(manifest_path.read_text())
     fits={int(i):{(mat,a):b for mat,a,b in v['colours']} for i,v in json.loads(finishes.read_text()).items()}
     values=scene_values(folder,manifest)
     extents,totals={},{}
@@ -43,7 +45,11 @@ def facade_colours(folder, finishes, building_ids):
         key=bucket['key']
         if re.search('roof|ridge|coping|eave|window|mullion|door|floor|stair|tile|balk|paving|fence|rail|screen|plinth',key,re.I):continue
         rows=values(bucket['data']).reshape(-1,28)
-        rows=rows[np.isin(rows[:,21],building_ids)&np.isin(rows[:,20],[2,6,18,19,24,30,35,36])]
+        opaque=np.isin(rows[:,20],[2,6,18,19,24,30,35,36])
+        # The hall's legacy stone finish and the photographed upper returns
+        # use material 14. Include that registered granite in its reflected tint.
+        opaque |= (rows[:,21]==45)&(rows[:,20]==14)
+        rows=rows[np.isin(rows[:,21],building_ids)&opaque]
         if not len(rows):continue
         idx=bucket['mesh']
         if idx not in extents:

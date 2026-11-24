@@ -15,7 +15,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from scipy.ndimage import gaussian_filter, maximum_filter, uniform_filter
 from scipy.spatial import cKDTree
-from shapely.geometry import Polygon, box, shape
+from shapely.geometry import Point, Polygon, box, shape
 
 APP = Path(__file__).resolve().parents[1]
 SOURCE = 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321001032.tif'
@@ -44,7 +44,8 @@ def build(source, output):
             raise ValueError('Canopy window georeferencing changed')
         project = Transformer.from_crs(4326, ds.crs, always_xy=True)
         mx, my = project.transform(lon0 + x / sx, lat0 - z / sz)
-        u, v = ~ds.transform * (mx, my)
+        pixel_from_map = ~ds.transform
+        u, v = pixel_from_map * (mx, my)
         chm = pixels[np.floor(v).astype(int), np.floor(u).astype(int)].astype(float)
     aff = from_origin(west, north, step, -step)
     def mask(polygons):
@@ -119,9 +120,28 @@ def build(source, output):
         if template is None:continue
         additions.append([template['id'],int(px),int(pz),int(h*4)])
         occupied.setdefault((int(px//radius),int(pz//radius)),[]).append((px,pz,space))
-    doc={'version':1,'source':SOURCE,'acquisition':'2019-10-01','sourcePixelsSHA256':digest,'heights':sorted(heights),'crowns':sorted(additions,key=lambda a:(a[2],a[1]))}
+    crowns=sorted(additions,key=lambda a:(a[2],a[1]))
+    # Small lower-height stands beside the Centennial Hall are visible in the
+    # January 2026 orthophoto. The 2019 CHM supports foliage on these five
+    # patches. Append them to preserve every previously assigned tree ID.
+    hall_centres=[(40,433),(53,439),(68,432),(94,385),(94,371)]
+    for px,pz in hall_centres:
+        offsets=[(dx,dz) for dx in (-1.5,0,1.5) for dz in (-1.5,0,1.5)]
+        mx,my=project.transform([lon0+(px+dx)/sx for dx,_ in offsets],
+                                [lat0-(pz+dz)/sz for _,dz in offsets])
+        u,v=pixel_from_map * (np.asarray(mx),np.asarray(my))
+        h=float(np.median(pixels[np.floor(v).astype(int),np.floor(u).astype(int)]))
+        if any(g.covers(Point(px,pz)) for g in obstacles):
+            raise ValueError('Centennial Hall canopy overlaps a mapped structure or route')
+        if h<7 or any((px-c[1])**2+(pz-c[2])**2<64 for c in crowns) or existing.query([px,pz])[0]<8:
+            raise ValueError('Recheck the Centennial Hall grove registration')
+        _,nearest=existing.query([px,pz],k=18)
+        template=next(trees[int(k)] for k in nearest if trees[int(k)].get('crownRadius')
+                      and trees[int(k)].get('type') in ('broad','spreading','upright'))
+        crowns.append([template['id'],px,pz,round(h*4)])
+    doc={'version':1,'source':SOURCE,'acquisition':'2019-10-01','sourcePixelsSHA256':digest,'heights':sorted(heights),'crowns':crowns}
     output.write_text(json.dumps(doc,separators=(',',':'))+'\n')
-    print(f'{len(heights)} height fits, {len(additions)} additional crown groups')
+    print(f'{len(heights)} height fits, {len(crowns)} additional crown groups')
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('window',type=Path);parser.add_argument('output',type=Path);args=parser.parse_args();build(args.window,args.output)

@@ -910,6 +910,7 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
+ if(key==='hall45-entry-box')return Y.CentralLandmarks?.fitHall(key,source,geometry);
  if(hotelTreeParts.has(key))return gardenTrees(key,source);
  if(!['080-court-floor','008-court-grass-floor','080-garden-stairs-box','080-court-retaining-wall',
       '080-garden-pool','080-garden-pool-edge','080-garden-stones-sphereSmooth','studentcenter46-main-door-box','studentcenter195-main-door-bottom-box','studentcenter195-side-stairs-boundary-box'].includes(key))return null;
@@ -1057,7 +1058,7 @@ function emitMuseumGarden(engine){
  }
 }
 
-function emit(engine,trees,fences){
+function emit(engine,trees,fences,hallFrame){
  if(!data)return;
  emitLakeHeritage(engine);
  emitIslandBridge(engine);
@@ -1066,6 +1067,7 @@ function emit(engine,trees,fences){
  emitScienceEntrance(engine);
  emitMuseumGarden(engine);
  emitStudentApron(engine);
+ Y.CentralLandmarks?.emit(engine,hallFrame);
  emitCourtPlanting(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){

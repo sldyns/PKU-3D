@@ -45,7 +45,7 @@ Walking uses a bounded spatial index only as a broad phase; exact footprint and 
 
 Sports possession attaches after athlete movement and separation. Hand targets invert body scale and lean, and paused initial scenes keep the ball with its holder. Do not conceal contact errors by truncating athlete parts or reducing court detail.
 
-Camera bookmarks accept `?view=lake`, `?view=gate`, `?view=garden` and `?view=campus`. The lake opens at 18:30 and the whole campus at 10:30. An optional `hour` from 5 to 21 overrides the initial time in quarter-hour steps. Fix the camera, clock, season, weather, labels and canvas size for before-and-after measurements.
+Camera bookmarks accept `?view=lake`, `?view=gate`, `?view=garden` and `?view=campus`. A direct place link such as `?place=195` for New Sun or `?place=45` for Centennial Hall opens its place card. The card offers the street-level walking viewpoints. The lake opens at 18:30 and the whole campus at 10:30. An optional `hour` from 5 to 21 overrides the initial time in quarter-hour steps. Fix the camera, clock, season, weather, labels and canvas size for before-and-after measurements.
 
 The four seasonal lighting presets derive from the solar arc at campus latitude. Sky, fog, glass and planar water use a common horizon color. In plan view, place IDs anchor visible SVG nodes across pan and zoom while the source layer order controls painting. Each sports court advances while visible to the main or reflected camera and resumes its previous play on return.
 
@@ -172,7 +172,7 @@ The production build consumes the compact fits in `app/data/site-survey.json`, `
 
 * `derive-site-survey.py CAMPUS ORTHOPHOTO EXTENT OUTPUT` verifies the source image, samples inset roof interiors and clips the mapped sidewalk and stair features.
 * `derive-crown-shapes.py HEIGHT_WINDOW CAMPUS NATIVE_SCENE SITE_SURVEY OUTPUT` verifies the source height raster and registers the axes of identifiable crowns. Unresolved directions retain the previous width.
-* `bake-facade-environment.py CAMPUS NATIVE_SCENE FACADE_FINISHES OUTPUT` traces 32 azimuths at heights of 2, 11 and 27 metres. It uses the prepared scene's verified opaque material records to colour building obstructions. The release includes the baked image in both network and offline paths.
+* `bake-facade-environment.py CAMPUS NATIVE_SCENE FACADE_FINISHES OUTPUT` traces 32 azimuths at heights of 2, 11 and 27 metres. It uses the prepared scene's verified opaque material records to colour building obstructions. Pass the rebuilt `relief-effective.json` as `NATIVE_SCENE` to include site geometry and its fitted material records. The release includes the baked image in both network and offline paths.
 
 Run these tools with NumPy, Pillow, rasterio, pyproj and Shapely available. Run `npm run build:scene` after changing scene inputs. The colour runs apply after the two decode workers verify the source bytes, before the existing bounded publication step. Picking IDs, mesh positions and material categories retain their pre-paint values.
 

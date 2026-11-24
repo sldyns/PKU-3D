@@ -362,6 +362,7 @@ kbd{font-family:ui-monospace,monospace}
 #detail .action-grid{gap:6px;margin:0 0 7px}
 #detail .action-grid button,.walk-here,.viewpoints,.viewpoints button,.floating select{border-radius:3px}
 #detail .action-grid button{min-height:36px}
+.place-walks{display:contents}.place-walks:has(#walk-stone:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #detail .walk-here{min-height:35px;margin:6px 0 0;padding:7px 12px;font-size:12px}
 .viewpoints{background:var(--wash);gap:1px}.viewpoints button{min-height:30px}
 .detail-explore{padding:11px 0 13px}

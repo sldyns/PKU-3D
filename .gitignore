@@ -249,6 +249,8 @@ node_modules/
 !/app/tools/bake-entrance-lettering.py
 
 !/app/data/museum-inscription-strokes.json
+!/app/data/new-sun-inscription.json
+!/app/tests/central-landmarks.test.cjs
 
 !/app/src/sackler-sundial.js
 !/app/tests/sackler-sundial.test.cjs

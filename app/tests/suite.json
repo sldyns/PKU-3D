@@ -3,6 +3,7 @@
     "canopy-survey.test.cjs",
     "site-fabric.test.cjs",
     "sackler-sundial.test.cjs",
+    "central-landmarks.test.cjs",
     "campus-relief.test.cjs",
     "first-person.test.cjs",
     "first-person-ground-entry.test.cjs",

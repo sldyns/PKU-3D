@@ -31,6 +31,13 @@ def runtime_scene_package(source, transport=None):
 
 def runtime_builder_data(file, source):
     """Separate only eager build-source data; retain all adapter ordering."""
+    if file == 'src/central-landmarks.js':
+        # Only the tablet's viewing coordinates are needed on a prepared scene.
+        marker = "(function(Y){'use strict';"
+        if source.count(marker) != 1:
+            raise ValueError('Unexpected landmark builder wrapper')
+        visit_data, builder = source.split(marker)
+        return visit_data, ('CentralLandmarks', marker + builder)
     if file == 'src/westgate-lions318.js':
         match = re.search(r'const data=(\{.*?\}),G=Y.Geo;\n', source)
         if not match or source.count('const d=data[side]') != 1:
@@ -207,7 +214,8 @@ for file in scripts:
         # The prepared scene already contains the sign mesh. Load outlines on demand
         # only if the source builder reconstructs the campus.
         for key, file_name in [('Science3EastLettering', 'science3-east-lettering.json'),
-                               ('MuseumInscriptionStrokes', 'museum-inscription-strokes.json')]:
+                               ('MuseumInscriptionStrokes', 'museum-inscription-strokes.json'),
+                               ('NewSunInscription', 'new-sun-inscription.json')]:
             letters = 'YY.' + key + '=' + (R / 'data' / file_name).read_text().strip() + ';'
             name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
             (destination / name).write_text(letters)

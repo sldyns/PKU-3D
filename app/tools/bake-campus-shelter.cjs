@@ -13,7 +13,8 @@ async function bake() {
   // The historical greenhouse membrane is included as an overhead structure.
   const excluded = new Set([0,3,4,5,8,12,16,17,23,28,33,40,44,45,46]);
   const matrices = [], draws = [];
-  for (const b of engine.buckets.values()) {
+  for (const [key,b] of engine.buckets) {
+    if (/^(?:centennial-(?:pines-|treebed-|plaza-light)|new-sun-(?:stele-|bed-edging|entrance-bollards)|site-walk-(?:hall-|student-))/.test(key)) continue;
     const start = matrices.length;
     for (let i = 0; i < b.data.length; i += 28) {
       if (!buildings.has(b.data[i+21]) || b.data[i+22] !== 0 || excluded.has(b.data[i+20])) continue;
