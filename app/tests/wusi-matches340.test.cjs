@@ -26,6 +26,16 @@ test('sports fields align to the maintained mapped compounds without static scen
  for(const id of ids){const feature=Y.CAMPUS.features.find(f=>f.properties.id===id);assert(feature,id+' exists in maintained data');assert.equal(feature.properties.kind,'sport');}
  const compoundOf=f=>f.id==='football488'?ids[0]:f.sport==='basketball'?ids[1]:f.sport==='volleyball'?ids[2]:ids[3];
  for(const f of fields)assert(Y.Footprints.inside(f.c,Y.CAMPUS.features.find(x=>x.properties.id===compoundOf(f)).geometry),'Field centre stays inside its mapped sports parcel');
+ const levels=new Map([[488,6.2],[289,6.26],[198,6.34],[288,6.33]]);
+ Y.CampusTerrain={objectHeight:id=>levels.get(id)};
+ const raised=Y.WusiMatches340.buildFields();
+ for(const [i,f] of raised.entries()){
+  const feature=Y.CAMPUS.features.find(x=>x.properties.id===compoundOf(f));
+  assert.equal(f.owner,feature.properties.pickId);
+  for(const [before,after] of [[fields[i].y,f.y],[fields[i].shadowY,f.shadowY],[fields[i].bound[1],f.bound[1]]]){
+   assert(Math.abs(after-before-levels.get(f.owner))<1e-9);
+  }
+ }
 });
 test('all seven seeded matches advance for two simulated minutes with finite balls and athletes',()=>{
  const{Y}=setup(),games=Y.WusiMatches340.createGames();assert.equal(games.length,7);assert.equal(games.reduce((n,g)=>n+g.people.length,0),87);

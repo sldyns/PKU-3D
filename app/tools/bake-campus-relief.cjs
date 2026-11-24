@@ -163,16 +163,21 @@ function collectWalkways(key,geometry,rows){
  const slab=key.startsWith('landscape42-stone-slab-');
  const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
+ const field=/^sport-(?:198|248|287|288|289|488|759)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!museum&&!courtKey)return;
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!courtKey)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
   // The long load-bearing slab connects the narrow joints between the smaller
   // dressed stones. The other boxes of this owner are submerged pier work.
   const kind=courtKey&&courtyardPart(key,owner,rows,i);
-  if(courtKey&&!kind&&!(key==='box'&&owner===1110&&Math.hypot(rows[i+8],rows[i+10])>=7))continue;
+  // The broad, low court slabs share the cube bucket with posts and basketball hoops.
+  const courtSlab=key==='box'&&(owner===198||owner===288||owner===289)&&
+   Math.hypot(rows[i],rows[i+2])>4&&Math.hypot(rows[i+8],rows[i+10])>4&&
+   Math.abs(rows[i+13]+rows[i+5]*.5-T.objectHeight(owner,rows[i+12],rows[i+14])-.227)<.002;
+  if(courtKey&&!kind&&!courtSlab&&!(key==='box'&&owner===1110&&Math.hypot(rows[i+8],rows[i+10])>=7))continue;
   let target=bridge||owner===1110&&(slab||key==='box')?walkways.crossings:walkways.paving;
   if(kind&&kind!=='wall'){
    const id=kind==='water'?-owner:owner;

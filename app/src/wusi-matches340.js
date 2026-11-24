@@ -22,6 +22,9 @@ function frameOf(id){try{const f=Y.CAMPUS&&Y.CAMPUS.features&&Y.CAMPUS.features.
 function axesOf(fr){const c=Math.cos(fr.r),s=Math.sin(fr.r);return{X:[c,-s],Z:[s,c]};}
 function field(o){
  const f=Object.assign({margin:1.5},o);
+ // Static court meshes, markings, nets and goals use their mapped owner's level slab.
+ const slab=Y.CampusTerrain?.objectHeight(f.owner,...f.c)??0;
+ f.y+=slab;f.shadowY+=slab;
  f.toW=(u,v)=>[f.c[0]+f.ax[0]*u+f.ay[0]*v,f.c[1]+f.ax[1]*u+f.ay[1]*v];
  f.dirW=(du,dv)=>[f.ax[0]*du+f.ay[0]*dv,f.ax[1]*du+f.ay[1]*dv];
  f.toL=(x,z)=>{const dx=x-f.c[0],dz=z-f.c[1];return[dx*f.ax[0]+dz*f.ax[1],dx*f.ay[0]+dz*f.ay[1]];};
@@ -36,19 +39,19 @@ function buildFields(){
  const out=[];
  {// May Fourth inner pitch: mapped ring at 0.92 spans x[-31,31], z[-50.8,50.8] in frame.
   const fr=frameOf('way/1101754966'),{X,Z}=axesOf(fr),c=[fr.centre[0]+X[0]*.4,fr.centre[1]+X[1]*.4];
-  out.push(field({id:'football488',sport:'football',c,ax:Z,ay:X,L:101.4,W:62,y:.20,shadowY:.237,margin:3,goalHalf:3.66,goalH:2.44,drawGoals:true,label:'五四田径场 足球'}));
+  out.push(field({id:'football488',owner:488,sport:'football',c,ax:Z,ay:X,L:101.4,W:62,y:.20,shadowY:.237,margin:3,goalHalf:3.66,goalH:2.44,drawGoals:true,label:'五四田径场 足球'}));
  }
  {// North courts: eight Sports32 basketball courts, 14.72 x 28 m display fit.
   const fr=frameOf('way/880624094'),{X,Z}=axesOf(fr),cw=(fr.w-2)/8,w=Math.min(cw-2,15),d=Math.min(fr.d-3,28);
-  for(const col of[1,3,5]){const x=(col-3.5)*cw;out.push(field({id:'basketball289-'+col,sport:'basketball',c:[fr.centre[0]+X[0]*x,fr.centre[1]+X[1]*x],ax:Z,ay:X,L:d,W:w,y:.227,shadowY:.252,margin:1.6,hoopU:d/2-1.7,rimH:3.05-.227,label:'五四篮球场'}));}
+  for(const col of[1,3,5]){const x=(col-3.5)*cw;out.push(field({id:'basketball289-'+col,owner:289,sport:'basketball',c:[fr.centre[0]+X[0]*x,fr.centre[1]+X[1]*x],ax:Z,ay:X,L:d,W:w,y:.227,shadowY:.252,margin:1.6,hoopU:d/2-1.7,rimH:3.05-.227,label:'五四篮球场'}));}
  }
  {// East volleyball compound: 4 x 2 Sports32 courts, 9 x 18 m; net top at y=2.67.
   const fr=frameOf('way/531129100'),{X,Z}=axesOf(fr),cw=(fr.w-2)/4,cd=(fr.d-2)/2,w=Math.min(cw-2,9),d=Math.min(cd-3,18);
-  for(const [col,row] of[[1,0],[2,1]]){const x=(col-1.5)*cw,z=(row-.5)*cd;out.push(field({id:'volleyball198-'+col+row,sport:'volleyball',c:[fr.centre[0]+X[0]*x+Z[0]*z,fr.centre[1]+X[1]*x+Z[1]*z],ax:Z,ay:X,L:d,W:w,y:.227,shadowY:.252,margin:2.4,netH:2.67-.227,label:'五四排球场'}));}
+  for(const [col,row] of[[1,0],[2,1]]){const x=(col-1.5)*cw,z=(row-.5)*cd;out.push(field({id:'volleyball198-'+col+row,owner:198,sport:'volleyball',c:[fr.centre[0]+X[0]*x+Z[0]*z,fr.centre[1]+X[1]*x+Z[1]*z],ax:Z,ay:X,L:d,W:w,y:.227,shadowY:.252,margin:2.4,netH:2.67-.227,label:'五四排球场'}));}
  }
  {// East small pitches: middle of three 34 x 20 m five-a-side pitches, 3 m goals.
   const fr=frameOf('way/880624093'),{X,Z}=axesOf(fr),cd=(fr.d-2)/3,w=Math.min(fr.w-4,34),d=Math.min(cd-3,20);
-  out.push(field({id:'football288',sport:'football',c:fr.centre.slice(),ax:X,ay:Z,L:w,W:d,y:.227,shadowY:.252,margin:1.6,goalHalf:1.5,goalH:2.15,small:true,label:'五四东侧小足球场'}));
+  out.push(field({id:'football288',owner:288,sport:'football',c:fr.centre.slice(),ax:X,ay:Z,L:w,W:d,y:.227,shadowY:.252,margin:1.6,goalHalf:1.5,goalH:2.15,small:true,label:'五四东侧小足球场'}));
  }
  return out;
 }

@@ -45,6 +45,7 @@ node_modules/
 
 /app/data/*
 !/app/data/campus.json
+!/app/data/campus-laser-controls.json
 !/app/data/architecture-inventory.json
 !/app/data/pick-cull-profile.json
 !/app/data/scene-atlas-baseline46.json
@@ -58,6 +59,7 @@ node_modules/
 !/app/tools/scene-collector46.js
 !/app/tools/atlas-input879.cjs
 !/app/tools/build-appearance.py
+!/app/tools/verify-campus-laser.py
 !/app/tools/build-campus-horizon.py
 !/app/tools/bake-campus-shelter.cjs
 !/app/tools/build-water-detail.py

@@ -35,6 +35,10 @@
 
 规划资料将燕园分为西北侧原河道低地（海拔 44.50–45.50 米）和东南侧原河岸台地（48.60–50.56 米）。毕琼《朗润园东、中、西三所考》的图一及正文记录了湖区南侧的 46 米等高线。模型用两幅约 30 米间距的 Copernicus 地表高程瓦片估计区域趋势，排除水面、屋面和浓密树冠后保留 1,296 个样点。模型中未名湖的相对水面对应名义海拔 45 米。局部丘顶、坡长、驳岸和建筑散水高程按影像拟合。[北大保护规划](https://zys.pku.edu.cn/web_zys/htmlsub/h30.html) · [《朗润园东、中、西三所考》](https://ccj.pku.edu.cn/Article/DownLoad?id=271012924&type=ArticleFile) · [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
 
+2025 年 12 月 29 日，ICESat-2 在五四体育场三个开阔地段记录了 127 个通过筛选的光子。各段高程中位数为 50.88–50.90 米，采用 ATL03 同轨 EGM2008 无潮汐大地水准面。按体育场实际绘制表面校准后，五四运动区比原模型高 1.35 米。同次过境的北侧篮球场另有 18 个光子，该处留作检验，模型场面比观测中位数高 0.07 米。相邻场地沿用运动区的修正，外围与原有地形渐变衔接。2025 年 4 月 2 日未名湖内两束激光的四段水面记录为 43.85–43.89 米，模型采用的常设水面仍为名义 45 米。季节性水位和园区水准基点仍待复测。[NASA ATL03 数据](https://nsidc.org/data/atl03/versions/7) · [光子行号与场地坐标](../app/data/campus-laser-controls.json)
+
+北大新闻网刊登的 2026 年 5 月 10 日首都大学生足球超级联赛照片和 10 月 30 日机关运动会照片，可核对五四体育场的草坪、白色球线、红色跑道以及场边看台。[5 月联赛现场](https://news.pku.edu.cn/info/2981/2635571.htm) · [10 月运动会现场](https://pkunews.pku.edu.cn/info/7921/3339781.htm)
+
 钟亭土山、博雅塔东南岸高地及临湖轩的坡地位置按校方文物记录建模。慈济寺山门前的石铺平台取自《航拍燕园》第三集 1 分 25 秒至 1 分 29 秒，平面沿用地图中的弧形岸线。钟亭六开间的透空花格依据校方照片，石块尺度、花格截面和被树遮挡的边缘为拟合。[钟亭](https://fdcb.pku.edu.cn/yyww/wwxx/a2eee7429a1a414980df8cbd041a6196.htm) · [博雅塔](https://fdcb.pku.edu.cn/yyww/wwxx/0322a24e16a748928a26e260ff721b76.htm) · [临湖轩](https://fdcb.pku.edu.cn/yyww/wwxx/d62e3420935d45dc98ed70558ee302f8.htm) · [山门航拍镜头](https://www.youtube.com/watch?v=phPLwla1cx4&t=85s)
 
 西北岸垂柳、东北岸银杏、湖心岛东侧红枫和石舫一带白蜡的形态来自当地观察和秋季影像。按可辨树冠选择代表树，树位和树种关系仍有推定。11 月新闻视频提供同季水面、秋叶和逆光下的轮廓。图集日期为发布日期，航拍原片的拍摄日未标明。[北大新闻网《未名湖六题》](https://news.pku.edu.cn/info/2991/270501.htm) · [校方 10 月图集](https://photo.pku.edu.cn/detail/277.html) · [11 月 6 日银杏视频](https://www.bjnews.com.cn/detail/1793952886129545.html) · [11 月 9 日塔影视频](https://www.bjnews.com.cn/detail/1794225439129814.html) · [11 月 15 日校方图文](https://www.bjnews.com.cn/detail/1794719271019784.html)

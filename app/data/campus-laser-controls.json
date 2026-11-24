@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "product": "ATL03.007",
+  "doi": "10.5067/ATLAS/ATL03.007",
+  "heightSystem": "EGM2008 tide-free (WGS84 photon height minus coincident ATL03 geoid)",
+  "method": {"minimumSignalConfidence": 3, "maximumCanopyMetres": 2, "featureBoundaryInsetMetres": 10, "minimumAlongTrackSpanMetres": 5, "minimumPhotons": 8, "maximumIQRMetres": 0.45, "maximumInterdecileMetres": 1, "sourceRowRanges": "zero-based inclusive in the beam heights group"},
+  "samples": [
+    {"granule":"ATL03_20250402144949_02552702_007_01.h5","beam":"gt3l","segment":221913,"role":"seasonal-water","place":252,"support":252,"surfaceOffset":0.5,"x":-108.954,"z":-107.236,"ellipsoid":34.5521,"geoid":-9.3107,"egm2008":43.8629,"photons":12,"span":7.09,"q10":43.7814,"q25":43.8401,"q75":43.8951,"q90":43.9246,"ranges":[[567388,567390],[567394,567394],[567398,567405]]},
+    {"granule":"ATL03_20250402144949_02552702_007_01.h5","beam":"gt3l","segment":221914,"role":"seasonal-water","place":252,"support":252,"surfaceOffset":0.5,"x":-109.444,"z":-112.53,"ellipsoid":34.5739,"geoid":-9.3109,"egm2008":43.8848,"photons":8,"span":10.63,"q10":43.4161,"q25":43.8636,"q75":43.9695,"q90":43.9811,"ranges":[[567409,567411],[567417,567419],[567461,567462]]},
+    {"granule":"ATL03_20250402144949_02552702_007_01.h5","beam":"gt3r","segment":221913,"role":"seasonal-water","place":252,"support":252,"surfaceOffset":0.5,"x":-24.572,"z":-100.815,"ellipsoid":34.5437,"geoid":-9.3099,"egm2008":43.8536,"photons":59,"span":5.68,"q10":43.7463,"q25":43.7956,"q75":43.919,"q90":43.958,"ranges":[[2497237,2497278],[2497293,2497300],[2497314,2497322]]},
+    {"granule":"ATL03_20250402144949_02552702_007_01.h5","beam":"gt3r","segment":221918,"role":"seasonal-water","place":252,"support":252,"surfaceOffset":0.5,"x":-34.452,"z":-205.739,"ellipsoid":34.5816,"geoid":-9.3107,"egm2008":43.8924,"photons":66,"span":6.43,"q10":43.6318,"q25":43.7969,"q75":43.944,"q90":43.9863,"ranges":[[2498866,2498919],[2498957,2498968]]},
+    {"granule":"ATL03_20251229140430_02323006_007_01.h5","beam":"gt1l","segment":779925,"role":"fit","place":248,"support":248,"surfaceOffset":0.18,"x":233.358,"z":575.828,"ellipsoid":41.5936,"geoid":-9.3016,"egm2008":50.8951,"photons":27,"span":14.97,"q10":50.7139,"q25":50.8095,"q75":50.9823,"q90":51.0389,"ranges":[[18727781,18727807]]},
+    {"granule":"ATL03_20251229140430_02323006_007_01.h5","beam":"gt1l","segment":779926,"role":"fit","place":248,"support":488,"surfaceOffset":0.2,"x":231.627,"z":594.274,"ellipsoid":41.5761,"geoid":-9.3014,"egm2008":50.8775,"photons":56,"span":18.52,"q10":50.7076,"q25":50.7832,"q75":50.9549,"q90":50.9902,"ranges":[[18727808,18727840],[18727842,18727864]]},
+    {"granule":"ATL03_20251229140430_02323006_007_01.h5","beam":"gt1l","segment":779927,"role":"fit","place":248,"support":248,"surfaceOffset":0.18,"x":229.968,"z":612.002,"ellipsoid":41.5793,"geoid":-9.3013,"egm2008":50.8806,"photons":44,"span":19.23,"q10":50.7028,"q25":50.8102,"q75":50.9123,"q90":50.9602,"ranges":[[18727865,18727870],[18727872,18727909]]},
+    {"granule":"ATL03_20251229140430_02323006_007_01.h5","beam":"gt1l","segment":779922,"role":"check","place":289,"support":289,"surfaceOffset":0.227,"x":238.631,"z":519.588,"ellipsoid":41.6116,"geoid":-9.302,"egm2008":50.9136,"photons":18,"span":9.32,"q10":50.8333,"q25":50.8673,"q75":50.9391,"q90":51.0412,"ranges":[[18727677,18727682],[18727684,18727689],[18727691,18727696]]}
+  ]
+}

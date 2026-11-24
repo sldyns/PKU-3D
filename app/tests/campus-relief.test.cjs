@@ -6,6 +6,18 @@ for(const n of ['data','math','geometry','models','footprints','architecture-v30
 const Y=c.YY,T=Y.CampusTerrain,grid=JSON.parse(read('data/campus-relief.json')),site=JSON.parse(read('data/site-survey.json'));
 T.configure(grid);Y.SiteFabric.configure(site,{},[]);
 function approx(x,y,epsilon=1e-4){assert.ok(Math.abs(x-y)<epsilon,x+' compared with '+y);}
+test('the published sports slabs agree with the fitted track and the held-out northern court',()=>{
+ const controls=JSON.parse(read('data/campus-laser-controls.json')).samples;
+ const groups={fit:[],check:[]};
+ for(const s of controls){
+  if(!groups[s.role])continue;
+  const top=grid.datum+T.objectHeight(s.support,s.x,s.z)+s.surfaceOffset;
+  groups[s.role].push(top-s.egm2008);
+ }
+ assert.equal(groups.fit.length,3);assert.equal(groups.check.length,1);
+ assert.ok(groups.fit.every(e=>Math.abs(e)<.03));
+ assert.ok(Math.abs(groups.check[0])<.09);
+});
 test('the model links the southeast plateau, three heritage shoulders and fourteen level waters',()=>{
  for(const [id,x,z] of [[1109,-192,-125],[96,152.4,-71.4],[154,-81.6,-29.4],[248,266,631]])assert.ok(T.objectHeight(id,x,z)>3);
  assert.ok(T.objectHeight(248,266,631)-T.height(-23,-225)>4);
