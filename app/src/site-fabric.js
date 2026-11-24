@@ -930,6 +930,7 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.NewSunCourt?.sourceKeys.has(key))return Y.NewSunCourt.fit(key,source,geometry);
  if(Y.HallStageRoof&&key===Y.HallStageRoof.roofKey)return Y.HallStageRoof.fitField(source,geometry);
  if(Y.BellPavilion?.sourceKeys.has(key))return Y.BellPavilion.fit(key,source,geometry);
  if(Y.TeachingCourtModel?.sections.has(key))return Y.TeachingCourtModel.fitWall(key,source,geometry);
@@ -1160,6 +1161,7 @@ function emit(engine,trees,fences,hallFrame){
  emitStudentApron(engine);
  emitWusiFrontage(engine,trees);
  Y.CentralLandmarks?.emit(engine,hallFrame);
+ Y.NewSunCourt?.emit(engine);
  Y.TeachingCourtModel?.emit(engine);
  emitCourtPlanting(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);

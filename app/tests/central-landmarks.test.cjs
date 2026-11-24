@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=path.resolve(__dirname,'..'),ctx=vm.createContext({YY:{},Float32Array,Map,Set});
-for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','studentcenter195-side-stairs','campus-terrain','central-landmarks','site-fabric']){
+for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','new-sun-court','studentcenter195-side-stairs','campus-terrain','central-landmarks','site-fabric']){
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),ctx,{filename:file});
 }
 const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-inscription.json')));
@@ -264,4 +264,40 @@ test('the Centennial tower has an open octagonal stone surround in front of the 
   assert.ok(cross>0&&band[i+5]>.999,'the glass normal and winding face the plaza');area+=cross/2;
  }
  assert.ok(Math.abs(area+2.4**2-4*2.4**2*Math.sin(Math.PI/4))<.00003,'the centre and perimeter fill the original opening once');
+});
+
+test('the court floor, paver joints and flagstones tile the original footprint once at landing height',()=>{
+ const court=Y.NewSunCourt,model=Y.StudentCenterSouth46,parts=new Map(),src=new Float32Array(28);
+ src.set(Y.M.transform([0,0,0],[1,1,1],0));src[21]=195;
+ const {geometry,data}=court.fit('studentcenter46-sunken-court-floor',src,Y.Geo.box());
+ court.emit({add(k,g,m,col,meta){assert.equal(meta[1],195);parts.set(k,g);}});
+ const sum=g=>{let area=0;for(let i=0;i<g.v.length;i+=24){
+  const x=g.v[i+8]-g.v[i],z=g.v[i+10]-g.v[i+2],X=g.v[i+16]-g.v[i],Z=g.v[i+18]-g.v[i+2];
+  assert(Math.abs(g.v[i+1]-model.heights.court)<1e-6);assert(z*X-x*Z>0);area+=(z*X-x*Z)/2;
+ }return area;};
+ assert(geometry.v instanceof Float32Array);
+ const coverage=[geometry,...['paving-joints','paving','paving-warm'].map(k=>parts.get('new-sun-court-'+k))].reduce((a,g)=>a+sum(g),0);
+ assert(Math.abs(coverage-(61.18-41.43)*(2*(20.819-.12)))<.001);
+ const expected=model.world([0,28.713]);assert(Math.hypot(data[12]-expected[0],data[14]-expected[1])<.0001);
+});
+
+test('the four recesses pass through the old soil face while the intervening wall stays closed',()=>{
+ const m=Y.StudentCenterSouth46,c=Y.NewSunCourt,g=new Y.Geo.Geometry(),mid=28.713,edge=20.819-.12;
+ const point=(s,h)=>{const [x,z]=m.world([41.43,mid+s]);return [x,h,z];};
+ g.quad(point(-edge,-2),point(edge,-2),point(edge,-.2),point(-edge,-.2));
+ const cut=c.trimPlateWalls(new Float32Array(g.v)),spans=[];
+ for(let i=0;i<cut.length;i+=24){
+  const dz=[0,8,16].map(j=>m.local([cut[i+j],cut[i+j+2]])[1]-mid);
+  spans.push([Math.min(...dz),Math.max(...dz)]);
+ }
+ const solid=s=>spans.some(([lo,hi])=>s>lo+1e-4&&s<hi-1e-4);
+ for(const sign of [-1,1]){
+  for(const [s,half]of [[16.45,.79],[19.77,.88]]){
+   assert(!solid(sign*s));assert(!solid(sign*(s+half-.02)));assert(solid(sign*(s-half-.08)));
+   const door=m.world([41.11,mid+sign*s]);
+   assert(Y.Footprints.inside(door,{type:'Polygon',coordinates:[m.walkArea.ring]}));
+  }
+  assert(solid(sign*18.0));
+ }
+ assert(solid(0));assert.equal(c.cutPolygons.length,6);
 });

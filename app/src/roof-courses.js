@@ -136,5 +136,5 @@ function apply(parts,stream,eye,vp,clipFloor){
  }
  return removed;
 }
-Y.RoofCourses={roles,tag,apply};
+Y.RoofCourses={roles,tag,apply,closedCube:resource=>readMesh(resource,'slab')};
 })(YY);

@@ -243,3 +243,34 @@ test('only certified static geometry is rejected at the water plane or outside t
  assert.equal(reachesSelector({slot:0,x:-5.9,y:3}),true);
  for(const uncertain of [{animate:1},{explode:1},{alternative:true},{box:false}])assert.equal(reachesSelector(uncertain),true);
 });
+
+test('landmark occlusion requires a drawn opaque face between the eye and the entire static draw',()=>{
+ const c=vm.createContext({YY:{},Float32Array});
+ for(const f of ['math','geometry','roof-courses'])vm.runInContext(fs.readFileSync('app/src/'+f+'.js','utf8'),c);
+ const Y=c.YY,M=Y.M;
+ Y.Visibility={select(b,planes,eye,focal,state,stream){
+  const start=stream.used;stream.data.set(b.data,start);stream.used+=b.data.length;
+  return {count:b.count,culled:0};
+ }};
+ vm.runInContext(fs.readFileSync('app/src/engine.js','utf8'),c);
+ function run({x=0,material=18,owner=195,changedMesh=false,wallRange=null,explode=0,slot=0,enabled=true,skip=false}={}){
+  const eye=[0,4,12],vp=M.multiply(M.perspective(.95,1,.2,900),M.lookAt(eye,[0,4,-20]));
+  function bucket(at,scale,mat,id,vertices){
+   const data=new Float32Array(28);data.set(M.transform(at,scale));data[20]=mat;data[21]=id;
+   return {uniformMaterial:mat,uniformId:id,primaryOpaque:true,count:1,data,spatial:new Float32Array([...at,16,1]),
+    vertexCount:vertices,resource:{vertexCount:vertices,waterLocalBox:[0,0,0,.5,.5,.5]}};
+  }
+  const wall=bucket([0,4,0],[11,11,.5],material,owner,36),roof=bucket([x,4,-20],[2,2,2],25,345,18000);
+  wall.landmarkWallOwner=195;wall.resource.roofVertices=new Float32Array(Y.Geo.box().v);
+  if(changedMesh)wall.resource.roofVertices[0]+=.03;
+  const engine=Object.assign(Object.create(Y.Engine.prototype),{qualityPreset:'high',buckets:new Map([['wall',wall],['roof',roof]]),
+   visibleRanges:b=>b===wall?wallRange:null,groupDraws:()=>({}),instanceCache(b,s,n,stream){return {offset:stream.used-28*n,count:n};}});
+  const context={vp,slot,waterLevel:0,lodEye:eye,focal:200,hidden:skip?new Set(['wall']):null,
+   state:{bucketSpatialIndex:false,compactGroupPlanes:false,explode,isolate:0,landmarkOcclusion:enabled}};
+  const plan=engine.buildVisiblePlan(context,{data:new Float32Array(56),used:0},true).next().value;
+  return [plan.items.some(i=>i.b===roof),plan.landmarkHidden];
+ }
+ assert.deepEqual(run(),[false,6000]);
+ for(const options of [{x:15.5},{owner:196},{material:44},{changedMesh:true},{wallRange:[[0,12]]},
+  {enabled:false},{skip:true},{slot:2},{explode:1}])assert.deepEqual(run(options),[true,0]);
+});

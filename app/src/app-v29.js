@@ -764,8 +764,8 @@ async function init(recover=false){finishPanelOffset();
    }else if(params.has('place')&&by.has(Number(params.get('place')))){
     const id=Number(params.get('place')),walk=params.get('walk');
     select(id,true);finishPanelOffset();
-    const visits={195:['stairs','south-stairs','inscription'],45:['plaza','carving'],92:['courtyard']};
-    if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));
+    const visits={195:['stairs','south-stairs','inscription','court'],45:['plaza','carving'],92:['courtyard']};
+    if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));
    }
   }
   if(!recover&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}

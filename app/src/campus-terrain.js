@@ -365,6 +365,11 @@ function warp(key,g){
   src=simplified;
  }
  if(Y.TeachingCourtyard&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,Y.TeachingCourtyard);
+ const court=Y.NewSunCourt;
+ if(court){
+  if(key==='ground-plate-0-sides')src=court.trimPlateWalls(src);
+  else if(/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,court);
+ }
  if(key.startsWith('yannan319-')){
   const v=src.slice();
   for(let i=0;i<v.length;i+=8){const x=v[i],z=v[i+2],t=locate(x,z);

@@ -53,7 +53,16 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   base*=1.-(ashlar?.29:.24)*joint+.052*(hash(floor(b))-.5)*fade;
   if(ashlar)base*=1.+.065*(filteredNoise(st*16.)-.5)*fade;
   rough=.88+.09*joint;
-  if(dist<60.)n=bump(n,-.0032*joint);
+  // Differentiate the filtered joint profile analytically. Taking dFdx of
+  // joint would differentiate fwidth a second time at grazing step edges.
+  vec2 tileSize=museumGrid?vec2(.18):vec2(.60,.30);
+  vec2 uvDx=dFdx(vUV)/tileSize,uvDy=dFdy(vUV)/tileSize;
+  vec3 pDx=dFdx(vWorld),pDy=dFdy(vWorld);
+  if(dist<60.){
+   vec2 span=outer-inner+fw,t=clamp((edge-inner+.5*fw)/span,0.,1.);
+   vec2 gradient=.0032*fade*face.yx*(6.*t*(1.-t)/span)*(1.-2.*step(vec2(.5),fract(b)));
+   n=bumpWithDerivatives(n,pDx,pDy,vec2(dot(gradient,uvDx),dot(gradient,uvDy)));
+  }
  }
  if(mat==56.){
   float fw=max(fwidth(vUV.y),.0001),fade=1.-smoothstep(.35,1.1,fw);

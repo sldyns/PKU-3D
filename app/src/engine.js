@@ -882,6 +882,53 @@ function behindWall(box,cone){
  return cone.every(([x,y,z,d])=>x*box[0]+y*box[1]+z*box[2]+d>
   Math.abs(x)*box[3]+Math.abs(y)*box[4]+Math.abs(z)*box[5]);
 }
+// Broad, closed masonry bodies resolve the sightlines along Wusi Road and
+// the lake path. A name identifies a possible witness, never a hidden draw.
+const landmarkWalls=new Map([['v30-box',45],['studentcenter46-atrium-rear-support-box',195],
+ ['065-face-south-box',226],['v37-nong-main-wall',133]]);
+const opaqueWallMaterials=new Set([2,14,18,21,24]);
+function markLandmarkWall(b,name){
+ const owner=landmarkWalls.get(name);
+ if(owner){b.landmarkWallOwner=owner;b.resource.roofSource=true;b.resource.measureWaterBounds=true;}
+}
+function landmarkWallCones(item,stream,eye,vp,clipFloor,cones){
+ const {b,record}=item,data=stream.data,limit=record.offset+28*record.count;
+ if(item.ranges||!Number.isSafeInteger(record.offset)||record.offset<0||!Number.isSafeInteger(record.count)||record.count<=0||
+    !Number.isSafeInteger(stream.used)||limit>Math.min(data.length,stream.used)||!Y.RoofCourses?.closedCube(b.resource))return;
+ const cube=Y.Geo.box().v;
+ for(let i=record.offset;i<limit;i+=28){
+  if(data[i+21]!==b.landmarkWallOwner||!opaqueWallMaterials.has(data[i+20])||data[i+22]||
+     data[i+3]||data[i+7]||data[i+11]||data[i+15]!==1||data[i+1]||data[i+4]||data[i+6]||data[i+9]||
+     data[i+5]<2.35||data[i]*data[i+10]-data[i+2]*data[i+8]<=0)continue;
+  const width=Math.hypot(data[i],data[i+2]),depth=Math.hypot(data[i+8],data[i+10]);
+  const area=Math.max(width,depth)*data[i+5],distance2=(data[i+12]-eye[0])**2+(data[i+13]-eye[1])**2+(data[i+14]-eye[2])**2;
+  if(area<100||area<.0006*distance2)continue;
+  const m=data.subarray(i,i+16);
+  for(let face=0;face<6;face++){
+   const points=[0,1,2,5].map(j=>{const k=(6*face+j)*8;return M.apply(m,[cube[k],cube[k+1],cube[k+2],1]).slice(0,3);});
+   const cone=wallCone(points,eye,vp,clipFloor);if(cone)cones.push(cone);
+  }
+ }
+}
+function hideBehindLandmarks(walls,items,stream,eye,vp,clipFloor){
+ const cones=[];
+ for(const wall of walls)landmarkWallCones(wall,stream,eye,vp,clipFloor,cones);
+ let count=0,triangles=0,kept=0;
+ if(cones.length){
+  for(const item of items){
+   const {b,record}=item,work=record.count*b.vertexCount/3;
+   // staticBounds encloses every original instance, including rows left out
+   // of the submitted stream. Only complete, stationary opaque draws qualify.
+   if(work>=4800&&!item.ranges&&!b.landmarkWallOwner&&!b.animated&&b.primaryOpaque&&b.resource.waterLocalBox){
+    const box=ReflectionCoverage.staticBounds(b);
+    if(box&&cones.some(cone=>behindWall(box,cone))){count+=record.count;triangles+=work;continue;}
+   }
+   items[kept++]=item;
+  }
+  items.length=kept;
+ }
+ return {count,triangles};
+}
 function courtBounds(b){
  const tight=b.resource?.waterLocalBox&&ReflectionCoverage.staticBounds(b);
  if(tight)return tight;
@@ -1976,6 +2023,7 @@ class Engine{
   Object.assign(this.stats,manifest.stats);
   for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count===1||record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
   if(Y.RoofCourses)for(const key of Y.RoofCourses.roles.keys()){const b=this.buckets.get(key);if(b)Y.RoofCourses.tag(b,key);}
+  for(const key of landmarkWalls.keys()){const b=this.buckets.get(key);if(b)markLandmarkWall(b,key);}
   for(const key of courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
  }
  measureWaterMesh(resource,vertices){
@@ -2166,8 +2214,8 @@ class Engine{
    const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    if(courtWalls.has(key))resource.courtWall=true;
    this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,b.geometry.v,g.STATIC_DRAW);
-   b.resource=resource;b.vertexCount=resource.vertexCount;Y.RoofCourses?.tag(b,key);
-   if(b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,b.geometry.v);
+   b.resource=resource;b.vertexCount=resource.vertexCount;Y.RoofCourses?.tag(b,key);markLandmarkWall(b,key);
+   if(resource.measureWaterBounds||b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,b.geometry.v);
    if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(geometry.v),g.STATIC_DRAW);return m;});b.lodResources=alternatives;}
    b.geometry=null;b.passes=new Map();this.compileBucket(b);this.stats.triangles+=b.vertexCount/3*b.count;if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.qualityLods=null;
   }
@@ -2654,6 +2702,7 @@ fenceInstancePool239(pass,cached=null){
   // Both paths bind the complete reflection descriptor, including null fallbacks.
   if(state.courtyardOcclusion===false)key+='|open-court';
   if(state.roofCourseOcclusion===false)key+='|full-roofs';
+  if(state.landmarkOcclusion===false)key+='|open-landmarks';
   if(slot===3)key+='|'+JSON.stringify([Array.from(reflection.mainVP||[]),Array.from(reflection.refVP),waterLevel,reflection.scissor,reflection.footprintPlanes,reflection.target.w,reflection.target.h,state.reflectionScissor!==false,state.reflectionFrustum!==false,state.reflectionFootprint!==false]);
   return{vp,slot,state,hidden,lodEye,focal,key,waterLevel,reflection};
  }
@@ -2676,6 +2725,8 @@ fenceInstancePool239(pass,cached=null){
     this.qualityPreset==='high'&&(slot===0||slot===3);
    const roofParts=Y.RoofCourses&&state.roofCourseOcclusion!==false&&state.meshCulling!==false&&
     !state.isolate&&!state.explode&&!hidden&&this.qualityPreset==='high'&&(slot===0||slot===3)?new Map():null;
+   const sightWalls=Y.RoofCourses&&state.landmarkOcclusion!==false&&state.meshCulling!==false&&!hidden&&!state.isolate&&!state.explode&&
+    this.qualityPreset==='high'&&(slot===0||slot===3)&&Math.abs(lodEye?.[1])<65?[]:null;
    const wallItems=[],courtItems=[];
    const clipFloor=slot===3?waterLevel-.025:slot===2?(Y.CampusTerrain?.shadowFloor??.48):-Infinity;
    let batch=0;try{
@@ -2714,6 +2765,7 @@ fenceInstancePool239(pass,cached=null){
     }
     const ranges=this.visibleRanges(b,planes,slot,state,waterLevel);if(ranges&&!ranges.length)continue;
     const record=this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};recordWater(b);
+    if(sightWalls&&b.landmarkWallOwner&&!ranges)sightWalls.push(item);
     if(roofParts&&b.roofRole&&!ranges)roofParts.set(name,item);
     if(courtCheck&&!ranges){
      if(b.resource?.courtWall&&record.count===1&&courtWalls.has(name))wallItems.push(b);
@@ -2757,9 +2809,15 @@ fenceInstancePool239(pass,cached=null){
      items.length=kept;
     }
    }
+   let landmarkHidden=0;
+   if(sightWalls?.length){
+    const eye=slot===3?[lodEye[0],2*waterLevel-lodEye[1],lodEye[2]]:lodEye;
+    const result=hideBehindLandmarks(sightWalls,items,stream,eye,vp,clipFloor);
+    landmarkHidden=result.triangles;triangles-=landmarkHidden;culled+=result.count;submitted-=result.count;
+   }
    const clearStart=items.length;clear.sort((a,b)=>b.depth-a.depth);items.push(...clear);
    const grouped=this.groupDraws(items,clearStart);
-  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,hasWater,water,stream};
+  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream};
   }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
  cancelInitialVisibility(clearPlans=false){
