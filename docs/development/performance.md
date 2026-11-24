@@ -206,3 +206,7 @@ Opaque main-view shaders keep the full lighting equations and use material value
 The trunk meshes use metric bark coordinates. The bake keeps shared position and normal records across unused UV seams and retains the original corner UVs for exact reconstruction. Root and collar vertices carry their ring identifiers. Static per-tree offsets come from intersections with the rendered soil. The main, picking, shadow and reflection passes use the same vertex deformation. The procedural builder restores the same Float32 rings and their source normal bits across quality settings.
 
 Only the mixed-material and mapped-wood vertex programs evaluate the fitted bark roots. Foliage, masonry, ground and ceramic programs fold the bark condition at compile time. The mapped depth and reflection paths use the same root positions as picking and shadows.
+
+The scene loader measures single-instance meshes from their decoded or generated vertices. A static water surface with zero vertical extent can use its measured rectangle when the scene has no baked water polygon. This includes the Alumni Spring and procedural scene loads. Detailed lake meshes continue to use their individual water patches.
+
+For expensive opaque meshes, the renderer also tests the instance matrices actually submitted after frustum selection and draw merging. Surviving instances keep their order. Bounds for fitted trunks include all five root shifts, the measured collar interpolation weights and its vertical sink. Animated and non-affine records use the full draw.

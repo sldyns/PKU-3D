@@ -505,28 +505,34 @@ const ReflectionCoverage=(()=>{
   return r.map((_,n)=>{const row=n-n%3,k=n%3;return r[row]*adj[k]+r[row+1]*adj[3+k]+r[row+2]*adj[6+k];});
  }
  function worldPieces(b){
-  const r=b.resource,m=b.data,s=r?.reflectionFootprint;
-  if(!s||!m||b.count!==1||b.uniformMaterial!==4||m.length!==28||m[22]!==0||
-     m[1]||m[9]||m[3]||m[7]||m[11]||m[15]!==1||!Number.isFinite(s.y))return null;
+  const r=b.resource,m=b.data;
+  if(!r||!m||b.count!==1||b.uniformMaterial!==4||m.length!==28||m[22]!==0||
+     m[1]||m[9]||m[3]||m[7]||m[11]||m[15]!==1)return null;
+  // Late site meshes and procedural uploads may only have bounds measured from
+  // the submitted vertices. Zero vertical extent proves a horizontal surface.
+  const footprint=r.reflectionFootprint,box=footprint?null:r.waterLocalBox;
+  if(!footprint&&(!b.waterMaterial||m[20]!==4||!box||box[4]!==0||!(box[3]>0&&box[5]>0)))return null;
+  const source=footprint||box,localY=footprint?footprint.y:box[1],patches=footprint?r.waterPatches:null;
+  if(!Number.isFinite(localY))return null;
   let saved=b.waterPieceCache;
-  if(saved&&saved.source===s&&saved.patches===r.waterPatches&&saved.matrix.every((v,k)=>v===m[k]))return saved;
+  if(saved&&saved.source===source&&saved.patches===patches&&saved.matrix.every((v,k)=>v===m[k]))return saved;
   if(!m.every(Number.isFinite))return null;
-  let pieces=r.waterPatches;
+  let pieces=box?[[box[0]-box[3],box[2]-box[5],box[0]+box[3],box[2]+box[5]]]:patches;
   if(!pieces){
-   if(!s.polygon?.length)return null;
-   const xs=s.polygon.map(p=>p[0]),zs=s.polygon.map(p=>p[1]);
+   if(!footprint.polygon?.length)return null;
+   const xs=footprint.polygon.map(p=>p[0]),zs=footprint.polygon.map(p=>p[1]);
    pieces=[[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]];
   }
-  const y=m[5]*s.y+m[13],padY=.05+32*epsilon*(Math.abs(m[5]*s.y)+Math.abs(m[13])+1),rects=[];
+  const y=m[5]*localY+m[13],padY=.05+32*epsilon*(Math.abs(m[5]*localY)+Math.abs(m[13])+1),rects=[];
   for(const [x0,z0,x1,z1] of pieces){
    const x=(x0+x1)*.5,z=(z0+z1)*.5,ex=(x1-x0)*.5,ez=(z1-z0)*.5;
-   const X=m[0]*x+m[8]*z+m[4]*s.y+m[12],Z=m[2]*x+m[10]*z+m[6]*s.y+m[14];
-   const px=.05+32*epsilon*(Math.abs(m[0])*(Math.abs(x)+ex)+Math.abs(m[8])*(Math.abs(z)+ez)+Math.abs(m[4]*s.y)+Math.abs(m[12])+1);
-   const pz=.05+32*epsilon*(Math.abs(m[2])*(Math.abs(x)+ex)+Math.abs(m[10])*(Math.abs(z)+ez)+Math.abs(m[6]*s.y)+Math.abs(m[14])+1);
+   const X=m[0]*x+m[8]*z+m[4]*localY+m[12],Z=m[2]*x+m[10]*z+m[6]*localY+m[14];
+   const px=.05+32*epsilon*(Math.abs(m[0])*(Math.abs(x)+ex)+Math.abs(m[8])*(Math.abs(z)+ez)+Math.abs(m[4]*localY)+Math.abs(m[12])+1);
+   const pz=.05+32*epsilon*(Math.abs(m[2])*(Math.abs(x)+ex)+Math.abs(m[10])*(Math.abs(z)+ez)+Math.abs(m[6]*localY)+Math.abs(m[14])+1);
    rects.push([X,y,Z,Math.abs(m[0])*ex+Math.abs(m[8])*ez+px,padY,Math.abs(m[2])*ex+Math.abs(m[10])*ez+pz]);
   }
   if(!rects.every(r=>r.every(Number.isFinite)))return null;
-  saved={source:s,patches:r.waterPatches,matrix:m.slice(0,16),rects,y,padY};b.waterPieceCache=saved;return saved;
+  saved={source,patches,matrix:m.slice(0,16),rects,y,padY};b.waterPieceCache=saved;return saved;
  }
  // Clip source boxes crossing the eye before perspective division. Target
  // boxes with ambiguous depth keep the full screen as a conservative bound.
@@ -693,41 +699,76 @@ const ReflectionCoverage=(()=>{
   clipped.sort((a,b)=>b[2]*b[3]-a[2]*a[3]);
   return {rect,holes:clipped.slice(0,8)};
  }
- function meshBounds(vertices){
+ function meshBounds(vertices,resource){
   let xmin=Infinity,ymin=Infinity,zmin=Infinity,xmax=-Infinity,ymax=-Infinity,zmax=-Infinity;
+  let rootWeight=1;
   for(let i=0;i<vertices.length;i+=8){
    const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
    xmin=Math.min(xmin,x);ymin=Math.min(ymin,y);zmin=Math.min(zmin,z);xmax=Math.max(xmax,x);ymax=Math.max(ymax,y);zmax=Math.max(zmax,z);
+   // Collar vertices blend two root shifts with fract(U) and V. The outer
+   // buttress ring uses one shift. Read the actual submitted mesh at each LOD.
+   if(vertices[i+6]>=16)rootWeight=Math.max(rootWeight,Math.abs(vertices[i+6]%1)+Math.abs(vertices[i+7]));
   }
+  resource.rootWeight=rootWeight;
   const a=[(xmin+xmax)*.5,(ymin+ymax)*.5,(zmin+zmax)*.5,(xmax-xmin)*.5,(ymax-ymin)*.5,(zmax-zmin)*.5];
   return a.every(Number.isFinite)?a:null;
  }
- function staticBounds(b){
-  if(b.waterDrawBounds!==undefined&&b.waterBoundSource===b.resource?.waterLocalBox)return b.waterDrawBounds;
-  const m=b.data,s=b.spatial,local=b.resource?.waterLocalBox;
-  if(!m||!s||m.length!==28*b.count||s.length!==5*b.count)return null;
+ function boundsFromRows(m,offset,count,resource,s,range,groupSize){
+  const local=resource?.waterLocalBox;
   const all=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],block=all.slice(),blocks=[];
   const box=a=>[(a[0]+a[3])*.5,(a[1]+a[4])*.5,(a[2]+a[5])*.5,(a[3]-a[0])*.5+.10,(a[4]-a[1])*.5+.10,(a[5]-a[2])*.5+.10];
-  b.waterBoundSource=local;b.waterDrawBlocks=null;
-  for(let n=0;n<b.count;n++){
-   const i=n*28,j=n*5;if(m[i+22]!==0||m[i+3]||m[i+7]||m[i+11]||m[i+15]!==1){b.waterDrawBounds=null;return null;}
+  for(let n=0;n<count;n++){
+   const i=offset+n*28,j=n*5;if(m[i+22]!==0||m[i+3]!==0||m[i+7]!==0||m[i+11]!==0||m[i+15]!==1)return null;
+   let rootReach=0;
+   if(local&&m[i+20]===6&&m[i+19]<-32){
+    const w=m[i+27],packed=w>4095;
+    const shifts=Math.max(Math.abs(m[i+24]),Math.abs(m[i+25]),Math.abs(m[i+26]),
+     Math.abs(packed?(w%8192-4096)*.001:w),Math.abs(m[i+19]+(m[i+19]<-96?128:64)));
+    rootReach=shifts*resource.rootWeight+(packed?Math.floor(w/8192)*.001:0);
+    if(!Number.isFinite(rootReach))return null;
+    if(rootReach)range=null;
+   }
    for(let k=0;k<3;k++){
     const c=local?m[i+k]*local[0]+m[i+4+k]*local[1]+m[i+8+k]*local[2]+m[i+12+k]:s[j+k];
-    const r=local?Math.abs(m[i+k])*local[3]+Math.abs(m[i+4+k])*local[4]+Math.abs(m[i+8+k])*local[5]:s[j+3];
+    const r=local?Math.abs(m[i+k])*local[3]+Math.abs(m[i+4+k])*local[4]+Math.abs(m[i+8+k])*local[5]+(k===1?rootReach*(1+32*epsilon):0):s[j+3];
     const safety=local?32*epsilon*(Math.abs(m[i+k])*(Math.abs(local[0])+local[3])+Math.abs(m[i+4+k])*(Math.abs(local[1])+local[4])+Math.abs(m[i+8+k])*(Math.abs(local[2])+local[5])+Math.abs(m[i+12+k])+1):.05;
     const lo=c-r-safety,hi=c+r+safety;
     all[k]=Math.min(all[k],lo);all[k+3]=Math.max(all[k+3],hi);
     if(local){block[k]=Math.min(block[k],lo);block[k+3]=Math.max(block[k+3],hi);}
    }
-   if(local&&((n&7)===7||n===b.count-1)){
-    blocks.push({first:n&~7,count:(n&7)+1,bounds:box(block)});
+   if(local&&((n+1)%groupSize===0||n===count-1)){
+    const first=n-n%groupSize;
+    blocks.push({first,count:n-first+1,bounds:box(block)});
     for(let k=0;k<3;k++){block[k]=Infinity;block[k+3]=-Infinity;}
    }
   }
-  const a=b.rangeAccept?.bounds||all;
-  if(!all.every(Number.isFinite)||!a.every(Number.isFinite)||all.slice(0,3).some((v,k)=>v>all[k+3])){b.waterDrawBounds=null;return null;}
-  b.waterDrawBlocks=blocks.length>1?blocks:null;
-  return b.waterDrawBounds=box(a);
+  const a=range||all;
+  if(!all.every(Number.isFinite)||!a.every(Number.isFinite)||all.slice(0,3).some((v,k)=>v>all[k+3]))return null;
+  return {bounds:box(a),blocks:blocks.length>1?blocks:null};
+ }
+ function staticBounds(b){
+  const local=b.resource?.waterLocalBox;
+  if(b.waterDrawBounds!==undefined&&b.waterBoundSource===local)return b.waterDrawBounds;
+  if(!b.data||!b.spatial||b.data.length!==28*b.count||b.spatial.length!==5*b.count)return null;
+  const measured=boundsFromRows(b.data,0,b.count,b.resource,b.spatial,b.rangeAccept?.bounds,8);
+  b.waterBoundSource=local;b.waterDrawBlocks=measured?.blocks||null;
+  return b.waterDrawBounds=measured?.bounds||null;
+ }
+ function submittedRuns(mask,vp,item,stream,rect){
+  const local=item.b.resource.waterLocalBox,{offset,count}=item.record;
+  if(!local||!stream||!Number.isInteger(count)||count<2||offset<0||!Number.isInteger(offset)||
+     offset+count*28>Math.min(stream.used,stream.data.length))return null;
+  // The compact stream contains the exact matrices bound for this draw, even
+  // after frustum selection or merging adjacent buckets sharing the same mesh.
+  // Each visibility plan owns its draw items; a new plan has new offsets.
+  let saved=item.waterSubmission;
+  if(!saved||saved.local!==local||saved.data!==stream.data||saved.offset!==offset||saved.count!==count){
+   const measured=boundsFromRows(stream.data,offset,count,item.b.resource,null,null,1);
+   saved=item.waterSubmission={local,data:stream.data,offset,count,measured};
+  }
+  if(!saved.measured)return null;
+  if(misses(mask,vp,saved.measured.bounds,rect))return {kept:[],removed:count};
+  return runs(mask,vp,saved.measured.blocks,rect);
  }
  function misses(mask,m,bounds,rect){
   if(!bounds||!project(m,bounds,rect))return false;
@@ -769,7 +810,7 @@ const ReflectionCoverage=(()=>{
   }
   return covered===expected&&removed>=3072&&result.length<=(original?.length||1)+10?{kept:result,removed}:null;
  }
- return {build,misses,runs,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,gardenWindow,columns,rows};
+ return {build,misses,runs,submittedRuns,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,gardenWindow,columns,rows};
 })();
 
 const horizonGLSL=`
@@ -1863,7 +1904,7 @@ class Engine{
   Object.assign(this.stats,manifest.stats);
   for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count===1||record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
  }
- measureWaterMesh(resource,vertices){resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices);}
+ measureWaterMesh(resource,vertices){resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices,resource);}
  preparedWaterVertices(resource,vertices){resource.reflectionFootprint=Y.ReflectionFootprint.prepare(vertices);ReflectionCoverage.publish(resource,vertices,null);}
  preparedWaterIndices(resource,indices){ReflectionCoverage.publish(resource,null,indices);}
  // Plan a bounded prefix of one verified decoder chunk. Consecutive source
@@ -2743,6 +2784,11 @@ fenceInstancePool239(pass,cached=null){
      }
     }
    }
+   if(waterMask&&index<cached.drawClearStart&&!pageRange208&&!b.resource.page208&&!ranges&&
+      (combinedBuckets||record.count!==b.count)&&b.vertexCount>=2000&&record.count>=2&&record.count<=256&&b.vertexCount*record.count>=60000){
+    const reduced=ReflectionCoverage.submittedRuns(waterMask,vp,item,this.instanceStreams.get(pass),rect);
+    if(reduced){instanceRuns=reduced.kept;skippedTriangles+=reduced.removed*b.vertexCount/3;if(!instanceRuns.length){index++;skippedDraws++;continue;}}
+   }
    if(index===cached.drawClearStart&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
    if(index++===cached.drawClearStart&&(pass===0||pass===3)){
     const glass=this.glass;this.stateUniforms(glass,vp,eye,pass,textureState);active=glass;
@@ -2774,14 +2820,14 @@ fenceInstancePool239(pass,cached=null){
    if(winter45&&b.uniformMaterial===45&&canSkip45(this,p,pass,b,record,ranges,pageRange208,blending)){skipped45Instances+=record.count;skipped45Triangles+=b.vertexCount/3*record.count;continue;}
    g.bindVertexArray(record.vao);
    if(instanceRuns){
-    const stream=this.instanceStreams.get(pass),type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
+    const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
     for(const [first,count] of instanceRuns){
-     const vao=this.instanceVAO(b,pass,stream,record.offset+first*28,count).vao;g.bindVertexArray(vao);
+     const vao=this.instanceVAO(b,pass,stream,offset+first*28,count).vao;g.bindVertexArray(vao);
      if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,type,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,count);
      else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,count);
      calls++;
     }
-    this.instanceVAO(b,pass,stream,record.offset,record.count);splitDraws+=instanceRuns.length;
+    this.instanceVAO(b,pass,stream,offset,record.count);splitDraws+=instanceRuns.length;
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}

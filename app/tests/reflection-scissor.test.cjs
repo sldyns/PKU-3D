@@ -106,6 +106,29 @@ function hardwareMask(water,main=horizontalCamera(),mirror=main,store={},state={
  const visible={items:water.map(b=>({b})),water};
  return coverage.build(visible,main,mirror,canvas,target,state,store);
 }
+test('a later flat pool without a baked hull preserves the lake mask and every pool sample',()=>{
+ const lake=planeWater(-55,18),pool=planeWater(51,-27),camera=horizontalCamera();
+ pool.waterMaterial=true;pool.data[20]=4;pool.data[0]=0;pool.data[2]=-2;pool.data[8]=1.5;pool.data[10]=0;
+ const vertices=new Float32Array([[-3.02,-2.94],[3.02,-2.94],[3.02,2.94],[-3.02,2.94]]
+  .flatMap(([x,z])=>[x,.603,z,0,1,0,x,z]));
+ const xs=vertices[8],zs=vertices[18],polygon=[[-xs,-zs],[xs,-zs],[xs,zs],[-xs,zs]];
+ pool.resource={reflectionFootprint:{y:vertices[1],polygon},waterPatches:[[-xs,-zs,xs,zs]]};
+ const visible={items:[{b:lake},{b:pool}],water:[lake,pool]},store={};
+ const mask=()=>coverage.build(visible,camera,camera,canvas,target,{},store);
+ const expected=mask();assert.ok(expected&&expected.occupied<coverage.columns*coverage.rows/2);
+ const expectedField=Array.from(expected.table);
+ pool.resource={};e.measureWaterMesh(pool.resource,vertices);
+ assert.deepEqual(Array.from(mask().table),expectedField);assert.equal(mask(),mask());
+ // Vertex republication with the same transform must move the reflected footprint.
+ const shifted=vertices.slice();for(let i=0;i<shifted.length;i+=8)shifted[i+2]-=25;
+ e.measureWaterMesh(pool.resource,shifted);assert.notDeepEqual(Array.from(mask().table),expectedField);
+ shifted[1]+=.001;e.measureWaterMesh(pool.resource,shifted);assert.equal(mask(),null);
+ e.measureWaterMesh(pool.resource,vertices);
+ pool.data[1]=.01;assert.equal(mask(),null);pool.data[1]=0;
+ pool.data[22]=1;assert.equal(mask(),null);pool.data[22]=0;
+ pool.data[20]=8;assert.equal(mask(),null);pool.data[20]=4;
+ pool.waterMaterial=false;assert.equal(mask(),null);
+});
 test('disjoint water samples, ripple offsets and bilinear neighbours survive an off-axis reflection',()=>{
  const b=planeWater(-52,8),c=planeWater(54,-17),main=horizontalCamera(),mirror=main.slice();
  main[3]=.001;main[7]=.001;mirror[11]=-.001;mirror[12]=.18;mirror[13]=-.11;
@@ -128,6 +151,37 @@ test('disjoint water samples, ripple offsets and bilinear neighbours survive an 
   const a=row*(coverage.columns+1)+col,t=mask.table,stride=coverage.columns+1;
   assert.equal(t[a+stride+1]-t[a+stride]-t[a+1]+t[a],0);
  }
+});
+
+test('merged and partially visible mesh runs follow the matrices actually submitted in order',()=>{
+ const camera=horizontalCamera(),mask=hardwareMask([planeWater(52,0)],camera,camera);
+ const stream={data:new Float32Array(7*28),used:7*28},rect=new Float64Array(4);
+ for(const [n,x] of [-42,52,-60,51,53,-64,52].entries()){
+  stream.data.set([.9,0,.3,0,0,1,0,0,-.3,0,.9,0,x,2,0,1],28*n);
+ }
+ const mesh={waterLocalBox:[0,0,0,1,1,1]},item={b:{resource:mesh},record:{offset:28,count:5}};
+ const use=()=>coverage.submittedRuns(mask,camera,item,stream,rect);
+ assert.deepEqual(Array.from(use().kept,r=>Array.from(r)),[[0,1],[2,2]]);
+ assert.equal(use().removed,2);
+ item.record.offset=56;
+ assert.deepEqual(Array.from(use().kept,r=>Array.from(r)),[[1,2],[4,1]]);
+ mesh.waterLocalBox=[0,0,0,300,1,1];assert.equal(use(),null);
+ mesh.waterLocalBox=[0,0,0,1,1,1];
+ stream.data=stream.data.slice();stream.data[2*28+22]=1;assert.equal(use(),null);
+ stream.data[2*28+22]=0;stream.data=stream.data.slice();stream.data[2*28+3]=NaN;assert.equal(use(),null);
+ item.record.count=9;assert.equal(use(),null);
+});
+
+test('a water culling box encloses the displaced root rings and the sunk trunk collar',()=>{
+ const b=planeWater(0,0),v=new Float32Array([0,1,0,0,1,0,16.75,1.25,1,2,1,0,1,0,1,2]);
+ b.resource={};e.measureWaterMesh(b.resource,v);
+ b.spatial=new Float32Array([0,1,0,5,0]);b.data[20]=6;b.data[19]=-64;
+ b.data[24]=-1.2;b.data[25]=-.8;b.data[27]=8192*425+4096+350;
+ const box=coverage.staticBounds(b),collarY=1+.75*b.data[24]+1.25*b.data[25]-.425;
+ assert.ok(box[1]-box[4]<=collarY&&box[1]+box[4]>=2+.350);
+ // Replacing the vertex buffer also replaces the interpolation weights.
+ v[7]=3;e.measureWaterMesh(b.resource,v);const next=coverage.staticBounds(b);
+ assert.ok(next[1]-next[4]<box[1]-box[4]-1);
 });
 test('mixed, moving, non-planar, degenerate and tiny viewport cases keep the original draws',()=>{
  const b=planeWater(0,0),main=horizontalCamera(),visible={items:[{b}],water:[b]};
