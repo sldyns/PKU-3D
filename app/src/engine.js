@@ -1004,8 +1004,22 @@ void main(){
  // The mapped ground keeps its existing texture, relief and two noise scales.
  // Softer, differently oriented colour variation avoids large square patches.
  if(mat==40.)base*=vec3(.94,.94,.925);
- if(mat==0.){vec2 groundA=mat2(.8,-.6,.6,.8)*vWorld.xz,groundB=mat2(.9238795,.3826834,-.3826834,.9238795)*vWorld.xz;base*=.76+.09*noise(groundA*.035)+.045*noise(groundB*.21);if(uSeason>2.5)base=vec3(.86,.89,.88);if(uSeason>1.5&&uSeason<2.5)base*=vec3(1.05,1.,.92);}
- if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));rough=.88;}
+ if(mat==0.){
+  // A feathered woodland floor under the mapped island path verge. Use the
+  // original grass colour at its outside edge and the same seasonal lighting.
+  if(vId==849.&&vUV.y< -14.){
+   float fleck=filteredNoise(vWorld.xz*3.3),mottle=noise(vWorld.xz*.63);
+   float cover=smoothstep(.05,.95,vUV.x+(mottle-.5)*.38);
+   vec3 soil=mix(vec3(.37,.33,.23),vec3(.53,.47,.32),.56*fleck+.44*mottle);
+   base=mix(base,soil,cover);
+  }
+  vec2 groundA=mat2(.8,-.6,.6,.8)*vWorld.xz,groundB=mat2(.9238795,.3826834,-.3826834,.9238795)*vWorld.xz;base*=.76+.09*noise(groundA*.035)+.045*noise(groundB*.21);if(uSeason>2.5)base=vec3(.86,.89,.88);if(uSeason>1.5&&uSeason<2.5)base*=vec3(1.05,1.,.92);}
+ if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(mat==3.&&vId==849.&&vUV.y< -2.){
+   float dry=filteredNoise(vWorld.xz*4.1);
+   if(vUV.y< -6.)base=mix(vec3(.37,.31,.19),vec3(.72,.56,.26),dry)*(uSeason==2.?1.:.82);
+   else if(uSeason>1.5)base=mix(vec3(.43,.40,.27),vec3(.67,.61,.41),dry);
+  }
+  if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));rough=.88;}
  // Trees46: evergreen needles stay green, deciduous crowns reveal the branch hierarchy in winter.
  if(mat==45.||mat==46.){float tone=leafHash(vec2(vId,41.));
   base*=mix(vec3(.79,.85,.73),vec3(1.,1.02,.91),tone)*(.94+.09*leafNoise(vWorld.xz*1.7));rough=.89;

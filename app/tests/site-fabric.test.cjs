@@ -130,3 +130,55 @@ test('irregular flagstones stay on the mapped eastern island path and leave open
  const bed=area(groups.slice(0,1)),paved=area(groups.slice(1));assert.ok(bed>59&&bed<61&&paved/bed>.85&&paved/bed<.95);
  road.geometry.coordinates.reverse();assert.equal(area(collect()),area(groups));
 });
+test('the island crown keeps one root, tilt and picking location for every original wood and foliage part',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map});
+ for(const name of ['math','geometry','visibility','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
+ const y=scope.YY,s=y.SiteFabric,land=(x,z)=>1+.01*(x-z);
+ y.Landscape42={elevation:land};s.configure(fit,finishes,[]);
+ const old={id:800001,height:10.89,type:'broad',point:[-30.3,-166.13],crownRadius:5.3};
+ const [mapped]=s.treesWithForms([old]),[x,z]=mapped.point;assert.notDeepEqual([...mapped.point],old.point);
+ const records=[];
+ for(const [part,material] of [['wood',6],['light',45],['shade',45]]){
+  const row=record(old.id,material,'789460');row.set(y.M.transform([old.point[0],land(...old.point),old.point[1]],[old.height,old.height,old.height],.42));
+  const mesh=y.Geo.box(),sp=y.Visibility.prepare(row,mesh),out=s.fitCrowns('tree46-broad-3-'+part,row,sp,mesh);
+  const m=out.data;records.push([...m.subarray(0,16)]);
+  assert.ok(Math.abs(m[12]-x)<1e-5&&Math.abs(m[14]-z)<1e-5&&Math.abs(m[13]-land(x,z))<1e-5);
+  assert.ok(m[4]>3.5&&m[5]>9);assert.ok(Math.abs(Math.hypot(m[4],m[5],m[6])-old.height)<1e-5);
+  assert.ok(Math.abs(m[0]*m[4]+m[1]*m[5]+m[2]*m[6])<1e-4);
+  assert.deepEqual([...out.spatial],[...y.Visibility.prepare(m,mesh)]);assert.equal(m[21],old.id);
+ }
+ assert.deepEqual(records[0],records[1]);assert.deepEqual(records[1],records[2]);assert.deepEqual(old.point,[-30.3,-166.13]);
+});
+
+test('the island verge stays on land beside the mapped path and leaves the boat landing open',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map});
+ for(const name of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
+ const y=scope.YY,island=y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'),boat=y.CAMPUS.features.find(f=>f.properties.pickId===143);
+ const road=y.CAMPUS.features.find(f=>f.properties.id==='way/304218700'),line=road.geometry.coordinates;
+ y.CAMPUS={features:[island,road,boat]};y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const rows=[];y.SiteFabric.emit({add:(key,g,m,col,meta,uv)=>{if(/^site-(island-|verge-)/.test(key))rows.push({key,g,m,meta,uv});}},[{id:800001,height:10.89}],[]);
+ const ground=rows.find(r=>r.key==='site-verge-island-soil');assert.equal(ground.meta[1],849);assert.equal(ground.uv[1],-16);
+ assert.ok(ground.g.v.some((n,i)=>i%8===6&&n===0)&&ground.g.v.some((n,i)=>i%8===6&&n===1));
+ const plants=rows.filter(r=>r.key.startsWith('site-island-shore-'));assert.ok(plants.length>20);
+ for(const r of rows.filter(r=>r!==ground&&r.meta[1]===849)){
+  const p=[r.m[12],r.m[14]];assert.ok(y.Footprints.inside(p,island.geometry));assert.equal(r.meta[1],849);
+  const distance=Math.min(...line.slice(1).map((b,i)=>y.Footprints.distSegment(p,line[i],b)));
+  assert.ok(distance>road.properties.width/2);
+  if(p[0]>-19.7)assert.ok(Math.abs(p[1]-boat.properties.centre[1])>2.44);
+ }
+ for(const r of plants.filter(r=>r.key.includes('shore-leaves'))){
+  assert.equal(r.meta[0],45);
+  assert.ok(plants.some(q=>q.key===r.key.replace('shore-leaves','shore-twigs')&&q.m.every((n,i)=>n===r.m[i])));
+ }
+ const folded=plants.find(r=>r.key.includes('shore-leaves')).g.v;
+ const vertices=[];
+ for(let i=0;i<18*8;i+=8)vertices.push(folded.slice(i,i+8).join(','));
+ assert.equal(new Set(vertices).size,7);assert.equal(folded.length%(18*8),0);
+ const bough=rows.find(r=>r.key==='site-island-bank-bough'),sprays=rows.find(r=>r.key==='site-island-bank-sprays');
+ assert.equal(bough.meta[1],800001);assert.equal(sprays.meta[1],800001);assert.equal(sprays.meta[0],45);
+ assert.deepEqual([...bough.m],[...sprays.m]);assert.ok(bough.g.v.every(Number.isFinite)&&sprays.g.v.every(Number.isFinite));
+ const east=[];for(let i=0;i<bough.g.v.length;i+=8)if(bough.g.v[i]>4)east.push(bough.g.v[i+1]);
+ assert.ok(east.length>0&&Math.min(...east)>3.5);
+ const rocks=rows.filter(r=>r.key.includes('outcrop'));
+ assert.ok(rocks.length>15);assert.equal(new Set(rocks.map(r=>r.g)).size,3);
+});

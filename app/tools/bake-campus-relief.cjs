@@ -121,7 +121,7 @@ function walkVertex(p){
 function collectWalkways(key,geometry,rows){
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
- const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks';
+ const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  if(!bridge&&!slab&&!paving&&!path&&key!=='box')return;
  const hill=Y.Landscape42.hill;

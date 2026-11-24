@@ -11,6 +11,9 @@ const rules=[
  [188,/^058-main-058-face-2-058-window-[012]-box$/, .012],
  [254,/^071-main-east-071-window-box$/, .010],[308,/^091-roof-south-wing-trim-box$/, .012]
 ];
+// The November walk locates a spreading deciduous crown above the uphill
+// outcrop beside the Stone Boat. Its individual root and lean are a visual fit.
+const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
 let data,roof,finishes,willowIds,willowRoots,crownShapes,painted;
 function configure(survey,facades,shapes=[]){
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
@@ -78,15 +81,27 @@ function bevelBox(r){
 // Rotate and fit only observed crown axes. The same transform applies to every
 // wood and leaf instance, keeping the stem, branch junctions and LODs together.
 function fitCrowns(key,rows,spatial,geometry){
- if(!key.startsWith('tree46-')||!crownShapes?.size)return null;
+ if(!key.startsWith('tree46-')||!crownShapes)return null;
  const indices=[];
- for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21]))indices.push(i);
+ for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||rows[i+21]===islandBankTree.id)indices.push(i);
  if(!indices.length)return null;
  const out=rows.slice(),bounds=spatial.slice(),changed=new Float32Array(indices.length*28);
  for(const [n,i] of indices.entries()){
-  const [yaw,sx,sz]=crownShapes.get(rows[i+21]),h=rows[i+5];
-  const matrix=M.transform([rows[i+12],rows[i+13],rows[i+14]],[h*sx,h,h*sz],yaw);
-  out.set(matrix,i);out[i+19]=7;
+  const shape=crownShapes.get(rows[i+21]);
+  if(shape){
+   const [yaw,sx,sz]=shape,h=rows[i+5];
+   out.set(M.transform([rows[i+12],rows[i+13],rows[i+14]],[h*sx,h,h*sz],yaw),i);
+  }
+  if(rows[i+21]===islandBankTree.id){
+   const [x,z]=islandBankTree.point,cos=Math.cos(islandBankTree.lean),sin=Math.sin(islandBankTree.lean);
+   // Rotate the three original basis vectors together. Wood, foliage, normals
+   // and every LOD retain their relative scale as the crown leans over the path.
+   for(const j of [i,i+4,i+8]){
+    const dx=out[j],dy=out[j+1];out[j]=cos*dx+sin*dy;out[j+1]=cos*dy-sin*dx;
+   }
+   out[i+12]=x;out[i+13]=Y.Landscape42.elevation(x,z);out[i+14]=z;
+  }
+  out[i+19]=7;
   changed.set(out.subarray(i,i+28),n*28);
  }
  const updated=Y.Visibility.prepare(changed,geometry);
@@ -369,6 +384,195 @@ function emitIslandPath(engine){
  const add=(name,g,color)=>engine.add('site-walk-island-path-'+name,g,M.identity(),color,[10,road.properties.pickId,0,0]);
  add('joints',mortar,'#787d71');
  for(const [i,g] of stones.entries())add(String(i),g,['#a9aca2','#939e97','#a7a69a'][i]);
+ emitIslandVerge(engine,vertex,total,half);
+}
+// Fit the two distinct sides visible in consecutive ground photographs. The
+// 30 m road itself supplies the stations, width and orientation in both builds.
+function emitIslandVerge(engine,vertex,total,half){
+ const island=Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531');
+ const boat=Y.CAMPUS.features.find(f=>f.properties.id==='way/272349094');
+ if(!island||!boat)return;
+ const id=island.properties.pickId,random=M.rng(8491116),elevation=Y.Landscape42.elevation;
+ const boatZ=boat.properties.centre[1];
+ const inside=(x,z)=>Y.Footprints.inside([x,z],island.geometry);
+ const landing=(side,z)=>side>0&&Math.abs(z-boatZ)<2.45;
+ const floor=new G.Geometry();
+ // Short, irregular soil edges run under the plants and fallen leaves. Exclude
+ // the paved branch to the Stone Boat and remain inside the mapped land.
+ for(const side of [-1,1]){
+  let previous=null;
+  const count=Math.ceil(total/.48);
+  for(let i=0;i<=count;i++){
+   const s=total*i/count,edge=half+.012+.055*random();
+   const width=side>0?2.26+.39*Math.sin(.58*s):4.25+.78*Math.sin(.41*s);
+   const right=side>0?[edge,width+edge]:[-width-edge,-edge];
+   const row=Array.from({length:9},(_,k)=>vertex(s,right[0]+(right[1]-right[0])*k/8,.074));
+   const strength=k=>{const outward=side>0?k/8:1-k/8;return 1-M.clamp((outward-.45)/.55,0,1);};
+   if(landing(side,row[2][2])||row.some(([x,,z])=>!inside(x,z))){previous=null;continue;}
+   if(previous)for(let k=1;k<row.length;k++){
+    const a=previous[k-1],b=previous[k],c=row[k],d=row[k-1],u=[strength(k-1),0],v=[strength(k),0];
+    floor.tri(a,b,c,[u,v,v]);floor.tri(a,c,d,[u,v,u]);
+   }
+   previous=row;
+  }
+ }
+ engine.add('site-verge-island-soil',floor,M.identity(),'#a5b68d',[0,id,0,0],[0,-16,1,1]);
+ const instance=(key,g,p,scale,yaw,colour,mat,uv)=>{
+  engine.add('site-island-'+key,g,M.transform(p,scale,yaw),colour,[mat,id,0,0],uv);
+ };
+ function rock(i){
+  const g=new G.Geometry(),r=M.rng(14349+i*147),n=13+i;
+  const outline=Array.from({length:n},(_,j)=>{
+   const a=(j+(r()-.5)*.45)*Math.PI*2/n;
+   const cleft=(j+i*2)%n,radial=cleft===2?.61:cleft===3?.75:1;
+   return [Math.cos(a)*radial*(.45+.16*r()),Math.sin(a)*radial*(.45+.14*r()),r()];
+  });
+  const rings=[[-.34,.72,-.08],[-.04,1,.01],[.22,.90,.06],[.34,.99,.10],[.38,.76,.09],[.44,.79,.07],[.47,.97,.02],[.69,.83,-.01],[.84,.74,-.09],[.93,.48,-.17]].map(([h,w,shift],k)=>
+   outline.map(([x,z,split])=>[x*w+shift+(split-.5)*.12*Math.sin(k*1.7),h+.24*x+.13*(split-.5),z*w+.045*Math.sin(k+i)]));
+  for(let k=1;k<rings.length;k++)for(let j=0;j<n;j++){
+   const l=(j+1)%n,a=rings[k-1],b=rings[k],normal=M.norm(M.cross(M.sub(b[j],a[j]),M.sub(b[l],a[j])));
+   const corner=q=>M.norm(M.lerp(normal,M.norm([q[0],normal[1]*.66,q[2]]),.28));
+   const nj=corner(a[j]),nl=corner(a[l]);
+   g.tri(a[j],b[j],b[l],undefined,[nj,nj,nl]);g.tri(a[j],b[l],a[l],undefined,[nj,nl,nl]);
+  }
+  const crown=rings[rings.length-1];
+  for(let j=0;j<n;j++)g.tri([-.12,.99,0],crown[(j+1)%n],crown[j]);
+  return g;
+ }
+ const rocks=[rock(0),rock(1),rock(2)],rockColours=['#747b75','#8a8d80','#606c69','#939281'];
+ // Broken ledges on the uphill side, in three groups separated by soil.
+ for(const [first,last,relief] of [[3.6,5.7,.53],[10.1,19.4,1.31],[22.7,25.3,.61]]){
+  for(let s=first;s<last;s+=.65+random()*.63){
+   for(let row=0;row<2;row++){
+    const lateral=half+1.10+row*(.72+.45*random())+.61*random()+.28*Math.sin(s*1.53);
+    const p=vertex(s+(random()-.5)*.68,-lateral,-.16);
+    const variant=Math.floor(random()*3),size=.72+random()*.53;
+    instance('outcrop-'+variant,rocks[variant],p,[1.24*size,relief*size*(row?.83:1),1.63*size],
+     (random()-.5)*1.2,rockColours[Math.floor(random()*4)],10);
+   }
+  }
+ }
+ // Multi-stem waterside shrubs, with open twig networks through winter.
+ function shrub(variant){
+  const wood=new G.Geometry(),leaves=new G.Geometry(),grass=new G.Geometry(),litter=new G.Geometry(),r=M.rng(84977+variant*71);
+  function stem(a,b,lo,hi){
+   const axis=M.norm(M.sub(b,a)),u=M.norm(M.cross(axis,[0,0,1])),v=M.cross(axis,u);
+   const offsets=[u,v,M.mul(u,-1),M.mul(v,-1)];
+   const at=(p,d,w)=>M.add(p,M.mul(d,w));
+   for(let k=0;k<4;k++){const c=offsets[k],d=offsets[(k+1)%4];wood.quad(at(a,c,lo),at(a,d,lo),at(b,d,hi),at(b,c,hi));}
+  }
+  function spray(p,angle,span){
+   const along=[Math.cos(angle),.29,Math.sin(angle)],across=[-Math.sin(angle),.22,Math.cos(angle)];
+   // Narrow folded blades grow on staggered sides of each outer spray.
+   // True outlines keep the fine heads readable where a path passes the shrub.
+   for(let k=0;k<7;k++){
+    const sign=k%2?1:-1,t=.13+k*.12,base=M.add(p,M.mul(along,span*(t-.52)*1.5));
+    const axis=M.norm(M.add(M.mul(along,.49+t*.25),M.mul(across,sign*(1-t*.43))));
+    const width=M.norm(M.cross(axis,[0,1,0])),len=span*(.34+.13*r()),w=len*(.16+.047*r());
+    const tip=M.add(base,M.mul(axis,len)),mid=M.add(base,M.mul(axis,len*.47)),ridge=M.add(mid,[0,w*.28,0]);
+    const left=M.add(mid,M.mul(width,w)),right=M.add(mid,M.mul(width,-w));
+    const fore=M.add(base,M.mul(axis,len*.78)),fl=M.add(fore,M.mul(width,w*.51)),fr=M.add(fore,M.mul(width,-w*.51));
+    const nl=M.norm(M.cross(M.sub(left,base),M.sub(ridge,base))),nr=M.norm(M.cross(M.sub(ridge,base),M.sub(right,base)));
+    const nm=M.norm(M.add(nl,nr)),edge=[base,left,fl,tip,fr,right],uv=[[.5,0],[0,.47],[.24,.78],[.5,1],[.76,.78],[1,.47]],normals=[nm,nl,nl,nm,nr,nr];
+    // Adjacent triangles share authored positions, smooth shading and UVs.
+    // Keep all six facets while allowing the existing lossless indexer to reuse them.
+    for(let j=0;j<edge.length;j++){const l=(j+1)%edge.length;
+     leaves.tri(edge[j],edge[l],ridge,[uv[j],uv[l],[.5,.47]],[normals[j],normals[l],nm]);}
+   }
+  }
+  for(let j=0;j<11;j++){
+   const a=j*2.39996+r()*.7,dx=Math.cos(a),dz=Math.sin(a),h=.58+r()*.5,reach=.20+r()*.39;
+   const root=[dx*(.08+r()*.13),0,dz*(.08+r()*.13)],joint=[dx*reach*.75,h*.52,dz*reach*.75],tip=[dx*reach,h,dz*reach];
+   stem(root,joint,.013,.006);stem(joint,tip,.006,.0018);
+   for(let k=0;k<5;k++){
+    const side=j%2===k%2?1:-1,t=.13+k*.173,start=M.lerp(joint,tip,t),angle=a+side*(.62+r()*.66),d=.14+r()*.16;
+    const end=[start[0]+Math.cos(angle)*d,start[1]+.11+.12*r(),start[2]+Math.sin(angle)*d];
+    stem(start,end,.0033,.0010);spray(end,angle,.12+r()*.055);spray(M.lerp(start,end,.61),angle+side*.95,.085+r()*.052);
+   }
+  }
+  // Each grass blade tapers and bends twice, so grazing light and the reflected
+  // silhouette vary continuously from root to tip.
+  for(let j=0;j<32;j++){
+   const a=r()*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a),length=.43+r()*.70,reach=.09+r()*.36;
+   const x=(r()-.5)*.40,z=(r()-.5)*.37,w=.011+r()*.016;
+   const pair=(t,h,size)=>[[x+dx*t+dz*size,h,z+dz*t-dx*size],[x+dx*t-dz*size,h,z+dz*t+dx*size]];
+   const root=pair(0,0,w*.67),mid=pair(reach*.36,length*.60,w),bend=pair(reach*.76,length*.86,w*.51);
+   grass.quad(root[0],root[1],mid[1],mid[0]);grass.quad(mid[0],mid[1],bend[1],bend[0]);grass.tri(bend[0],bend[1],[x+dx*reach,length*.88,z+dz*reach]);
+  }
+  for(let i=0;i<34;i++){
+   const x=(r()-.5)*.85,z=(r()-.5)*.8,a=r()*Math.PI*2,l=.025+r()*.065,w=.014+r()*.028,dx=Math.cos(a),dz=Math.sin(a),y=.004+r()*.006;
+   const start=[x-dx*l,y,z-dz*l],end=[x+dx*l,y*.56,z+dz*l],crease=[x,y+.013,z];
+   const lft=[x-dz*w,y*.75,z+dx*w],rgt=[x+dz*w,y*.5,z-dx*w];
+   litter.tri(start,lft,crease);litter.tri(lft,end,crease);litter.tri(end,rgt,crease);litter.tri(rgt,start,crease);
+  }
+  return {wood,leaves,grass,litter};
+ }
+ const clusters=[shrub(0),shrub(1),shrub(2)];
+ for(let s=.45;s<total-.4;s+=.27+random()*.34){
+  for(const side of [-1,1]){
+   const variant=Math.floor(random()*3),g=clusters[variant],yaw=random()*Math.PI*2;
+   const p=vertex(s,side*(half+.43+random()*.65),.078);if(!inside(p[0],p[2])||landing(side,p[2]))continue;
+   const size=.61+random()*.53,m=M.transform(p,[size,1,size],yaw),dx=(elevation(p[0]+.14,p[2])-elevation(p[0]-.14,p[2]))/.28,dz=(elevation(p[0],p[2]+.14)-elevation(p[0],p[2]-.14))/.28;
+   m[1]=dx*m[0]+dz*m[2];m[9]=dx*m[8]+dz*m[10];
+   engine.add('site-island-litter-'+variant,g.litter,m,side>0?'#817356':'#8c7955',[3,id,0,0],[0,-8,1,1]);
+  }
+  const variant=Math.floor(random()*3),g=clusters[variant],side=random()<.80?1:-1;
+  const u=half+1.03+random()*.75,p=vertex(s,side*u,.061);
+  if(!inside(p[0],p[2])||landing(side,p[2])||side<0&&s>9&&s<21)continue;
+  const yaw=random()*Math.PI*2,scale=.84+.64*random(),height=.83+.75*random();
+  // Leave sightlines through the water-facing stems at both ends of the path.
+  if(side>0&&(s<3.2||s>21.2&&s<25.5)||random()<.28){
+   instance('shore-grass-'+variant,g.grass,p,[scale,height*.89,scale],yaw,'#88915b',3,[0,-4,1,1]);
+  }else{
+   instance('shore-twigs-'+variant,g.wood,p,[scale,height,scale],yaw,'#6e6555',6);
+   instance('shore-leaves-'+variant,g.leaves,p,[scale,height,scale],yaw,'#83934d',45,[2,-2,1,1]);
+  }
+ }
+}
+function emitIslandBough(engine,tree){
+ if(!tree)return;
+ const wood=new G.Geometry(),leaves=new G.Geometry(),r=M.rng(800001);
+ // A low lateral bough forks from the inclined trunk over the exposed rock
+ // face. Its end and the lengths of the secondary shoots are photographic fits.
+ function limb(points,radii,sides){
+  const rings=points.map((p,k)=>{
+   const d=M.norm(M.sub(points[Math.min(k+1,points.length-1)],points[Math.max(0,k-1)]));
+   const u=M.norm(M.cross(d,[0,1,0])),v=M.cross(d,u);
+   return Array.from({length:sides},(_,i)=>{
+    const angle=i*Math.PI*2/sides,n=M.add(M.mul(u,Math.cos(angle)),M.mul(v,Math.sin(angle)));
+    return {p:M.add(p,M.mul(n,radii[k])),n};
+   });
+  });
+  for(let j=1;j<rings.length;j++)for(let i=0;i<sides;i++){
+   const next=(i+1)%sides,a=rings[j-1][i],b=rings[j-1][next],c=rings[j][next],d=rings[j][i];
+   wood.tri(a.p,b.p,c.p,undefined,[a.n,b.n,c.n]);wood.tri(a.p,c.p,d.p,undefined,[a.n,c.n,d.n]);
+  }
+ }
+ function spray(p,a,size){
+  const dx=Math.cos(a),dz=Math.sin(a),h=(r()-.5)*size;
+  const base=[p[0]-dx*size*.2,p[1],p[2]-dz*size*.2],tip=[p[0]+dx*size*1.6,p[1]+h,p[2]+dz*size*1.6];
+  const side=M.mul([-dz,.46,dx],size*.46),left=M.add(base,side),right=M.sub(base,side);
+  leaves.tri(left,right,M.sub(tip,side),[[0,0],[1,0],[1,1]]);
+  leaves.tri(left,M.sub(tip,side),M.add(tip,side),[[0,0],[1,1],[0,1]]);
+ }
+ const backbone=[[.94,2.62,-.01],[1.45,2.97,-.10],[2.05,3.40,-.40],[2.75,3.75,-.75],[3.65,3.89,-.94],[4.56,4.06,-1.21]];
+ limb(backbone,[.174,.146,.122,.092,.059,.029],9);
+ for(let j=0;j<9;j++){
+  const i=1+Math.floor(j/2),a0=backbone[i],t=(j%2?.62:.23),p=M.lerp(a0,backbone[Math.min(i+1,5)],t);
+  const side=j%2?1:-1,reach=1.09+r()*.76;
+  const bend=[p[0]+.41,p[1]+.26+r()*.32,p[2]+side*reach*.47],
+   end=[p[0]+.58+r()*.56,p[1]+.46+r()*.54,p[2]+side*reach];
+  limb([p,bend,end],[.058-j*.0037,.031-j*.0020,.012-j*.0007],6);
+  for(let k=0;k<5;k++){
+   const q=M.lerp(bend,end,.11+k*.18),angle=Math.atan2(end[2]-bend[2],end[0]-bend[0])+(k%2?.85:-.85),
+    tip=[q[0]+Math.cos(angle)*.59,q[1]+.14+r()*.17,q[2]+Math.sin(angle)*.59];
+   limb([q,tip],[.011,.0021],4);
+   for(let l=0;l<6;l++)spray(M.lerp(q,tip,l/5),angle+(l%2?.95:-.95),.27+r()*.16);
+  }
+ }
+ const [x,z]=islandBankTree.point,scale=tree.height/10.89,matrix=M.transform([x,Y.Landscape42.elevation(x,z),z],[scale,scale,scale],0);
+ engine.add('site-island-bank-bough',wood,matrix,'#685e4d',[6,tree.id,0,0]);
+ engine.add('site-island-bank-sprays',leaves,matrix,'#81934f',[45,tree.id,0,0],[18,0,1,1]);
 }
 function emitLakeHeritage(engine){
  const court=data.court;
@@ -477,6 +681,7 @@ function emit(engine,trees,fences){
  emitLakeHeritage(engine);
  emitIslandBridge(engine);
  emitIslandPath(engine);
+ emitIslandBough(engine,trees.find(t=>t.id===islandBankTree.id));
  emitScienceEntrance(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
@@ -506,6 +711,8 @@ function emit(engine,trees,fences){
 }
 function treesWithForms(trees){
  return trees.map(t=>{
+  if(t.id===islandBankTree.id)return {...t,point:islandBankTree.point.slice(),crownRadius:(t.crownRadius??t.height*.5)+t.height*Math.sin(islandBankTree.lean),
+   basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
   if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*.56,basis:'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
   const shape=crownShapes.get(t.id);
   if(!shape)return t;
