@@ -151,7 +151,7 @@ function courtyardPart(key,owner,rows,i){
   if(key==='hall45-entry-box'){
    const width=Math.hypot(rows[i],rows[i+2])/((52-.15)/73),mat=rows[i+20];
    if(mat===10&&Math.abs(width-69)<.02&&rows[i+5]<.70)return 'solid';
-   if((mat===10&&Math.abs(width-.44)<.01&&rows[i+5]>10)||(mat===5&&Math.abs(width-67)<.02))return 'wall';
+   if((mat===10&&(Math.abs(width-.84)<.01||Math.abs(width-.44)<.01)&&rows[i+5]>10)||(mat===5&&Math.abs(width-67)<.02))return 'wall';
   }
  }
  if(owner===92&&key.startsWith('teaching-court-')){
@@ -287,7 +287,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  }
  const infield=b.key==='track40-infield';
  if(infield){geom=T.stadiumInfield(sourceMesh(b.mesh),d);delta.mesh=addMesh(geom);}
- B.leaves(b.key,d);T.place(b.key,d,sp,geom,surface);if(infield||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
+ B.appearance(b.key,d);T.place(b.key,d,sp,geom,surface);if(infield||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
  if(rootSupport.isSoil(b.key))rootSupport.sample(d,surface||infield||T.metricGround(b.key,d)?geom:sourceMesh(b.mesh));
  if(b.key==='box')for(let j=0;j<d.length;j+=28){
   if(isCourtSlab(d,j))rootSupport.sample(d.subarray(j,j+28),sourceMesh(b.mesh));

@@ -455,7 +455,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

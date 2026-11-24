@@ -14,6 +14,8 @@ const rules=[
 // The November walk locates a spreading deciduous crown above the uphill
 // outcrop beside the Stone Boat. Its individual root and lean are a visual fit.
 const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
+// Crown-height samples on the east verge of Wusi Road, opposite New Sun.
+const frontageTrees=new Set([850456,850467,850468,850470,850517,850518,850519]);
 // The 2022 East Field handover shows continuous green synthetic turf and
 // subtle roll bands. May 2026 photographs show the separate track and infield.
 const stadiumFinishes={
@@ -932,7 +934,7 @@ function fitCourtyard(key,source,geometry){
  if(key==='studentcenter46-stair-bridge-box'||key.startsWith('studentcenter195-rails145-steel-'))return Y.CentralLandmarks.fitMainBridge(key,source,geometry);
  if(westProfile&&key.startsWith('studentcenter46-west-'))
   return Y.CentralLandmarks.fitWestWing(key,source,geometry,westProfile);
- if(key==='hall45-entry-box'||key==='hall45-band151-plaque'||key==='hall-octagon-proportion178-glass')
+ if(key==='hall45-entry-box'||key==='hall45-band151-stone'||key==='hall45-band151-plaque'||key==='hall-octagon-proportion178-glass'||key==='v30-flat-roof-45-hall-wings')
   return Y.CentralLandmarks?.fitHall(key,source,geometry);
  if(hotelTreeParts.has(key))return gardenTrees(key,source);
  if(!['080-court-floor','008-court-grass-floor','080-garden-stairs-box','080-court-retaining-wall',
@@ -1117,6 +1119,33 @@ function emitMuseumGarden(engine){
  }
 }
 
+function emitWusiFrontage(engine,trees){
+ const road=Y.CAMPUS.features.find(f=>f.properties.pickId===31);
+ if(!road)return;
+ const points=road.geometry.coordinates,north=points.find(p=>p[1]>432&&p[1]<435),south=points.find(p=>p[1]>538&&p[1]<541);
+ if(!north||!south)return;
+ const len=Math.hypot(south[0]-north[0],south[1]-north[1]),dx=(south[0]-north[0])/len,dz=(south[1]-north[1])/len;
+ const rectangle=(x,z,X,Z)=>[[x,z],[x,Z],[X,Z],[X,z],[x,z]];
+ const pavement=new G.Geometry(),edge=new G.Geometry(),near=road.properties.width/2;
+ function world(u,v,y){const x=north[0]+u*dz+v*dx,z=north[1]-u*dx+v*dz;return [x,Y.Landscape42.elevation(x,z)+y,z];}
+ function pave(g,rings,y){
+  for(const tri of Y.Footprints.capTriangles(rings))g.tri(...tri.map(([u,v])=>world(u,v,y)),tri);
+ }
+ const holes=[];
+ for(const t of trees){
+  if(!frontageTrees.has(t.id))continue;
+  const x=t.point[0]-north[0],z=t.point[1]-north[1],u=x*dz-z*dx,v=x*dx+z*dz;
+  const well=rectangle(u-.88,v-1.04,u+.88,v+1.04),border=rectangle(u-.99,v-1.15,u+.99,v+1.15);
+  holes.push(border);pave(edge,[border,well],.245);
+ }
+ // The planting soil remains open around each retained root. The slender
+ // kerb and the paved verge meet edge-to-edge with the existing carriageway.
+ pave(pavement,[rectangle(near+.12,6.5,10.2,96.3),...holes],.245);
+ pave(edge,[rectangle(near,6.5,near+.12,96.3)],.245);
+ edge.quad(world(near,96.3,.13),world(near,96.3,.245),world(near,6.5,.245),world(near,6.5,.13));
+ engine.add('site-walk-wusi-frontage',pavement,M.identity(),'#b5aea0',[55,31,0,0]);
+ engine.add('site-walk-wusi-edging',edge,M.identity(),'#a6a095',[24,31,0,0]);
+}
 function emit(engine,trees,fences,hallFrame){
  if(!data)return;
  emitLakeHeritage(engine);
@@ -1126,6 +1155,7 @@ function emit(engine,trees,fences,hallFrame){
  emitScienceEntrance(engine);
  emitMuseumGarden(engine);
  emitStudentApron(engine);
+ emitWusiFrontage(engine,trees);
  Y.CentralLandmarks?.emit(engine,hallFrame);
  Y.TeachingCourtModel?.emit(engine);
  emitCourtPlanting(engine);
@@ -1164,6 +1194,7 @@ function treesWithForms(trees){
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
   if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*.56,basis:'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
   const shape=crownShapes.get(t.id);
+  if(frontageTrees.has(t.id))t={...t,basis:'五四路路缘的树冠位置与高度参照卫星数据；新太阳旁的银杏与涂白树干见校方照片，单株对应为拟合。'};
   if(!shape)return t;
   return {...t,crownRadius:(t.crownRadius??t.height*.5)*Math.max(shape[1],shape[2]),crownYaw:shape[0],crownScale:shape.slice(1),
    basis:'2019 年卫星树冠高度图支持该处冠幅方向；连续树带只拟合两侧可辨的一轴。'};
@@ -1171,7 +1202,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback};
+Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

@@ -125,16 +125,20 @@ def build(source, output):
     # January 2026 orthophoto. The 2019 CHM supports foliage on these five
     # patches. Append them to preserve every previously assigned tree ID.
     hall_centres=[(40,433),(53,439),(68,432),(94,385),(94,371)]
-    for px,pz in hall_centres:
+    # The leaf-off image resolves two verges at New Sun. Street photographs
+    # show several stems inside each continuous crown-height band. Do not
+    # fill the open approach between the western trees at the entrance bridge.
+    wusi_centres=[(114,458),(116,482),(117,506),(101,451),(102,467),(104,504)]
+    for px,pz in hall_centres+wusi_centres:
         offsets=[(dx,dz) for dx in (-1.5,0,1.5) for dz in (-1.5,0,1.5)]
         mx,my=project.transform([lon0+(px+dx)/sx for dx,_ in offsets],
                                 [lat0-(pz+dz)/sz for _,dz in offsets])
         u,v=pixel_from_map * (np.asarray(mx),np.asarray(my))
         h=float(np.median(pixels[np.floor(v).astype(int),np.floor(u).astype(int)]))
         if any(g.covers(Point(px,pz)) for g in obstacles):
-            raise ValueError('Centennial Hall canopy overlaps a mapped structure or route')
+            raise ValueError(f'Canopy at {(px,pz)} overlaps a mapped structure or route')
         if h<7 or any((px-c[1])**2+(pz-c[2])**2<64 for c in crowns) or existing.query([px,pz])[0]<8:
-            raise ValueError('Recheck the Centennial Hall grove registration')
+            raise ValueError(f'Recheck the canopy registration at {(px,pz)}')
         _,nearest=existing.query([px,pz],k=18)
         template=next(trees[int(k)] for k in nearest if trees[int(k)].get('crownRadius')
                       and trees[int(k)].get('type') in ('broad','spreading','upright'))

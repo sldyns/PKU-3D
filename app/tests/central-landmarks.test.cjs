@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=path.resolve(__dirname,'..'),ctx=vm.createContext({YY:{},Float32Array,Map,Set});
-for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','studentcenter195-side-stairs','central-landmarks','site-fabric']){
+for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','studentcenter195-side-stairs','campus-terrain','central-landmarks','site-fabric']){
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),ctx,{filename:file});
 }
 const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-inscription.json')));
@@ -131,6 +131,30 @@ test('the straight hall parapet has a continuous upper edge and eight fittings o
  }
  const heights=panels.v.filter((_,i)=>i%8===1);
  assert.ok(Math.min(...heights)>11.91&&Math.max(...heights)===14.28);
+});
+
+test('the old wing roof clears the full arcade and retains the surface behind and beside it',()=>{
+ const world=(x,z)=>Array.from(Y.AlumniSpring.world(x,z));
+ const old=Y.Footprints.surface({type:'Polygon',coordinates:[[
+  world(-40,18),world(-40,34),world(40,34),world(40,18),world(-40,18)
+ ]]},10.50);
+ const row=new Float32Array(28);row.set(Y.M.identity());row[20]=25;row[21]=45;
+ const v=Y.CentralLandmarks.fitHall('v30-flat-roof-45-hall-wings',row,old).geometry.v;
+ function covered(x,z){
+  const [px,pz]=world(x,z);
+  for(let i=0;i<v.length;i+=24){
+   const side=(a,b)=>(v[b]-v[a])*(pz-v[a+2])-(v[b+2]-v[a+2])*(px-v[a]);
+   const edges=[side(i,i+8),side(i+8,i+16),side(i+16,i)];
+   if(edges.every(e=>e>=-.0001)||edges.every(e=>e<=.0001))return true;
+  }
+  return false;
+ }
+ for(const x of [-30,-12,0,12,30]){
+  assert.equal(covered(x,25.4),true);
+  assert.equal(covered(x,25.9),false);assert.equal(covered(x,28.7),false);
+  assert.equal(covered(x,32.3),true);
+ }
+ for(const x of [-37,37])assert.equal(covered(x,28.7),true);
 });
 
 test('both end pavilions carry the image-registered hipped roofs and paired high windows',()=>{

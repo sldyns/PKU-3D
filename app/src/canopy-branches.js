@@ -5,7 +5,8 @@ const forms={broad:1,spreading:2,upright:3,pine:4,cypress:5,willow:6};
 const islandMaples=new Set();
 // These retained crown roots represent documented groups. The sources identify
 // species at the stone boat and northeast bank, not individual tree survey tags.
-const stoneBoatAsh=new Set([800001]),northGinkgo=new Set([800417,850227]);
+const stoneBoatAsh=new Set([800001]),frontageGinkgo=Y.SiteFabric?.frontageTrees||new Set();
+const ginkgo=new Set([800417,850227,...frontageGinkgo]);
 function configure(trees,island){
  islandMaples.clear();if(!island||!trees)return;
  const xs=island.geometry.coordinates[0].map(p=>p[0]),east=Math.min(...xs)+.57*(Math.max(...xs)-Math.min(...xs));
@@ -15,9 +16,15 @@ function keyForm(key){
  const m=/^(?:tree46-(broad|spreading|upright|pine|cypress|willow)|site-(willow))-(\d+)-(wood|light|shade)$/.exec(key);
  return m&&{type:m[1]||m[2],variant:Number(m[3]),part:m[4]};
 }
-function leaves(key,data){
- const f=keyForm(key);if(!f||f.part==='wood')return;
- for(let i=0;i<data.length;i+=28)data[i+24]=2*(northGinkgo.has(data[i+21])?8:stoneBoatAsh.has(data[i+21])?9:islandMaples.has(data[i+21])?7:forms[f.type]);
+function appearance(key,data){
+ const f=keyForm(key);if(!f)return;
+ for(let i=0;i<data.length;i+=28){
+  const id=data[i+21];
+  if(f.part==='wood'){
+   // Static bark finish. Root fits, dimensions and picking ID keep their own fields.
+   if(frontageGinkgo.has(id))data[i+22]=6;
+  }else data[i+24]=2*(ginkgo.has(id)?8:stoneBoatAsh.has(id)?9:islandMaples.has(id)?7:forms[f.type]);
+ }
 }
 // Bark samples the metric projection of position and normal in every render
 // pass. Leaf sprites and mixed-material buckets still need their authored UVs.
@@ -136,5 +143,5 @@ function wood(key,geometry,lod=0,metricUV=false){
  const result={v:combined,detailWidth:geometry.detailWidth||0};
  return metricUV?barkDrawMesh(result,lod):result;
 }
-Y.CanopyBranches={configure,leaves,wood,keyForm,metricBark,rootRings,collarCorners,barkDrawMesh,fitRoots,maples:islandMaples,ginkgo:northGinkgo,ash:stoneBoatAsh};
+Y.CanopyBranches={configure,appearance,wood,keyForm,metricBark,rootRings,collarCorners,barkDrawMesh,fitRoots,maples:islandMaples,ginkgo,frontageGinkgo,ash:stoneBoatAsh};
 })(YY);

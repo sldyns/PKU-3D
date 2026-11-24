@@ -562,7 +562,10 @@ function syncLandmarkWalks(id){
  stone.hidden=id!==195&&id!==45;
  stone.textContent=id===45?'看门楣石刻':'看语录碑';
  stone.setAttribute('aria-label',id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
- $('walk-here').textContent=id===195?'沿台阶下行':id===92?'走进下沉庭院':id===45?'从广场走近':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ $('walk-south').hidden=id!==195;
+ const primary=$('walk-here');
+ primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ primary.setAttribute('aria-label',id===195?'从新太阳北侧台阶下行':primary.textContent);
 }
 function landmarkApproach(id,stone=false,south=false){
  let p,q,pitch;
@@ -572,7 +575,13 @@ function landmarkApproach(id,stone=false,south=false){
   if(stone){
    const face=Y.NewSunTablet,dist=Math.max(4.3,4.45*innerHeight/innerWidth);
    p=world([face.u+.323+dist,face.v]);q=world([face.u+.323,face.v]);pitch=-Math.atan2(.58,dist);
-  }else{p=world([s.u,n.start-n.side*.65]);q=world([s.u,n.end]);pitch=-.34;}
+  }else{
+   const setback=s.landing*.625,eye=1.68,drop=s.top-s.floor;
+   p=world([s.u,n.start-n.side*setback]);q=world([s.u,n.end]);
+   // Centre the projected flight between its first nosing and the lower landing.
+   const first=Math.atan2(eye+drop/s.steps,setback+s.tread),last=Math.atan2(eye+drop,setback+Math.abs(n.end-n.start));
+   pitch=-(first+last)/2;
+  }
  }else if(id===Y.AlumniSpring?.feature.properties.pickId){
   return Y.AlumniSpring.feature.properties.walkApproach;
  }else if(id===45&&Y.Hall45Entry){
@@ -617,8 +626,10 @@ function syncWalkUI(){
  const hasRoute=Boolean(route&&route.length>0),done=hasRoute&&routeDistance>=route.length;
  $('walk-pause').hidden=!hasRoute;label('walk-pause',routePlaying?'暂停':done?'再走一遍':walkDetached?'回到路线':'继续步行');
  label('walk-mode',routePlaying?'沿路步行':hasRoute&&!walkDetached?(done?'已到附近道路':'已暂停'):'自由步行');
- label('walk-distance',hasRoute&&!walkDetached?`${Math.round(routeDistance)} / ${Math.round(route.length)} m`:'可离开道路，走近建筑');
- const third=state.walkView==='third';label('walk-view',third?'切换第一人称 · V':'切换第三人称 · V');$('walk-view').setAttribute('aria-pressed',String(third));
+ const distance=$('walk-distance'),showDistance=hasRoute&&!walkDetached;
+ if(distance.hidden===showDistance)distance.hidden=!showDistance;
+ if(showDistance)label('walk-distance',`${Math.round(routeDistance)} / ${Math.round(route.length)} m`);
+ const third=state.walkView==='third';$('walk-view').setAttribute('aria-pressed',String(third));
  label('route-play',routePlaying?'暂停步行':done?'再走一遍':'开始步行');
  $('route-progress').value=hasRoute?String(Math.round(routeDistance/route.length*1000)):'0';
  if(state.firstPerson){label('view-hint',`${third?'第三人称':'第一人称'} · WASD 移动 · Shift 加速 · V 切换视角`);canvas.setAttribute('aria-label',`${third?'第三人称':'第一人称'}校园漫游，WASD 或方向键移动，Shift 加速，拖动环顾，V 切换视角，Esc 退出`);}
@@ -635,6 +646,7 @@ function toggleTravel(){
  walkDetached=false;routePlaying=true;syncWalkPosition();syncWalkUI();canvas.focus({preventScroll:true});
 }
 $('walk-start').onclick=()=>enterFirstPerson();$('walk-here').onclick=()=>enterFirstPerson(null,landmarkApproach(selected));
+$('walk-south').onclick=()=>enterFirstPerson(null,landmarkApproach(selected,false,true));
 $('walk-stone').onclick=()=>enterFirstPerson(null,landmarkApproach(selected,true));
 $('walk-exit').onclick=exitFirstPerson;$('walk-pause').onclick=toggleTravel;
 for(const button of document.querySelectorAll('[data-walk-key]')){

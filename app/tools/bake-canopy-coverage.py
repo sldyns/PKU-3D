@@ -25,7 +25,10 @@ def silhouette(form,x,t):
     if form==8:
         def smooth(a,b,v):
             z=np.clip((v-a)/(b-a),0,1);return z*z*(3-2*z)
-        edge=.47*smooth(.16,.86,u)*(1-smooth(.81,1,u))+.039*taper
+        across=np.abs(rows-row)
+        tip=.996-.19*(across/.455)**2-.108*(1-smooth(0,.11,across))
+        blade=(across<.023*(1-u))|((u<tip)&(across<.455*smooth(.15,.84,u)))
+        return ((np.abs(q)<.014*(1.19-.63*t))&(t>.04)&(t<.97))|((u<=1)&(row>=0)&(row<pairs)&blade)
     else:edge=width*taper
     if form==7:edge*=.79+.21*np.cos(u*18)
     return ((np.abs(q)<.014*(1.19-.63*t))&(t>.04)&(t<.97))|((u<=1)&(row>=0)&(row<pairs)&(np.abs(rows-row)<edge))

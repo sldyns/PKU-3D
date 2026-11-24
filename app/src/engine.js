@@ -718,7 +718,8 @@ const ReflectionCoverage=(()=>{
   const all=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],block=all.slice(),blocks=[];
   const box=a=>[(a[0]+a[3])*.5,(a[1]+a[4])*.5,(a[2]+a[5])*.5,(a[3]-a[0])*.5+.10,(a[4]-a[1])*.5+.10,(a[5]-a[2])*.5+.10];
   for(let n=0;n<count;n++){
-   const i=offset+n*28,j=n*5;if(m[i+22]!==0||m[i+3]!==0||m[i+7]!==0||m[i+11]!==0||m[i+15]!==1)return null;
+   const i=offset+n*28,j=n*5,staticBark=m[i+20]===6&&m[i+22]===6;
+   if((m[i+22]!==0&&!staticBark)||m[i+3]!==0||m[i+7]!==0||m[i+11]!==0||m[i+15]!==1)return null;
    let rootReach=0;
    if(local&&m[i+20]===6&&m[i+19]<-32){
     const w=m[i+27],packed=w>4095;
@@ -842,6 +843,58 @@ vec3 horizonLight(vec3 direction){
  float facing=clamp(alignment*.5+.5,0.,1.);
  return uFogSky+uHorizonGlow*facing*facing*facing;
 }`;
+// Certify occlusion of the recessed teaching court using the actual submitted
+// wall triangles. A clipped, masked, moving or incomplete wall supplies no proof.
+const courtWalls=new Set(['026-north-body-0','026-west-core-2','shouren43-grey-brick-416','shouren43-plinth-416']);
+function courtDetail(name){return name.startsWith('teaching-court-')||name==='site-walk-teaching-court';}
+function wallPanels(b){
+ const r=b.resource,v=r.wallVertices,ix=r.wallIndices,m=b.data;
+ if(!v||(r.indexType&&!ix)||b.count!==1||m[22]!==0||!b.primaryOpaque||
+    (b.uniformMaterial!==10&&b.uniformMaterial!==18&&b.uniformMaterial!==24))return [];
+ const cache=b.wallPanelCache;
+ if(cache&&cache.v===v&&cache.ix===ix&&cache.m===m)return cache.panels;
+ const panels=[],vertex=j=>{const i=(ix?ix[j]:j)*8;return M.apply(m,[v[i],v[i+1],v[i+2],1]).slice(0,3);};
+ const same=(p,q)=>p.every((x,k)=>x===q[k]);
+ for(let i=0;i+5<r.vertexCount;i+=6){
+  const a=vertex(i),b=vertex(i+1),c=vertex(i+2),d=vertex(i+5);
+  if(!same(a,vertex(i+3))||!same(c,vertex(i+4)))continue;
+  // Two triangles with a common diagonal must form one unbroken vertical rectangle.
+  if(a[1]!==b[1]||c[1]!==d[1]||c[1]<=a[1]||a[0]!==d[0]||a[2]!==d[2]||b[0]!==c[0]||b[2]!==c[2])continue;
+  panels.push([a,b,c,d]);
+ }
+ b.wallPanelCache={v,ix,m,panels};return panels;
+}
+function wallCone(points,eye,vp,clipFloor){
+ const [a,b,c]=points,normal=M.norm(M.cross(M.sub(b,a),M.sub(c,a)));
+ // Only a front face entirely beyond the near plane and above the reflection
+ // discard plane can cover samples in this pass. Stay clear of coplanar depth.
+ if(M.dot(normal,M.sub(eye,a))<=.50||points.some(p=>p[1]<clipFloor+.10||
+    (vp[2]+vp[3])*p[0]+(vp[6]+vp[7])*p[1]+(vp[10]+vp[11])*p[2]+vp[14]+vp[15]<.20))return null;
+ const centre=M.mul(M.add(a,c),.5),planes=[[-normal[0],-normal[1],-normal[2],M.dot(normal,a)-.50]];
+ for(let i=0;i<4;i++){
+  const s=M.sub(points[i],eye),t=M.sub(points[(i+1)%4],eye),n=M.norm(M.cross(s,t));
+  if(M.dot(n,M.sub(centre,eye))<0)for(let k=0;k<3;k++)n[k]*=-1;
+  planes.push([n[0],n[1],n[2],-M.dot(n,eye)-.08]);
+ }
+ return planes;
+}
+function behindWall(box,cone){
+ return cone.every(([x,y,z,d])=>x*box[0]+y*box[1]+z*box[2]+d>
+  Math.abs(x)*box[3]+Math.abs(y)*box[4]+Math.abs(z)*box[5]);
+}
+function courtBounds(b){
+ const tight=b.resource?.waterLocalBox&&ReflectionCoverage.staticBounds(b);
+ if(tight)return tight;
+ // Animated foliage uses the per-instance spheres with their wind allowance.
+ const s=b.spatial;if(!s||s.length!==5*b.count)return null;
+ if(b.courtSphereSource===s)return b.courtSphereBox;
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(let j=0;j<s.length;j+=5)for(let k=0;k<3;k++){
+  lo[k]=Math.min(lo[k],s[j+k]-s[j+3]);hi[k]=Math.max(hi[k],s[j+k]+s[j+3]);
+ }
+ b.courtSphereSource=s;
+ return b.courtSphereBox=[...lo.map((x,k)=>(x+hi[k])/2),...lo.map((x,k)=>(hi[k]-x)/2+.10)];
+}
 const VERT=`#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec2 aUV;
@@ -901,6 +954,7 @@ void main(){vec4 w=iMatrix*vec4(aPosition,1.0);
  vec3 an=abs(surfaceNormal);vSurfaceUV=an.y>.55?metric.xz:(an.z>an.x?metric.xy:metric.zy);
  if(encodedProjection)vSurfaceUV=normalCode<9216.?metric.xz:(normalCode<36864.?metric.xy:metric.zy);
  vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;
+ if(iMeta.x==6.&&iColor.a< -32.)vUV=vec2(iMeta.z,w.y-iMatrix[3].y);
  if(iMeta.x==45.||iMeta.x==46.){
   float crown=smoothstep(.18,.96,aPosition.y);
   vColor.rgb*=mix(vec3(.76,.85,.83),vec3(1.02,1.02,.92),crown);
@@ -945,7 +999,11 @@ bool canopySpray(float form,vec2 uv){
  float taper=max(0.,4.*u*(1.-u));
  float width=pine?.102:scale?.245:willow?.21:form==3.?.35:.45;
  float edge=width*taper;
- if(ginkgo)edge=.47*smoothstep(.16,.86,u)*(1.-smoothstep(.81,1.,u))+.039*taper;
+ if(ginkgo){
+  float across=abs(rows-row);
+  float tip=.996-.19*pow(across/.455,2.)-.108*(1.-smoothstep(0.,.11,across));
+  return across<.023*(1.-u)||(u<tip&&across<.455*smoothstep(.15,.84,u));
+ }
  if(maple)edge*=.79+.21*cos(u*18.);
  return abs(rows-row)<edge;
 }
@@ -1087,6 +1145,13 @@ void main(){
    t=willow?textureGrad(uBarkWillow,uv,dx*dir,dy*dir):textureGrad(uBarkBroad,uv,dx*dir,dy*dir);
    t.rgb*=2.04;
   }else t=material(mat,st/scale);
+  if(bark&&vUV.x>5.5){
+   // Limewash follows the bark relief and the local foot of this trunk.
+   float edge=1.19+.027*noise(vWorld.xz*19.)+.015*mod(vId,5.);
+   float aa=max(.012,fwidth(vUV.y)),wash=1.-smoothstep(edge-aa,edge+aa,vUV.y);
+   base=mix(base,vec3(.82,.80,.72),wash*.91);
+   t.rgb=mix(t.rgb,mix(vec3(.79),vec3(1.05),clamp(t.a,0.,1.)),wash*.56);
+  }
   float footprint=max(length(dx),length(dy));base*=mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));
   float relief=bark?.011:.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
 
@@ -1910,8 +1975,13 @@ class Engine{
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
   Object.assign(this.stats,manifest.stats);
   for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count===1||record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
+  for(const key of courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
  }
- measureWaterMesh(resource,vertices){resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices,resource);}
+ measureWaterMesh(resource,vertices){
+  resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices,resource);
+  if(resource.courtWall){resource.wallVertices=vertices.slice();this.courtWallPublished();}
+ }
+ courtWallPublished(){this.visibilityCaches.clear();this.cancelInitialVisibility(true);}
  preparedWaterVertices(resource,vertices){resource.reflectionFootprint=Y.ReflectionFootprint.prepare(vertices);ReflectionCoverage.publish(resource,vertices,null);}
  preparedWaterIndices(resource,indices){ReflectionCoverage.publish(resource,null,indices);}
  // Plan a bounded prefix of one verified decoder chunk. Consecutive source
@@ -1999,6 +2069,7 @@ class Engine{
  preparedIndices(index,indices,page=null){
   pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');
   const g=this.gl,m=this.meshResources[index];if(m.waterBounds)this.preparedWaterIndices(m,indices);
+  if(m.courtWall){m.wallIndices=indices.slice();this.courtWallPublished();}
   this.replaceGeometryBinding(m,true);m.indexPage=page?.owner||null;m.indexByteOffset=page?indices.byteOffset-page.base:0;
   if(page){m.indexBuffer=page.owner.buffer;page.owner.users++;}
   else{m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
@@ -2012,7 +2083,7 @@ class Engine{
   this.compileBucket(b,compiled);this.prepareRanges(b);if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.preparedCompiled=true;
   if(firstPublication&&++this.preparedInstanceCount===this.buckets.size)this.onInstanceDataReady?.();
  }
- compileBucket(b,compiled){this.invalidateBucketIndex();delete b.waterDrawBounds;delete b.waterPieceCache;if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
+ compileBucket(b,compiled){this.invalidateBucketIndex();delete b.waterDrawBounds;delete b.waterPieceCache;delete b.wallPanelCache;delete b.courtSphereSource;if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
   b.groupRunEligible=groupRunProof(b);
   // Validate original instance data rather than trusting prepared metadata.
   // A mixed or malformed bucket always stays on the generic program.
@@ -2083,13 +2154,14 @@ class Engine{
     // The baked alternatives read their parent rings from Float32 storage.
     // Use those same coordinates before selecting and extending a lower-tier fork.
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));
-    Y.CanopyBranches?.leaves(key,b.data);
+    Y.CanopyBranches?.appearance(key,b.data);
     Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface);
     Y.CampusTerrain.fitFootings(key,b.data,b.spatial,b.geometry);
     if(wood||infield)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
     if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');
    }
    const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};
+   if(courtWalls.has(key))resource.courtWall=true;
    this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,b.geometry.v,g.STATIC_DRAW);
    b.resource=resource;b.vertexCount=resource.vertexCount;
    if(b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,b.geometry.v);
@@ -2577,6 +2649,7 @@ fenceInstancePool239(pass,cached=null){
   const waterLevel=slot===3?reflection.waterLevel:this.waterLevel;
   let key=[this.qualityPreset,...vp,...lodEye,focal,state.selected,state.isolate,state.explode,state.detailLOD!==false,state.vegetation!==false,state.season>2.5,state.meshCulling!==false,state.deferredInstanceVAO!==false,state.bucketSpatialIndex!==false,slot===3?waterLevel:0,slot===3&&state.reflectionFrustum!==false?reflection.scissor:null,slot===3?reflection.footprintPlanes:null,[...(state.routeEdges||[])].join('/'),hidden?[...hidden].join('/'):null].join(',');
   // Both paths bind the complete reflection descriptor, including null fallbacks.
+  if(state.courtyardOcclusion===false)key+='|open-court';
   if(slot===3)key+='|'+JSON.stringify([Array.from(reflection.mainVP||[]),Array.from(reflection.refVP),waterLevel,reflection.scissor,reflection.footprintPlanes,reflection.target.w,reflection.target.h,state.reflectionScissor!==false,state.reflectionFrustum!==false,state.reflectionFootprint!==false]);
   return{vp,slot,state,hidden,lodEye,focal,key,waterLevel,reflection};
  }
@@ -2595,6 +2668,9 @@ fenceInstancePool239(pass,cached=null){
     Object.getPrototypeOf(this)===Engine.prototype&&Number.isFinite(focal)&&focal>0&&
     planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
    const crossingPlanes=[];
+   const courtCheck=state.courtyardOcclusion!==false&&state.meshCulling!==false&&!state.isolate&&!state.explode&&!hidden&&
+    this.qualityPreset==='high'&&(slot===0||slot===3);
+   const wallItems=[],courtItems=[];
    const clipFloor=slot===3?waterLevel-.025:slot===2?(Y.CampusTerrain?.shadowFloor??.48):-Infinity;
    let batch=0;try{
    for(const[name,b]of (state.bucketSpatialIndex===false?this.buckets:Y.Visibility.indexedBuckets(this.bucketIndex,this.buckets,planes,state,this.bucketIndexEpoch))){
@@ -2632,6 +2708,10 @@ fenceInstancePool239(pass,cached=null){
     }
     const ranges=this.visibleRanges(b,planes,slot,state,waterLevel);if(ranges&&!ranges.length)continue;
     const record=this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};recordWater(b);
+    if(courtCheck&&!ranges){
+     if(b.resource?.courtWall&&record.count===1&&courtWalls.has(name))wallItems.push(b);
+     else if(b.uniformId===92&&b.uniformMaterial!==44&&b.uniformMaterial!==47&&courtDetail(name))courtItems.push(item);
+    }
     if(b.uniformMaterial===44||b.uniformMaterial===47){
      // One pane per bucket, sorted only when the visibility cache changes.
      const x=b.spatial[0],y=b.spatial[1]+(b.data[21]===state.selected?(state.explode||0)*b.data[23]:0),z=b.spatial[2];
@@ -2639,9 +2719,37 @@ fenceInstancePool239(pass,cached=null){
     }else items.push(item);
     submitted+=result.count;triangles+=(ranges?ranges.reduce((s,r)=>s+r[1],0):b.vertexCount)/3*result.count;
    }
+   let courtHidden=0;
+   if(courtItems.length&&wallItems.length){
+    const eye=slot===3?[lodEye[0],2*waterLevel-lodEye[1],lodEye[2]]:lodEye;
+    const panels=wallItems.flatMap(wallPanels),cones=[];
+    // An opaque plinth and its brick wall can certify one continuous face
+    // only when both submitted quads share the complete horizontal edge.
+    const brick=this.buckets.get('shouren43-grey-brick-416'),plinth=this.buckets.get('shouren43-plinth-416');
+    if(wallItems.includes(brick)&&wallItems.includes(plinth)){
+     for(const low of wallPanels(plinth))for(const high of wallPanels(brick)){
+      if(low[3].every((x,k)=>x===high[0][k])&&low[2].every((x,k)=>x===high[1][k]))
+       panels.push([low[0],low[1],high[2],high[3]]);
+     }
+    }
+    for(const panel of panels){
+     const cone=wallCone(panel,eye,vp,clipFloor);if(cone)cones.push(cone);
+    }
+    const hiddenItems=new Set();
+    if(cones.length)for(const item of courtItems){
+     const box=courtBounds(item.b);
+     if(box&&cones.some(cone=>behindWall(box,cone))){
+      hiddenItems.add(item);const n=item.record.count;courtHidden+=n;culled+=n;submitted-=n;triangles-=n*item.b.vertexCount/3;
+     }
+    }
+    if(hiddenItems.size){
+     let kept=0;for(const item of items)if(!hiddenItems.has(item))items[kept++]=item;
+     items.length=kept;
+    }
+   }
    const clearStart=items.length;clear.sort((a,b)=>b.depth-a.depth);items.push(...clear);
    const grouped=this.groupDraws(items,clearStart);
-  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,hasWater,water,stream};
+  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,hasWater,water,stream};
   }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
  cancelInitialVisibility(clearPlans=false){
@@ -3036,7 +3144,7 @@ function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMembe
   }catch(error){p.failed=true;releaseIndices208(p);throw error;}
 }
 P.preparedVertices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena);if(m.measureWaterBounds)this.measureWaterMesh(m,v);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
-P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);indexUpload(this,m,v);};
+P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);if(m.courtWall){m.wallIndices=v.slice();this.courtWallPublished();}indexUpload(this,m,v);};
 P.finishPrepared=function(...args){for(const p of this.pages208||[])if(p.failed||!p.vertexSeen.every(Boolean)||!p.indexSeen.every(Boolean)||p.indexRemaining208!==0||!p.indexBuffer||p.packedIndices208){releasePages208(this,true);throw Error('Incomplete logical page208 uploads');}this.pageIndexScratch208=null;return finish.apply(this,args);};
 P.dispose=function(...args){releasePages208(this,true);return dispose.apply(this,args);};
 P.mergePage208=function(a,b){const ma=a.b.resource,mb=b.b.resource,p=ma.page208;

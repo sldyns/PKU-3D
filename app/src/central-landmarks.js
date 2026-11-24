@@ -54,6 +54,10 @@ function world(x,z){
 (function(Y){'use strict';
 const M=Y.M,G=Y.Geo,plaque=Y.NewSunTablet;
 const hallKey='hall45-band151-stone';
+// About 10–11 pixels of stone and 8 of open joint per 96-pixel bay in
+// the November university photograph. Coordinates use the Hall's own frame.
+const hallPiers={width:.84,offset:.77,front:30.45,back:29.40,sill:8.55,head:11.52};
+const pierAxes=[-32,-24,-16,-8,8,16,24,32].flatMap(x=>[x-hallPiers.offset,x+hallPiers.offset]);
 const towerLightHalf=1.2;
 const close=(a,b)=>Math.abs(a-b)<.006;
 function sunMatrix(u,y,v,scale=[1,1,1],yaw=0){
@@ -701,6 +705,19 @@ function emitHall(engine,root){
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,45,0,0]);
  const box=(key,x,y,z,w,h,d,c,mat=24)=>add(key,cube,matrix(x,y,z,[w,h,d]),c,mat);
  emitHallReturns(engine,at);emitHallFascia(engine,frame);
+ // In the upper arcade the dressed side faces run back to the glazing.
+ // The narrow slot between each pair stays open, including at the soffit.
+ const cheeks=new G.Geometry(),{width,back,sill,head}=hallPiers,glassFace=26.09;
+ cheeks.quad([-33.5,head,25.67],[33.5,head,25.67],[33.5,head,26.25],[-33.5,head,26.25],[0,-1,0]);
+ for(const x of pierAxes){
+  for(const side of [-1,1]){
+   const u=x+side*width/2,z0=side<0?glassFace:back,z1=side<0?back:glassFace;
+   cheeks.quad([u,sill,z0],[u,sill,z1],[u,head,z1],[u,head,z0],[side,0,0]);
+  }
+  cheeks.quad([x-width/2,sill,glassFace],[x+width/2,sill,glassFace],
+   [x+width/2,sill,back],[x-width/2,sill,back],[0,-1,0]);
+ }
+ add('centennial-upper-pier-returns',cheeks,frame,'#d2c8b9',14);
  // The raised entrance landing continues beneath the paired stone piers.
  // Its paving stays level between the outside treads and the glazed threshold.
  const porch=new G.Geometry(),porchCorners=[[-32.65,25.79],[-32.65,30.10],[32.65,30.10],[32.65,25.79]];
@@ -854,6 +871,27 @@ function emitHall(engine,root){
  emitSpring(engine,r);emitHallPlantings(engine,at,r);
 }
 function fitHall(key,source,geometry){
+ if(key==='v30-flat-roof-45-hall-wings'){
+  // The older footprint roof ran straight through the photographed arcade.
+  // Cut to the back glass while preserving every roof face outside this strip.
+  const inv=M.inverse(source.subarray(0,16));
+  const ring=[[-35,25.64],[35,25.64],[35,32],[-35,32]].map(q=>{
+   const [x,z]=Y.AlumniSpring.world(...q),p=M.apply(inv,[x,0,z,1]);return [p[0],p[2]];
+  });
+  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+  const v=Y.CampusTerrain.cutFootprint(new Float32Array(geometry.v),{bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons:[ring]});
+  const mesh={...geometry,v};return {geometry:mesh,data:source,count:1,spatial:Y.Visibility.prepare(source,mesh)};
+ }
+ if(key===hallKey){
+  const g=new G.Geometry(),cube=G.box(),{width}=hallPiers;
+  const spans=[-35,...pierAxes.flatMap(x=>[x-width/2,x+width/2]),35];
+  for(let j=0;j<spans.length;j+=2){
+   const a=spans[j],b=spans[j+1];
+   for(let i=0;i<cube.v.length;i+=8)g.v.push((a+b)/2+cube.v[i]*(b-a),7.625+cube.v[i+1]*1.85,30.10+cube.v[i+2]*.70,...cube.v.slice(i+3,i+8));
+  }
+  const mesh={v:new Float32Array(g.v)};
+  return {geometry:mesh,data:source,count:1,spatial:Y.Visibility.prepare(source,mesh)};
+ }
  if(key==='hall-octagon-proportion178-glass'){
   // The old fan winds toward the inside despite its outward normals. At
   // the plaza this made the shader use grazing reflection even head-on.
@@ -887,7 +925,8 @@ function fitHall(key,source,geometry){
  }
  if(key!=='hall45-entry-box')return null;
  const data=new Float32Array(source.length),wscale=(52-.15)/73;
- let written=0,baseCount=0,glassCount=0,beamCount=0;
+ let written=0,baseCount=0,glassCount=0,beamCount=0,piers=0;
+ const origin=Y.AlumniSpring.world(0,0),ex=Y.AlumniSpring.world(1,0),ux=ex[0]-origin[0],uz=ex[1]-origin[1];
  for(let i=0;i<source.length;i+=28){
   const width=Math.hypot(source[i],source[i+2])/wscale,mat=source[i+20],hall=source[i+21]===45;
   // The two old boxes represented a fountain on the first paving bay.
@@ -895,12 +934,28 @@ function fitHall(key,source,geometry){
   if(hall&&close(width,17)&&mat===10&&close(source[i+5],1.07*.99788)){baseCount++;continue;}
   if(hall&&close(width,16.5)&&mat===5&&source[i+5]<.07){glassCount++;continue;}
   data.set(source.subarray(i,i+28),written);
+  if(hall&&mat===5&&close(width,67)&&close(source[i+5],10.54*.99788)){
+   const extra=(hallPiers.head+.14-11.20)*source[i+5]/10.54;
+   data[written+5]+=extra;data[written+13]+=extra/2;
+  }
+  if(hall&&mat===10&&close(width,.44)&&close(source[i+5],11.24*.99788)){
+   const x=((source[i+12]-origin[0])*ux+(source[i+14]-origin[1])*uz)/(ux*ux+uz*uz);
+   const axis=Math.round(x/8)*8,shift=Math.sign(x-axis)*(hallPiers.offset-.42);
+   if(!close(Math.abs(x-axis),.42))throw Error('Review the axes of the paired Hall piers');
+   const depth=hallPiers.front-hallPiers.back,dz=(hallPiers.front-depth/2-30.10)/.70;
+   for(let k=0;k<3;k++){
+    data[written+12+k]+=source[i+k]*shift/.44+source[i+8+k]*dz;
+    data[written+k]*=hallPiers.width/.44;data[written+8+k]*=depth/.70;
+   }
+   piers++;
+  }
   if(hall&&close(width,70)&&mat===14&&close(source[i+5],3.1*.99788)){
-   const base=source[i+13]-source[i+5]/2;data[written+5]*=1.61/3.1;data[written+13]=base+data[written+5]/2;beamCount++;
+   const sy=source[i+5]/3.1,top=source[i+13]+(.06*sy);
+   data[written+5]=(12.26-hallPiers.head)*sy;data[written+13]=top-data[written+5]/2;beamCount++;
   }
   written+=28;
  }
- if(baseCount!==1||glassCount!==1||beamCount!==1)throw Error('Review the Centennial Hall entry solids');
+ if(baseCount!==1||glassCount!==1||beamCount!==1||piers!==16)throw Error('Review the Centennial Hall entry solids');
  const fit=data.subarray(0,written);
  return {data:fit,geometry,count:written/28,spatial:Y.Visibility.prepare(fit,geometry)};
 }
