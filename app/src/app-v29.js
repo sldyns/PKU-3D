@@ -3,8 +3,8 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function project(p,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return[a[0]+dx*t,a[1]+dz*t];}
 class FirstPerson {
- constructor(graph,{ground=()=>0,surface=(x,z)=>ground(x,z)+.12,blocked=()=>false,clear=(p,r)=>!blocked(p),crosses=()=>false,groundClear=()=>true,entryRadius=()=>12,snapBlocked=blocked,clock=null,immediate=()=>false}={}){
-  this.ground=ground;this.surface=surface;this.blocked=blocked;this.clear=clear;this.crosses=crosses;this.groundClear=groundClear;this.entryRadius=entryRadius;this.snapBlocked=snapBlocked;this.clock=clock;this.immediate=immediate;this.position=[0,0];this.yaw=0;this.pitch=0;this.component=null;this.cells=new Map();this.travel=0;this.moving=false;this.thirdDistance=4.5;this.resetCamera();
+ constructor(graph,{ground=()=>0,surface=(x,z)=>ground(x,z)+.12,blocked=()=>false,clear=(p,r)=>!blocked(p),crosses=()=>false,groundClear=()=>true,entryRadius=()=>12,snapBlocked=blocked,stepFloor=null,cameraBlocked=null,canStand=null,clock=null,immediate=()=>false}={}){
+  this.ground=ground;this.surface=surface;this.blocked=blocked;this.clear=clear;this.crosses=crosses;this.groundClear=groundClear;this.entryRadius=entryRadius;this.snapBlocked=snapBlocked;this.stepFloor=stepFloor;this.cameraBlocked=cameraBlocked;this.canStand=canStand;this.clock=clock;this.immediate=immediate;this.position=[0,0];this.yaw=0;this.pitch=0;this.component=null;this.cells=new Map();this.travel=0;this.moving=false;this.thirdDistance=4.5;this.resetCamera();
   const roots=graph.nodes.map((_,i)=>i),find=i=>{while(roots[i]!==i){roots[i]=roots[roots[i]];i=roots[i]}return i;};
   for(const e of graph.edges)roots[find(e.a)]=find(e.b);
   this.segments=graph.edges.flatMap(e=>e.points.slice(1).map((b,i)=>({a:e.points[i],b,width:Math.max(.65,(e.w||3)/2-.3),component:find(e.a)}))).filter(s=>distance(s.a,s.b)>.001);
@@ -19,7 +19,8 @@ class FirstPerson {
  // Free browsing starts near the existing snap, with room to look along the road.
  // Explicit route entry keeps enter() and its exact projection unchanged.
  enterNearby(point,yaw=0){
-  if(this.clear(point,1.2)){this.position=point.slice();this.yaw=yaw;this.pitch=0;this.component=null;this.resetCamera();return true;}
+  const room=(p,r)=>this.clear(p,r)&&(!this.canStand||this.canStand(p));
+  if(room(point,1.2)){this.position=point.slice();this.yaw=yaw;this.pitch=0;this.component=null;this.resetCamera();return true;}
   const saved={position:this.position,component:this.component,yaw:this.yaw,pitch:this.pitch};
   if(!this.enter(point,yaw))return false;
   // The source road graph may pass across an excavated court/raised bridge where
@@ -28,7 +29,7 @@ class FirstPerson {
   if(!this.groundClear(this.position,1.2)){
    const original=this.position,radius=this.entryRadius(original);let seed=null;
    for(const s of this.segments){if(s.component!==this.component)continue;for(const p of [project(point,s.a,s.b),s.a,s.b]){
-    if(distance(original,p)>radius||!this.clear(p,1.2))continue;
+    if(distance(original,p)>radius||!room(p,1.2))continue;
     const d=distance(point,p);if(!seed||d<seed.d)seed={p,d};
    }}
    if(!seed){Object.assign(this,saved);return false;}this.position=seed.p.slice();
@@ -41,7 +42,7 @@ class FirstPerson {
    if(distance(anchor,base)>12)continue;
    for(const offset of [0,-1,1,-2,2,-4,4,-8,8,-12,12]){
     const p=project([base[0]+ux*offset,base[1]+uz*offset],s.a,s.b),d=distance(anchor,p);
-    if(d>12||!this.clear(p,1.2)||!pathClear(p))continue;
+    if(d>12||!room(p,1.2)||!pathClear(p))continue;
     const tangent=Math.atan2(ux,-uz);
     for(const heading of [yaw,tangent,tangent+Math.PI]){
      // Check a narrow forward corridor, not just a ray touching a facade.
@@ -57,11 +58,25 @@ class FirstPerson {
  }
  allowed(p){return p.every(Number.isFinite)&&!this.blocked(p)&&this.clear(p,.28);}
  look(dx,dy){this.yaw+=dx*.004;this.pitch=clamp(this.pitch-dy*.0035,-1.1,1.1);}
+ supportHeight(){return this.supportPoint===this.position?this.supportY:this.surface(...this.position)||0;}
+ footSurface(x,z){return this.surface(x,z,this.supportPoint===this.position?this.supportY+.26:Infinity);}
+ tryStep(q){
+  const p=this.position;if(!this.allowed(q)||this.crosses(p,q)||p[0]===q[0]&&p[1]===q[1])return false;
+  if(this.stepFloor){
+   const h=this.stepFloor(this,q);if(h===null)return false;
+   if(h!==undefined){this.supportPoint=q;this.supportY=h;}
+  }
+  this.position=q;return true;
+ }
  move(forward,side,seconds,fast=false){
   const norm=Math.hypot(forward,side);if(!norm||!(seconds>0))return false;
   const step=Math.min(.16,seconds)*(fast?8.4:2.1)/Math.max(1,norm),dx=(Math.sin(this.yaw)*forward+Math.cos(this.yaw)*side)*step,dz=(-Math.cos(this.yaw)*forward+Math.sin(this.yaw)*side)*step;
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.18));let moved=false;
-  for(let i=0;i<n;i++){const p=this.position,q=[p[0]+dx/n,p[1]+dz/n];if(this.allowed(q)&&!this.crosses(p,q)){this.position=q;moved=true;}else{for(const q of [[p[0]+dx/n,p[1]],[p[0],p[1]+dz/n]])if(this.allowed(q)&&!this.crosses(p,q)){this.position=q;moved=true;break;}}this.travel+=distance(p,this.position);}
+  for(let i=0;i<n;i++){
+   const p=this.position,x=p[0]+dx/n,z=p[1]+dz/n;
+   moved=(this.tryStep([x,z])||this.tryStep([x,p[1]])||this.tryStep([p[0],z]))||moved;
+   this.travel+=distance(p,this.position);
+  }
   this.moving ||= moved;
   return moved;
  }
@@ -74,7 +89,7 @@ class FirstPerson {
  }
  resetCamera(){this.cameraLength=null;this.cameraTime=null;this.cameraFloor=null;this.floorTime=null;}
  floorHeight(){
-  const goal=this.surface(...this.position)||0,now=this.clock?.(),dt=this.floorTime===null||!Number.isFinite(now)?0:clamp((now-this.floorTime)/1000,0,.25);
+  const goal=this.supportHeight(),now=this.clock?.(),dt=this.floorTime===null||!Number.isFinite(now)?0:clamp((now-this.floorTime)/1000,0,.25);
   if(this.cameraFloor===null||!this.clock||this.immediate()||Math.abs(goal-this.cameraFloor)>.25)this.cameraFloor=goal;
   else this.cameraFloor+=(goal-this.cameraFloor)*(-Math.expm1(-dt/.07));
   if(Math.abs(goal-this.cameraFloor)<.0001)this.cameraFloor=goal;
@@ -87,7 +102,7 @@ class FirstPerson {
   // The extra bisection queries are bounded and only run at an obstruction.
   const reach=Math.max(wanted,this.cameraLength||0),steps=Math.ceil(reach/.12);
   let safe=.04,previous=p;
-  const clearAt=d=>{const q=[p[0]+direction[0]*d,p[1]+direction[2]*d];return this.clear(q,.22)&&!this.crosses(previous,q)&&target[1]+direction[1]*d>=(this.ground(...q)||0)+.22;};
+  const clearAt=d=>{const q=[p[0]+direction[0]*d,p[1]+direction[2]*d];const y=target[1]+direction[1]*d;return this.clear(q,.22)&&!this.crosses(previous,q)&&y>=(this.ground(...q)||0)+.22&&!this.cameraBlocked?.(q,y);};
   for(let i=1;i<=steps;i++){
    const d=Math.min(reach,i*.12);
    if(!clearAt(d)){let lo=safe,hi=d;for(let j=0;j<8;j++){const mid=(lo+hi)/2;if(clearAt(mid))lo=mid;else hi=mid;}safe=lo;break;}
@@ -456,11 +471,23 @@ function makeWalker(){
  const surfaces=D.features.filter(f=>['road','landscape','sport'].includes(f.properties.kind)&&!f.properties.supersededBy43);
  const surfaceQuery=spatial(surfaces,f=>{const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;return[b[0]-w,b[1]-w,b[2]+w,b[3]+w];});
  const coverQuery=spatial(D.landcover||[],f=>[Math.min(...f.ring.map(p=>p[0])),Math.min(...f.ring.map(p=>p[1])),Math.max(...f.ring.map(p=>p[0])),Math.max(...f.ring.map(p=>p[1]))]);
- const surface=(x,z)=>{
-  const floor=Y.CampusTerrain?.walkFloor(x,z),court=Y.SiteFabric?.courtHeight?.(x,z);
+ const surface=(x,z,ceiling=Infinity)=>{
+  const floor=Y.CampusTerrain?.walkFloor(x,z,false,ceiling),court=Y.SiteFabric?.courtHeight?.(x,z);
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
   const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20);}return ground(x,z)+y;};
- return new Y.FirstPerson(campus.network,{ground,surface,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,clock:()=>performance.now(),immediate:()=>browseMotion.matches});
+ const terrain=Y.CampusTerrain;
+ const stepFloor=(walker,q)=>{
+  if(!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position))return;
+  const from=walker.supportHeight(),next=surface(...q,from+.26);
+  if(Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+.23,next+1.68,.22))return null;
+  return next;
+ };
+ const cameraBlocked=(q,y)=>terrain?.wallHits(q[0],q[1],y-.10,y+.10,.14);
+ const canStand=p=>{
+  if(!terrain?.hasWalkWalls(...p))return true;
+  const feet=surface(...p);return !terrain.wallHits(p[0],p[1],feet+.23,feet+1.68,.22);
+ };
+ return new Y.FirstPerson(campus.network,{ground,surface,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,clock:()=>performance.now(),immediate:()=>browseMotion.matches});
 }
 function enterFirstPerson(start=null){browseCamera.cancel();
  if(!ready||!campus?.network){say('校园加载后即可开始步行');return false;}

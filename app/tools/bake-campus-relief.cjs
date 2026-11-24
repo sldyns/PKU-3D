@@ -77,7 +77,8 @@ function addMesh(g){
  if(compact)m.indices=pack(bytes(new Type(ix)),Type.BYTES_PER_ELEMENT);
  const id=manifest.meshes.length+added.length;added.push(m);meshIds.set(digest,id);return id;
 }
-const walkways={points:[],crossings:[],paving:[]},walkVertices=new Map();
+const walkways={points:[],crossings:[],paving:[],vertices:new Map()};
+const walls={points:[],crossings:[],paving:[],vertices:new Map()};
 // Keep all authored corner attributes recoverable from the distributed cache.
 // Six words per vertex are already identical. The ordinary triangle UV pattern
 // accounts for most corners, including every uncut triangle on the island.
@@ -112,18 +113,29 @@ function packWalkways({points,crossings,paving}){
  }
  return {version:1,vertices:points.length/3,crossingEnd:crossings.length,indexCount:crossings.length+paving.length,payload:Buffer.from(bytes).toString('base64')};
 }
-function walkVertex(p){
+function walkVertex(mesh,p){
  const xyz=p.slice(0,3).map(Math.fround),key=xyz.join(',');
- let index=walkVertices.get(key);
- if(index===undefined){index=walkways.points.length/3;walkVertices.set(key,index);walkways.points.push(...xyz);}
+ let index=mesh.vertices.get(key);
+ if(index===undefined){index=mesh.points.length/3;mesh.vertices.set(key,index);mesh.points.push(...xyz);}
  return index;
+}
+// The same cube occurs in thresholds, transoms, glass and stair treads. Only
+// the load-bearing instances contribute floors; other faces can obstruct a body.
+function museumSurface(key,rows,i){
+ const width=Math.hypot(rows[i],rows[i+2]),depth=Math.hypot(rows[i+8],rows[i+10]);
+ const near=(a,b)=>Math.abs(a-b)<.001;
+ if(key==='history240-shell-history240-box')return near(width,.6)&&near(depth,3)||
+  near(width,8)&&near(depth,4)||near(width,2.4)&&near(depth,.64);
+ if(key==='history240-shell-box')return near(width,.29)&&near(depth,3)||near(width,28.5)&&near(depth,4.3);
+ return key==='history240-shell-history240-road-connector';
 }
 function collectWalkways(key,geometry,rows){
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
  const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
- if(!bridge&&!slab&&!paving&&!path&&key!=='box')return;
+ const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
+ if(!bridge&&!slab&&!paving&&!path&&!museum&&key!=='box')return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
@@ -131,6 +143,7 @@ function collectWalkways(key,geometry,rows){
   // dressed stones. The other boxes of this owner are submerged pier work.
   if(key==='box'&&(owner!==1110||Math.hypot(rows[i+8],rows[i+10])<7))continue;
   const target=bridge||owner===1110&&(slab||key==='box')?walkways.crossings:walkways.paving;
+  const floor=!museum||museumSurface(key,rows,i);
   const v=geometry().v,matrix=rows.subarray(i,i+16);
   for(let k=0;k<v.length;k+=24){
    // Ordinary ribbons elsewhere share the planar campus TIN. At these two
@@ -142,7 +155,8 @@ function collectWalkways(key,geometry,rows){
    }
    const p=[0,8,16].map(n=>Y.M.apply(matrix,[...v.subarray(k+n,k+n+3),1]));
    const normal=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
-   if(normal[1]>.25*Math.hypot(...normal))target.push(...p.map(walkVertex));
+   if(floor&&normal[1]>.25*Math.hypot(...normal))target.push(...p.map(pt=>walkVertex(walkways,pt)));
+   if(museum&&!key.endsWith('road-connector'))walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
   }
  }
 }
@@ -202,7 +216,7 @@ for(const [i,c] of manifest.chunks.entries()){
 effective.stats.triangles=effective.buckets.reduce((s,b)=>s+b.count*effective.meshes[b.mesh].vertexCount/3,0);
 effective.packedStats.compressedBytes=effective.chunks.reduce((a,c)=>a+c.bytes,0);
 fs.writeFileSync(file('relief-effective.json'),JSON.stringify(effective));
-const walkIndex=JSON.stringify(packWalkways(walkways));
+const walkIndex=JSON.stringify({...packWalkways(walkways),obstacles:packWalkways(walls)});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
 const patch={parent:manifest.sourceHash,hash:inputHash,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};

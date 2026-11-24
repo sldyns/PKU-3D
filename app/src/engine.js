@@ -1886,9 +1886,10 @@ class Engine{
   const g=this.gl;this.stats.triangles=0;this.meshResources=[];
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
-   const originalGeometry=b.geometry;
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+   const museum=Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry);
+   if(museum)Object.assign(b,museum);else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+   const originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
    const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);
    if(siteFit){this.stats.instances+=siteFit.count-b.count;Object.assign(b,siteFit);}

@@ -66,3 +66,24 @@ test('only the two fixed soil receivers may share vertices across authored UV se
  assert.deepEqual([...draw.v],[1,2,3,0,1,0,0,0]);
  assert.deepEqual([...original.v],[1,2,3,0,1,0,.25,.75]);
 });
+test('two entrance levels can share plan coordinates and the wall test follows the height of the body',()=>{
+ const patch=h=>[0,h,0,2,h,0,0,h,2];
+ const surface=[...patch(.12),...patch(3.1)];
+ surface.obstacles=[...patch(2.86),0,0,1,2,0,1,0,2.4,1,2,0,1,2,2.4,1,0,2.4,1];
+ T.registerDecks(surface);
+ approx(T.walkFloor(.4,.4),3.1);approx(T.walkFloor(.4,.4,false,.38),.12);
+ assert.equal(T.wallHits(.4,.4,.35,1.8,.22),false);
+ assert.equal(T.wallHits(.4,.4,2.80,3.0,.14),true);
+ assert.equal(T.wallHits(.4,.85,.35,1.8,.22),true);
+ assert.equal(T.wallHits(.4,.85,3.4,4.8,.22),false);
+ T.registerDecks([]);assert.equal(T.wallHits(.4,.85,.35,1.8,.22),false);
+});
+test('the dense floor index retains negative-cell boundaries, overlapping heights and slivers',()=>{
+ const faces=[];
+ for(let j=0;j<60;j++){const y=j*.05;faces.push(-3.9999998,y,-3,-1,y,-3,-1,y,-1);}
+ T.registerDecks(faces);
+ approx(T.walkFloor(-2,-2),2.95);approx(T.walkFloor(-2,-2,false,1.01),1);
+ approx(T.walkFloor(-3,-3),2.95);approx(T.walkFloor(-1,-1),2.95);
+ assert.equal(T.walkFloor(-3.9,-1.1),null);
+ T.registerDecks([]);
+});

@@ -28,8 +28,9 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
  if(mat==55.){
   // UVs follow the rebuilt corridor in metres, including its clipped junctions.
-  vec2 b=vUV/vec2(.60,.30),fw=max(fwidth(b),vec2(.0001));
-  b.x+=mod(floor(b.y),2.)*.5;
+  bool museumGrid=vId==57.;
+  vec2 b=vUV/(museumGrid?vec2(.18):vec2(.60,.30)),fw=max(fwidth(b),vec2(.0001));
+  if(!museumGrid)b.x+=mod(floor(b.y),2.)*.5;
   vec2 edge=min(fract(b),1.-fract(b));
   vec2 face=smoothstep(vec2(.003,.007)-fw*.5,vec2(.009,.018)+fw*.5,edge);
   float fade=1.-smoothstep(.30,1.15,max(fw.x,fw.y)),joint=(1.-face.x*face.y)*fade;

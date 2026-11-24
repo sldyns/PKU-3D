@@ -157,3 +157,11 @@ test('two in-flight GPU frames do not stop navigation or accumulate a recovery j
  for(const fence of f.context.engine.frameFences)fence.ready=true;
  f.step(1120);assert.equal(f.renders,3);near(-f.walk.position[1],2.142);
 });
+test('the approached level survives camera switches under a landing and resets on a new entry',()=>{
+ const surface=(x,z,ceiling=Infinity)=>z<-.45&&ceiling>=3.1?3.1:.12;
+ const {walk}=setup(undefined,{surface,stepFloor:(w,p)=>surface(...p,w.supportHeight()+.26)});
+ for(let i=0;i<10;i++)walk.move(1,0,.08);
+ assert.ok(walk.position[1]<-.45);near(walk.camera().eye[1],1.8);
+ walk.resetCamera();near(walk.camera().eye[1],1.8);near(walk.thirdCamera().target[1],1.47);near(walk.footSurface(...walk.position),.12);
+ assert.ok(walk.enterNearby([0,-1]));near(walk.camera().eye[1],4.78);
+});

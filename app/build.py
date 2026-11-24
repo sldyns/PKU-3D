@@ -204,10 +204,12 @@ for file in scripts:
     if file == 'assets/runtime-v46/scene/site-layout.js':
         # The prepared scene already contains the sign mesh. Load outlines on demand
         # only if the source builder reconstructs the campus.
-        letters = 'YY.Science3EastLettering=' + (R / 'data/science3-east-lettering.json').read_text().strip() + ';'
-        name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
-        (destination / name).write_text(letters)
-        builder_data.append({'key': 'Science3EastLettering', 'file': name})
+        for key, file_name in [('Science3EastLettering', 'science3-east-lettering.json'),
+                               ('MuseumInscriptionStrokes', 'museum-inscription-strokes.json')]:
+            letters = 'YY.' + key + '=' + (R / 'data' / file_name).read_text().strip() + ';'
+            name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
+            (destination / name).write_text(letters)
+            builder_data.append({'key': key, 'file': name})
         source = 'YY.SiteFabric.configure(' + (R / 'data/site-survey.json').read_text().strip() + ',' + (R / 'data/facade-finishes.json').read_text().strip() + ',' + (R / 'data/crown-shapes.json').read_text().strip() + ');'
     if file == 'assets/runtime-v46/scene/relief-layout.js':
         # Coplanar footprint recovery is source geometry for the procedural builder.

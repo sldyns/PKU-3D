@@ -1,7 +1,7 @@
 /* One piecewise-planar metre surface for prepared meshes, walking and inspection. */
 (function(Y){'use strict';
-const walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
-let nodes=[],faces=[],limits,epoch=0,groundFaces={},pendingWalkways=null,walkMesh=null;
+const fineWalkBins=new Map(),wallBins=new Map(),walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
+let nodes=[],faces=[],limits,epoch=0,groundFaces={},pendingWalkways=null,walkMesh=null,wallBounds=null;
 function configure(spec,flat={}){
  groundFaces=flat;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
@@ -34,7 +34,7 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach)$)/.test(key);}
 function registerDecks(surfaceMesh){
- walkBins.clear();walkMesh=null;pendingWalkways=surfaceMesh;
+ walkBins.clear();fineWalkBins.clear();wallBins.clear();wallBounds=null;walkMesh=null;pendingWalkways=surfaceMesh;
 }
 function unpackWalkways(input){
  if(Array.isArray(input)){
@@ -63,6 +63,19 @@ function unpackWalkways(input){
  return {p,indices,crossingEnd};
 }
 function indexWalkways(){
+ if(pendingWalkways.obstacles){
+  const {p,indices}=unpackWalkways(pendingWalkways.obstacles);
+  wallBounds=[Infinity,Infinity,-Infinity,-Infinity];
+  for(let i=0;i<indices.length;i+=3){
+   const points=[0,1,2].map(j=>p.subarray(indices[i+j]*3,indices[i+j]*3+3));
+   const xs=points.map(v=>v[0]),zs=points.map(v=>v[2]),ys=points.map(v=>v[1]);
+   // Include the body radius in the index so each move queries one cell.
+   const box=[Math.min(...xs)-.3,Math.min(...zs)-.3,Math.max(...xs)+.3,Math.max(...zs)+.3];
+   const tri={points,box,low:Math.min(...ys),high:Math.max(...ys)};
+   for(const j of [0,1]){wallBounds[j]=Math.min(wallBounds[j],box[j]);wallBounds[j+2]=Math.max(wallBounds[j+2],box[j+2]);}
+   cells(box,key=>{let bin=wallBins.get(key);if(!bin)wallBins.set(key,bin=[]);bin.push(tri);},walkBinSize);
+  }
+ }
  walkMesh=unpackWalkways(pendingWalkways);pendingWalkways=null;
  const {p,indices}=walkMesh;
  for(let i=0;i<indices.length;i+=3){
@@ -72,9 +85,32 @@ function indexWalkways(){
   cells(bounds,key=>{let bin=walkBins.get(key);if(!bin)walkBins.set(key,bin=[]);bin.push(i);},walkBinSize);
  }
 }
-function walkFloor(x,z,crossingOnly=false){
+// Dense rock and stair meshes can put hundreds of triangles in one 4 m cell.
+// Refine only visited dense cells, preserving the original triangle order.
+function floorCandidates(x,z){
+ const ix=Math.floor(x/walkBinSize),iz=Math.floor(z/walkBinSize),key=ix+65536*iz;
+ const coarse=walkBins.get(key);
+ if(!coarse||coarse.length<48)return coarse;
+ let fine=fineWalkBins.get(key);
+ if(!fine){
+  fine=Array.from({length:16},()=>[]);
+  const {p,indices}=walkMesh,ox=ix*walkBinSize,oz=iz*walkBinSize;
+  for(const i of coarse){
+   const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+   // Include the same barycentric tolerance used by walkFloor at child edges.
+   const bx=p[b]-p[a],cx=p[c]-p[a],bz=p[b+2]-p[a+2],cz=p[c+2]-p[a+2];
+   const ex=(Math.abs(bx)+Math.abs(cx))*2e-7+1e-9,ez=(Math.abs(bz)+Math.abs(cz))*2e-7+1e-9;
+   const x0=Math.max(0,Math.floor(Math.min(p[a],p[b],p[c])-ox-ex)),x1=Math.min(3,Math.floor(Math.max(p[a],p[b],p[c])-ox+ex));
+   const z0=Math.max(0,Math.floor(Math.min(p[a+2],p[b+2],p[c+2])-oz-ez)),z1=Math.min(3,Math.floor(Math.max(p[a+2],p[b+2],p[c+2])-oz+ez));
+   for(let v=z0;v<=z1;v++)for(let u=x0;u<=x1;u++)fine[v*4+u].push(i);
+  }
+  fineWalkBins.set(key,fine);
+ }
+ return fine[(Math.floor(z)-iz*walkBinSize)*4+Math.floor(x)-ix*walkBinSize];
+}
+function walkFloor(x,z,crossingOnly=false,ceiling=Infinity){
  if(pendingWalkways)indexWalkways();
- const group=walkBins.get(Math.floor(x/walkBinSize)+65536*Math.floor(z/walkBinSize));
+ const group=floorCandidates(x,z);
  if(!group)return null;
  const {p,indices,crossingEnd}=walkMesh;
  let best=null;
@@ -84,9 +120,49 @@ function walkFloor(x,z,crossingOnly=false){
   const bx=p[b]-p[a],bz=p[b+2]-p[a+2],cx=p[c]-p[a],cz=p[c+2]-p[a+2];
   const det=bx*cz-bz*cx;if(Math.abs(det)<1e-9)continue;
   const dx=x-p[a],dz=z-p[a+2],u=(dx*cz-dz*cx)/det,v=(bx*dz-bz*dx)/det;
-  if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7)best=Math.max(best??-Infinity,p[a+1]+u*(p[b+1]-p[a+1])+v*(p[c+1]-p[a+1]));
+  if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7){
+   const y=p[a+1]+u*(p[b+1]-p[a+1])+v*(p[c+1]-p[a+1]);
+   if(y<=ceiling)best=Math.max(best??-Infinity,y);
+  }
  }
  return best;
+}
+function hasWalkWalls(x,z){
+ if(pendingWalkways)indexWalkways();
+ return wallBounds&&x>=wallBounds[0]&&x<=wallBounds[2]&&z>=wallBounds[1]&&z<=wallBounds[3];
+}
+function clipWall(points,h,above){
+ const out=[];
+ for(let i=0;i<points.length;i++){
+  const a=points[i],b=points[(i+1)%points.length],keep=above?a[1]>=h:a[1]<=h;
+  if(keep)out.push(a);
+  if(keep!==(above?b[1]>=h:b[1]<=h)){
+   const t=(h-a[1])/(b[1]-a[1]);out.push([a[0]+t*(b[0]-a[0]),h,a[2]+t*(b[2]-a[2])]);
+  }
+ }
+ return out;
+}
+// Clip to the body's vertical interval before testing its footprint. A walker
+// can pass underneath a landing while another can stand on the same triangle.
+function wallHits(x,z,low,high,radius){
+ if(!hasWalkWalls(x,z))return false;
+ const group=wallBins.get(Math.floor(x/walkBinSize)+65536*Math.floor(z/walkBinSize));
+ if(!group)return false;
+ for(const tri of group){
+  const b=tri.box;if(tri.high<low||tri.low>high||x<b[0]||x>b[2]||z<b[1]||z>b[3])continue;
+  let poly=tri.points;
+  if(tri.low<low)poly=clipWall(poly,low,true);
+  if(tri.high>high)poly=clipWall(poly,high,false);
+  let positive=false,negative=false;
+  for(let i=0;i<poly.length;i++){
+   const a=poly[i],c=poly[(i+1)%poly.length],dx=c[0]-a[0],dz=c[2]-a[2],px=x-a[0],pz=z-a[2];
+   const t=Math.min(1,Math.max(0,(dx*px+dz*pz)/(dx*dx+dz*dz||1)));
+   if((px-t*dx)**2+(pz-t*dz)**2<=radius*radius)return true;
+   const side=dx*pz-dz*px;positive ||= side>1e-9;negative ||= side< -1e-9;
+  }
+  if(poly.length>=3&&positive!==negative)return true;
+ }
+ return false;
 }
 function isSurface(key){
  return /^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
@@ -143,13 +219,22 @@ function warp(key,g){
   return {v,detailWidth:g.detailWidth||0};
  }
  function write(p,t){
+  if(key==='site-walk-museum-plaza'){
+   const blend=Math.max(0,Math.min(1,(p[7]-9)/6)),pad=objectHeight(57,p[0],p[2]);
+   // Surface normals are reconstructed from the final graded triangles below.
+   out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
+  }
   const ny=p[4],nx=p[3]-t.dx*ny,nz=p[5]-t.dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
   out.push(p[0],p[1]+t.dx*p[0]+t.dz*p[2]+t.constant,p[2],nx*n,ny*n,nz*n,p[6],p[7]);
  }
  function triangle(a,b,c,t){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
-  write(a,t);write(b,t);write(c,t);
+  const start=out.length;write(a,t);write(b,t);write(c,t);
+  if(key==='site-walk-museum-plaza'){
+   const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
+   for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
+  }
  }
  for(let i=0;i<src.length;i+=24){
   const poly=[0,8,16].map(j=>Array.from(src.slice(i+j,i+j+8))),[a,b,c]=poly;
@@ -187,7 +272,7 @@ function place(key,data,spatial,geom,changedMesh){
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));
 }
-Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,registerDecks,isSurface,metricGround,groundDrawMesh,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,groundDrawMesh,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

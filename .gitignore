@@ -242,3 +242,5 @@ node_modules/
 !/app/tools/bake-instance-columns.cjs
 !/app/data/science3-east-lettering.json
 !/app/tools/bake-entrance-lettering.py
+
+!/app/data/museum-inscription-strokes.json

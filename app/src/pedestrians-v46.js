@@ -58,15 +58,15 @@ class Walkers{
      // slows each person smoothly at either turnaround independently.
      this.progress[i]+=dt;}}
   }
-  const playerKey=showPlayer?[...walker.position,walker.yaw,walker.travel,walker.moving].join(','):'';
+  const playerKey=showPlayer?[...walker.position,walker.yaw,walker.travel,walker.moving,walker.supportPoint===walker.position?walker.supportY:null].join(','):'';
   const moving=this.animate&&dt>0&&mask!==0;if(showPlayer)mask|=1<<this.routes.length;if(mask===this.mask&&!moving&&this.version&&playerKey===this.playerKey)return;this.playerKey=playerKey;this.mask=mask;for(const m of this.meshes.values())m.count=0;
   for(let ri=0;ri<this.routes.length;ri++){for(const m of this.meshes.values()){m.ranges[ri].start=m.count;m.ranges[ri].count=0;}if(mask&(1<<ri))for(const p of this.people)if(p.ri===ri)this.pose(p,this.distance(this.routes[ri],this.progress[ri],p.offset));for(const m of this.meshes.values())m.ranges[ri].count=m.count-m.ranges[ri].start;}
   const ri=this.routes.length;for(const m of this.meshes.values()){m.ranges[ri].start=m.count;m.ranges[ri].count=0;}
   if(showPlayer){
-   const [x,z]=walker.position,ux=Math.sin(walker.yaw),uz=-Math.cos(walker.yaw),d=100+mod(walker.travel,STRIDE),y=walker.surface?walker.surface(x,z):(walker.ground(x,z)||0)+.12;
+   const [x,z]=walker.position,ux=Math.sin(walker.yaw),uz=-Math.cos(walker.yaw),d=100+mod(walker.travel,STRIDE),y=walker.supportHeight?.()??(walker.surface?walker.surface(x,z):(walker.ground(x,z)||0)+.12);
    // A local straight frame lets the existing articulated body follow the player,
    // independently of NPC visibility, route clocks and the animation preference.
-   this.player.playerRoute={a:[x-ux*d,z-uz*d],b:[x+ux*10,z+uz*10],ux,uz,y,floor:walker.surface?(xx,zz)=>walker.surface(xx,zz):undefined,length:1000000,perimeter:2000000,radius:0,clip:[[1,0,10-x],[-1,0,10+x],[0,1,10-z],[0,-1,10+z]]};
+   this.player.playerRoute={a:[x-ux*d,z-uz*d],b:[x+ux*10,z+uz*10],ux,uz,y,floor:walker.surface?(xx,zz)=>walker.footSurface?.(xx,zz)??walker.surface(xx,zz):undefined,length:1000000,perimeter:2000000,radius:0,clip:[[1,0,10-x],[-1,0,10+x],[0,1,10-z],[0,-1,10+z]]};
    this.player.idle=!walker.moving;this.pose(this.player,d);
    for(const m of this.meshes.values())m.ranges[ri].count=m.count-m.ranges[ri].start;
   }

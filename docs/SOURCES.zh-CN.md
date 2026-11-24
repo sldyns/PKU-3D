@@ -58,3 +58,15 @@
 ### 湖心岛临水步道两侧
 
 11 月 16 日的步行照片从两个方向记录了临水步道。靠岛内一侧可见露出坡面的叠石和向路上伸展的落叶树冠，靠水一侧有低木与禾草，路肩可见枯叶。模型沿这段步道拟合高低两侧的植被、岩面与林下土层，保留地图中的步道与石舫登船口。用附近原有的代表树拟合树冠。具体树根、倾角、岩层断面、林下树种及密度均为近似。[现场照片第 20 至 25 项](https://www.meipian.cn/5r2oek9x)
+
+## 校史馆入口与荷花池畔广场
+
+北大 2026 年 10 月 21 日参观活动的照片可以辨认出七个立体馆名字、右侧小字落款、深绿色上亮玻璃和金属收边。校史馆介绍记载馆名由江泽民题写，馆舍有地上一层、地下两层。模型沿用现有门廊，依据近照拟合字形与字距。室外平台高差、踏步高度和进深均为估计值。[北大新闻网活动照片](https://pkunews.pku.edu.cn/info/7921/3316181.htm) · [校史馆简介与外观照片](https://www.xsg.pku.edu.cn/about.html)
+
+11 月 16 日的地面照片拍到了浅色小方砖、倾斜的石栏墙和柱廊前修剪成团的低木。校史馆位置的影像元数据记录了 2026 年 1 月 11 日的 WorldView-2 影像，原始分辨率 0.5 米，报告的水平精度为 8.47 米。影像上可以辨认浅色铺地和沿荷花池斜行的步道。模型按可辨的铺地边界接到原有入口平台，靠池一端顺应地形。树种、单株位置、砖块尺寸和台阶附近阴影遮挡处的轮廓仍为拟合。[现场照片第 86 项](https://www.meipian.cn/5r2oek9x) · [Esri 世界影像](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [馆址影像元数据](https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/10/query?geometry=116.30007590158708%2C39.99198699987852&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json)
+
+## 其他楼宇的实景资料
+
+法学院题为“陈明楼秋色”的照片拍到了玻璃转角和挑出的檐口。教育基金会的黄廷方楼照片能辨认中英文楼名、砖墙和屋檐，两张照片均未标注拍摄日期。家园食堂 2020 年 11 月开业报道标注了落成时的外景，可以辨认主楼体量和入口。[法学院风景图集](https://www.law.pku.edu.cn/xygk/xyfj/index.htm) · [教育基金会黄廷方楼资料](https://www.pkuef.org/old/info/1025/6206.htm) · [家园食堂开业与建筑外景](https://news.pku.edu.cn/info/2861/60671.htm)
+
+基建工程部 2026 年 7 月 30 日报道勺园 5 甲楼和 5 号楼完成交付，文内拼图展示了室内装修。暑期工程总结还记录了燕南园 65 号修缮验收。这三处修缮后的外立面仍缺带日期的现场照片。[勺园竣工记录](https://jjgcb.pku.edu.cn/gcdt/a2028f5edae04662b7eaa0ef0c9c0bf1.htm) · [暑期工程总结](https://jjgcb.pku.edu.cn/sylm/bmdt/cedb1c4e979d4d06a59820c7b27075bc.htm)

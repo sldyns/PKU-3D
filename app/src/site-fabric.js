@@ -676,6 +676,114 @@ function emitScienceEntrance(engine){
  engine.add('site-science3-emblem-rim',rim,position,'#d5d2c8',[9,8,0,0]);
 }
 
+// Raised title and smaller dedication on the October 2026 glazed entrance.
+// Each measured stroke follows the photographed stroke axis with a fitted width.
+function museumLettering(){
+ const glyphs=Y.MuseumInscriptionStrokes;
+ if(!glyphs)throw Error('Museum inscription source is unavailable');
+ const g=new G.Geometry(),scale=7.27/1344;
+ for(const [left,strokes] of glyphs)for(const path of strokes){
+  const sections=path.map(([x,y,width],i)=>{
+   const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+   const u=(540+left+x/1.78-1076)*scale,h=(253-183-y/1.78)*scale;
+   const radius=width*scale/3.56,nx=dy/len*radius,ny=dx/len*radius;
+   return [[u-nx,h-ny,.036],[u-nx*.60,h-ny*.60,.048],[u+nx*.45,h+ny*.45,.051],[u+nx,h+ny,.035]];
+  });
+  for(let i=1;i<sections.length;i++)for(let j=0;j<3;j++){
+   const a=sections[i-1],b=sections[i];g.quad(a[j],b[j],b[j+1],a[j+1]);
+  }
+ }
+ return {v:new Float32Array(g.v)};
+}
+function fitMuseum(key,source,geometry){
+ if(!['history240-shell-history240-upper-plane','history240-shell-history240-upper-box','history240-shell-waterside-planted-grade'].includes(key))return null;
+ const data=new Float32Array(source);let shape=geometry;
+ if(key.endsWith('upper-plane')){
+  if(data.length!==28||data[21]!==57||data[20]!==8)throw Error('Review museum title face');
+  shape=museumLettering();
+  for(const j of [0,4]){const scale=Math.hypot(data[j],data[j+1],data[j+2]);for(let k=0;k<3;k++)data[j+k]/=scale;}
+  data.set(M.color('#d8b06b'),16);data[20]=29;data.set([0,0,1,1],24);
+ }else if(key.endsWith('upper-box')){
+  let matched=0;
+  for(let i=0;i<data.length;i+=28){
+   const width=Math.hypot(data[i],data[i+2]);
+   if(data[i+21]===57&&data[i+20]===5&&Math.abs(width-7.27)<.001)data.set(M.color('#426e59'),i+16);
+   if(data[i+21]!==57||data[i+20]!==9||Math.abs(width-7)>.001)continue;
+   // The broad reflective transom is continuous behind the characters. Put its
+   // green backing behind the existing outer glass, between the original jambs.
+   const depth=Math.hypot(data[i+8],data[i+10]);for(let k=0;k<3;k++)data[i+12+k]-=.16*data[i+8+k]/depth;
+   for(let k=0;k<3;k++){data[i+k]*=7.24/7;data[i+4+k]*=1.21/.8;}
+   data.set(M.color('#386c5c'),i+16);matched++;
+  }
+  if(matched!==1)throw Error('Review museum transom');
+ }else{
+  if(data.length!==28||data[20]!==3||data[21]!==57)throw Error('Review museum planted bank');
+  data.set(M.color('#88976a'),16);data[20]=0;
+ }
+ return {geometry:shape,data,spatial:Y.Visibility.prepare(data,shape),count:data.length/28};
+}
+
+function emitMuseumGarden(engine){
+ const f=Y.CAMPUS?.features?.find(f=>f.properties.pickId===57);
+ if(!f||!Y.ArchitectureAdapter)return;
+ const fr=Y.ArchitectureAdapter.frame(f.geometry,0),c=Math.cos(fr.r),s=Math.sin(fr.r);
+ const matrix=(u,y,v,size,yaw=0)=>{
+  const x=-fr.w/2+.35-v,z=-13.2+u;
+  return M.transform([fr.centre[0]+x*c+z*s,y,fr.centre[1]-x*s+z*c],size,fr.r-Math.PI/2+yaw);
+ };
+ // The pale forecourt can be traced between the entrance apron, the western
+ // planting and the diagonal pond path. Its grid is clearest in the November walk.
+ const plaza=[[-10.2,8.15],[4.1,8.15],[7.5,9.7],[9.4,8.9],[12.0,10.5],[14.2,12.4],[15.4,16.7],
+  [14.4,21.0],[10.0,25.0],[4.0,29.5],[-.6,33],[-5.5,33],[-8.2,30.4],[-7.8,21.2],[-8.7,16.6],[-8.2,13.1],[-9.4,11.2]];
+ const paving=new G.Geometry();
+ // Cut at the two ends of the height transition before the campus TIN clips the
+ // slab. The near seam meets the existing level platform, the outer area drains with the terrain.
+ const clip=(poly,v,above)=>{
+  const out=[];
+  for(let j=0;j<poly.length;j++){
+   const a=poly[j],b=poly[(j+1)%poly.length],inside=above?a[1]>=v:a[1]<=v;
+   if(inside)out.push(a);
+   if(inside!==(above?b[1]>=v:b[1]<=v))out.push([a[0]+(v-a[1])/(b[1]-a[1])*(b[0]-a[0]),v]);
+  }return out;
+ };
+ for(const tri of Y.Footprints.capTriangles([[...plaza,plaza[0]]]))for(const [lo,hi] of [[8.14,9],[9,12],[12,15],[15,34]]){
+  const part=clip(clip(tri,lo,true),hi,false);
+  for(let j=1;j+1<part.length;j++){
+   const uv=[part[0],part[j],part[j+1]],pts=uv.map(([u,v])=>{const m=matrix(u,0,v,[1,1,1]);return [m[12],.12,m[14]];});
+   if(M.cross(M.sub(pts[1],pts[0]),M.sub(pts[2],pts[0]))[1]<0){pts.reverse();uv.reverse();}
+   paving.tri(...pts,uv);
+  }
+ }
+ engine.add('site-walk-museum-plaza',paving,M.identity(),'#bfb9a8',[55,57,0,0]);
+ // Dark interior between small overlapping sprays preserves the irregular
+ // evergreen silhouette seen beyond the pale stone parapet in the November walk.
+ const core=new G.Geometry(),tips=new G.Geometry(),r=M.rng(571126);
+ const rings=7,sides=20,point=(i,j)=>{
+  const a=j/sides*Math.PI*2,t=i/rings*Math.PI*.56,noise=.035*Math.cos(7*a+t*5)+.035*Math.sin(5*a-t*7);
+  return [(1+noise)*Math.sin(t)*Math.cos(a),.23+.82*Math.cos(t),(1+noise)*Math.sin(t)*Math.sin(a)];
+ };
+ for(let i=1;i<=rings;i++)for(let j=0;j<sides;j++){
+  const a=point(i-1,j),b=point(i-1,j+1),d=point(i,j),k=point(i,j+1);
+  if(i===1)core.tri(a,k,d);else core.quad(a,b,k,d);
+ }
+ for(let i=0;i<194;i++){
+  const t=Math.acos(1-r()*1.14),a=2.399963*i,rad=[Math.sin(t)*Math.cos(a),Math.cos(t),Math.sin(t)*Math.sin(a)];
+  const p=[rad[0]*.98,.23+rad[1]*.82,rad[2]*.98],across=[-Math.sin(a),0,Math.cos(a)],tip=M.add(p,M.mul(rad,.09+r()*.08));
+  for(const k of [-1,0,1]){
+   const end=M.add(tip,M.mul(across,k*(.06+r()*.04))),mid=M.add(M.mul(M.add(p,end),.5),[0,.023,0]),width=M.mul(across,.025+r()*.015);
+   tips.tri(p,M.add(mid,width),end);tips.tri(p,end,M.sub(mid,width));
+  }
+ }
+ const beds=[[19.0,2.24,.79,1.02],[21.6,2.30,1.02,1.23],[24.55,2.33,1.18,1.35],[27.7,2.28,1.13,1.22],[30.4,2.22,1.02,1.15],
+  [20.4,.81,.80,1.51],[23.0,.84,.96,1.68],[25.35,.84,.91,1.53],[29.1,.76,1.0,1.46]];
+ for(const [u,v,radius,h] of beds){
+  const blend=Math.min(1,Math.max(0,(u-17.7)/1.5)),y=.12+(2.15-.5*(v-.043)/3.21-.12)*blend;
+  const m=matrix(u,y-.09,v,[radius,h,radius*(.80+.16*r())],r()*Math.PI);
+  engine.add('site-museum-evergreen-core',core,m,'#465a35',[38,57,0,0]);
+  engine.add('site-museum-evergreen-sprays',tips,m,'#5c7144',[38,57,0,0]);
+ }
+}
+
 function emit(engine,trees,fences){
  if(!data)return;
  emitLakeHeritage(engine);
@@ -683,6 +791,7 @@ function emit(engine,trees,fences){
  emitIslandPath(engine);
  emitIslandBough(engine,trees.find(t=>t.id===islandBankTree.id));
  emitScienceEntrance(engine);
+ emitMuseumGarden(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
   const surface=new G.Geometry();
@@ -722,7 +831,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback};
+Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
