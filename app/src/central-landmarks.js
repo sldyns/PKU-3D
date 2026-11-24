@@ -1,6 +1,8 @@
 /* Street-level details of New Sun and the Centennial Hall. Measurements that
  * are absent from the photographs are proportional fits in the existing frames. */
-YY.NewSunTablet={u:61.22,v:56.64,width:4.12,height:4.12*300/652,bottom:.29};
+// The photographed brick pier is just to the left of the inscription
+// centre as seen from the street. Its exact position along the wing is fitted.
+YY.NewSunTablet={u:61.22,v:58.61,width:4.12,height:4.12*300/652,bottom:.29};
 YY.NewSunBridge={front:61.01,back:58.64,centre:28.713,width:12.5,going:.65,floor:.20,rise:.285,
  topAt(u){return this.floor+this.rise*(1+Math.min(3,Math.max(0,Math.floor((this.front-u)/this.going))));},
  inFlight(x,z){
@@ -131,7 +133,7 @@ function emitMainBridge(engine){
    }
   }
  }
- for(const [key,g,c] of [['treads',tread,'#a9a69b'],['risers',riser,'#736e64'],['joints',joints,'#79766d'],['sides',ends,'#969489']])
+ for(const [key,g,c] of [['treads',tread,'#a9a69b'],['risers',riser,'#484541'],['joints',joints,'#3d3935'],['sides',ends,'#969489']])
   engine.add('new-sun-main-'+key,g,frame,c,[24,195,0,0]);
 }
 
@@ -643,6 +645,41 @@ function emitHallFascia(engine,frame){
   engine.add('centennial-fascia-'+key,g,frame,c,[mat,45,0,0]);
 }
 
+// Register the stone courses to the octagonal opening in the frontal winter
+// photograph. Thin bonding courses interrupt the taller blocks on both sides.
+function towerCourses(front,aspect){
+ const beds=[14.0,14.86,15.17,16.02,16.63,17.30,18.21,18.52,19.25,19.98,20.28,
+  21.38,21.68,22.47,23.33,24.24,24.48,25.34,25.64,26.49,27.29];
+ const width=1.19*aspect,mesh=new G.Geometry();
+ function clip(points,y,above){
+  const out=[];
+  for(let k=0;k<points.length;k++){
+   const a=points[k],b=points[(k+1)%points.length],da=a[1]-y,db=b[1]-y;
+   if(above?da>=0:da<=0)out.push(a);
+   if(da*db<0)out.push([a[0]+(b[0]-a[0])*da/(da-db),y,a[2]]);
+  }
+  return out;
+ }
+ for(let i=0;i<front.v.length;i+=24){
+  const face=[0,8,16].map(k=>front.v.slice(i+k,i+k+3));
+  const low=Math.min(...face.map(q=>q[1])),high=Math.max(...face.map(q=>q[1]));
+  for(let row=0;row<beds.length-1;row++){
+   const bottom=beds[row],top=beds[row+1];
+   if(top<=low||bottom>=high)continue;
+   const poly=clip(clip(face,bottom,true),top,false);
+   // The existing filtered stone finish uses a 0.60 × 0.30 UV cell
+   // and shifts every other course by half a block.
+   const uv=q=>[.60*q[0]/width,.30*(row+(q[1]-bottom)/(top-bottom))];
+   for(let j=1;j+1<poly.length;j++){
+    const a=poly[0],b=poly[j],c=poly[j+1];
+    const area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    if(Math.abs(area)>1e-9)mesh.tri(a,b,c,[uv(a),uv(b),uv(c)]);
+   }
+  }
+ }
+ return mesh;
+}
+
 // The fitted colonnade supplies the same transform in both scene paths.
 function emitHall(engine,root){
  if(!root||root.length<16)throw Error('Missing Centennial Hall front registration');
@@ -675,16 +712,24 @@ function emitHall(engine,root){
  }
  // The tower photograph shows three recessed vertical slots on either side
  // of the octagonal window. Stone returns give them depth in oblique light.
+ const flankFaces=new G.Geometry(),blockReturns=new G.Geometry();
+ function block(x,y,w,h){
+  const z=14.82,d=.44,v=cube.v;
+  for(let i=0;i<v.length;i+=8){
+   const face=v[i+5]>.99?flankFaces:blockReturns;
+   face.v.push(x+w*v[i],y+h*v[i+1],z+d*v[i+2],...v.slice(i+3,i+8));
+  }
+ }
  for(const side of [-1,1]){
   const outer=[5.45,18.7],axes=[7,12,17],half=.44,lo=14.38,hi=26.27;
   let left=outer[0];
   for(const x of axes){
-   box('centennial-tower-stone',side*(left+x-half)/2,(lo+hi)/2,14.82,x-half-left,hi-lo,.44,'#dfd8c8',14);
+   block(side*(left+x-half)/2,(lo+hi)/2,x-half-left,hi-lo);
    box('centennial-tower-recess',side*x,(lo+hi)/2,14.55,2*half,hi-lo,.05,'#847c70',24);
    left=x+half;
   }
-  box('centennial-tower-stone',side*(left+outer[1])/2,(lo+hi)/2,14.82,outer[1]-left,hi-lo,.44,'#dfd8c8',14);
-  for(const [y,h] of [[hi+.27,.54],[lo-.18,.36]])box('centennial-tower-stone',side*(outer[0]+outer[1])/2,y,14.82,outer[1]-outer[0],h,.44,'#dfd8c8',14);
+  block(side*(left+outer[1])/2,(lo+hi)/2,outer[1]-left,hi-lo);
+  for(const [y,h] of [[hi+.27,.54],[lo-.18,.36]])block(side*(outer[0]+outer[1])/2,y,outer[1]-outer[0],h);
  }
  // Continue the stone facing between the flutes. The octagonal glass and
  // its perimeter sash already use a regular octagon in world metres; the
@@ -707,7 +752,9 @@ function emitHall(engine,root){
  for(const [a,b] of [[rim,arris],[arris,lip],[lip,inner]])for(let i=0;i<8;i++){
   const j=(i+1)%8;windowReveal.quad(a[i],a[j],b[j],b[i]);
  }
- add('centennial-tower-window-stone',towerFace,frame,'#dfd8c8',14);
+ add('centennial-tower-block-returns',blockReturns,frame,'#d3c8b6',21);
+ add('centennial-tower-stone',towerCourses(flankFaces,aspect),frame,'#d7cbb9',60);
+ add('centennial-tower-window-stone',towerCourses(towerFace,aspect),frame,'#d7cbb9',60);
  add('centennial-tower-window-reveal',windowReveal,frame,'#c3b8a7',24);
  const centreLight=new G.Geometry(),hw=towerLightHalf*aspect;
  centreLight.quad([-hw,cy-towerLightHalf,14.58],[hw,cy-towerLightHalf,14.58],

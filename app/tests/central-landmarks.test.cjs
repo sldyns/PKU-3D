@@ -185,6 +185,33 @@ test('eight lights sit behind two rows of masonry and show a different reveal at
   assert.equal(blocked(36.09,rearSight(side*16.45)),true);
  }
 });
+test('the tower stone courses line up across the centre panel and the fluted frontage',()=>{
+ const fields=['centennial-tower-window-stone','centennial-tower-stone'].map(k=>rows.get(k)[0]);
+ const joints=[];
+ for(const {g,meta} of fields){
+  assert.equal(meta[0],60);
+  const edge=new Map();
+  for(let i=0;i<g.v.length;i+=8){
+   const [x,y,,nx,ny,nz,u,v]=g.v.slice(i,i+8);
+   assert.ok(nz>.999&&Math.abs(nx)+Math.abs(ny)<1e-6);
+   if(Math.abs(x-5.45)<1e-5)edge.set(y.toFixed(3),[u,v]);
+  }
+  joints.push(edge);
+ }
+ for(const y of ['20.280','21.380','21.680','22.470','23.330']){
+  const a=joints[0].get(y),b=joints[1].get(y);assert.ok(a&&b);
+  assert.ok(a.every((x,i)=>Math.abs(x-b[i])<1e-6));
+ }
+ assert.ok(Math.abs(joints[0].get('21.680')[1]-joints[0].get('21.380')[1]-.30)<1e-6);
+ const v=fields[0].g.v,frame=fields[0].m;
+ const aspect=Math.hypot(frame[4],frame[5],frame[6])/Math.hypot(frame[0],frame[1],frame[2]);
+ let area=0;
+ for(let i=0;i<v.length;i+=24){
+  area+=((v[i+8]-v[i])*(v[i+17]-v[i+1])-(v[i+16]-v[i])*(v[i+9]-v[i+1]))*.5;
+ }
+ const opening=4*2.67**2*Math.sin(Math.PI/4)*aspect;
+ assert.ok(Math.abs(area-(10.90*(26.81-14.20)-opening))<1e-5,'the dressed centre panel tiles the wall once and leaves the octagon open');
+});
 test('the Centennial tower has an open octagonal stone surround in front of the sash',()=>{
  const front=rows.get('centennial-tower-window-stone')[0].g.v,bevel=rows.get('centennial-tower-window-reveal')[0].g.v;
  const covers=(x,y)=>{

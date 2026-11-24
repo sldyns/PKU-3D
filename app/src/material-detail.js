@@ -26,15 +26,19 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
  }
 }
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
- if(mat==55.){
-  // UVs follow the rebuilt corridor in metres, including its clipped junctions.
-  bool museumGrid=vId==57.;
+ if(mat==55.||mat==60.){
+  // Paving uses metric UVs; the tower stone maps one UV row to each
+  // photographed course, including the thin bonding rows.
+  bool museumGrid=vId==57.,ashlar=mat==60.;
   vec2 b=vUV/(museumGrid?vec2(.18):vec2(.60,.30)),fw=max(fwidth(b),vec2(.0001));
   if(!museumGrid)b.x+=mod(floor(b.y),2.)*.5;
   vec2 edge=min(fract(b),1.-fract(b));
-  vec2 face=smoothstep(vec2(.003,.007)-fw*.5,vec2(.009,.018)+fw*.5,edge);
+  vec2 inner=ashlar?vec2(.018,.029):vec2(.003,.007);
+  vec2 outer=ashlar?vec2(.046,.075):vec2(.009,.018);
+  vec2 face=smoothstep(inner-fw*.5,outer+fw*.5,edge);
   float fade=1.-smoothstep(.30,1.15,max(fw.x,fw.y)),joint=(1.-face.x*face.y)*fade;
-  base*=1.-.24*joint+.052*(hash(floor(b))-.5)*fade;
+  base*=1.-(ashlar?.29:.24)*joint+.052*(hash(floor(b))-.5)*fade;
+  if(ashlar)base*=1.+.065*(filteredNoise(st*16.)-.5)*fade;
   rough=.88+.09*joint;
   if(dist<60.)n=bump(n,-.0032*joint);
  }
