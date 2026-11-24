@@ -31,3 +31,23 @@ test('unpaged uint32 and uint16 nonzero range offsets and nonindexed draws keep 
   assert.deepEqual(trace,[{count:12,type:'UNSIGNED_INT',offset:0,instances:2},{count:6,type:'UNSIGNED_INT',offset:20,instances:2},{count:9,type:'UNSIGNED_SHORT',offset:6,instances:2},{first:6,count:3,instances:2}]);
  }
 });
+
+test('contiguous graded surfaces preserve vertex and instance bytes in all passes and exclude LOD aliases',()=>{
+ const source=fixtures[0].slice(0,2);
+ const names=manifest=>{
+  Y.SCENE_PACKAGE46=manifest;
+  manifest.buckets.forEach((bucket,i)=>{bucket.key='route-relief-fixture-'+i;});
+ };
+ Y.CampusTerrain={isSurface:key=>key.startsWith('route-relief-fixture-')};
+ try{
+  const s=setup(source,names);
+  assert.equal(s.e.pages208.length,1);
+  for(const i of [1,0])if(source[i].indices)s.e.preparedIndices(i,s.ix(i));
+  for(const i of [1,0])s.e.preparedVertices(i,s.vv(i));
+  for(const pass of [0,1,2,3])draw(s,[0,1],pass);
+  for(const change of [m=>{m.buckets[0].lods=[1];},m=>{m.meshes[1].buffer.offset+=32;},m=>{m.buckets[1].key='building';}]){
+   const skipped=setup(source,m=>{names(m);change(m);});
+   assert.equal(skipped.e.pages208.length,0);
+  }
+ }finally{delete Y.CampusTerrain;delete Y.SCENE_PACKAGE46;}
+});
