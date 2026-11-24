@@ -45,6 +45,7 @@ function world(x,z){
 (function(Y){'use strict';
 const M=Y.M,G=Y.Geo,plaque=Y.NewSunTablet;
 const hallKey='hall45-band151-stone';
+const towerLightHalf=1.2;
 const close=(a,b)=>Math.abs(a-b)<.006;
 function sunMatrix(u,y,v,scale=[1,1,1],yaw=0){
  const model=Y.StudentCenterSouth46,p=model.world([u,v]),axis=model.world([u+1,v]);
@@ -134,15 +135,23 @@ function emitMainBridge(engine){
   engine.add('new-sun-main-'+key,g,frame,c,[24,195,0,0]);
 }
 
-// A central opening spans the width of the bridge axis. Preserve the other
-// eight bays when replacing the two old, nearly flush sheets of blue glass.
+const sideBays=[5.65,9.25,12.85,16.45];
+const arcadeFront=41.69,arcadeRear=36.09;
+// From the bridge the outer lights disappear behind the rear brick piers.
+// Move the original panes and their timber sashes together to that wall.
 function fitSunEntrance(key,source,geometry){
  const rows=new Float32Array(source.length),model=Y.StudentCenterSouth46;
+ const front=model.world([arcadeFront-.95,0]),rear=model.world([arcadeRear,0]);
  let n=0,removed=0;
  for(let i=0;i<source.length;i+=28){
-  const [u,v]=model.local([source[i+12],source[i+14]]);
-  if(source[i+21]===195&&u>40.5&&u<41&&Math.abs(v-28.713)<3.29){removed++;continue;}
-  rows.set(source.subarray(i,i+28),n);n+=28;
+  const [u,v]=model.local([source[i+12],source[i+14]]),offset=Math.abs(v-28.713);
+  const entrance=source[i+21]===195&&u>40.5&&u<41;
+  if(entrance&&offset<3.29){removed++;continue;}
+  rows.set(source.subarray(i,i+28),n);
+  if(entrance&&sideBays.some(s=>Math.abs(s-offset)<1.02)){
+   rows[n+12]+=rear[0]-front[0];rows[n+14]+=rear[1]-front[1];
+  }
+  n+=28;
  }
  if(removed!==10)throw Error('Review the central New Sun glazing in '+key+' ('+removed+')');
  const data=rows.subarray(0,n);return {data,geometry,count:n/28,spatial:Y.Visibility.prepare(data,geometry)};
@@ -200,9 +209,30 @@ function emitSunEntrance(engine){
  }
  for(const s of [-inner/3,inner/3])box('lower-frame',40.95,(lowerHead+doorTop)/2,s,.094,lowerHead-doorTop+.02,.065);
  for(const y of [doorTop,lowerHead])box('lower-frame',40.955,y,0,.119,.095,inner*2+.08);
+ // The two photographs resolve four bays on each side. A shallow front
+ // reveal, an open gallery and a second row of brick piers produce the
+ // changing overlap across the facade without painting shadows onto it.
+ const light=.975,frontHalf=.92,pierBottom=1.85,pierHead=10.20;
+ for(const side of [-1,1]){
+  let start=3.36;
+  function pier(end){
+   box('bay-brick',arcadeRear-.22,(pierHead+pierBottom)/2,side*(start+end)/2,
+    .46,pierHead-pierBottom,end-start);
+  }
+  for(const s of sideBays){
+   pier(s-light);start=s+light;
+   for(const edge of [-1,1])box('bay-brick',arcadeFront-.59,6.15,side*s+edge*(1+frontHalf)/2,
+    1.18,8.10,1-frontHalf);
+   box('gallery-stone',arcadeFront-.66,10.22,side*s,1.32,.07,2*frontHalf);
+   box('gallery-stone',arcadeRear+.08,9.85,side*s,.72,.76,2*light);
+   box('gallery-stone',arcadeRear-.11,5.715,side*s,.36,1.23,2*light);
+   box('gallery-stone',arcadeRear-.10,1.92,side*s,.37,.14,2*light);
+  }
+  pier(20.81);
+ }
  const finish={jamb:['#858078',18],plaster:['#d2c6b4',24],seam:['#91897d',24],
   'upper-sash':['#56463d',6],'interior-stone':['#b9b3a2',24],'rear-glass':['#95a39c',28],'rear-frame':['#7b7b6e',29],
-  'lower-glass':['#494b43',28],'lower-frame':['#744934',6]};
+  'lower-glass':['#494b43',28],'lower-frame':['#744934',6],'bay-brick':['#877f73',18],'gallery-stone':['#c7bfb1',24]};
  for(const [k,g] of Object.entries(geometry))engine.add('new-sun-portal-'+k,g,frame,finish[k][0],[finish[k][1],195,0,0]);
 }
 
@@ -216,14 +246,8 @@ function emitStudent(engine){
  add('new-sun-stele-stone',stone,sunMatrix(u+.17,mid,v,[.30,height,width]),'#b7afa8',21);
  add('new-sun-stele-stone',stone,sunMatrix(u+.18,.205,v,[.48,.17,width+.26]),'#a39a90',21);
  add('new-sun-stele-inscription',inkGeometry(Y.NewSunInscription),sunMatrix(u+.323,mid,v,[1,1,1],Math.PI/2),'#963138',38);
- // The eight side bays retain their original recessed glass. These bars
- // run between their existing jambs. The central window has its own sash.
- const centre=28.713;
- for(const offset of [-5.65,5.65,-9.25,9.25,-12.85,12.85,-16.45,16.45]){
-  for(const y of [6.97,8.53]){
-   box('new-sun-transoms',40.759,y,centre+offset,.085,.078,1.84,'#594a40',6);
-  }
- }
+ for(const s of sideBays)for(const side of [-1,1])for(const y of [6.97,8.53])
+  box('new-sun-transoms',arcadeRear+.019,y,28.713+side*s,.085,.078,1.84,'#594a40',6);
  // Each nosing returns over the riser, leaving the full established tread
  // elevation and both 2.30 m passages available to the walking controller.
  const spec=Y.StudentCenter195SideStairs,g=new G.Geometry();
@@ -656,12 +680,39 @@ function emitHall(engine,root){
   let left=outer[0];
   for(const x of axes){
    box('centennial-tower-stone',side*(left+x-half)/2,(lo+hi)/2,14.82,x-half-left,hi-lo,.44,'#dfd8c8',14);
-   box('centennial-tower-recess',side*x,(lo+hi)/2,14.80,2*half,hi-lo,.05,'#b4a998',14);
+   box('centennial-tower-recess',side*x,(lo+hi)/2,14.55,2*half,hi-lo,.05,'#847c70',24);
    left=x+half;
   }
   box('centennial-tower-stone',side*(left+outer[1])/2,(lo+hi)/2,14.82,outer[1]-left,hi-lo,.44,'#dfd8c8',14);
   for(const [y,h] of [[hi+.27,.54],[lo-.18,.36]])box('centennial-tower-stone',side*(outer[0]+outer[1])/2,y,14.82,outer[1]-outer[0],h,.44,'#dfd8c8',14);
  }
+ // Continue the stone facing between the flutes. The octagonal glass and
+ // its perimeter sash already use a regular octagon in world metres; the
+ // source footprint compresses only this facade's horizontal model axis.
+ const towerFace=new G.Geometry(),windowReveal=new G.Geometry(),cy=22.2,depth=15.04;
+ const aspect=Math.hypot(frame[4],frame[5],frame[6])/Math.hypot(frame[0],frame[1],frame[2]);
+ const windowRing=(radius,z)=>Array.from({length:8},(_,i)=>{
+  const angle=(i+.5)*Math.PI/4;
+  return [aspect*radius*Math.sin(angle),cy-radius*Math.cos(angle),z];
+ });
+ const rim=windowRing(2.67,depth),arris=windowRing(2.58,depth+.065),lip=windowRing(2.49,depth+.016),inner=windowRing(2.45,14.625);
+ const ex=rim[1][0],ey=cy-rim[0][1];
+ const rect=(a,b,c,d)=>towerFace.quad([a,b,depth],[c,b,depth],[c,d,depth],[a,d,depth],[0,0,1]);
+ rect(-5.45,14.20,-ex,26.81);rect(ex,14.20,5.45,26.81);
+ rect(-ex,14.20,ex,cy-ey);rect(-ex,cy+ey,ex,26.81);
+ for(const i of [0,2,4,6]){
+  const a=rim[i],b=rim[(i+1)%8];
+  towerFace.tri(a,[Math.sign(a[0])*ex,cy+Math.sign(a[1]-cy)*ey,depth],b);
+ }
+ for(const [a,b] of [[rim,arris],[arris,lip],[lip,inner]])for(let i=0;i<8;i++){
+  const j=(i+1)%8;windowReveal.quad(a[i],a[j],b[j],b[i]);
+ }
+ add('centennial-tower-window-stone',towerFace,frame,'#dfd8c8',14);
+ add('centennial-tower-window-reveal',windowReveal,frame,'#c3b8a7',24);
+ const centreLight=new G.Geometry(),hw=towerLightHalf*aspect;
+ centreLight.quad([-hw,cy-towerLightHalf,14.58],[hw,cy-towerLightHalf,14.58],
+  [hw,cy+towerLightHalf,14.58],[-hw,cy+towerLightHalf,14.58],[0,0,1]);
+ add('centennial-tower-window-centre',centreLight,frame,'#485553',28);
  // The plain stone allowance and the narrow moulding surround the complete
  // photographed field. The front is a separate lit face for the carved stone.
  const surround=new G.Geometry(),profile=[[4.18,1.675,30.801],[4.00,1.62,30.827],[3.94,1.59,30.872],[3.87,1.57,30.849]];
@@ -736,6 +787,31 @@ function emitHall(engine,root){
  emitSpring(engine,r);emitHallPlantings(engine,at,r);
 }
 function fitHall(key,source,geometry){
+ if(key==='hall-octagon-proportion178-glass'){
+  // The old fan winds toward the inside despite its outward normals. At
+  // the plaza this made the shader use grazing reflection even head-on.
+  const corners=new Map(),v=geometry.v,cy=22.2;
+  for(let j=0;j<v.length;j+=8)corners.set(v[j]+','+v[j+1],[v[j],v[j+1],v[j+2]]);
+  if(corners.size!==8||source.length!==28||source[21]!==45)throw Error('Review the tower window outline');
+  const oct=[...corners.values()].sort((a,b)=>Math.atan2(a[1]-cy,a[0])-Math.atan2(b[1]-cy,b[0]));
+  const outer=[];
+  for(let j=0;j<oct.length;j++){
+   const a=oct[j],b=oct[(j+1)%8];outer.push(a);
+   // Insert the intersection of each mitre with a diagonal of the square.
+   if(Math.abs(a[0]-b[0])>.1&&Math.abs(a[1]-b[1])>.1)outer.push(a.map((x,k)=>(x+b[k])/2));
+  }
+  const inner=outer.map(([x,y,z])=>{
+   const scale=towerLightHalf/Math.max(Math.abs(x),Math.abs(y-cy));
+   return [x*scale,cy+(y-cy)*scale,z];
+  });
+  const pane=new G.Geometry();
+  for(let i=0;i<outer.length;i++){
+   const j=(i+1)%outer.length;pane.quad(outer[i],outer[j],inner[j],inner[i],[0,0,1]);
+  }
+  const g={v:new Float32Array(pane.v)},data=new Float32Array(source);
+  data.set(M.color('#202d2e'),16);data[19]=5;
+  return {data,geometry:g,count:1,spatial:Y.Visibility.prepare(data,g)};
+ }
  if(key==='hall45-band151-plaque'){
   const data=new Float32Array(source);
   if(data.length!==28||data[20]!==14||data[21]!==45)throw Error('Review the Centennial Hall plaque backing');

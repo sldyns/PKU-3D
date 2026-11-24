@@ -157,5 +157,56 @@ test('the New Sun upper sash is behind the soffit and has six lights between the
   const at=i*28;input.set(Y.M.transform([x,7.9,z],[1,1,1],0),at);input[at+20]=i%3?6:5;input[at+21]=195;
  }
  const fitted=Y.CentralLandmarks.fitSunEntrance('studentcenter46-east-front-upper-box',input,cube);
- assert.equal(fitted.count,2);assert.deepEqual([...fitted.data],[...input.slice(0,28),...input.slice(-28)]);
+ assert.equal(fitted.count,2);
+ for(const [i,original] of [[0,0],[28,11*28]]){
+  const [u,v]=model.local([fitted.data[i+12],fitted.data[i+14]]);
+  assert.ok(Math.abs(u-36.09)<.001&&Math.abs(Math.abs(v-28.713)-5.65)<.001);
+  for(let j=0;j<28;j++)if(j!==12&&j!==14)assert.equal(fitted.data[i+j],input[original+j]);
+ }
+});
+test('eight lights sit behind two rows of masonry and show a different reveal at each bay',()=>{
+ const v=rows.get('new-sun-portal-bay-brick')[0].g.v,stride=Y.Geo.box().v.length,boxes=[];
+ for(let start=0;start<v.length;start+=stride){
+  const u=[],s=[];for(let i=start;i<start+stride;i+=8){u.push(v[i]);s.push(v[i+2]);}
+  boxes.push([Math.min(...u),Math.max(...u),Math.min(...s),Math.max(...s)]);
+ }
+ const blocked=(u,s)=>boxes.some(([u0,u1,s0,s1])=>u>=u0&&u<=u1&&s>=s0&&s<=s1);
+ for(const sign of [-1,1])for(const s of [5.65,9.25,12.85,16.45]){
+  assert.equal(blocked(41.65,sign*s),false);
+  assert.equal(blocked(41.65,sign*(s+.96)),true);
+  assert.equal(blocked(36.09,sign*s),false);
+  assert.equal(blocked(36.09,sign*(s+1.08)),true);
+ }
+ // Sight through the centre of an outer aperture reaches brick at the
+ // rear, while the same sight through the innermost aperture reaches glass.
+ const rearSight=s=>s*(76.5-36.09)/(76.5-41.69);
+ for(const side of [-1,1]){
+  assert.equal(blocked(36.09,rearSight(side*5.65)),false);
+  assert.equal(blocked(36.09,rearSight(side*16.45)),true);
+ }
+});
+test('the Centennial tower has an open octagonal stone surround in front of the sash',()=>{
+ const front=rows.get('centennial-tower-window-stone')[0].g.v,bevel=rows.get('centennial-tower-window-reveal')[0].g.v;
+ const covers=(x,y)=>{
+  for(let i=0;i<front.length;i+=24){
+   const cross=(a,b)=>(front[b]-front[a])*(y-front[a+1])-(front[b+1]-front[a+1])*(x-front[a]);
+   if(cross(i,i+8)>=0&&cross(i+8,i+16)>=0&&cross(i+16,i)>=0)return true;
+  }
+  return false;
+ };
+ assert.equal(covers(0,22.20),false);assert.equal(covers(0,26.4),true);
+ assert.ok(bevel.length===3*8*6*8);
+ const depths=[];for(let i=2;i<bevel.length;i+=8)depths.push(bevel[i]);
+ assert.ok(Math.max(...depths)-Math.min(...depths)>.47&&Math.min(...depths)>14.58);
+ const points=Array.from({length:8},(_,i)=>[2.4*Math.sin((i+.5)*Math.PI/4),22.2+2.4*Math.cos((i+.5)*Math.PI/4),14.58]);
+ const old=new Y.Geo.Geometry();
+ for(let i=1;i<7;i++)old.tri(points[0],points[i],points[i+1],undefined,[[0,0,1],[0,0,1],[0,0,1]]);
+ const row=new Float32Array(28);row.set(Y.M.identity());row[20]=5;row[21]=45;
+ const band=Y.CentralLandmarks.fitHall('hall-octagon-proportion178-glass',row,old).geometry.v;
+ let area=0;
+ for(let i=0;i<band.length;i+=24){
+  const cross=(band[i+8]-band[i])*(band[i+17]-band[i+1])-(band[i+9]-band[i+1])*(band[i+16]-band[i]);
+  assert.ok(cross>0&&band[i+5]>.999,'the glass normal and winding face the plaza');area+=cross/2;
+ }
+ assert.ok(Math.abs(area+2.4**2-4*2.4**2*Math.sin(Math.PI/4))<.00003,'the centre and perimeter fill the original opening once');
 });

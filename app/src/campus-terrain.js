@@ -8,13 +8,19 @@ function configure(spec,flat={}){
  groundFaces=flat;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
  bins.clear();anchors.clear();faces=[];nodes=[];
- for(let i=0;i<spec.vertices.length;i+=3)nodes.push([spec.vertices[i],spec.vertices[i+1],spec.vertices[i+2]/100]);
- limits=[Math.min(...nodes.map(p=>p[0])),Math.min(...nodes.map(p=>p[1])),Math.max(...nodes.map(p=>p[0])),Math.max(...nodes.map(p=>p[1]))];
+ limits=[Infinity,Infinity,-Infinity,-Infinity];
+ for(let i=0;i<spec.vertices.length;i+=3){
+  const x=spec.vertices[i],z=spec.vertices[i+1];
+  nodes.push([x,z,spec.vertices[i+2]/100]);
+  limits[0]=Math.min(limits[0],x);limits[1]=Math.min(limits[1],z);
+  limits[2]=Math.max(limits[2],x);limits[3]=Math.max(limits[3],z);
+ }
  for(const [id,cm] of spec.anchors)anchors.set(id,cm/100);
  // Keep above-water bank and bridge casters on both sides of the scene origin.
  Y.CampusTerrain.shadowFloor=.48+Math.min(0,anchors.get(252)??0);
- for(let i=0;i<spec.triangles.length;i+=3){
-  let [a,b,c]=spec.triangles.slice(i,i+3).map(j=>nodes[j]);let det=cross(a,b,c[0],c[1]);
+ const indices=spec.triangles;
+ for(let i=0;i<indices.length;i+=3){
+  let a=nodes[indices[i]],b=nodes[indices[i+1]],c=nodes[indices[i+2]],det=cross(a,b,c[0],c[1]);
   if(det<0){[b,c]=[c,b];det=-det;}if(!det)throw Error('Degenerate terrain triangle');
   const dx=((b[2]-a[2])*(c[1]-a[1])-(c[2]-a[2])*(b[1]-a[1]))/det;
   const dz=((b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]))/det;
@@ -23,15 +29,26 @@ function configure(spec,flat={}){
   cells(tri.box,(key)=>{let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);bin.push(tri);});
  }
 }
-function cells(box,fn,size=binSize){for(let j=Math.floor(box[1]/size);j<=Math.floor(box[3]/size);j++)for(let i=Math.floor(box[0]/size);i<=Math.floor(box[2]/size);i++)fn(i+j*65536);}
+function cells(box,fn,size=binSize){
+ const left=Math.floor(box[0]/size),right=Math.floor(box[2]/size),bottom=Math.floor(box[3]/size);
+ for(let j=Math.floor(box[1]/size);j<=bottom;j++)for(let i=left;i<=right;i++)fn(i+j*65536);
+}
 function cross(a,b,x,z){return (b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);}
 function inside(t,x,z){return cross(t.a,t.b,x,z)>=-1e-7&&cross(t.b,t.c,x,z)>=-1e-7&&cross(t.c,t.a,x,z)>=-1e-7;}
+function faceAt(x,z){
+ const group=bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize));
+ if(group)for(let i=0;i<group.length;i++)if(inside(group[i],x,z))return group[i];
+ return null;
+}
 function locate(x,z){
  if(!limits)return null;
- x=Math.max(limits[0],Math.min(limits[2],x));z=Math.max(limits[1],Math.min(limits[3],z));
- return bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize))?.find(t=>inside(t,x,z));
+ return faceAt(Math.max(limits[0],Math.min(limits[2],x)),Math.max(limits[1],Math.min(limits[3],z)));
 }
-function height(x,z){const t=locate(x,z);return t?t.dx*Math.max(limits[0],Math.min(limits[2],x))+t.dz*Math.max(limits[1],Math.min(limits[3],z))+t.constant:0;}
+function height(x,z){
+ if(!limits)return 0;
+ x=Math.max(limits[0],Math.min(limits[2],x));z=Math.max(limits[1],Math.min(limits[3],z));
+ const t=faceAt(x,z);return t?t.dx*x+t.dz*z+t.constant:0;
+}
 // Keep one four-metre walking cell. Test each edge at its two extrema so the
 // reduced list retains the original first-face rule even on a shared edge.
 function prepareHeightCell(group){
@@ -60,7 +77,7 @@ function walkHeight(x,z){
   t=fullCell;for(const candidate of sampleFaces)if(inside(candidate,x,z)){t=candidate;break;}
  }else{
   sampleX=4*Math.floor(x/4);sampleZ=4*Math.floor(z/4);sampleFaces=fullCell=null;
-  t=bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize))?.find(face=>inside(face,x,z));
+  t=faceAt(x,z);
  }
  return t?t.dx*x+t.dz*z+t.constant:0;
 }
@@ -241,7 +258,9 @@ function wallHits(x,z,low,high,radius){
  return false;
 }
 function isSurface(key){
- return /^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ // The broad mapped climbing apron slopes down toward the lakeside path.
+ // Equipment and its landing mat keep their independent level platform.
+ return key==='sport-177'||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals in every
 // render pass. These two authored surfaces have UV seams on individual triangles.

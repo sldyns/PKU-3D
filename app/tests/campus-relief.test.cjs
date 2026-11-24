@@ -57,6 +57,33 @@ test('the published sports slabs agree with the fitted track and the held-out no
  assert.ok(groups.fit.every(e=>Math.abs(e)<.03));
  assert.ok(Math.abs(groups.check[0])<.09);
 });
+test('the east pitches, training platform and tennis courts agree with their withheld laser segments',()=>{
+ const samples=JSON.parse(read('data/campus-laser-controls.json')).samples.filter(s=>s.role.startsWith('court-'));
+ assert.deepEqual([...new Set(samples.map(s=>s.support))].sort((a,b)=>a-b),[49,50,768]);
+ assert.equal(samples.filter(s=>s.role==='court-check').length,4);
+ for(const s of samples){
+  const floor=T.objectHeight(s.support,s.x,s.z);
+  approx(grid.datum+floor+s.surfaceOffset,s.egm2008,s.role==='court-fit'?.006:.095);
+  assert.ok(T.height(s.x,s.z)<floor+s.surfaceOffset,'the soil must stay beneath the finished surface');
+ }
+ approx(T.objectHeight(177,114.5,-291),T.objectHeight(768,138,-294));
+ const apron=Y.CAMPUS.features.find(f=>f.properties.pickId===177);
+ const mesh=T.warp('sport-177',Y.Footprints.surface(apron.geometry,.2)).v,levels=[];
+ for(let i=0;i<mesh.length;i+=8){
+  approx(mesh[i+1],T.height(mesh[i],mesh[i+2])+.20,.00003);levels.push(mesh[i+1]);
+ }
+ assert.ok(Math.max(...levels)-Math.min(...levels)>.5,'the outer climbing apron descends toward the lake');
+});
+test('the path between the First Gym and the East Field follows the two slab edges across grid columns',()=>{
+ const path=Y.CAMPUS.features.find(f=>f.properties.pickId===210).geometry.coordinates;
+ const [[ax,az],[bx,bz]]=path.slice(1,3),length=Math.hypot(bx-ax,bz-az);
+ const floor=s=>T.height(ax+s*(bx-ax)/length,az+s*(bz-az)/length);
+ // Both facades flank this stretch. A raster edge used to introduce four
+ // successive dips along the path even though the slab edges are straight.
+ for(let station=13;station<=66;station++){
+  approx(floor(station),(floor(station-7)+floor(station+7))*.5,.025);
+ }
+});
 test('the dated Weiming surface links the island and the hills to the independently fitted plateau',()=>{
  const samples=JSON.parse(read('data/campus-laser-controls.json')).samples.filter(s=>s.role==='seasonal-water'&&s.place===252);
  const date=samples.map(s=>s.granule.slice(6,14)).sort().at(-1),latest=samples.filter(s=>s.granule.slice(6,14)===date);

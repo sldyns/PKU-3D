@@ -10,7 +10,7 @@ from affine import Affine
 from rasterio.features import rasterize
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 from scipy.spatial import Delaunay, cKDTree
-from shapely import covers, points as shapely_points
+from shapely import covers, distance as polygon_distance, points as shapely_points
 from shapely.geometry import Point, Polygon, box, shape
 from shapely.ops import unary_union
 
@@ -92,7 +92,28 @@ def check_edges(vertices,indices):
             raise ValueError('Open or overlapping edge in the terrain patch')
 
 
-def displace_surface(spec, displacement, west, north, spacing, tolerance=4):
+def passage_grade(first, first_cm, second, second_cm):
+    """Interpolate the narrow passage between two non-intersecting level pads."""
+    gap=first.distance(second)
+    if gap<=0:raise ValueError('Passage requires separate platform edges')
+    reach=gap+11
+    bounds=first.buffer(reach).intersection(second.buffer(reach)).bounds
+    def fit(xz,heights):
+        x,z=xz.T
+        near=(x>=bounds[0])&(x<=bounds[2])&(z>=bounds[1])&(z<=bounds[3])
+        if np.any(near):
+            points=shapely_points(x[near],z[near])
+            a=polygon_distance(first,points);b=polygon_distance(second,points)
+            width=a+b
+            # Distances to the two physical edges give a continuous crossfall
+            # along their common frontage, even when it runs across grid columns.
+            target=(first_cm*b+second_cm*a)/width
+            weight=1-smooth((width-gap-3)/8)
+            heights[near]+=weight*(target-heights[near])
+        return heights
+    return bounds,fit
+
+def displace_surface(spec, displacement, west, north, spacing, tolerance=4, passage=None):
     """Fit a local centimetre displacement on the existing triangular surface."""
     original=np.array(spec['vertices']).reshape(-1,3)
     field=np.asarray(displacement,dtype=float)
@@ -100,10 +121,16 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4):
     def delta(xz):
         return map_coordinates(field,[(xz[:,1]-north)/spacing,(xz[:,0]-west)/spacing],
                                order=1,mode='nearest')
-    nodes=[[int(x),int(z),int(h+dh)] for (x,z,h),dh in zip(original,delta(original[:,:2]))]
+    def target(xz,heights,shift):
+        result=heights+shift
+        return passage[1](xz,result) if passage else result
+    def coordinate(v):
+        return int(v) if float(v).is_integer() else float(v)
+    node_heights=target(original[:,:2],original[:,2],delta(original[:,:2]))
+    nodes=[[coordinate(x),coordinate(z),int(h)] for (x,z),h in zip(original[:,:2],node_heights)]
     faces=[];edges={};max_error=0.
     def add(point,value):
-        x,z=(int(v) if float(v).is_integer() else float(v) for v in point)
+        x,z=map(coordinate,point)
         nodes.append([x,z,round(float(value))])
         return len(nodes)-1
     def edge_points(a,b):
@@ -113,7 +140,7 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4):
         length=np.linalg.norm(end[:2]-start[:2])
         n=2**int(np.ceil(np.log2(max(1,length/(spacing/2)))))
         pos=start+np.linspace(0,1,n+1)[:,None]*(end-start)
-        heights=pos[:,2]+delta(pos[:,:2]);heights[[0,n]]=[nodes[i][2] for i in key]
+        heights=target(pos[:,:2],pos[:,2],delta(pos[:,:2]));heights[[0,n]]=[nodes[i][2] for i in key]
         spans=[(0,n)];split=[]
         while spans:
             lo,hi=spans.pop()
@@ -134,14 +161,16 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4):
         hi=np.ceil((xz.max(axis=0)-[west,north])/spacing).astype(int)+1
         i,j=max(0,lo[0]),max(0,lo[1])
         tile=field[j:min(rows,hi[1]),i:min(cols,hi[0])]
-        if tile.min()==tile.max():
+        in_passage=passage and (xz[:,0].max()>=passage[0][0] and xz[:,0].min()<=passage[0][2]
+                                and xz[:,1].max()>=passage[0][1] and xz[:,1].min()<=passage[0][3])
+        if tile.min()==tile.max() and not in_passage:
             faces.extend(map(int,face));continue
         zz,xx=np.indices(tile.shape)
         samples=np.column_stack((west+(i+xx.ravel())*spacing,north+(j+zz.ravel())*spacing))
         uv=(samples-xz[0])@np.linalg.inv(xz[1:]-xz[0])
         inside=(uv.min(axis=1)>1e-8)&(uv.sum(axis=1)<1-1e-8)
         samples=samples[inside]
-        desired=base[0,2]+uv[inside]@(base[1:,2]-base[0,2])+tile.ravel()[inside]
+        desired=target(samples,base[0,2]+uv[inside]@(base[1:,2]-base[0,2]),tile.ravel()[inside])
         indices=list(map(int,face))
         for a,b in zip(face,np.roll(face,-1)):indices.extend(edge_points(a,b))
         while True:
@@ -270,7 +299,7 @@ def derive(campus, sources, output, receipt):
     lake_distance=distance_transform_edt(~mask([basin]))*spacing
     lake_weight=1-smooth((lake_distance-8)/56)
     lake_wet=mask([geometries[252]])
-    def pad_ground(ground,water_shift=0):
+    def pad_ground(ground,water_shift=0,surveyed_pads=None):
         ids={island['properties']['pickId']:int(round(100*water_shift))};pads=[]
         for i,f in features.items():
             p=f['properties']; kind=p['kind']
@@ -281,7 +310,10 @@ def derive(campus, sources, output, receipt):
                 continue
             if kind=='building' and g is not None and g.area>1:
                 q=g.representative_point();x,z=q.x,q.y
-            h=float(sample(ground,[x],[z])[0]);ids[i]=int(round(h*100))
+            if surveyed_pads and i in surveyed_pads:
+                ids[i],g=surveyed_pads[i]
+            else:
+                h=float(sample(ground,[x],[z])[0]);ids[i]=int(round(h*100))
             if kind in ('sport','building') and g is not None and g.area>1:
                 pads.append((i,g))
         # The pitch and structural slabs stay level. Blend the surrounding ground back
@@ -291,9 +323,15 @@ def derive(campus, sources, output, receipt):
             a,b,c,d=g.bounds;xl=max(0,int((a-west-16)//spacing));xr=min(len(xs),int((c-west+16)//spacing)+2)
             zt=max(0,int((b-north-16)//spacing));zb=min(len(zs),int((d-north+16)//spacing)+2)
             if xr<=xl or zb<=zt:continue
-            pad=rasterize([(g.buffer(1.2),1)],out_shape=(zb-zt,xr-xl),transform=Affine.translation(xs[xl]-2,zs[zt]-2)*Affine.scale(spacing,spacing)).astype(bool)
-            if not pad.any():continue
-            w=1-smooth(distance_transform_edt(~pad)*spacing/12)
+            if surveyed_pads and i in surveyed_pads:
+                # At an oblique field edge the pixel staircase introduces a
+                # false dip each time a parallel path crosses a grid column.
+                region_points=shapely_points(X[zt:zb,xl:xr],Z[zt:zb,xl:xr])
+                w=1-smooth(polygon_distance(g.buffer(1.2),region_points)/12)
+            else:
+                pad=rasterize([(g.buffer(1.2),1)],out_shape=(zb-zt,xr-xl),transform=Affine.translation(xs[xl]-2,zs[zt]-2)*Affine.scale(spacing,spacing)).astype(bool)
+                if not pad.any():continue
+                w=1-smooth(distance_transform_edt(~pad)*spacing/12)
             portion=ground[zt:zb,xl:xr]; pri=priority[zt:zb,xl:xr];choose=(w>pri)&(w>0)
             portion[choose]+=(ids[i]/100-portion[choose])*w[choose];pri[choose]=w[choose]
         court=json.loads((Path(__file__).resolve().parents[1]/'data/site-survey.json').read_text())['court']
@@ -336,14 +374,52 @@ def derive(campus, sources, output, receipt):
     adjusted,metrics,_=fit_surface(ground+athletics_lift*(1-smooth((athletics_distance-9)/72)))
     area=unary_union([geometries[i] for i in SPORT_PRECINCT]).buffer(105)
     athletics_spec=survey_patch(original,adjusted,area)
-    lake_grid,lake_anchors,_=pad_ground(ground+lake_shift*lake_weight,lake_shift)
-    spec,error=displace_surface(athletics_spec,lake_grid-base_grid,west,north,spacing)
-    # Keep the independent athletics pads when merging the two local surveys.
+    # Fit each dry court to its own load-bearing surface. The other season at
+    # the tennis courts and the southern football pitch do not enter the fit.
+    fits={}
+    for row in controls['samples']:
+        if row['role']=='court-fit':
+            fits.setdefault(row['support'],[]).append(row['egm2008']-DATUM-row['surfaceOffset'])
+    pads={i:(round(float(np.median(values))*100),geometries[i]) for i,values in fits.items()}
+    # The climbing wall's photographed mat shares the platform at the west
+    # edge of the training yard. Only the wall and mat require level ground.
+    pads[177]=(pads[768][0],geometries[177])
+    for key,ring in controls['platformFootprints'].items():
+        i=int(key)
+        pads[i]=(pads[i][0],Polygon(ring))
+    lake_ground=ground+lake_shift*lake_weight
+    # Fit a compact apron around the rendered platforms. The dry ground
+    # between courts interpolates their levels; protect the immediate bank.
+    blend=np.zeros(X.shape);weighted_levels=np.zeros(X.shape);weight_sum=np.zeros(X.shape)
+    for level,platform in pads.values():
+        a,b,c,d=platform.bounds
+        near=(X>a-40)&(X<c+40)&(Z>b-40)&(Z<d+40)
+        distance=polygon_distance(platform,shapely_points(X[near],Z[near]))
+        influence=1-smooth(distance/40)
+        weight=influence/np.maximum(distance,spacing)**2
+        weighted_levels[near]+=weight*level/100;weight_sum[near]+=weight
+        blend[near]=np.maximum(blend[near],influence)
+    blend*=smooth((wet_dist-8)/16)
+    levels=np.divide(weighted_levels,weight_sum,out=lake_ground.copy(),where=weight_sum>0)
+    surveyed_grid,surveyed_anchors,_=pad_ground(lake_ground+blend*(levels-lake_ground),lake_shift,pads)
+    lake_grid,_,_=pad_ground(lake_ground.copy(),lake_shift)
+    lake_spec,lake_error=displace_surface(athletics_spec,lake_grid-base_grid,west,north,spacing)
+    # Pad blending extends beyond the footprint. Mask the completed correction,
+    # keeping the surveyed lake and its immediate shoreline on the original TIN.
+    shore_distance=distance_transform_edt(~mask([basin.buffer(12)]))*spacing
+    dry_shift=np.rint((surveyed_grid-lake_grid)*smooth(shore_distance/16))
+    # Footway 210 passes between the First Gym and the East Field, with less
+    # than two grid cells between the two level edges at their closest point.
+    passage=passage_grade(geometries[115],surveyed_anchors[115],pads[49][1],pads[49][0])
+    spec,error=displace_surface(lake_spec,dry_shift,west,north,spacing,passage=passage)
+    # The independent May Fourth plateau is outside the lake and court surveys.
     anchors=dict(athletics_spec['anchors']);base_anchors=dict(original['anchors'])
-    anchors.update((i,h) for i,h in lake_anchors.items() if h!=base_anchors[i])
+    anchors.update((i,h) for i,h in surveyed_anchors.items() if h!=base_anchors[i])
     spec['anchors']=[[i,h] for i,h in sorted(anchors.items())]
     metrics.update(lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
-                   lakeMaxDisplacementErrorCM=error,fieldMinCM=min(metrics['fieldMinCM'],int(lake_grid.min())),anchors=anchors)
+                   surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
+                   lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,
+                   fieldMinCM=min(metrics['fieldMinCM'],int(surveyed_grid.min())),anchors=anchors)
     output.write_text(json.dumps(spec,separators=(',',':'))+'\n')
     metrics.update(acceptedOpenPosts=len(obs),openCandidates=orig,demMedianBias=bias,athleticsLift=athletics_lift,
                    vertices=len(spec['vertices'])//3,triangles=len(spec['triangles'])//3,regionalTerrainRanges=[44.5,45.5,48.6,50.56])

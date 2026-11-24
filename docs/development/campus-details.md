@@ -98,6 +98,10 @@ The fixed-condition comparison completed all 24 phases with stable inputs and ow
 
 **百讲南广场与校友泉。** 广场南端是一方砚台形喷泉，蓄水时倒映讲堂立面。十二月照片可见干池圆形凹面与中央出水口。方石围边、削角铺地、两侧花池、坐凳靠背和嵌入花池的方灯按公开影像配准。八边形地图轮廓用于平面定位。步行在方石外壁止步，门前轴线可以直通。泉体尺度、石材接缝及绿植分布为拟合。[校友泉落成记录](https://news.pku.edu.cn/xwzh/129-199288.htm) · [北京大学教育基金会](https://www.pkuef.org/info/1034/4383.htm)
 
+**新太阳东廊。** 主桥左右各有四个窄开间。2025 年校方照片与设计方照片中，越远离中轴，后排砖柱遮住的窗扇越多。模型将上下窗、木框和横梃布置在同一后排墙面，外排洞口保留窄砖侧壁与浅色腰带。两排墙面的间距按照片透视拟合为约 5.6 米。[校方东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [设计方东廊照片](https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg)
+
+**百讲舞台塔楼。** 校友泉方向的冬季正面照可辨中央八角窗、沿窗边的短格栅和两侧各三道窄槽。塔楼石面在八角窗处开口，由八边折面连接到后面的窗框。正中的方形窗格和沿边较暗的小窗分开受光，玻璃面朝向南广场。窗套厚度和窄槽的进深按照片拟合。[N509FZ 拍摄的 2023 年 12 月正面照片](https://commons.wikimedia.org/wiki/File:Peking_University_Centennial_Hall_%2820231203122217%29.jpg)
+
 **新太阳临街主梯。** 校方与设计方的两张正面照均能分辨四个外侧踢面。保持入口净宽和两处平台的既有配准，以这四道踏鼻及其下缘校核桥梯。级高与进深根据照片和桥宽拟合。每侧三个扶手立柱的下端接至其所在的踏面。桥内侧另有三步，两侧下行梯各十八步，通往既有下沉院。[校方东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg)
 
 **博雅国际酒店。** 花园南端原有的十八级踏步在地形开口内接到斜向边缘。围墙在梯口收边，两侧仍挡住院外与院底的高差。西侧水景采用照片可辨识的层状石缘、低落差溢水、沿岸草丛和树群。水面分级、园路曲线、八处树位、树形以及院深 3.30 米均沿用或细化场景拟合。照片未给出庭院平面测绘和单株树种。[北京旅游网庭院摄影报道](https://lyzz.visitbeijing.com.cn/news/detail?id=24680)

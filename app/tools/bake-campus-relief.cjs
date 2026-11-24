@@ -147,7 +147,7 @@ function museumSurface(key,rows,i){
 function courtyardPart(key,owner,rows,i){
  if(owner===195){
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
-  if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame)$/.test(key))return 'wall';
+  if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame|bay-brick|gallery-stone)$/.test(key))return 'wall';
   if(key==='studentcenter46-stair-bridge-box')return 'solid';
   if(key.startsWith('new-sun-main-'))return key.endsWith('-sides')?'wall':'solid';
   if(/^studentcenter195-side-stairs-(?:north|south)-box$/.test(key))return rows[i+20]===24?'solid':'wall';
@@ -170,17 +170,20 @@ function courtyardPart(key,owner,rows,i){
  }
  return null;
 }
+// Finished tops of the stripes, hard courts and climbing mats share the cube
+// bucket with nets, lamps and equipment. Only the broad slabs carry a walker.
+const playingSurfaces=new Map([[49,.2375],[50,.227],[177,.29],[198,.227],[288,.227],[289,.227],[768,.26]]);
 function isCourtSlab(rows,i){
- const owner=rows[i+21];
- return (owner===198||owner===288||owner===289)&&Math.hypot(rows[i],rows[i+2])>4&&Math.hypot(rows[i+8],rows[i+10])>4&&
-  Math.abs(rows[i+13]+rows[i+5]*.5-T.objectHeight(owner,rows[i+12],rows[i+14])-.227)<.002;
+ const owner=rows[i+21],top=playingSurfaces.get(owner);
+ return top!==undefined&&Math.hypot(rows[i],rows[i+2])>4&&Math.hypot(rows[i+8],rows[i+10])>4&&
+  Math.abs(rows[i+13]+rows[i+5]*.5-T.objectHeight(owner,rows[i+12],rows[i+14])-top)<.002;
 }
 function collectWalkways(key,geometry,rows){
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
  const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
- const field=/^sport-(?:198|248|287|288|289|488|759)$/.test(key)||key==='track40-infield';
+ const field=/^sport-(?:49|50|177|198|248|287|288|289|488|759|768)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);

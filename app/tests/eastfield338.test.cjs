@@ -7,6 +7,11 @@ now.before=plain(now.Y.CAMPUS);
 assert.equal(now.scripts.filter(s=>s===MODULE).length,1);
 assert.ok(now.loaded.includes(MODULE));
 assert.ok(now.loaded.indexOf(MODULE)>now.loaded.indexOf('src/outdoor768-details.js'));
+test('the surveyed training pad covers the actual displayed terrace',()=>{
+ const f=now.Y.CAMPUS.features.find(f=>f.properties.pickId===768);
+ const survey=JSON.parse(fs.readFileSync(path.join(APP,'data/campus-laser-controls.json'),'utf8'));
+ assert.deepEqual(plain(now.Y.EastField338.surfaceGeometry(f).coordinates[0]),survey.platformFootprints['768']);
+});
 function capture(ctx,id){const records=[],b=new ctx.Y.Builder({add:(key,g,m,col,meta)=>records.push({key,g,m,col,meta})}),f=ctx.Y.CAMPUS.features.find(f=>f.properties.pickId===id);const result=ctx.Y.Sports32.render(b,f);return {records,result,f};}
 const pitches=capture(now,49);
 test('actual index sport wrappers preserve source geometry and unrelated sport records',()=>{assert.deepEqual(plain(now.Y.CAMPUS.features.map(f=>[f.properties.id,f.geometry])),plain(base.Y.CAMPUS.features.map(f=>[f.properties.id,f.geometry])));assert.ok(now.loaded.includes('src/outdoor768-details.js'));assert.deepEqual(plain(now.Y.CAMPUS),now.before);for(const id of[50,198])assert.deepEqual(plain(capture(now,id)),plain(capture(base,id)));});

@@ -14,9 +14,10 @@ const rules=[
 // The November walk locates a spreading deciduous crown above the uphill
 // outcrop beside the Stone Boat. Its individual root and lean are a visual fit.
 const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
-// The May 2026 match photographs show the running surface and both turf meshes.
-// Reuse the precomputed finish runs, including the original pigment and material checks.
+// The 2022 East Field handover shows continuous green synthetic turf and
+// subtle roll bands. May 2026 photographs show the separate track and infield.
 const stadiumFinishes={
+ 49:{colours:[[0,'91aa93','518747'],[0,'7d9b76','558b4c'],[0,'879f7c','598e4e']]},
  248:{colours:[[22,'b79078','b45556'],[0,'88a58a','6c9657']]},
  488:{colours:[[0,'91aa93','6c9657']]}
 };
@@ -930,7 +931,8 @@ function fitCourtyard(key,source,geometry){
  if(key==='studentcenter46-stair-bridge-box'||key.startsWith('studentcenter195-rails145-steel-'))return Y.CentralLandmarks.fitMainBridge(key,source,geometry);
  if(westProfile&&key.startsWith('studentcenter46-west-'))
   return Y.CentralLandmarks.fitWestWing(key,source,geometry,westProfile);
- if(key==='hall45-entry-box'||key==='hall45-band151-plaque')return Y.CentralLandmarks?.fitHall(key,source,geometry);
+ if(key==='hall45-entry-box'||key==='hall45-band151-plaque'||key==='hall-octagon-proportion178-glass')
+  return Y.CentralLandmarks?.fitHall(key,source,geometry);
  if(hotelTreeParts.has(key))return gardenTrees(key,source);
  if(!['080-court-floor','008-court-grass-floor','080-garden-stairs-box','080-court-retaining-wall',
       '080-garden-pool','080-garden-pool-edge','080-garden-stones-sphereSmooth','studentcenter46-main-door-box','studentcenter195-main-door-bottom-box','studentcenter195-side-stairs-boundary-box'].includes(key))return null;
