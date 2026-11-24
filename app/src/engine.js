@@ -1884,7 +1884,7 @@ class Engine{
    if(Y.CampusTerrain?.ready){
     const surface=Y.CampusTerrain.warp(key,originalGeometry);
     const wood=Y.CanopyBranches?.wood(key,originalGeometry);
-    b.geometry=surface||wood||originalGeometry;
+    b.geometry=surface||wood||(Y.CampusTerrain.metricGround(key,b.data)?Y.CampusTerrain.groundDrawMesh(originalGeometry):originalGeometry);
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,g,i+1));
     Y.CanopyBranches?.leaves(key,b.data);
     Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface);

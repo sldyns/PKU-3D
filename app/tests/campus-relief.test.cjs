@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
 const read=n=>fs.readFileSync(path.join(root,n),'utf8');
-const c=vm.createContext({YY:{},Float32Array,Set,Map,Math});
+const c=vm.createContext({YY:{},Float32Array,Set,Map,Math,atob});
 for(const n of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','visibility','site-fabric','campus-terrain','canopy-branches'])vm.runInContext(read('src/'+n+'.js'),c);
 const Y=c.YY,T=Y.CampusTerrain,grid=JSON.parse(read('data/campus-relief.json')),site=JSON.parse(read('data/site-survey.json'));
 T.configure(grid);Y.SiteFabric.configure(site,{},[]);
@@ -42,4 +42,27 @@ test('the scene catalogue retains every primary and quality mesh while excluding
  const b=[{key:'dry',mesh:3,lods:[2,0]},{key:'wet',mesh:3}];
  const q=T.liveMeshes({meshes:['low','retired','medium','full'],buckets:b});
  assert.deepEqual(Array.from(q.meshes),['low','medium','full']);assert.deepEqual(Array.from(q.buckets[0].lods),[1,0]);assert.equal(q.buckets[1].mesh,2);assert.equal(b[0].mesh,3);
+});
+test('a quay or path above a crossing cannot open the channel to a walker',()=>{
+ // Two overlapping triangles in a negative-coordinate cell at elevations 1 and 2.
+ const payload='gICAgAyAgID8A4CAgIAMAACAgICADICAgIAMAICAgIAMgICAgAyAgID8BwAAAICAgIAMgICAgAwAgICAgAwAAgICAgI=';
+ T.registerDecks({version:1,vertices:6,crossingEnd:3,indexCount:6,payload});
+ assert.equal(T.walkFloor(-1.5,-1.5),2);
+ assert.equal(T.walkFloor(-1.5,-1.5,true),1);
+ assert.equal(T.walkFloor(-.4,-.4),null);
+ T.registerDecks({version:1,vertices:6,crossingEnd:0,indexCount:6,payload});
+ assert.equal(T.walkFloor(-1.5,-1.5,true),null);
+ assert.equal(T.walkFloor(-1.5,-1.5),2);
+ T.registerDecks([]);
+ assert.equal(T.walkFloor(-80.775,-194.4),null);
+});
+test('only the two fixed soil receivers may share vertices across authored UV seams',()=>{
+ const rows=new Float32Array(28);rows[21]=849;
+ assert.ok(T.metricGround('island42-relief',rows));rows[20]=8;
+ assert.equal(T.metricGround('island42-relief',rows),false);rows[20]=0;rows[21]=390;
+ assert.ok(T.metricGround('xiaojing42-hill-pond-ground-cut-3',rows));rows[22]=1;
+ assert.equal(T.metricGround('xiaojing42-hill-pond-ground-cut-3',rows),false);
+ const original={v:new Float32Array([1,2,3,0,1,0,.25,.75])},draw=T.groundDrawMesh(original);
+ assert.deepEqual([...draw.v],[1,2,3,0,1,0,0,0]);
+ assert.deepEqual([...original.v],[1,2,3,0,1,0,.25,.75]);
 });

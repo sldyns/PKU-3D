@@ -1,7 +1,7 @@
 /* One piecewise-planar metre surface for prepared meshes, walking and inspection. */
 (function(Y){'use strict';
-const walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32;
-let nodes=[],faces=[],limits,epoch=0,groundFaces={};
+const walkBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
+let nodes=[],faces=[],limits,epoch=0,groundFaces={},pendingWalkways=null,walkMesh=null;
 function configure(spec,flat={}){
  groundFaces=flat;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
@@ -19,7 +19,7 @@ function configure(spec,flat={}){
   cells(tri.box,(key)=>{let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);bin.push(tri);});
  }
 }
-function cells(box,fn){for(let j=Math.floor(box[1]/binSize);j<=Math.floor(box[3]/binSize);j++)for(let i=Math.floor(box[0]/binSize);i<=Math.floor(box[2]/binSize);i++)fn(i+j*65536);}
+function cells(box,fn,size=binSize){for(let j=Math.floor(box[1]/size);j<=Math.floor(box[3]/size);j++)for(let i=Math.floor(box[0]/size);i<=Math.floor(box[2]/size);i++)fn(i+j*65536);}
 function cross(a,b,x,z){return (b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);}
 function inside(t,x,z){return cross(t.a,t.b,x,z)>=-1e-7&&cross(t.b,t.c,x,z)>=-1e-7&&cross(t.c,t.a,x,z)>=-1e-7;}
 function locate(x,z){
@@ -33,29 +33,74 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach)$)/.test(key);}
-function registerDecks(vertices){
- walkBins.clear();
- for(let i=0;i<vertices.length;i+=9){
-  const p=[0,3,6].map(j=>vertices.slice(i+j,i+j+3)),[a,b,c]=p;
-  const det=(b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]);if(Math.abs(det)<1e-9)continue;
-  const box=[Math.min(a[0],b[0],c[0]),Math.min(a[2],b[2],c[2]),Math.max(a[0],b[0],c[0]),Math.max(a[2],b[2],c[2])];
-  const t={a,b,c,det};cells(box,k=>{if(!walkBins.has(k))walkBins.set(k,[]);walkBins.get(k).push(t);});
+function registerDecks(surfaceMesh){
+ walkBins.clear();walkMesh=null;pendingWalkways=surfaceMesh;
+}
+function unpackWalkways(input){
+ if(Array.isArray(input)){
+  const indices=Uint32Array.from({length:input.length/3},(_,i)=>i);
+  return {p:new Float32Array(input),indices,crossingEnd:indices.length};
+ }
+ const {vertices,crossingEnd,indexCount}=input;
+ if(input.version!==1||!Number.isSafeInteger(vertices)||vertices<0||!Number.isSafeInteger(indexCount)||
+    indexCount%3!==0||!Number.isSafeInteger(crossingEnd)||crossingEnd%3!==0||crossingEnd<0||crossingEnd>indexCount)throw Error('Invalid campus walk mesh');
+ const bytes=atob(input.payload),p=new Float32Array(vertices*3),bits=new Uint32Array(p.buffer),indices=new Uint32Array(indexCount);
+ let pos=0,previous=0;
+ function word(){
+  let value=0;
+  for(let shift=0;shift<=28&&pos<bytes.length;shift+=7){
+   const n=bytes.charCodeAt(pos++);value|=(n&127)<<shift;if(n<128)return value>>>0;
+  }
+  throw Error('Truncated campus walk mesh');
+ }
+ for(let i=0;i<bits.length;i++)bits[i]=word()^(i>=3?bits[i-3]:0);
+ for(let i=0;i<indexCount;i++){
+  const n=word();previous+=(n>>>1)^-(n&1);
+  if(previous<0||previous>=vertices)throw Error('Invalid campus walk vertex');
+  indices[i]=previous;
+ }
+ if(pos!==bytes.length)throw Error('Unexpected campus walk data');
+ return {p,indices,crossingEnd};
+}
+function indexWalkways(){
+ walkMesh=unpackWalkways(pendingWalkways);pendingWalkways=null;
+ const {p,indices}=walkMesh;
+ for(let i=0;i<indices.length;i+=3){
+  const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+  const bounds=[Math.min(p[a],p[b],p[c]),Math.min(p[a+2],p[b+2],p[c+2]),
+   Math.max(p[a],p[b],p[c]),Math.max(p[a+2],p[b+2],p[c+2])];
+  cells(bounds,key=>{let bin=walkBins.get(key);if(!bin)walkBins.set(key,bin=[]);bin.push(i);},walkBinSize);
  }
 }
-function walkFloor(x,z){
+function walkFloor(x,z,crossingOnly=false){
+ if(pendingWalkways)indexWalkways();
+ const group=walkBins.get(Math.floor(x/walkBinSize)+65536*Math.floor(z/walkBinSize));
+ if(!group)return null;
+ const {p,indices,crossingEnd}=walkMesh;
  let best=null;
- // The original island footbridge is a distinct, level heritage structure.
- if(Math.abs(x+80.775)<1.3&&z> -198&&z< -190.75)best=1.26+height(x,z);
- const group=walkBins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize));if(!group)return best;
- for(const {a,b,c,det} of group){
-  const u=((x-a[0])*(c[2]-a[2])-(z-a[2])*(c[0]-a[0]))/det;
-  const v=((b[0]-a[0])*(z-a[2])-(b[2]-a[2])*(x-a[0]))/det;
-  if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7)best=Math.max(best??-Infinity,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
+ for(const i of group){
+  if(crossingOnly&&i>=crossingEnd)break;
+  const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+  const bx=p[b]-p[a],bz=p[b+2]-p[a+2],cx=p[c]-p[a],cz=p[c+2]-p[a+2];
+  const det=bx*cz-bz*cx;if(Math.abs(det)<1e-9)continue;
+  const dx=x-p[a],dz=z-p[a+2],u=(dx*cz-dz*cx)/det,v=(bx*dz-bz*dx)/det;
+  if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7)best=Math.max(best??-Infinity,p[a+1]+u*(p[b+1]-p[a+1])+v*(p[c+1]-p[a+1]));
  }
  return best;
 }
 function isSurface(key){
  return /^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+}
+// Ground material 0 projects its texture from positions and normals in every
+// render pass. These two authored surfaces have UV seams on individual triangles.
+function metricGround(key,rows){
+ const owner=key==='island42-relief'?849:key==='xiaojing42-hill-pond-ground-cut-3'?390:null;
+ return owner!==null&&rows.length===28&&rows[20]===0&&rows[21]===owner&&rows[22]===0;
+}
+function groundDrawMesh(geometry){
+ const v=new Float32Array(geometry.v);
+ for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
+ return {...geometry,v};
 }
 function clipAgainst(poly,a,b){
  const out=[];let p=poly[poly.length-1],pv=cross(a,b,p[0],p[2]);if(Math.abs(pv)<1e-8)pv=0;
@@ -142,7 +187,7 @@ function place(key,data,spatial,geom,changedMesh){
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));
 }
-Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,registerDecks,isSurface,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={configure,height,objectHeight,ground,deckTop,walkFloor,registerDecks,isSurface,metricGround,groundDrawMesh,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

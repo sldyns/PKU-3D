@@ -215,6 +215,161 @@ function courtHeight(x,z){
  if(!Y.Footprints.insideRing([x,z],court.edge.concat(court.rear,[court.edge[0]])))return null;
  return (Y.CampusTerrain?.objectHeight(court.id,x,z)||0)+court.surface;
 }
+function emitIslandBridge(engine){
+ const feature=Y.CAMPUS.features.find(f=>f.properties.id==='heritage/lake-flat-bridge');
+ if(!feature)return;
+ const [x,z]=feature.properties.centre,id=feature.properties.pickId,length=7.15,span=length/5;
+ const add=(key,g,position,scale,colour)=>engine.add('site-flat-bridge-'+key,g,M.transform(position,scale,0),colour,[10,id,0,0]);
+ // The registry photograph resolves five lobed lintels, a pendant in the middle
+ // of each opening and shallow scrolls on the face. Trace one half, then mirror it.
+ const fascia=new G.Geometry(),relief=new G.Geometry(),course=bevelBox([.007,.065,.026]);
+ const half=[[0,1.066],[.06,1.075],[.105,1.096],[.135,1.132],[.18,1.152],
+  [.235,1.142],[.30,1.109],[.36,1.076],[.425,1.073],[.474,1.047],[.508,1.008],[.554,.999],[.585,.965],[span/2,.965]];
+ const outline=half.slice(1).reverse().map(([s,y])=>[-s,y]).concat(half);
+ for(const side of [-1,1]){
+  const outer=side*1.412,inner=side*1.245;
+  for(let i=1;i<outline.length;i++){
+   const [s,a]=outline[i-1],[t,b]=outline[i];
+   const face=[[outer,1.284,s],[outer,a,s],[outer,b,t],[outer,1.284,t]];
+   const underside=[[outer,a,s],[inner,a,s],[inner,b,t],[outer,b,t]];
+   if(side>0){face.reverse();underside.reverse();}
+   fascia.quad(...face);fascia.quad(...underside);
+  }
+  // Shallow rounded ridges create actual grazing shadows and reflections in
+  // the same stone. Their fine depth is an estimate from this oblique image.
+  function ridge(curve,radius){
+   const sections=curve.map(([s,y],i)=>{
+    const a=curve[Math.max(0,i-1)],b=curve[Math.min(curve.length-1,i+1)],ds=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(ds,dy);
+    const width=radius*(i===0||i===curve.length-1?.45:1);
+    return [0,1,2,3,4].map(n=>{const angle=n*Math.PI/4;
+     return [outer+side*.014*Math.sin(angle),y+ds/d*width*Math.cos(angle),s-dy/d*width*Math.cos(angle)];});
+   });
+   for(let i=1;i<sections.length;i++)for(let j=1;j<5;j++){
+    const a=sections[i-1],b=sections[i],face=[a[j-1],a[j],b[j],b[j-1]];
+    if(side>0)face.reverse();relief.quad(...face);
+   }
+  }
+  for(const direction of [-1,1]){
+   const wing=[[.019,1.172],[.076,1.189],[.15,1.206],[.24,1.205],[.34,1.183],[.434,1.148],[.51,1.123],[.55,1.133],[.562,1.161],[.545,1.179],[.52,1.174]];
+   ridge(wing.map(([s,y])=>[s*direction,y]),.016);
+  }
+  ridge([[-.08,1.152],[-.068,1.124],[-.040,1.107],[0,1.102],[.035,1.111],[.052,1.132],[.047,1.15],[.026,1.156],[.015,1.144]],.014);
+ }
+ for(let i=0;i<5;i++){
+  const center=[x,0,z-length/2+(i+.5)*span];
+  add('lintel',fascia,center,[1,1,1],'#abb0aa');
+  add('scroll',relief,center,[1,1,1],'#b5b8b1');
+ }
+ for(let i=0;i<=5;i++){
+  const pier=z-length/2+i*span;
+  for(const [y,h,w,d,colour] of [[.431,.255,2.49,.49,'#788783'],[.689,.25,2.46,.455,'#9aa39f'],[.9,.159,2.52,.48,'#aeb1a9']])
+   add('pier-course',course,[x,y,pier],[w,h,d],colour);
+ }
+ // Interlocking exposed stone shoulders are visible at both ends of the
+ // photograph. Limit the reconstruction to the abutments; joint layout is approximate.
+ const stone=new G.Geometry(),bankSoil=new G.Geometry(),random=M.rng(1110);
+ for(const bank of [-1,1])for(const side of [-1,1]){
+  const grid=[];
+  for(const u of [1.37,2.1,3.2,4.45,5.22,5.95]){
+   const taper=M.clamp((5.95-u)/1.35,0,1);
+   grid.push([[-.44,.28],[-.08,.60],[.34,.79],[.78,.91],[1.54,.78],[3.3,0]].map(([d,cap],i)=>{
+    const px=x+side*u,pz=z+bank*(length/2+d),land=Y.Landscape42.elevation(px,pz)+.022;
+    const shoulder=i===5?land:Math.max(land,cap+.055*Math.sin(u*2.1+bank));
+    return [px,land+taper*(shoulder-land),pz];
+   }));
+  }
+  for(let i=1;i<grid.length;i++)for(let j=1;j<grid[i].length;j++){
+   const a=grid[i-1],b=grid[i],quad=[a[j-1],a[j],b[j],b[j-1]];
+   if(side*bank<0)quad.reverse();bankSoil.quad(...quad);
+  }
+ }
+ engine.add('site-walk-island-abutments',bankSoil,M.identity(),'#a6ad93',[0,id,0,0]);
+ for(const bank of [-1,1])for(const side of [-1,1])for(let row=0;row<2;row++){
+  let offset=1.5+.17*row;
+  while(offset<5.1){
+   const width=Math.min(5.24-offset,.63+random()*.73),cx=side*(offset+width*.5),
+    cz=bank*(length/2-.10+.42*row+(random()-.5)*.28),base=.17+row*.36,height=.42+random()*.20;
+   const ring=Array.from({length:8},(_,i)=>{
+    const a=i*Math.PI/4+(random()-.5)*.21;
+    return [Math.cos(a)*width*(.52+random()*.06),Math.sin(a)*(.36+random()*.12)];
+   });
+   const lower=ring.map(([u,v])=>[cx+u*.86,base,cz+v*.85]);
+   const waist=ring.map(([u,v])=>[cx+u,base+height*(.49+random()*.15),cz+v]);
+   const top=ring.map(([u,v])=>[cx+u*.83,base+height*(.87+random()*.13),cz+v*.78]);
+   for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    stone.quad(lower[i],waist[i],waist[j],lower[j]);
+    stone.quad(waist[i],top[i],top[j],waist[j]);
+    stone.tri([cx,base+height,cz],top[j],top[i]);
+   }
+   offset+=width*.93;
+  }
+ }
+ add('banks',stone,[x,0,z],[1,1,1],'#a5a69a');
+}
+function emitIslandPath(engine){
+ const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/304218700');
+ if(!road)return;
+ // The 16 November walk shows irregular laid stone between the island entrance
+ // and the Stone Boat. Fit only the eastern shore section beside the boat.
+ const coordinates=road.geometry.coordinates,half=road.properties.width/2;
+ const locate=(x,z)=>coordinates.findIndex(p=>Math.hypot(p[0]-x,p[1]-z)<.75);
+ const start=locate(-20.685,-149.830),finish=locate(-18.849,-179.754);
+ if(start<0||finish<0||start===finish||!(half>0))return;
+ const line=coordinates.slice(Math.min(start,finish),Math.max(start,finish)+1);
+ if(start>finish)line.reverse();
+ const lengths=[0],directions=[];
+ for(let i=1;i<line.length;i++){
+  const dx=line[i][0]-line[i-1][0],dz=line[i][1]-line[i-1][1],n=Math.hypot(dx,dz);
+  if(!n)return;lengths.push(lengths[i-1]+n);directions.push([dx/n,dz/n]);
+ }
+ const total=lengths[lengths.length-1];
+ const normals=line.map((_,i)=>{
+  const a=directions[Math.max(0,i-1)],b=directions[Math.min(i,directions.length-1)];
+  const d=M.norm([a[0]+b[0],0,a[1]+b[1]]);return [-d[2],d[0]];
+ });
+ function vertex(s,u,above){
+  let j=0;while(j<line.length-2&&s>lengths[j+1])j++;
+  const t=(s-lengths[j])/(lengths[j+1]-lengths[j]);
+  const x=line[j][0]+(line[j+1][0]-line[j][0])*t+(normals[j][0]*(1-t)+normals[j+1][0]*t)*u;
+  const z=line[j][1]+(line[j+1][1]-line[j][1])*t+(normals[j][1]*(1-t)+normals[j+1][1]*t)*u;
+  return [x,Y.Landscape42.elevation(x,z)+above,z];
+ }
+ const mortar=new G.Geometry(),stones=[new G.Geometry(),new G.Geometry(),new G.Geometry()];
+ for(let j=1;j<lengths.length;j++){
+  const a=lengths[j-1],b=lengths[j];
+  mortar.quad(vertex(a,-half,.128),vertex(a,half,.128),vertex(b,half,.128),vertex(b,-half,.128));
+ }
+ // Bisect the space between neighbouring stone centres. The small inset leaves
+ // a continuous mortar joint, including at three-way junctions.
+ const random=M.rng(175),seeds=[],rows=Math.max(1,Math.round(total/.53)),columns=4;
+ for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)seeds.push([
+  (row+.5+(random()-.5)*.63)*total/rows,(col+.5+(random()-.5)*.63)*2*(half-.025)/columns-half+.025]);
+ function nearer(poly,a,b){
+  const ds=b[0]-a[0],du=b[1]-a[1],mid=(ds*(a[0]+b[0])+du*(a[1]+b[1]))*.5,out=[];
+  let prev=poly[poly.length-1],old=prev[0]*ds+prev[1]*du-mid;
+  for(const q of poly){
+   const d=q[0]*ds+q[1]*du-mid;
+   if((d<0)!==(old<0)){const t=old/(old-d);out.push([prev[0]+t*(q[0]-prev[0]),prev[1]+t*(q[1]-prev[1])]);}
+   if(d<=0)out.push(q);prev=q;old=d;
+  }
+  return out;
+ }
+ for(const [i,seed] of seeds.entries()){
+  let poly=[[0,-half+.025],[total,-half+.025],[total,half-.025],[0,half-.025]];
+  const row=Math.floor(i/columns),first=Math.max(0,row-2)*columns,last=Math.min(rows,row+3)*columns;
+  for(let j=first;j<last;j++)if(j!==i)poly=nearer(poly,seed,seeds[j]);
+  const g=stones[Math.floor(random()*stones.length)],height=.142+random()*.005;
+  const ring=(fraction,y)=>poly.map(p=>vertex(seed[0]+(p[0]-seed[0])*fraction,seed[1]+(p[1]-seed[1])*fraction,y));
+  const edge=ring(.978,.128),top=ring(.95,height),center=vertex(...seed,height);
+  for(let j=0;j<poly.length;j++){
+   const k=(j+1)%poly.length;g.tri(center,top[k],top[j]);g.quad(edge[j],top[j],top[k],edge[k]);
+  }
+ }
+ const add=(name,g,color)=>engine.add('site-walk-island-path-'+name,g,M.identity(),color,[10,road.properties.pickId,0,0]);
+ add('joints',mortar,'#787d71');
+ for(const [i,g] of stones.entries())add(String(i),g,['#a9aca2','#939e97','#a7a69a'][i]);
+}
 function emitLakeHeritage(engine){
  const court=data.court;
  if(court){
@@ -320,6 +475,8 @@ function emitScienceEntrance(engine){
 function emit(engine,trees,fences){
  if(!data)return;
  emitLakeHeritage(engine);
+ emitIslandBridge(engine);
+ emitIslandPath(engine);
  emitScienceEntrance(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){

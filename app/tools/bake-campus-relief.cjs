@@ -18,7 +18,7 @@ const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
  const old=JSON.parse(fs.readFileSync(previous));
- if(old.sourceHash===inputHash&&['relief-layout.js','relief-effective.json','relief-walkways.json',...Object.keys(old.pinned)].every(n=>fs.existsSync(file(n)))&&Object.entries(old.pinned).every(([n,h])=>hash(fs.readFileSync(file(n)))===h)){process.stdout.write(JSON.stringify(old));return;}
+ if(old.sourceHash===inputHash&&['relief-layout.js','relief-effective.json','relief-walkways.json',...Object.keys(old.pinned)].every(n=>fs.existsSync(file(n)))&&hash(fs.readFileSync(file('relief-walkways.json')))===old.walkwayHash&&Object.entries(old.pinned).every(([n,h])=>hash(fs.readFileSync(file(n)))===h)){process.stdout.write(JSON.stringify(old));return;}
 }
 const raw=new Map(),touched=new Set(),pinned={},added=[],updates=[],changedChunks=[],meshCache=new Map(),meshIds=new Map(manifest.meshes.map((m,i)=>[m.hash,i]));
 function chunk(i){
@@ -77,12 +77,90 @@ function addMesh(g){
  if(compact)m.indices=pack(bytes(new Type(ix)),Type.BYTES_PER_ELEMENT);
  const id=manifest.meshes.length+added.length;added.push(m);meshIds.set(digest,id);return id;
 }
-const walkways=[];
+const walkways={points:[],crossings:[],paving:[]},walkVertices=new Map();
+// Keep all authored corner attributes recoverable from the distributed cache.
+// Six words per vertex are already identical. The ordinary triangle UV pattern
+// accounts for most corners, including every uncut triangle on the island.
+function authoredGroundUV(source,draw,authored){
+ const original=new Uint32Array(source.v.buffer,source.v.byteOffset,source.v.length);
+ const restored=draw.v.slice(),words=new Uint32Array(restored.buffer);
+ const triangle=[0,0,0x3f800000,0,0x3f800000,0x3f800000],exceptions=[];
+ for(let i=0;i<authored.vertexCount;i++){
+  const a=i*8+6,t=i%3*2;
+  words[a]=triangle[t];words[a+1]=triangle[t+1];
+  if(original[a]!==words[a]||original[a+1]!==words[a+1])exceptions.push(i,original[a],original[a+1]);
+ }
+ const encoded=Buffer.alloc(exceptions.length*4);
+ for(let i=0;i<exceptions.length;i++)encoded.writeUInt32LE(exceptions[i],i*4);
+ for(let i=0;i<encoded.length;i+=12){
+  const a=encoded.readUInt32LE(i)*8+6;words[a]=encoded.readUInt32LE(i+4);words[a+1]=encoded.readUInt32LE(i+8);
+ }
+ if(hash(bytes(restored))!==authored.hash)throw Error('Ground UV round trip differs from authored mesh');
+ return {sha256:authored.hash,triangle,overridesLE:encoded.toString('base64')};
+}
+function packWalkways({points,crossings,paving}){
+ const bits=new Uint32Array(new Float32Array(points).buffer),bytes=[];
+ function word(value){
+  value>>>=0;
+  while(value>=128){bytes.push((value&127)|128);value>>>=7;}
+  bytes.push(value);
+ }
+ for(let i=0;i<bits.length;i++)word(bits[i]^(i>=3?bits[i-3]:0));
+ let previous=0;
+ for(const faces of [crossings,paving])for(const index of faces){
+  const delta=index-previous;word((delta<<1)^(delta>>31));previous=index;
+ }
+ return {version:1,vertices:points.length/3,crossingEnd:crossings.length,indexCount:crossings.length+paving.length,payload:Buffer.from(bytes).toString('base64')};
+}
+function walkVertex(p){
+ const xyz=p.slice(0,3).map(Math.fround),key=xyz.join(',');
+ let index=walkVertices.get(key);
+ if(index===undefined){index=walkways.points.length/3;walkVertices.set(key,index);walkways.points.push(...xyz);}
+ return index;
+}
+function collectWalkways(key,geometry,rows){
+ const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
+ const slab=key.startsWith('landscape42-stone-slab-');
+ const paving=/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks';
+ const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
+ if(!bridge&&!slab&&!paving&&!path&&key!=='box')return;
+ const hill=Y.Landscape42.hill;
+ for(let i=0;i<rows.length;i+=28){
+  const owner=rows[i+21];
+  // The long load-bearing slab connects the narrow joints between the smaller
+  // dressed stones. The other boxes of this owner are submerged pier work.
+  if(key==='box'&&(owner!==1110||Math.hypot(rows[i+8],rows[i+10])<7))continue;
+  const target=bridge||owner===1110&&(slab||key==='box')?walkways.crossings:walkways.paving;
+  const v=geometry().v,matrix=rows.subarray(i,i+16);
+  for(let k=0;k<v.length;k+=24){
+   // Ordinary ribbons elsewhere share the planar campus TIN. At these two
+   // older, locally sculpted sites they follow an independently tessellated relief.
+   if(path){
+    const overlaps=(x0,z0,x1,z1)=>Math.max(v[k],v[k+8],v[k+16])>=x0&&Math.min(v[k],v[k+8],v[k+16])<=x1&&
+     Math.max(v[k+2],v[k+10],v[k+18])>=z0&&Math.min(v[k+2],v[k+10],v[k+18])<=z1;
+    if(!overlaps(-101,-205,-7,-115)&&!overlaps(hill[0]-19,hill[1]-19,hill[0]+19,hill[1]+19))continue;
+   }
+   const p=[0,8,16].map(n=>Y.M.apply(matrix,[...v.subarray(k+n,k+n+3),1]));
+   const normal=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
+   if(normal[1]>.25*Math.hypot(...normal))target.push(...p.map(walkVertex));
+  }
+ }
+}
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
 for(let i=0;i<manifest.buckets.length;i++){
  const b=manifest.buckets[i],d=view(b.data),sp=view(b.spatial),delta={key:b.key};
  const originalGeom={v:view(manifest.meshes[b.mesh].buffer)},surface=T.isSurface(b.key);
  const tree=B.keyForm(b.key);let geom=originalGeom;
+ if(T.metricGround(b.key,d)){
+  const original=sourceMesh(b.mesh);
+  geom=T.groundDrawMesh(original);
+  const previousMeshCount=added.length;delta.mesh=addMesh(geom);
+  if(delta.mesh!==b.mesh){
+   const authored=manifest.meshes[b.mesh];
+   delta.authoredUV=authoredGroundUV(original,geom,authored);
+   if(added.length>previousMeshCount)added[previousMeshCount].ranges=authored.ranges;
+  }
+ }
  if(surface||(tree&&tree.part==='wood')){
   const make=(index,level)=>{const reuse=b.key+'/'+index+'/'+level;if(replacements.has(reuse))return replacements.get(reuse);
    const src=sourceMesh(index),g=surface?T.warp(b.key,src):B.wood(b.key,src,level),ans={g,index:addMesh(g)};replacements.set(reuse,ans);return ans;};
@@ -91,15 +169,7 @@ for(let i=0;i<manifest.buckets.length;i++){
   if(surface){fitted++;groundVertices+=geom.v.length/8;}
  }
  B.leaves(b.key,d);T.place(b.key,d,sp,geom,surface);if(tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
- if(T.deckTop(b.key)){
-  const top=surface?geom:sourceMesh(b.mesh);
-  for(let j=0;j<d.length;j+=28)for(let k=0;k<top.v.length;k+=24){
-   const pts=[0,8,16].map(n=>Y.M.apply(d.subarray(j,j+16),[...top.v.subarray(k+n,k+n+3),1]));
-   const norm=Y.M.cross(Y.M.sub(pts[1],pts[0]),Y.M.sub(pts[2],pts[0]));
-   if(norm[1]<=.25*Math.hypot(...norm))continue;
-   for(const p of pts)walkways.push(...p.slice(0,3));
-  }
- }
+ collectWalkways(b.key,()=>surface?geom:sourceMesh(b.mesh),d);
  const dh=hash(bytes(d)),sh=hash(bytes(sp));
  if(dh!==b.dataHash||sh!==b.spatialHash){touched.add(b.data.chunk);touched.add(b.spatial.chunk);delta.dataHash=dh;delta.spatialHash=sh;rowsMoved+=b.count;}
  if(Object.keys(delta).length>1)updates.push([i,delta]);
@@ -132,9 +202,10 @@ for(const [i,c] of manifest.chunks.entries()){
 effective.stats.triangles=effective.buckets.reduce((s,b)=>s+b.count*effective.meshes[b.mesh].vertexCount/3,0);
 effective.packedStats.compressedBytes=effective.chunks.reduce((a,c)=>a+c.bytes,0);
 fs.writeFileSync(file('relief-effective.json'),JSON.stringify(effective));
-fs.writeFileSync(file('relief-walkways.json'),JSON.stringify(walkways));
-const init='YY.CampusTerrain.registerDecks('+JSON.stringify(walkways)+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
+const walkIndex=JSON.stringify(packWalkways(walkways));
+fs.writeFileSync(file('relief-walkways.json'),walkIndex);
+const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
 const patch={parent:manifest.sourceHash,hash:inputHash,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
 fs.writeFileSync(file('relief-layout.js'),init+'\nYY.SCENE_PACKAGE46=YY.CampusTerrain.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
-const summary={sourceHash:inputHash,pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
+const summary={sourceHash:inputHash,walkwayHash:hash(walkIndex),pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
 fs.writeFileSync(previous,JSON.stringify(summary));process.stdout.write(JSON.stringify(summary));

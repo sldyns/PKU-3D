@@ -94,3 +94,39 @@ test('the science east entrance retains the open portal and a continuous walkabl
  }
  assert.ok(Math.abs(area-17.3*(14.25-4))<.001);
 });
+test('the island footbridge has five open lintels, six coursed supports and adjoining banks',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map});
+ for(const f of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+f+'.js'),scope);
+ const y=scope.YY,rows=[];
+ y.CAMPUS={features:[{properties:{id:'heritage/lake-flat-bridge',pickId:1110,centre:[-80.775,-194.399]}}]};
+ y.Landscape42={elevation:()=>0};
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ y.SiteFabric.emit({add:(key,g,m,col,meta)=>rows.push({key,g,m,id:meta[1]})},[],[]);
+ const lintels=rows.filter(r=>r.key==='site-flat-bridge-lintel');
+ assert.equal(lintels.length,5);assert.equal(rows.filter(r=>r.key==='site-flat-bridge-scroll').length,5);
+ assert.equal(rows.filter(r=>r.key==='site-flat-bridge-pier-course').length,18);
+ assert.ok(rows.some(r=>r.key==='site-walk-island-abutments')&&rows.some(r=>r.key==='site-flat-bridge-banks'));
+ assert.ok(rows.every(r=>r.id===1110));
+ for(let i=1;i<5;i++)assert.ok(Math.abs(lintels[i].m[14]-lintels[i-1].m[14]-1.43)<.0001);
+ for(const {g} of lintels)for(let i=1;i<g.v.length;i+=8)assert.ok(g.v[i]>.94&&g.v[i]<1.3);
+});
+test('irregular flagstones stay on the mapped eastern island path and leave open joints',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map});
+ for(const name of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
+ const y=scope.YY,road=JSON.parse(read('data/campus.json')).features.find(f=>f.properties.id==='way/304218700');
+ y.CAMPUS={features:[road]};y.Landscape42={elevation:()=>.8};
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const collect=()=>{const groups=[];y.SiteFabric.emit({add:(key,g,m,col,meta)=>groups.push({key,g,id:meta[1]})},[],[]);return groups;};
+ const groups=collect();assert.equal(groups.length,4);assert.ok(groups.every(r=>r.id===175));
+ const area=rows=>rows.reduce((sum,{g})=>{
+  for(let i=0;i<g.v.length;i+=24){
+   const [a,b,c]=[0,8,16].map(k=>g.v.slice(i+k,i+k+3));
+   // Only level faces count as the exposed interior of the fitted slabs.
+   if(a[1]!==b[1]||a[1]!==c[1])continue;
+   sum+=y.M.cross(y.M.sub(b,a),y.M.sub(c,a))[1]/2;
+  }
+  return sum;
+ },0);
+ const bed=area(groups.slice(0,1)),paved=area(groups.slice(1));assert.ok(bed>59&&bed<61&&paved/bed>.85&&paved/bed<.95);
+ road.geometry.coordinates.reverse();assert.equal(area(collect()),area(groups));
+});
