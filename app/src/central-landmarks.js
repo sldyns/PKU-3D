@@ -4,13 +4,15 @@
 // centre as seen from the street. Its exact position along the wing is fitted.
 YY.NewSunTablet={u:61.22,v:58.61,width:4.12,height:4.12*300/652,bottom:.29};
 YY.NewSunBridge={front:61.01,back:58.64,centre:28.713,width:12.5,going:.65,floor:.20,rise:.285,
+ inner:{front:48.40,back:47.24,going:.58,rise:.255,floor:1.34,count:2},
  topAt(u){return this.floor+this.rise*(1+Math.min(3,Math.max(0,Math.floor((this.front-u)/this.going))));},
  inFlight(x,z){
   // One small apron within the New Sun excavation. Bound this test before
   // converting a moving walker's campus coordinates into the local frame.
-  if(x<93||x>100||z<478||z>494)return false;
+  if(x<82||x>100||z<478||z>494)return false;
   const [u,v]=YY.StudentCenterSouth46.local([x,z]);
-  return u>=this.back-.24&&u<=this.front+.30&&Math.abs(v-this.centre)<this.width/2-.27;
+  return Math.abs(v-this.centre)<this.width/2-.27&&((u>=this.back-.24&&u<=this.front+.30)||
+   (u>=this.inner.back-.24&&u<=this.inner.front+.30));
  }};
 // The OSM polygon describes the mapped site. The squared stone sits on the
 // Hall's paving axis; the January 2026 image also resolves its east edge.
@@ -43,6 +45,11 @@ function world(x,z){
   Y.CAMPUS={...Y.CAMPUS,features:[...Y.CAMPUS.features,feature]};
  }
  Y.AlumniSpring={feature:existing||feature,world,local,width:6.28,depth:6.12,radius:2.17};
+ // The mapped building envelope includes the open porch. Access ends at
+ // the actual glazed doors or at the curtain behind the other bays.
+ const porch=[[-32.65,25.79],[32.65,25.79],[32.65,30.10],[34.5,30.10],[34.5,34.10],
+  [-34.5,34.10],[-34.5,30.10],[-32.65,30.10],[-32.65,25.79]].map(p=>world(...p));
+ Y.CentennialPorch={walkArea:{pickId:45,ring:porch}};
 })(YY);
 (function(Y){'use strict';
 const M=Y.M,G=Y.Geo,plaque=Y.NewSunTablet;
@@ -75,22 +82,22 @@ function turned(profile,sides){
  }
  return g;
 }
-// Four outside risers are visible in both the university and architect's views.
-// The six inferred boxes formerly shared a draw with the two landings and
-// three inside risers. Keep those five structures and their instance order.
+// Both street photographs show four outside risers and two beyond the bridge.
+// Retain the two existing level platforms and their original instance order.
 function fitMainBridge(key,source,geometry){
  const model=Y.StudentCenterSouth46,s=Y.NewSunBridge;
  if(key==='studentcenter46-stair-bridge-box'){
-  const rows=new Float32Array(source.length);let n=0,removed=0;
+  const rows=new Float32Array(source.length);let n=0,outer=0,inner=0;
   for(let i=0;i<source.length;i+=28){
    const [u,v]=model.local([source[i+12],source[i+14]]);
    if(source[i+21]===195&&source[i+20]===24&&close(v,s.centre)&&u>=58.84&&u<=60.81&&
       close(Math.hypot(source[i],source[i+2]),.42)){
-    removed++;continue;
+    outer++;continue;
    }
+   if(source[i+21]===195&&source[i+20]===24&&close(v,s.centre)&&u>47.35&&u<48.25&&close(source[i+5],.17)){inner++;continue;}
    rows.set(source.subarray(i,i+28),n);n+=28;
   }
-  if(removed!==6||n!==5*28)throw Error('Review the New Sun bridge flight and landings');
+  if(outer!==6||inner!==3||n!==2*28)throw Error('Review the two New Sun bridge flights and landings');
   const data=rows.subarray(0,n);return {data,geometry,count:n/28,spatial:Y.Visibility.prepare(data,geometry)};
  }
  // The lower end of each steel post is cut on its own new tread. Its cap
@@ -109,11 +116,14 @@ function fitMainBridge(key,source,geometry){
 }
 function emitMainBridge(engine){
  const s=Y.NewSunBridge,lo=s.centre-s.width/2,hi=s.centre+s.width/2,frame=sunMatrix(0,0,0);
+ flight(s,4,'main');flight(s.inner,s.inner.count,'inner');
+ function flight(level,count,name){
  const tread=new G.Geometry(),riser=new G.Geometry(),joints=new G.Geometry(),ends=new G.Geometry();
  const face=(g,p,q,a,b)=>g.quad([p[0],p[1],a],[p[0],p[1],b],[q[0],q[1],b],[q[0],q[1],a]);
- for(let i=0;i<4;i++){
-  const front=s.front-i*s.going,back=i===3?s.back:front-s.going;
-  const low=s.floor+i*s.rise,top=low+s.rise;
+ const underside=u=>name==='inner'?level.floor-.28+(level.front-u)*count*level.rise/(level.front-level.back):-.055;
+ for(let i=0;i<count;i++){
+  const front=level.front-i*level.going,back=i===count-1?level.back:front-level.going;
+  const low=level.floor+i*level.rise,top=low+level.rise;
   const marks=[lo];for(let v=lo+(i%2?.61:1.32);v<hi-.10;v+=1.32)marks.push(v-.006,v+.006);marks.push(hi);
   // The few millimetres of undercut below the arris catch a shadow on each face.
   const profile=[[back,top],[front-.008,top],[front,top-.008],[front,top-.036],
@@ -127,14 +137,16 @@ function emitMainBridge(engine){
   for(const [v,n] of [[lo,-1],[hi,1]]){
      // Side of the load-bearing stair stringer as a profile broken into strips.
    const at=p=>[p[0],p[1],v];
-   const wall=[[back,-.055],[front,-.055],[front,top-.008],[front-.008,top],[back,top]];
+   const wall=[[back,underside(back)],[front,underside(front)],[front,top-.008],[front-.008,top],[back,top]];
    for(let j=1;j+1<wall.length;j++){
     const ps=[wall[0],wall[j],wall[j+1]].map(at);if(n<0)ps.reverse();ends.tri(...ps);
    }
   }
  }
- for(const [key,g,c] of [['treads',tread,'#a9a69b'],['risers',riser,'#484541'],['joints',joints,'#3d3935'],['sides',ends,'#969489']])
-  engine.add('new-sun-main-'+key,g,frame,c,[24,195,0,0]);
+ if(name==='inner')face(ends,[level.front,underside(level.front)],[level.back,underside(level.back)],lo,hi);
+ for(const [key,g,c] of [['treads',tread,'#a9a69b'],['risers',riser,name==='inner'?'#87847e':'#484541'],['joints',joints,'#3d3935'],['sides',ends,'#969489']])
+  engine.add('new-sun-'+name+'-'+key,g,frame,c,[24,195,0,0]);
+ }
 }
 
 const sideBays=[5.65,9.25,12.85,16.45];
@@ -689,6 +701,14 @@ function emitHall(engine,root){
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,45,0,0]);
  const box=(key,x,y,z,w,h,d,c,mat=24)=>add(key,cube,matrix(x,y,z,[w,h,d]),c,mat);
  emitHallReturns(engine,at);emitHallFascia(engine,frame);
+ // The raised entrance landing continues beneath the paired stone piers.
+ // Its paving stays level between the outside treads and the glazed threshold.
+ const porch=new G.Geometry(),porchCorners=[[-32.65,25.79],[-32.65,30.10],[32.65,30.10],[32.65,25.79]];
+ for(const indices of [[0,1,2],[0,2,3]]){
+  const points=indices.map(i=>[porchCorners[i][0],.66,porchCorners[i][1]]);
+  porch.tri(...points,indices.map(i=>[porchCorners[i][0]*Math.hypot(frame[0],frame[2]),porchCorners[i][1]*Math.hypot(frame[8],frame[10])]));
+ }
+ add('centennial-porch-paving',porch,frame,'#aaa59c',55);
  // A sloping glazed strip, recessed behind the re-dressed sandstone fascia.
  const glass=new G.Geometry();
  glass.quad([-33,12.33,30.33],[33,12.33,30.33],[33,13.56,27.83],[-33,13.56,27.83]);

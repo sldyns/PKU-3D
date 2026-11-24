@@ -26,6 +26,19 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
  }
 }
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+ if(mat==61.){
+  // Metric decking. Filter the narrow board joints and longitudinal fibres
+  // separately so that they disappear smoothly as the camera pulls back.
+  vec2 p=vUV;float row=floor(p.y/.126),shift=hash(vec2(row,7.1))*3.28;
+  vec2 board=vec2((p.x+shift)/3.28,p.y/.126),fw=max(fwidth(p)/vec2(3.28,.126),vec2(.00001));
+  vec2 edge=min(fract(board),1.-fract(board)),gap=vec2(.0023/3.28,.0023/.126);
+  vec2 cut=(1.-smoothstep(max(vec2(0.),gap-fw*.5),gap+fw*.5,edge))*(1.-smoothstep(.22,1.,fw));
+  float seam=max(cut.x,cut.y),fade=1.-smoothstep(.22,1.,fw.y);
+  float fibre=filteredNoise(vec2(p.x*2.8+sin(p.y*1.9)*.7,p.y*64.));
+  base*=1.+(.135*(hash(floor(board))-.5)+.16*(fibre-.5))*fade-.40*seam;
+  rough=mix(.78,.46,clamp(uWeather,0.,1.))+.12*seam;
+  if(dist<70.)n=bump(n,-.0022*seam+.0007*fibre*fade);
+ }
  if(mat==55.||mat==60.){
   // Paving uses metric UVs; the tower stone maps one UV row to each
   // photographed course, including the thin bonding rows.

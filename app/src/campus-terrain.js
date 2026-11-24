@@ -260,7 +260,7 @@ function wallHits(x,z,low,high,radius){
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key==='sport-177'||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key==='sport-177'||key==='teaching-court-upper-lawn'||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals in every
 // render pass. These two authored surfaces have UV seams on individual triangles.
@@ -284,6 +284,37 @@ function clipAgainst(poly,a,b){
   p=q;pv=qv;
  }
  return out;
+}
+// Subtract only the portion that has positive area inside a convex strip.
+// In particular a large triangle can cover a whole strip with all vertices outside.
+function outsideStrip(poly,ring){
+ let core=poly;const pieces=[];
+ for(let i=0;i<ring.length&&core.length>=3;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length];
+  pieces.push(clipAgainst(core,b,a));core=clipAgainst(core,a,b);
+ }
+ const area=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+ if(!core.some((v,i)=>i>1&&Math.abs(area(core[0],core[i-1],v))>1e-8))return [poly];
+ return pieces.filter(p=>p.some((v,i)=>i>1&&Math.abs(area(p[0],p[i-1],v))>1e-8));
+}
+function excavate(src,court){
+ const [x0,z0,x1,z1]=court.bounds,changed=[];
+ let from=0;
+ for(let i=0;i<src.length;i+=24){
+  if(Math.max(src[i],src[i+8],src[i+16])<x0||Math.min(src[i],src[i+8],src[i+16])>x1||
+     Math.max(src[i+2],src[i+10],src[i+18])<z0||Math.min(src[i+2],src[i+10],src[i+18])>z1)continue;
+  const original=[0,8,16].map(k=>Array.from(src.subarray(i+k,i+k+8)));
+  let pieces=[original];
+  for(const ring of court.cutPolygons)pieces=pieces.flatMap(piece=>outsideStrip(piece,ring));
+  if(pieces.length===1&&pieces[0]===original)continue;
+  if(i>from)changed.push(src.subarray(from,i));
+  const clipped=[];
+  for(const p of pieces)for(let j=2;j<p.length;j++)clipped.push(...p[0],...p[j-1],...p[j]);
+  if(clipped.length)changed.push(clipped);from=i+24;
+ }
+ if(!from)return src;
+ changed.push(src.subarray(from));const out=new Float32Array(changed.reduce((n,s)=>n+s.length,0));
+ let off=0;for(const part of changed){out.set(part,off);off+=part.length;}return out;
 }
 // The mapped shot-put sector has its own surface at the same height as the turf.
 // Remove the covered portion in the turf's local frame, retaining its rim and UVs.
@@ -333,6 +364,7 @@ function warp(key,g){
   }
   src=simplified;
  }
+ if(Y.TeachingCourtyard&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,Y.TeachingCourtyard);
  if(key.startsWith('yannan319-')){
   const v=src.slice();
   for(let i=0;i<v.length;i+=8){const x=v[i],z=v[i+2],t=locate(x,z);
@@ -343,6 +375,12 @@ function warp(key,g){
   return {v,detailWidth:g.detailWidth||0};
  }
  function write(p,t){
+  if(key==='site-walk-teaching-court'){
+   const [u,v]=Y.TeachingCourtyard.local(p[0],p[2]);
+   const d=Math.min(Math.hypot(Math.max(0,u-8.35,-u),v-27.6),Math.hypot(u-14.6,Math.max(0,11.82-v,v-17.32)));
+   const blend=Math.max(0,Math.min(1,(d-.20)/3.5)),pad=objectHeight(92,p[0],p[2]);
+   out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
+  }
   if(key==='site-walk-museum-plaza'){
    const blend=Math.max(0,Math.min(1,(p[7]-9)/6)),pad=objectHeight(57,p[0],p[2]);
    // Surface normals are reconstructed from the final graded triangles below.
@@ -355,7 +393,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(key==='site-walk-museum-plaza'){
+  if(key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }
@@ -385,11 +423,13 @@ function place(key,data,spatial,geom,changedMesh){
  const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel)$/.test(key);
  const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
  const planter=key.startsWith('centennial-planter-')||key.startsWith('centennial-pines-');
+ const lawnTree=key.startsWith('teaching-court-tree-lawn-');
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
   // Each planter kit shares one origin, including its soil, seats, light and tree.
-  const dy=planter?height(x,z):objectHeight(id,x,z);
+  const dy=lawnTree?height(x,z)+.13:planter?height(x,z):objectHeight(id,x,z);
   // Long rails, sills and kerbs follow their two supports while upright posts stay plumb.
   if((site||id===0&&key==='box')&&!anchors.has(id)){
    const ax=data[i],az=data[i+2],bx=data[i+8],bz=data[i+10],lx=Math.hypot(ax,az),lz=Math.hypot(bx,bz);

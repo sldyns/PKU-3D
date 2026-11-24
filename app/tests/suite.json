@@ -5,6 +5,7 @@
     "sackler-sundial.test.cjs",
     "central-landmarks.test.cjs",
     "campus-relief.test.cjs",
+    "teaching-courtyard.test.cjs",
     "first-person.test.cjs",
     "first-person-ground-entry.test.cjs",
     "player-third-person.test.cjs",

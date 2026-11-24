@@ -31,6 +31,9 @@ def runtime_scene_package(source, transport=None):
 
 def runtime_builder_data(file, source):
     """Separate only eager build-source data; retain all adapter ordering."""
+    if file == 'src/teaching-courtyard.js':
+        visit_data, builder = source.split('(function teachingCourtModel(Y)')
+        return visit_data, ('TeachingCourtModel', '(function teachingCourtModel(Y)' + builder)
     if file == 'src/central-landmarks.js':
         # Only the tablet's viewing coordinates are needed on a prepared scene.
         marker = "(function(Y){'use strict';"

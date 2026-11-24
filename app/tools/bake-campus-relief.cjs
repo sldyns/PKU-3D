@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','visibility','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','visibility','teaching-courtyard','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const groundContours=JSON.parse(flat);
 for(const [key,fit] of Object.entries(groundContours)){
@@ -145,11 +145,25 @@ function museumSurface(key,rows,i){
 // Identify actual load-bearing instances before transforming their vertices.
 // Negative owner ranges describe the garden water masking the lawn beneath it.
 function courtyardPart(key,owner,rows,i){
+ if(owner===45){
+  if(key==='centennial-porch-paving')return 'sheet';
+  if(/^hall45-(?:doors149|side-doors150)-(?:glass|frames)$/.test(key))return 'wall';
+  if(key==='hall45-entry-box'){
+   const width=Math.hypot(rows[i],rows[i+2])/((52-.15)/73),mat=rows[i+20];
+   if(mat===10&&Math.abs(width-69)<.02&&rows[i+5]<.70)return 'solid';
+   if((mat===10&&Math.abs(width-.44)<.01&&rows[i+5]>10)||(mat===5&&Math.abs(width-67)<.02))return 'wall';
+  }
+ }
+ if(owner===92&&key.startsWith('teaching-court-')){
+  if(key==='teaching-court-deck'||key==='teaching-court-bridge'||key==='teaching-court-timber-terrace')return 'sheet';
+  if(key==='teaching-court-stairs'||key==='teaching-court-steel-stair'||key==='teaching-court-bridge-fascia')return 'solid';
+  if(/^teaching-court-(?:retaining|coping|rails|basement|raised-beds|gallery-piers|stair-guard|tree-deck-wood|planter-slats|timber-edges)$/.test(key))return 'wall';
+ }
  if(owner===195){
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
   if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame|bay-brick|gallery-stone)$/.test(key))return 'wall';
   if(key==='studentcenter46-stair-bridge-box')return 'solid';
-  if(key.startsWith('new-sun-main-'))return key.endsWith('-sides')?'wall':'solid';
+  if(/^new-sun-(?:main|inner)-/.test(key))return key.endsWith('-sides')?'wall':'solid';
   if(/^studentcenter195-side-stairs-(?:north|south)-box$/.test(key))return rows[i+20]===24?'solid':'wall';
   if(key==='studentcenter195-side-stairs-boundary-box')return Math.abs(Math.hypot(rows[i+8],rows[i+10])-12.8)<.001&&rows[i+5]<.2?'solid':'wall';
   if(/^studentcenter(?:195-(?:side-stairs|rails145|profile146|endcaps181|main-door-bottom)|46-(?:court-stone-walls|east-basement|east-front-(?:masonry|lower)|main-door))/.test(key))return 'wall';
@@ -187,9 +201,8 @@ function collectWalkways(key,geometry,rows){
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
- const hall=key==='hall45-entry-box';
- const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|portal)-)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!hall&&!courtKey)return;
+ const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$)/.test(key)||key==='box';
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
@@ -205,11 +218,8 @@ function collectWalkways(key,geometry,rows){
    if(!walkways.courts.has(id))walkways.courts.set(id,[]);
    target=walkways.courts.get(id);
   }
-  const width=hall?Math.hypot(rows[i],rows[i+2]):0;
-  const hallSteps=hall&&rows[i+20]===10&&Math.abs(width-69*(52-.15)/73)<.015&&rows[i+5]<.70;
-  if(hall&&!hallSteps)continue;
   const floor=!monument&&!furniture&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=monument||furniture||hallSteps||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const solid=monument||furniture||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   if(solid&&!wallRegions.has(owner))wallRegions.set(owner,{points:[],crossings:[],paving:[],vertices:new Map()});
   const walls=wallRegions.get(owner);
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;

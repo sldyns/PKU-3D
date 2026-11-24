@@ -23,7 +23,7 @@ const stadiumFinishes={
 };
 // These mapped stair centre lines cross the built New Sun flights, the open
 // excavation or its photographed level apron. Their map and route IDs remain.
-const studentStairWays=new Set(['way/1119535555','way/1157605809','way/1157605810','way/1159305417']);
+const modelledStairWays=new Set(['way/1119535555','way/1157605809','way/1157605810','way/1159305417','way/1157605801']);
 let data,stepRuns,westProfile,roof,finishes,willowIds,willowRoots,crownShapes,painted;
 function configure(survey,facades,shapes=[],streetProfile=null){
  westProfile=streetProfile;
@@ -33,7 +33,7 @@ function configure(survey,facades,shapes=[],streetProfile=null){
    if(p){p.height=westProfile.westRidge;p.heightSource=westProfile.heightSource;}
   }
  }
- const replaced=new Set((Y.CAMPUS?.features||[]).filter(f=>studentStairWays.has(f.properties.id)).map(f=>f.properties.pickId));
+ const replaced=new Set((Y.CAMPUS?.features||[]).filter(f=>modelledStairWays.has(f.properties.id)).map(f=>f.properties.pickId));
  stepRuns=(survey.stepRuns||[]).map(run=>replaced.has(run[0])?null:run);
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
  finishes=new Map(Object.entries({...stadiumFinishes,...facades}).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
@@ -927,6 +927,7 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.TeachingCourtModel?.sections.has(key))return Y.TeachingCourtModel.fitWall(key,source,geometry);
  if(key==='studentcenter46-east-front-upper-box'||key==='studentcenter46-east-front-lower-box')return Y.CentralLandmarks.fitSunEntrance(key,source,geometry);
  if(key==='studentcenter46-stair-bridge-box'||key.startsWith('studentcenter195-rails145-steel-'))return Y.CentralLandmarks.fitMainBridge(key,source,geometry);
  if(westProfile&&key.startsWith('studentcenter46-west-'))
@@ -1126,6 +1127,7 @@ function emit(engine,trees,fences,hallFrame){
  emitMuseumGarden(engine);
  emitStudentApron(engine);
  Y.CentralLandmarks?.emit(engine,hallFrame);
+ Y.TeachingCourtModel?.emit(engine);
  emitCourtPlanting(engine);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){

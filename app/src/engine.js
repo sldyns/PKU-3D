@@ -1361,6 +1361,13 @@ void main(){
   if(uSeason>2.5)col=mix(col,vec3(.40,.55,.61),.79);
  }
  if(mat==17.)col=pow(vec3(.22,.64,.57),vec3(2.2))*.8;
+ if(mat==62.&&uDay<1.){
+  // Station is normalized to the spacing between the recessed wall uplights.
+  float dx=abs(fract(vUV.x)-.5)*6.,h=max(0.,vUV.y),spread=.32+.31*h;
+  float wash=exp(-dx*dx/(spread*spread))/(1.+.63*h*h);
+  col+=base*vec3(1.12,.74,.40)*wash*(1.-uDay);
+ }
+ if(mat==63.)col+=vec3(2.1,1.43,.84)*(1.-uDay);
  if(uWeather>1.5&&uWeather<2.5)col*=.88;
  if(abs(vId-uSelected)<.1&&uSelected>.5){float rim=pow(1.-abs(dot(n,V)),3.);col=mix(col,vec3(.73,.80,.71),rim*.16);}
  if(false){float ring=1.-smoothstep(.15,.8,abs(length(vWorld.xz-uSelection.xy)-uSelection.z));col=mix(col,vec3(.39,.45,.36),ring*.20);}

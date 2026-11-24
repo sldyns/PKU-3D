@@ -462,7 +462,7 @@ function makeWalker(){
   const points=F.polygons(geometry).flat(2),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   return {geometry,properties:{kind,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}};
  };
- const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46].filter(q=>q?.groundCut).map(({groundCut:c})=>{
+ const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46,Y.TeachingCourtyard,Y.CentennialPorch].map(q=>q?.walkArea||q?.groundCut).filter(Boolean).map(c=>{
   const cut=footprintObstacle({type:'Polygon',coordinates:[c.excavationRing||c.ring]},'excavation');
   cut.owner=c.pickId;return cut;
  });
@@ -562,12 +562,13 @@ function syncLandmarkWalks(id){
  stone.hidden=id!==195&&id!==45;
  stone.textContent=id===45?'看门楣石刻':'看语录碑';
  stone.setAttribute('aria-label',id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
- $('walk-here').textContent=id===195?'沿台阶下行':id===45?'从广场走近':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ $('walk-here').textContent=id===195?'沿台阶下行':id===92?'走进下沉庭院':id===45?'从广场走近':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
 }
-function landmarkApproach(id,stone=false){
+function landmarkApproach(id,stone=false,south=false){
  let p,q,pitch;
+ if(id===92&&Y.TeachingCourtyard)return Y.TeachingCourtyard.approach();
  if(id===195&&Y.StudentCenterSouth46&&Y.StudentCenter195SideStairs){
-  const s=Y.StudentCenter195SideStairs,n=s.plans[0],world=Y.StudentCenterSouth46.world;
+  const s=Y.StudentCenter195SideStairs,n=s.plans[south?1:0],world=Y.StudentCenterSouth46.world;
   if(stone){
    const face=Y.NewSunTablet,dist=Math.max(4.3,4.45*innerHeight/innerWidth);
    p=world([face.u+.323+dist,face.v]);q=world([face.u+.323,face.v]);pitch=-Math.atan2(.58,dist);
@@ -745,7 +746,12 @@ async function init(recover=false){finishPanelOffset();
    if(/^[0-6]$/.test(game??'')&&matches?.games[Number(game)]){
     closeDetail();root.classList.add('catalog-hidden');state.people=true;$('show-people').checked=true;
     Object.assign(orbit,matches.view(Number(game)),{fov:.8});finishPanelOffset();
-   }else if(params.has('place')&&by.has(Number(params.get('place')))){select(Number(params.get('place')),true);finishPanelOffset();}
+   }else if(params.has('place')&&by.has(Number(params.get('place')))){
+    const id=Number(params.get('place')),walk=params.get('walk');
+    select(id,true);finishPanelOffset();
+    const visits={195:['stairs','south-stairs','inscription'],45:['plaza','carving'],92:['courtyard']};
+    if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));
+   }
   }
   if(!recover&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
    cancelAnimationFrame(frameRequest);frameRequest=requestAnimationFrame(tick);

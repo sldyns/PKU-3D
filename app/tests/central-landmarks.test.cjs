@@ -117,6 +117,10 @@ test('four exposed street risers connect the New Sun sill to the established bri
   assert.ok(s.inFlight(...p));assert.ok(Math.abs(s.topAt(u)-s.floor-(j+1)*s.rise)<1e-6);
  }
  const off=Y.StudentCenterSouth46.world([s.front-.3,s.centre+7]);assert.equal(s.inFlight(...off),false);
+ const inner=rows.get('new-sun-inner-treads')[0].g,levels=new Set();
+ for(let i=0;i<inner.v.length;i+=8)levels.add(Math.round(inner.v[i+1]*1000));
+ assert.deepEqual([...levels].sort((a,b)=>a-b),[1595,1850]);
+ assert.ok(s.inFlight(...Y.StudentCenterSouth46.world([s.inner.front-.3,s.centre])));
 });
 test('the straight hall parapet has a continuous upper edge and eight fittings over its paired piers',()=>{
  const {g,meta}=rows.get('centennial-fascia-insets')[0],panels=rows.get('centennial-fascia-stone')[0].g;
