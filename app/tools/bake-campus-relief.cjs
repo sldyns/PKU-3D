@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','visibility','teaching-courtyard','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','visibility','hall-stage-roof','teaching-courtyard','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const groundContours=JSON.parse(flat);
 for(const [key,fit] of Object.entries(groundContours)){
@@ -13,7 +13,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,grid,flat,read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/hall-stage-roof.js'),read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -201,11 +201,15 @@ function collectWalkways(key,geometry,rows){
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
+ const pavilionDeck=key==='bell-plinth-deck';
+ const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
+ const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey)return;
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
+  if(pavilionPosts&&owner!==1109)continue;
   // The long load-bearing slab connects the narrow joints between the smaller
   // dressed stones. The other boxes of this owner are submerged pier work.
   const kind=courtKey&&courtyardPart(key,owner,rows,i);
@@ -218,8 +222,8 @@ function collectWalkways(key,geometry,rows){
    if(!walkways.courts.has(id))walkways.courts.set(id,[]);
    target=walkways.courts.get(id);
   }
-  const floor=!monument&&!furniture&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=monument||furniture||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const floor=!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   if(solid&&!wallRegions.has(owner))wallRegions.set(owner,{points:[],crossings:[],paving:[],vertices:new Map()});
   const walls=wallRegions.get(owner);
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;

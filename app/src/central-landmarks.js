@@ -122,7 +122,7 @@ function emitMainBridge(engine){
  const s=Y.NewSunBridge,lo=s.centre-s.width/2,hi=s.centre+s.width/2,frame=sunMatrix(0,0,0);
  flight(s,4,'main');flight(s.inner,s.inner.count,'inner');
  function flight(level,count,name){
- const tread=new G.Geometry(),riser=new G.Geometry(),joints=new G.Geometry(),ends=new G.Geometry();
+ const tread=new G.Geometry(),riser=new G.Geometry(),reveal=new G.Geometry(),joints=new G.Geometry(),ends=new G.Geometry();
  const face=(g,p,q,a,b)=>g.quad([p[0],p[1],a],[p[0],p[1],b],[q[0],q[1],b],[q[0],q[1],a]);
  const underside=u=>name==='inner'?level.floor-.28+(level.front-u)*count*level.rise/(level.front-level.back):-.055;
  for(let i=0;i<count;i++){
@@ -133,11 +133,11 @@ function emitMainBridge(engine){
   const profile=[[back,top],[front-.008,top],[front,top-.008],[front,top-.036],
    [front-.017,top-.044],[front-.017,low+.016],[front-.028,low+.009],[front-.028,low]];
   for(let k=1;k<marks.length;k++)for(let j=0;j<profile.length-1;j++){
-   const g=k%2===0?joints:j===0?tread:riser;
+   const g=k%2===0?joints:j===0?tread:j===3||j>=5?reveal:riser;
    face(g,profile[j],profile[j+1],marks[k-1],marks[k]);
   }
   // Close the tiny recess where the riser meets the next horizontal course.
-  face(riser,[front-.028,low],[front,low],lo,hi);
+  face(reveal,[front-.028,low],[front,low],lo,hi);
   for(const [v,n] of [[lo,-1],[hi,1]]){
      // Side of the load-bearing stair stringer as a profile broken into strips.
    const at=p=>[p[0],p[1],v];
@@ -148,7 +148,7 @@ function emitMainBridge(engine){
   }
  }
  if(name==='inner')face(ends,[level.front,underside(level.front)],[level.back,underside(level.back)],lo,hi);
- for(const [key,g,c] of [['treads',tread,'#a9a69b'],['risers',riser,name==='inner'?'#87847e':'#484541'],['joints',joints,'#3d3935'],['sides',ends,'#969489']])
+ for(const [key,g,c] of [['treads',tread,'#a9a69b'],['risers',riser,name==='inner'?'#939087':'#aaa79d'],['reveal',reveal,'#69665e'],['joints',joints,'#3d3935'],['sides',ends,'#969489']])
   engine.add('new-sun-'+name+'-'+key,g,frame,c,[24,195,0,0]);
  }
 }
@@ -665,7 +665,7 @@ function emitHallFascia(engine,frame){
 // photograph. Thin bonding courses interrupt the taller blocks on both sides.
 function towerCourses(front,aspect){
  const beds=[14.0,14.86,15.17,16.02,16.63,17.30,18.21,18.52,19.25,19.98,20.28,
-  21.38,21.68,22.47,23.33,24.24,24.48,25.34,25.64,26.49,27.29];
+  21.38,21.68,22.47,23.33,24.24,24.48,25.34,25.64,26.49,27.29,27.89,28.20,29.01,29.43];
  const width=1.19*aspect,mesh=new G.Geometry();
  function clip(points,y,above){
   const out=[];
@@ -704,6 +704,7 @@ function emitHall(engine,root){
  const at=(x,z)=>{const p=M.apply(frame,[x,0,z,1]);return [p[0],p[2]];};
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,45,0,0]);
  const box=(key,x,y,z,w,h,d,c,mat=24)=>add(key,cube,matrix(x,y,z,[w,h,d]),c,mat);
+ Y.HallStageRoof?.emit(engine,frame);
  emitHallReturns(engine,at);emitHallFascia(engine,frame);
  // In the upper arcade the dressed side faces run back to the glazing.
  // The narrow slot between each pair stays open, including at the soffit.
@@ -767,6 +768,15 @@ function emitHall(engine,root){
   }
   block(side*(left+outer[1])/2,(lo+hi)/2,outer[1]-left,hi-lo);
   for(const [y,h] of [[hi+.27,.54],[lo-.18,.36]])block(side*(outer[0]+outer[1])/2,y,outer[1]-outer[0],h);
+ }
+ // The December elevation shows a continuous upper ashlar band, with four
+ // small suspended fittings on each side of the centreline.
+ const upper=new G.Geometry();
+ upper.quad([-22,26.87,14.57],[22,26.87,14.57],[22,29.18,14.57],[-22,29.18,14.57],[0,0,1]);
+ add('centennial-stage-upper-stone',towerCourses(upper,Math.abs(frame[5])/Math.hypot(frame[0],frame[2])),frame,'#d7cbb9',60);
+ for(const sign of [-1,1])for(const station of [3.92,8.75,13.50,18.30]){
+  box('centennial-stage-fittings',sign*station,27.95,14.63,.050,2.18,.071,'#978c7a',9);
+  box('centennial-stage-fittings',sign*station,26.86,14.69,.19,.16,.19,'#817969',9);
  }
  // Continue the stone facing between the flutes. The octagonal glass and
  // its perimeter sash already use a regular octagon in world metres; the

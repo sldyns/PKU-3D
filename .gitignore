@@ -243,6 +243,7 @@ node_modules/
 !/app/tools/derive-campus-relief.py
 !/app/tools/derive-ground-faces.py
 !/app/tests/campus-relief.test.cjs
+!/app/tests/roof-courses.test.cjs
 !/app/tests/teaching-courtyard.test.cjs
 !/app/tools/bake-canopy-coverage.py
 !/app/assets/appearance/canopy-coverage.png

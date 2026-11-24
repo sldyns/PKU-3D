@@ -426,6 +426,7 @@ function place(key,data,spatial,geom,changedMesh){
  const lawnTree=key.startsWith('teaching-court-tree-lawn-');
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(key==='v30-box'&&data[i+21]===45&&Y.HallStageRoof?.fitRidge(data,i))altered=true;
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
   // Each planter kit shares one origin, including its soil, seats, light and tree.

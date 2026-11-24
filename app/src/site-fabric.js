@@ -716,6 +716,7 @@ function emitLakeHeritage(engine){
    engine.add('site-temple-'+name,g,M.identity(),color,[mat,court.id,0,0]);
  }
  const f=Y.CAMPUS.features.find(f=>f.properties.pickId===1109);if(!f)return;
+ Y.BellPavilion?.emit(engine,f.properties.centre);
  const [cx,cz]=f.properties.centre,box=G.box(),n=6;
  // The photograph resolves the open, stepped lattice below all painted bays.
  // Timber sizes fit the existing six column centres and beam soffit.
@@ -929,6 +930,8 @@ function gardenTrees(key,source){
  return {data:rows,geometry,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry),qualityRole:'tree',qualityLods:src.qualityLods.map(typed)};
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.HallStageRoof&&key===Y.HallStageRoof.roofKey)return Y.HallStageRoof.fitField(source,geometry);
+ if(Y.BellPavilion?.sourceKeys.has(key))return Y.BellPavilion.fit(key,source,geometry);
  if(Y.TeachingCourtModel?.sections.has(key))return Y.TeachingCourtModel.fitWall(key,source,geometry);
  if(key==='studentcenter46-east-front-upper-box'||key==='studentcenter46-east-front-lower-box')return Y.CentralLandmarks.fitSunEntrance(key,source,geometry);
  if(key==='studentcenter46-stair-bridge-box'||key.startsWith('studentcenter195-rails145-steel-'))return Y.CentralLandmarks.fitMainBridge(key,source,geometry);
