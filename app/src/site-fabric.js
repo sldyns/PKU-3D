@@ -1113,7 +1113,11 @@ function fitCourtyard(key,source,geometry){
   return {geometry:mesh,data,count:1,spatial:Y.Visibility.prepare(data,mesh)};
  }
  if(Y.NewSunCourt?.sourceKeys.has(key))return Y.NewSunCourt.fit(key,source,geometry);
- if(Y.HallStageRoof&&key===Y.HallStageRoof.roofKey)return Y.HallStageRoof.fitField(source,geometry);
+ if(Y.HallStageRoof&&key===Y.HallStageRoof.roofKey){
+  const stage=Y.HallStageRoof.fitField(source,geometry);
+  return Y.HallCourtRoof?Y.HallCourtRoof.fitSkin(source,stage.geometry):stage;
+ }
+ if(Y.HallCourtRoof?.wingSkins.has(key))return Y.HallCourtRoof.fitSkin(source,geometry);
  if(Y.BellPavilion?.sourceKeys.has(key))return Y.BellPavilion.fit(key,source,geometry);
  if(Y.TeachingCourtModel?.sections.has(key))return Y.TeachingCourtModel.fitWall(key,source,geometry);
  if(key==='studentcenter46-east-front-upper-box'||key==='studentcenter46-east-front-lower-box')return Y.CentralLandmarks.fitSunEntrance(key,source,geometry);

@@ -102,7 +102,16 @@ function fitMainBridge(key,source,geometry){
    rows.set(source.subarray(i,i+28),n);n+=28;
   }
   if(outer!==6||inner!==3||n!==2*28)throw Error('Review the two New Sun bridge flights and landings');
-  const data=rows.subarray(0,n);return {data,geometry,count:n/28,spatial:Y.Visibility.prepare(data,geometry)};
+  // The two supporting slabs keep their sides and soffits. The visible
+  // wearing course is built in metres, with its recessed joints open above.
+  const sides=[],v=geometry.v;
+  for(let j=0;j<v.length;j+=24){
+   if([0,8,16].every(k=>v[j+k+4]>.99))continue;
+   sides.push(...v.subarray(j,j+24));
+  }
+  if(sides.length!==v.length-48)throw Error('Review the New Sun deck upper faces');
+  const data=rows.subarray(0,n),shape={...geometry,v:new Float32Array(sides)};
+  return {data,geometry:shape,count:n/28,spatial:Y.Visibility.prepare(data,shape)};
  }
  // The lower end of each steel post is cut on its own new tread. Its cap
  // stays joined to the sloping rails and the existing parapet.
@@ -121,6 +130,29 @@ function fitMainBridge(key,source,geometry){
 function emitMainBridge(engine){
  const s=Y.NewSunBridge,lo=s.centre-s.width/2,hi=s.centre+s.width/2,frame=sunMatrix(0,0,0);
  flight(s,4,'main');flight(s.inner,s.inner.count,'inner');
+ const paving=[new G.Geometry(),new G.Geometry()],joints=new G.Geometry();
+ // Both photographs resolve continuous lengthwise joints and shorter
+ // cross-joints on each landing. Their metre spacing is a perspective fit.
+ for(const [back,front,y,courses] of [[s.inner.front,s.back,1.34,9],[40.55,s.inner.back,1.85,6]]){
+  const cols=8,w=s.width/cols,run=(front-back)/courses,gap=.005;
+  const face=(g,u0,u1,v0,v1,h)=>{
+   const a=[u0,h,v0],b=[u0,h,v1],c=[u1,h,v1],d=[u1,h,v0];
+   const uv=p=>[p[0],p[2]];
+   g.tri(a,b,c,[uv(a),uv(b),uv(c)]);g.tri(a,c,d,[uv(a),uv(c),uv(d)]);
+  };
+  for(let i=0;i<courses;i++){
+   const from=back+i*run,to=back+(i+1)*run;
+   const u0=from+(i?gap:0),u1=to-(i<courses-1?gap:0);
+   if(i)face(joints,from-gap,from+gap,lo,hi,y-.003);
+   for(let j=0;j<cols;j++){
+    const start=lo+j*w,end=lo+(j+1)*w;
+    if(j)face(joints,u0,u1,start-gap,start+gap,y-.003);
+    face(paving[(i*17+j*13+i*j)%5===0?1:0],u0,u1,start+(j?gap:0),end-(j<cols-1?gap:0),y);
+   }
+  }
+ }
+ for(const [name,g,color,mat] of [['field',paving[0],'#aaa69e',62],['stones',paving[1],'#a5a198',62],['joints',joints,'#797771',24]])
+  engine.add('new-sun-bridge-paving-'+name,g,frame,color,[mat,195,0,0]);
  function flight(level,count,name){
  const tread=new G.Geometry(),riser=new G.Geometry(),reveal=new G.Geometry(),joints=new G.Geometry(),ends=new G.Geometry();
  const face=(g,p,q,a,b)=>g.quad([p[0],p[1],a],[p[0],p[1],b],[q[0],q[1],b],[q[0],q[1],a]);
@@ -796,7 +828,7 @@ function emitHall(engine,root){
  const at=(x,z)=>{const p=M.apply(frame,[x,0,z,1]);return [p[0],p[2]];};
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,45,0,0]);
  const box=(key,x,y,z,w,h,d,c,mat=24)=>add(key,cube,matrix(x,y,z,[w,h,d]),c,mat);
- Y.HallStageRoof?.emit(engine,frame);
+ Y.HallStageRoof?.emit(engine,frame);Y.HallCourtRoof?.emit(engine);
  emitHallReturns(engine,at);emitHallFascia(engine,frame);
  emitPierCourses(engine,frame);
  // In the upper arcade the dressed side faces run back to the glazing.
@@ -1014,8 +1046,10 @@ function fitHall(key,source,geometry){
    const [x,z]=Y.AlumniSpring.world(...q),p=M.apply(inv,[x,0,z,1]);return [p[0],p[2]];
   });
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
-  const v=Y.CampusTerrain.cutFootprint(new Float32Array(geometry.v),{bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons:[ring]});
-  const mesh={...geometry,v};return {geometry:mesh,data:source,count:1,spatial:Y.Visibility.prepare(source,mesh)};
+  let v=Y.CampusTerrain.cutFootprint(new Float32Array(geometry.v),{bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons:[ring]});
+  if(Y.HallCourtRoof)v=Y.HallCourtRoof.aperture(v,source);
+  const data=new Float32Array(source);data.set(M.color('#a59d8e'),16);
+  const mesh={...geometry,v};return {geometry:mesh,data,count:1,spatial:Y.Visibility.prepare(data,mesh)};
  }
  if(key===hallKey){
   const g=new G.Geometry(),cube=G.box(),{width}=hallPiers;

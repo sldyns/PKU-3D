@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','teaching-courtyard','wusi-crowns','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const groundContours=JSON.parse(flat);
 for(const [key,fit] of Object.entries(groundContours)){
@@ -13,7 +13,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -216,6 +216,7 @@ function courtyardPart(key,owner,rows,i){
   if(key.startsWith('new-sun-court-'))return key.endsWith('-thresholds')||key.startsWith('new-sun-court-paving')?'sheet':'wall';
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
   if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame|bay-brick|gallery-stone)$/.test(key))return 'wall';
+  if(key.startsWith('new-sun-bridge-paving-'))return 'sheet';
   if(key==='studentcenter46-stair-bridge-box')return 'solid';
   if(/^new-sun-(?:main|inner)-/.test(key))return key.endsWith('-sides')?'wall':'solid';
   if(/^studentcenter195-side-stairs-(?:north|south)-box$/.test(key))return rows[i+20]===24?'solid':'wall';
@@ -262,7 +263,7 @@ function collectWalkways(key,geometry,rows){
  const linhuStep=key===Y.LinhuCourt.stepKey,linhuBasin=key===Y.LinhuCourt.basinKey;
  const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
- const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
+ const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court|bridge-paving)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
  if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){

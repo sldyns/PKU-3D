@@ -9,15 +9,15 @@ async function bake() {
   const app = window.Yanyuan, engine = app.engine, gl = engine.gl;
   const width = 1024, height = 1280, metres = 2, xmin = -768, zmin = -896;
   const buildings = new Set(app.data.features.filter(f => ['building','gate','heritage','landmark'].includes(f.properties.kind)).map(f => f.properties.pickId));
-  // Ground, vegetation, glazing, signs and lamps do not supply roof heights.
-  // The historical greenhouse membrane is included as an overhead structure.
+  // Vertical glazing is excluded. The court roof light and greenhouse membrane shelter the spaces below.
   const excluded = new Set([0,3,4,5,8,12,16,17,23,28,33,40,44,45,46]);
   const matrices = [], draws = [];
   for (const [key,b] of engine.buckets) {
     if (/^(?:teaching-court-(?:tree-|upper-lawn|bed-soil|bamboo|uplight-|planter-|wall-stone-)|site-walk-teaching-court|centennial-(?:pines-|planter-)|alumni-spring-|new-sun-(?:stele-|bed-edging|entrance-bollards)|site-walk-(?:hall-|student-))/.test(key)) continue;
+    const roofGlass=key==='centennial-court-glazing'||key==='centennial-court-lantern';
     const start = matrices.length;
     for (let i = 0; i < b.data.length; i += 28) {
-      if (!buildings.has(b.data[i+21]) || b.data[i+22] !== 0 || excluded.has(b.data[i+20])) continue;
+      if (!buildings.has(b.data[i+21]) || b.data[i+22] !== 0 || (!roofGlass&&excluded.has(b.data[i+20]))) continue;
       for (let k = 0; k < 16; k++) matrices.push(b.data[i+k]);
     }
     if (matrices.length > start) draws.push({resource:b.resource, count:(matrices.length-start)/16, offset:start*4});

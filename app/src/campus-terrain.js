@@ -599,7 +599,10 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
-  if(key==='v30-box'&&data[i+21]===45&&Y.HallStageRoof?.fitRidge(data,i))altered=true;
+  if(data[i+21]===45){
+   if(key==='v30-box'&&Y.HallStageRoof?.fitRidge(data,i))altered=true;
+   if(Y.HallCourtRoof?.shared.has(key)&&Y.HallCourtRoof.fitRow(key,data,i))altered=true;
+  }
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
   let dy;

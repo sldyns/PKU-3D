@@ -34,6 +34,8 @@ def runtime_builder_data(file, source):
     if file == 'src/teaching-courtyard.js':
         visit_data, builder = source.split('(function teachingCourtModel(Y)')
         return visit_data, ('TeachingCourtModel', '(function teachingCourtModel(Y)' + builder)
+    if file == 'src/hall-court-roof.js':
+        return '', ('HallCourtRoof', source)
     if file == 'src/central-landmarks.js':
         # Only the tablet's viewing coordinates are needed on a prepared scene.
         marker = "(function(Y){'use strict';"

@@ -45,6 +45,8 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 碑文按原照的透视校正，沿红色颜料与石面的连续色差描出笔锋、字内留白及右下落款。碑面浅色底和深色细点参照同一照片的三块无字石面。粒度以模型中 4.12 米的拟合碑宽换算，石材成分及实际尺寸仍待测定。[北京大学现场照片](https://www.bjnews.com.cn/detail/174926315819294.html)
 
+新太阳主桥在临街四级踏步与靠门两级踏步之间有一段石铺平台，门前还有第二段平台。设计方照片可辨沿桥轴延伸的细缝和横向石板分缝，校方东门照片可复核两段平台的位置。模型按照片拟合板幅和接缝深度，步行高度直接取自石面及灰缝。[设计方实拍](https://archello.com/project/stand-installation-of-new-sun-student-center) · [校方东门照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg)
+
 ## 百周年纪念讲堂门楣
 
 2019 年 1 月 12 日，ICESat-2 在讲堂南广场记录了两段落在现版石铺地范围内的地面光子。南段 69 个光子的 EGM2008 高程中位数为 49.742 米。北段 38 个光子的中位数为 49.749 米，留作独立复核。恬园草坪西侧采用 2025 年 12 月 29 日两段地面回波，第三段及 2023 年 7 月 5 日的西侧路面用于复核。拟合采用实绘铺面厚度，在观测带以外向既有地形过渡。东侧草地、讲堂门槛和建筑室内均缺少同期实测标高。[地面光子原始数据 ATL03](https://nsidc.org/data/atl03/versions/7) · [陆地光子分类 ATL08](https://nsidc.org/data/atl08/versions/7) · [观测位置与原始数据行](../app/data/campus-laser-controls.json)
@@ -52,6 +54,8 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 百周年纪念讲堂东南门楣的馆名、纪年、卷纹和外围纹带依据 2011、2012 年的斜拍原图校正。2023 年正面照片与北大计算机学院 2026 年 11 月 1 日在南广场拍摄的活动照片，都能辨认相同的石框和纹饰布局。石刻厚度与凹凸强度为照片拟合。[石刻图像署名与许可](../DATA_LICENSE.md#centennial-hall-carved-stone) · [2026 年 11 月现场照片](https://pkunews.pku.edu.cn/info/7921/3324781.htm)
 
 北大教育基金会记载讲堂外墙饰面为花岗岩。南广场照片和设计方外观照可辨出入口并列石柱、浅暖灰色面板及深色窗洞。模型按这些照片拟合柱面、檐口石板的色调和近景颗粒。石材微纹理为照片推定。[北大教育基金会外观与建筑说明](https://www.pkuef.org/info/1034/4383.htm) · [设计单位项目档案](https://www.cctc.cn/szgc/ywzx/glgc/2022/74046.shtml)
+
+讲堂西南翼的方形采光顶按 2026 年 1 月 11 日的 WorldView-2 影像配准。该点影像登记的采样间距为 0.30 米，标称平面精度为 8.47 米。北大百周年纪念讲堂的四季庭院内景可见中央八边形采光口和外围方格梁。模型按卫星影像拟合外框约 12.6 米见方，保留两端的翼廊，将中段退到玻璃顶外侧。梁距、玻璃颜色、起拱高度及翼廊转折均为估计。校方公布的约 120 平方米是庭院室内面积。[场馆说明](https://hall.pku.edu.cn/gyjt/cdyl/index.htm) · [四季庭院室内照片](https://hall.pku.edu.cn/images/2025-06/78731fd888804e7bbe934790d95cdc59.jpg) · [屋顶位置的影像元数据](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r07/MapServer/4/query?f=json&where=1%3D1&outFields=SRC_DATE2%2CNICE_DESC%2CSRC_DESC%2CSAMP_RES%2CSRC_ACC&geometry=%7B%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%2C%22x%22%3A116.30423283657281%2C%22y%22%3A39.98841517688237%7D&returnGeometry=false&geometryType=esriGeometryPoint&spatialRel=esriSpatialRelIntersects)
 
 ## 校园树带与湖岸
 

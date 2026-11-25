@@ -789,8 +789,14 @@ async function init(recover=false){finishPanelOffset();
     select(id,true);finishPanelOffset();
     const visits={195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1103:['shore']};
     if(id===Y.AlumniSpring?.feature.properties.pickId&&walk==='basin')visitLandmarkStone(id);
+    else if(id===195&&walk==='bridge'){
+     const world=Y.StudentCenterSouth46.world,v=Y.NewSunBridge.centre;
+     const p=world([65.8,v]),q=world([41.25,v]);
+     enterFirstPerson(null,{p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.04});
+    }
     else if(id===195&&walk==='lightwell')enterFirstPerson(null,Y.NewSunNorthCourt.wellApproach());
     else if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));
+    else if(!walk&&params.get('angle')==='roof'&&by.get(id).properties.kind==='building')architectureView(true);
    }
   }
   if(firstScene&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
