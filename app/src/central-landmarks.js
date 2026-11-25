@@ -36,7 +36,7 @@ function world(x,z){
    walkApproach:{p,yaw:Math.atan2(centre[0]-p[0],p[1]-centre[1]),pitch:-.10},
    url:'https://www.openstreetmap.org/way/1157945333',source:'北京大学校友泉落成记录、公开地图与广场照片',
    summary:'百讲广场南端的砚台形喷泉，1987 级校友捐建。',
-   scopeNote:'方形砚台内凿圆池，蓄水时可以看见讲堂的倒影。泉体尺寸和花池位置根据地图与照片拟合。',
+   scopeNote:'蓄水时可见讲堂倒影。冬季照片中可见宽石沿、凹入的砚池和浅色出水口。泉体尺寸按地图与照片拟合。',
    references:[{title:'北京大学校友泉落成记录',url:'https://news.pku.edu.cn/xwzh/129-199288.htm'}],
    confidence:'mapped-site-and-photographic-fit'}};
  const existing=Y.CAMPUS.features.find(f=>f.properties.id===id);
