@@ -198,6 +198,44 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
     check_edges(nodes,faces)
     return dict(spec,vertices=[v for point in nodes for v in point],triangles=faces),max_error
 
+def dry_ground_shift(spec, observations, X, Z, structures, lawn):
+    """Calibrate the visible dry surfaces along two classified photon tracks."""
+    vertices=np.asarray(spec['vertices']).reshape(-1,3)
+    faces=vertices[np.asarray(spec['triangles']).reshape(-1,3)]
+    west=faces[:,:,:2].min(axis=1);east=faces[:,:,:2].max(axis=1)
+    def surface_cm(point):
+        for face in faces[np.all((west<=point)&(east>=point),axis=1)]:
+            uv=np.linalg.solve((face[1:,:2]-face[0,:2]).T,point-face[0,:2])
+            if min(uv)>=-1e-8 and sum(uv)<=1+1e-8:
+                return face[0,2]+uv@(face[1:,2]-face[0,2])
+        raise ValueError('Dry ground control lies outside the campus terrain')
+    field=np.zeros(X.shape)
+    for area,reach,pad_blend in [('hall',46,13),('lawn',72,22)]:
+        fit=sorted((r for r in observations if r['area']==area and r['role']=='fit'),key=lambda r:r['z'])
+        centres=np.array([[r['x'],r['z']] for r in fit])
+        ends=np.concatenate([r['endpoints'] for r in fit])
+        start,end=ends[np.argmin(ends[:,1])],ends[np.argmax(ends[:,1])]
+        axis=end-start
+        length=np.linalg.norm(axis)
+        unit=axis/length
+        shifts=[(r['egm2008']-DATUM-r['surfaceOffset'])*100-surface_cm(point) for r,point in zip(fit,centres)]
+        region=box(min(start[0],end[0])-reach,min(start[1],end[1])-reach,
+                   max(start[0],end[0])+reach,max(start[1],end[1])+reach)
+        x0,z0,x1,z1=region.bounds
+        near=(X>=x0)&(X<=x1)&(Z>=z0)&(Z<=z1)
+        x,z=X[near],Z[near];points=shapely_points(x,z)
+        along=(x-start[0])*unit[0]+(z-start[1])*unit[1]
+        nearest=np.clip(along,0,length)
+        distance=np.hypot(x-start[0]-nearest*unit[0],z-start[1]-nearest*unit[1])
+        # The track constrains one strip. Its influence tapers outside the
+        # observed corridor and across the mapped lawn edge toward the road.
+        weight=1-smooth((distance-10)/(reach-10))
+        if area=='lawn':weight*=1-smooth(polygon_distance(lawn,points)/32)
+        pads=unary_union([g for g in structures if g.intersects(region)])
+        weight*=smooth((polygon_distance(pads,points)-3)/pad_blend)
+        field[near]+=weight*np.interp(along,(centres-start)@unit,shifts)
+    return np.rint(field)
+
 def derive(campus, sources, output, receipt):
     data = json.loads(campus.read_text())
     frame = data['frame']
@@ -412,6 +450,8 @@ def derive(campus, sources, output, receipt):
     # than two grid cells between the two level edges at their closest point.
     passage=passage_grade(geometries[115],surveyed_anchors[115],pads[49][1],pads[49][0])
     spec,error=displace_surface(lake_spec,dry_shift,west,north,spacing,passage=passage)
+    survey_shift=dry_ground_shift(spec,controls['dryGround']['observations'],X,Z,blocks+waters+fields,geometries[385])
+    spec,dry_error=displace_surface(spec,survey_shift,west,north,spacing,tolerance=2)
     # The independent May Fourth plateau is outside the lake and court surveys.
     anchors=dict(athletics_spec['anchors']);base_anchors=dict(original['anchors'])
     anchors.update((i,h) for i,h in surveyed_anchors.items() if h!=base_anchors[i])
@@ -419,6 +459,7 @@ def derive(campus, sources, output, receipt):
     metrics.update(lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,
+                   dryGroundMaxDisplacementErrorCM=dry_error,
                    fieldMinCM=min(metrics['fieldMinCM'],int(surveyed_grid.min())),anchors=anchors)
     output.write_text(json.dumps(spec,separators=(',',':'))+'\n')
     metrics.update(acceptedOpenPosts=len(obs),openCandidates=orig,demMedianBias=bias,athleticsLift=athletics_lift,

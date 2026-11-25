@@ -363,6 +363,23 @@ test('the two north flights meet the intermediate gallery from different directi
  assert.equal(part.count,1);assert(n.lower<n.landing&&n.landing<n.top);
 });
 
+test('the lower return keeps its corridor and descends three equal risers to the light-well floor',()=>{
+ const n=Y.NewSunNorthCourt,parts={};
+ n.emit({add(key,g){parts[key]=g.v;}});
+ const tops=[];
+ for(const name of ['floor','well-surface']){
+  const v=parts['new-sun-court-north-'+name];
+  for(let i=0;i<v.length;i+=24){
+   if(v[i+4]<.999)continue;
+   tops.push({x:[v[i],v[i+8],v[i+16]],z:[v[i+2],v[i+10],v[i+18]],h:v[i+1]});
+  }
+ }
+ const z=(n.garden.start+n.garden.end)/2;
+ const top=x=>Math.max(...tops.filter(p=>x>=Math.min(...p.x)&&x<=Math.max(...p.x)&&z>=Math.min(...p.z)&&z<=Math.max(...p.z)).map(p=>p.h));
+ for(let i=0;i<4;i++)assert.ok(Math.abs(top(n.garden.edge+(.5-i)*n.garden.step)-(n.lower-i*.15))<1e-5);
+ const entry=Y.StudentCenterSouth46.local(n.wellApproach().p);
+ assert(entry[0]>n.garden.edge&&entry[0]<n.well.u1&&entry[1]>n.inner.end&&entry[1]<n.well.v1);
+});
 test('the three stair signs face the public flight with every printed corner on its own panel',()=>{
  const pieces={};Y.NewSunNorthCourt.emit({add(key,g){if(key.includes('north-sign-'))pieces[key.split('north-sign-')[1]]=g.v;}});
  const panels=[];

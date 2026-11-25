@@ -103,6 +103,15 @@ test('building slabs, independent roots and long sloping masonry preserve their 
  const cap=new Float32Array(28);cap.set(Y.M.transform([-170,2,-127],[8,.25,.42],0));const bounds=Y.Visibility.prepare(cap,geom);
  T.place('site-wall-coping',cap,bounds,geom,false);approx(cap[1],T.height(-166,-127)-T.height(-174,-127));assert.ok(Math.abs(cap[1])>.1);
 });
+test('visible dry surfaces follow independent classified photons at the Hall and Tianyuan lawn',()=>{
+ const survey=JSON.parse(read('data/campus-laser-controls.json')).dryGround;
+ for(const o of survey.observations){
+  assert.equal(o.sourceRows.reduce((n,[first,last])=>n+last-first+1,0),o.photons);
+  const visible=grid.datum+T.height(o.x,o.z)+o.surfaceOffset;
+  const tolerance=o.area==='west-road'?.25:o.role==='check'?.11:.035;
+  assert.ok(Math.abs(visible-o.egm2008)<tolerance,o.area+' '+o.extentSegment+' '+visible);
+ }
+});
 test('shared railing panels pitch across the full authored width and uprights remain plumb',()=>{
  const x=-170,z=-127,geom={v:new Float32Array(Y.Geo.box().v)};
  for(const key of ['perimeter335-rubble-2-0','north336-rail-panel','perimeter336-east-tile-coping','north336-rail-post']){
@@ -112,6 +121,24 @@ test('shared railing panels pitch across the full authored width and uprights re
   const space=Y.Visibility.prepare(row,geom);T.place(key,row,space,geom,false);
   approx(row[1]*2.4,key.endsWith('post')?0:gradient);
  }
+});
+test('a wall spanning a grade break carries both its rails and its individual coping stones',()=>{
+ const local=vm.createContext({YY:{Visibility:Y.Visibility},Float32Array,Set,Map,Math});
+ vm.runInContext(read('src/campus-terrain.js'),local);
+ const t=local.YY.CampusTerrain,geom={v:new Float32Array(Y.Geo.box().v)};
+ t.configure({version:1,vertices:[0,0,0,4,0,400,8,0,0,0,8,0,4,8,400,8,8,0],
+  triangles:[0,1,3,1,4,3,1,2,4,2,5,4],anchors:[]});
+ const fences=[{campus:true,style:'masonry',a:[1,4],c:[7,4]}];
+ function placed(key,x,length){
+  const row=new Float32Array(28);row.set(Y.M.transform([x,2,4],[length,.16,.45],0));
+  const bounds=Y.Visibility.prepare(row,geom);t.place(key,row,bounds,geom,false,fences);
+  assert.deepEqual(bounds,Y.Visibility.prepare(row,geom));return row;
+ }
+ const rail=placed('box',4,6);approx(rail[13],3);approx(rail[1],0);
+ for(const x of [5.6,2.4,4]){
+  const cap=placed('site-wall-coping',x,.92);approx(cap[13],3);approx(cap[1],0);
+ }
+ const kerb=placed('site-kerb',4,.4);approx(kerb[13],5.8);approx(kerb[1],0);
 });
 test('foundations meet the rendered slope while their top edges and unrelated cubes retain their heights',()=>{
  const geom={v:new Float32Array(Y.Geo.box().v)},data=new Float32Array(56);

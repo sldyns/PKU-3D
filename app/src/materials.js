@@ -1,1 +1,1 @@
-YY.MATERIAL_ATLAS="assets/materials-display.jpg";YY.TEXTURE_FALLBACK46="assets/runtime-v46/scene/textures-b5cb5d0f60b876a14c344f30.js";
+YY.MATERIAL_ATLAS="assets/materials-display.jpg";YY.TEXTURE_FALLBACK46="assets/runtime-v46/scene/textures-d94ce8f3f340ca12bfa8be5e.js";

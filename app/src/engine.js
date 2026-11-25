@@ -2223,7 +2223,7 @@ class Engine{
     // Use those same coordinates before selecting and extending a lower-tier fork.
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));
     Y.CanopyBranches?.appearance(key,b.data);
-    Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface);
+    Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface,this.canopyPlan?.fenceRuns);
     Y.CampusTerrain.fitFootings(key,b.data,b.spatial,b.geometry);
     if(wood||infield)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
     if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');

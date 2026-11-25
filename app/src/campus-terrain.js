@@ -453,7 +453,33 @@ function warp(key,g){
  if(!out.length)throw Error('No terrain support for '+key);
  return {v:new Float32Array(out),detailWidth:g.detailWidth||0};
 }
-function place(key,data,spatial,geom,changedMesh){
+// A masonry wall spans its two posts. Each short coping stone sits on that
+// same straight bed, including where the terrain bends between the posts.
+function copingBeds(runs){
+ const beds=new Map();
+ for(const run of runs){
+  if(!run.campus||(run.style!=='rubble'&&run.style!=='masonry'))continue;
+  const [x,z]=run.a,[endX,endZ]=run.c,dx=endX-x,dz=endZ-z,length=Math.hypot(dx,dz);
+  if(length<.04)continue;
+  const h=height(x,z),grade=(height(endX,endZ)-h)/length;
+  const bed={x,z,h,ux:dx/length,uz:dz/length,length,grade};
+  cells([Math.min(x,endX)-.001,Math.min(z,endZ)-.001,Math.max(x,endX)+.001,Math.max(z,endZ)+.001],key=>{
+   if(!beds.has(key))beds.set(key,[]);beds.get(key).push(bed);
+  });
+ }
+ return beds;
+}
+function copingHeight(beds,x,z,ax,az){
+ const nearby=beds.get(Math.floor(x/binSize)+Math.floor(z/binSize)*65536);
+ for(const bed of nearby||[]){
+  const dx=x-bed.x,dz=z-bed.z,t=dx*bed.ux+dz*bed.uz;
+  // Float32 instance translations can round by a fraction of a millimetre.
+  if(t<0||t>bed.length||Math.abs(dx*bed.uz-dz*bed.ux)>.001||Math.abs(ax*bed.uz-az*bed.ux)>.001)continue;
+  return [bed.h+t*bed.grade,(ax*bed.ux+az*bed.uz)*bed.grade];
+ }
+ return null;
+}
+function place(key,data,spatial,geom,changedMesh,fenceRuns){
  if(!limits)return;
  if(changedMesh){spatial.set(Y.Visibility.prepare(data,geom));return;}
  // These three shared meshes span 2.4 local metres, while a box spans one.
@@ -461,20 +487,29 @@ function place(key,data,spatial,geom,changedMesh){
  const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
  const planter=key.startsWith('centennial-planter-')||key.startsWith('centennial-pines-');
  const lawnTree=key.startsWith('teaching-court-tree-lawn-');
+ const coping=key==='site-wall-coping',beds=coping&&fenceRuns?copingBeds(fenceRuns):null;
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
   if(key==='v30-box'&&data[i+21]===45&&Y.HallStageRoof?.fitRidge(data,i))altered=true;
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
-  // Each planter kit shares one origin, including its soil, seats, light and tree.
-  const dy=lawnTree?height(x,z)+.13:planter?height(x,z):objectHeight(id,x,z);
+  let dy;
   // Long rails, sills and kerbs follow their two supports while upright posts stay plumb.
   if((site||id===0&&key==='box')&&!anchors.has(id)){
    const ax=data[i],az=data[i+2],bx=data[i+8],bz=data[i+10],lx=Math.hypot(ax,az),lz=Math.hypot(bx,bz);
-   if(panel){data[i+1]+=(height(x+ax*1.2,z+az*1.2)-height(x-ax*1.2,z-az*1.2))/2.4;altered=true;}
-   else if(lx>.72&&lx>lz*1.45){data[i+1]+=height(x+ax*.5,z+az*.5)-height(x-ax*.5,z-az*.5);altered=true;}
-   else if(lz>.72&&lz>lx*1.45){data[i+9]+=height(x+bx*.5,z+bz*.5)-height(x-bx*.5,z-bz*.5);altered=true;}
+   const bed=beds&&copingHeight(beds,x,z,ax,az);
+   if(bed){dy=bed[0];data[i+1]+=bed[1];altered=true;}
+   else{
+    const alongX=panel||coping||key==='site-kerb'||lx>.72&&lx>lz*1.45;
+    if(alongX||lz>.72&&lz>lx*1.45){
+     const span=panel?2.4:1,dx=(alongX?ax:bx)*span/2,dz=(alongX?az:bz)*span/2;
+     const a=height(x-dx,z-dz),b=height(x+dx,z+dz);
+     dy=(a+b)/2;data[i+(alongX?1:9)]+=(b-a)/span;altered=true;
+    }
+   }
   }
+  // Each planter kit shares one origin, including its soil, seats, light and tree.
+  if(dy===undefined)dy=lawnTree?height(x,z)+.13:planter?height(x,z):objectHeight(id,x,z);
   data[i+13]+=dy;spatial[j+1]+=dy;
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));

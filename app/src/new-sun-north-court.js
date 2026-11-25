@@ -9,6 +9,7 @@ upper.end=upper.start-upper.tread*upper.steps;
 const well={u0:43.15,u1:51.90,v0:10.67,v1:21.98};
 const inner={u0:49.78,u1:51.90,start:well.v0,tread:.31,steps:18};
 inner.end=inner.start+inner.steps*inner.tread;
+const garden={edge:inner.u0-.12,floor:lower-.45,step:.30,start:inner.end+.18,end:inner.end+2.22};
 // The photographic return looks east, with the boards on its right. The
 // bookstore is above the photographer's plaque, toward the foot of the stair.
 const bridgeParapet=top+1.69;
@@ -24,7 +25,7 @@ const stone='#bcbab4',steel='#747d7d';
 let meshes;
 function geometry(){
  if(meshes)return meshes;
- const names=['treads','tread-joints','rails','risers','walls','coping','floor','drain-metal','drain-bed','columns','joints','sign-enamel'];
+ const names=['treads','tread-joints','rails','risers','walls','coping','floor','drain-metal','drain-bed','columns','joints','sign-enamel','well-surface','well-lining','well-planter','well-foliage'];
  const g=Object.fromEntries(names.map(n=>[n,new G.Geometry()]));
  function box(part,u,U,y,Yh,v,V){
   if(U<=u||Yh<=y||V<=v)return;
@@ -78,16 +79,52 @@ function geometry(){
  flight((d,y,x)=>[upper.start-d,y,northMid+x],top,landing,upper.tread,upper.steps,upper.v1-upper.v0);
  flight((d,y,x)=>[lowerMid+x,y,inner.start+d],landing,lower,inner.tread,inner.steps,inner.u1-inner.u0);
  box(g.treads,upper.start,upper.outer,top-.13,top,upper.v0,upper.v1);
- box(g.floor,well.u0,well.u1,lower-.15,lower,well.v0,well.v1);
+ // The return corridor stays level with the last main tread. Its short side
+ // stair opens onto the green floor between the light-well columns.
+ box(g.floor,garden.edge,well.u1,garden.floor-.05,lower,well.v0,well.v1);
+ box(g['well-surface'],well.u0,garden.edge,garden.floor-.13,garden.floor,well.v0,well.v1);
+ for(let i=1;i<3;i++){
+  box(g.floor,garden.edge-i*garden.step,garden.edge-(i-1)*garden.step,garden.floor,lower-i*.15,garden.start,garden.end);
+ }
+ // The short guard at the end of the flower box slopes down with these steps.
+ const toe=garden.edge-3*garden.step;
+ for(const u of [toe,garden.edge+.20]){
+  const foot=u===toe?garden.floor:lower;
+  rail([u,foot,garden.start],[u,foot+.89,garden.start],.037);
+ }
+ for(const h of [.29,.49,.69,.89])rail([toe,garden.floor+h,garden.start],[garden.edge+.20,lower+h,garden.start],.032);
+ const pot={u:garden.edge-.94,U:garden.edge-.38,v:inner.end-3.14,V:garden.start-.20};
+ const rim=.047,base=garden.floor,lip=base+.48;
+ box(g['well-planter'],pot.u,pot.u+rim,base,lip,pot.v,pot.V);
+ box(g['well-planter'],pot.U-rim,pot.U,base,lip,pot.v,pot.V);
+ box(g['well-planter'],pot.u+rim,pot.U-rim,base,lip,pot.v,pot.v+rim);
+ box(g['well-planter'],pot.u+rim,pot.U-rim,base,lip,pot.V-rim,pot.V);
+ box(g['well-planter'],pot.u+rim,pot.U-rim,lip-.10,lip-.08,pot.v+rim,pot.V-rim);
+ // Paired folded blades leave gaps between the plants seen through the rail.
+ const rand=M.rng(195304),leaves=g['well-foliage'];
+ for(let i=0;i<9;i++){
+  const x=(pot.u+pot.U)*.5+(rand()-.5)*.30,z=pot.v+.23+i*(pot.V-pot.v-.46)/8,h=.36+.24*rand();
+  const stem=[[x-.009,lip-.08,z-.009],[x+.009,lip-.08,z-.009],[x+.009,lip-.08,z+.009],[x-.009,lip-.08,z+.009]];
+  for(let j=0;j<4;j++)leaves.tri(stem[j],stem[(j+1)%4],[x,lip+h*.72,z]);
+  for(let j=0;j<17;j++){
+   const angle=j*2.39996+rand()*.82,dx=Math.cos(angle),dz=Math.sin(angle),reach=.19+.24*rand(),w=.037+.050*rand();
+   const y=lip-.06+j*h/24,root=[x,y,z],ridge=[x+dx*reach*.52,y+.12,z+dz*reach*.52],tip=[x+dx*reach,y+.025+.12*rand(),z+dz*reach];
+   const left=[ridge[0]-dz*w,ridge[1]-.018,ridge[2]+dx*w],right=[ridge[0]+dz*w,ridge[1]-.018,ridge[2]-dx*w];
+   for(const tri of [[root,left,ridge],[ridge,left,tip],[root,ridge,right],[ridge,tip,right]]){
+    leaves.tri(...tri);leaves.tri(tri[2],tri[1],tri[0]);
+   }
+  }
+ }
  // The two photographs show a stone flank against the raised central bridge.
  // The public return passage enters beneath its edge at the foot of the stair.
  box(g.floor,inner.u0-.10,well.u1,lower-.15,lower,well.v1,well.v1+1.10);
- box(g.walls,well.u0,inner.u0-.10,lower,landing,well.v1,well.v1+.17);
- box(g.walls,inner.u0-.25,inner.u0-.10,lower,landing,well.v1,well.v1+1.10);
- box(g.walls,well.u1,well.u1+.15,lower,landing,well.v0,well.v1+1.10);
- box(g.walls,inner.u0-.10,well.u1+.15,lower,landing,well.v1+1.10,well.v1+1.23);
- box(g.walls,well.u0-.16,well.u0,lower,landing,well.v0,well.v1);
- box(g.walls,well.u0,inner.u0,lower,landing,well.v0-.17,well.v0);
+ const lining=g['well-lining'];
+ box(lining,well.u0,inner.u0-.10,garden.floor,landing,well.v1,well.v1+.17);
+ box(lining,inner.u0-.25,inner.u0-.10,lower,landing,well.v1,well.v1+1.10);
+ box(lining,well.u1,well.u1+.15,lower,landing,well.v0,well.v1+1.10);
+ box(lining,inner.u0-.10,well.u1+.15,lower,landing,well.v1+1.10,well.v1+1.23);
+ box(lining,well.u0-.16,well.u0,garden.floor,landing,well.v0,well.v1);
+ box(lining,well.u0,inner.u0,garden.floor,landing,well.v0-.17,well.v0);
  box(g.walls,upper.end-.15,upper.start,landing,bridgeParapet,upper.v1,upper.v1+.16);
  box(g.walls,upper.end,upper.start,landing,top+.18,upper.v0-.16,upper.v0);
  box(g.walls,upper.start-2.24,upper.start,top+.18,top+1.89,upper.v0-.16,upper.v0);
@@ -138,7 +175,8 @@ function geometry(){
  // The four white piers continue down past the gallery to the light well.
  for(const v of [11.36,14.57,17.78,20.99]){
   const c=43.61,w=.76,h=.72;
-  box(g.joints,c-w/2+.01,c+w/2-.01,lower,1.20,v-h/2+.01,v+h/2-.01);
+  box(g.joints,c-w/2+.01,c+w/2-.01,garden.floor,1.20,v-h/2+.01,v+h/2-.01);
+  box(g.columns,c-w/2,c+w/2,garden.floor,lower-.0045,v-h/2,v+h/2);
   for(let j=0;j<11;j++){
    const y=lower+(1.20-lower)*j/11,Yh=lower+(1.20-lower)*(j+1)/11;
    box(g.columns,c-w/2,c+w/2,y+.0045,Yh-.0045,v-h/2,v+h/2);
@@ -193,6 +231,8 @@ function emit(e){
  const g=geometry();
  for(const [name,color,mat] of [['risers','#bab7b0',24],['tread-joints','#898982',24],['walls','#b4b2a9',26],['coping','#b1afa6',26],['floor','#a4a49d',24],['drain-metal','#757a79',9],['drain-bed','#363b39',21],['columns','#c2c0b7',24],['joints','#96958e',21],['sign-enamel','#8b3033',38]])
   e.add('new-sun-court-north-'+name,g[name],frame,color,[mat,195,0,0]);
+ for(const [name,color,mat] of [['well-surface','#819071',24],['well-lining','#b8b9af',36],['well-planter','#664f40',24],['well-foliage','#5c7b47',38]])
+  e.add('new-sun-court-north-'+name,g[name],frame,color,[mat,195,0,0]);
  const data=Y.NewSunEntranceSigns,ink=new G.Geometry();
  const point=i=>[sign.east-data.points[i*2]*sign.pitch,sign.top-data.points[i*2+1]*sign.pitch,sign.face-.002];
  for(let i=0;i<data.triangles.length;i+=3)ink.tri(point(data.triangles[i]),point(data.triangles[i+1]),point(data.triangles[i+2]));
@@ -202,5 +242,9 @@ function approach(court=false){
  const v=(upper.v0+upper.v1)*.5,p=model.world(court?[upper.end-1.20,14.65]:[upper.start+.67,v]),q=model.world(court?[well.u0+1.1,17.3]:[upper.end-.65,v]);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:court?-.14:-.48};
 }
-Y.NewSunNorthCourt={upper,inner,well,top,landing,lower,pavingCuts,sourceKeys,fit,edgeRows,emit,approach};
+function wellApproach(){
+ const p=model.world([inner.u1-.47,well.v1-.82]),q=model.world([garden.edge-1.32,inner.end-1.35]);
+ return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.19};
+}
+Y.NewSunNorthCourt={upper,inner,well,garden,top,landing,lower,pavingCuts,sourceKeys,fit,edgeRows,emit,approach,wellApproach};
 })(YY);

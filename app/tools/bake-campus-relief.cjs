@@ -180,7 +180,8 @@ function courtyardPart(key,owner,rows,i){
   if(/^teaching-court-(?:retaining|coping|rails|basement|raised-beds|gallery-piers|stair-guard|tree-deck-wood|planter-slats|timber-edges)$/.test(key))return 'wall';
  }
  if(owner===195){
-  if(/^new-sun-court-north-(?:floor|tread-joints|drain-metal|drain-bed)$/.test(key))return 'solid';
+  if(key==='new-sun-court-north-well-foliage')return null;
+  if(/^new-sun-court-north-(?:floor|well-surface|tread-joints|drain-metal|drain-bed)$/.test(key))return 'solid';
   if(key.startsWith('new-sun-court-'))return key.endsWith('-thresholds')||key.startsWith('new-sun-court-paving')?'sheet':'wall';
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
   if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame|bay-brick|gallery-stone)$/.test(key))return 'wall';
@@ -313,7 +314,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  }
  const infield=b.key==='track40-infield';
  if(infield){geom=T.stadiumInfield(sourceMesh(b.mesh),d);delta.mesh=addMesh(geom);}
- B.appearance(b.key,d);T.place(b.key,d,sp,geom,surface);if(infield||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
+ B.appearance(b.key,d);T.place(b.key,d,sp,geom,surface,manifest.campus.fenceRuns);if(infield||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
  if(rootSupport.isSoil(b.key))rootSupport.sample(d,surface||infield||T.metricGround(b.key,d)?geom:sourceMesh(b.mesh));
  if(b.key==='box')for(let j=0;j<d.length;j+=28){
   if(isCourtSlab(d,j))rootSupport.sample(d.subarray(j,j+28),sourceMesh(b.mesh));

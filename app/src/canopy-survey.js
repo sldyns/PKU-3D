@@ -54,7 +54,7 @@ function buildFallback(engine,build){
  if(Y.SiteFabric)Y.SiteFabric.emit(engine,plan.trees,campus.fenceRuns);
  for(const site of [Y.SacklerSundial,Y.AlumniSpring])if(site)campus.registry.set(site.feature.properties.pickId,site.feature);
  Y.CanopyBranches?.configure(Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
- engine.canopyPlan=plan;
+ engine.canopyPlan={...plan,fenceRuns:campus.fenceRuns};
  try{upload.call(engine);}finally{delete engine.canopyPlan;}
  return {...campus,trees:Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,treeCount:plan.trees.length};
 }
