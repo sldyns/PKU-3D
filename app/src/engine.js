@@ -1990,7 +1990,6 @@ class Engine{
   for(const fence of this.frameFences||[])g.deleteSync(fence);this.frameFences=[];
   for(const b of this.buckets.values())for(const view of b.lodViews||[b])for(const p of view.passes?.values()||[])g.deleteVertexArray(p.vao);this.qualityHistory?.clear();this.qualityScratch=null;this.qualityLevels=null;
   this.releaseInstancePool239?.();
-  for(const m of this.meshResources||[])if(m.roofShadow)Y.RoofCourses.releaseShadow(g,m);
   for(const stream of this.instanceStreams?.values()||[])g.deleteBuffer(stream.buffer);this.instanceStreams?.clear();
   if(this.staticInstanceBindings){g.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings.entries.clear();this.staticInstanceBindings=null;}
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}for(const page of this.geometryPages||[])if(!deleted208.has(page.buffer))g.deleteBuffer(page.buffer);
@@ -2028,7 +2027,6 @@ class Engine{
  resize(w,h){if(this.disposed)return;pickR5Invalidate(this,'resize');this.updateQualityTargets(this.qualityPreset||'high',w,h,true);}
  add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
  beginPrepared(manifest){pickR5Prepare(this,manifest);this.geometryUploadPlans=new WeakMap();this.geometryPagesDisabled=false;
-  for(const m of this.meshResources||[])if(m.roofShadow)Y.RoofCourses.releaseShadow(this.gl,m);
   if(this.geometryPages?.size){for(const page of this.geometryPages)this.gl.deleteBuffer(page.buffer);this.geometryPages.clear();}
   if(manifest.version===3&&![1,2].includes(manifest.normalTransformFormat194))throw Error('Unsupported normal transform format194');
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
@@ -2213,7 +2211,7 @@ class Engine{
     const bark=Y.CanopyBranches?.metricBark(key,b.data);
     const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
     const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
-    b.geometry=surface||wood||infield||(Y.CampusTerrain.metricGround(key,b.data)||Y.CampusTerrain.metricRail(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
+    b.geometry=surface||wood||infield||(Y.CampusTerrain.metricGround(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
     // The baked alternatives read their parent rings from Float32 storage.
     // Use those same coordinates before selecting and extending a lower-tier fork.
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));
@@ -3036,17 +3034,6 @@ fenceInstancePool239(pass,cached=null){
     }
    }
    if(winter45&&b.uniformMaterial===45&&canSkip45(this,p,pass,b,record,ranges,pageRange208,blending)){skipped45Instances+=record.count;skipped45Triangles+=b.vertexCount/3*record.count;continue;}
-   if(pass===2&&b.roofRole==='tiles'&&b.uniformMaterial===25&&!combinedBuckets&&!pageRange208&&!instanceRuns&&this.state.roofShadowReuse!==false){
-    const indices=Y.RoofCourses.shadowBinding(this,b.resource);
-    if(indices){
-     g.bindVertexArray(record.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,indices);
-     try{
-      if(ranges){for(const [first,count] of ranges){g.drawElementsInstanced(g.TRIANGLES,count,g.UNSIGNED_SHORT,first*2,record.count);calls++;}}
-      else{g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,g.UNSIGNED_SHORT,0,record.count);calls++;}
-     }finally{g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,b.resource.indexBuffer);}
-     continue;
-    }
-   }
    g.bindVertexArray(record.vao);
    if(instanceRuns){
     const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
