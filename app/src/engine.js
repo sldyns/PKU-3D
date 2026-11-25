@@ -2218,7 +2218,7 @@ class Engine{
     const bark=Y.CanopyBranches?.metricBark(key,b.data);
     const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
     const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
-    b.geometry=surface||wood||infield||(Y.CampusTerrain.metricGround(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
+    b.geometry=surface||wood||infield||(Y.CampusTerrain.usesMetricCorners(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
     // The baked alternatives read their parent rings from Float32 storage.
     // Use those same coordinates before selecting and extending a lower-tier fork.
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));

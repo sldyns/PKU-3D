@@ -297,6 +297,9 @@ function metricRail(key,rows){
  for(let i=0;i<rows.length;i+=28)if(rows[i+20]!==29||rows[i+21]!==0||rows[i+22]!==0)return false;
  return true;
 }
+function usesMetricCorners(key,rows){
+ return metricGround(key,rows)||metricRail(key,rows);
+}
 function metricDrawMesh(geometry){
  const v=new Float32Array(geometry.v);
  for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
@@ -490,7 +493,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

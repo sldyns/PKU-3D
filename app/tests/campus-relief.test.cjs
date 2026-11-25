@@ -196,7 +196,7 @@ test('only the two fixed soil receivers may share vertices across authored UV se
 });
 test('every iron panel must use the static metric finish before corner UVs can be shared',()=>{
  const a=new Float32Array(56),key='north336-rail-panel';a[20]=a[48]=29;
- assert.ok(T.metricRail(key,a));a[48]=8;assert.equal(T.metricRail(key,a),false);a[48]=29;
+ assert.ok(T.usesMetricCorners(key,a));a[48]=8;assert.equal(T.usesMetricCorners(key,a),false);a[48]=29;
  a[50]=1;assert.equal(T.metricRail(key,a),false);a[50]=0;
  assert.equal(T.metricRail('box',a),false);assert.equal(T.metricRail(key,a.subarray(1)),false);
 });
