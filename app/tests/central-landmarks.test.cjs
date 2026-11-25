@@ -4,6 +4,7 @@ for(const file of ['data','math','geometry','models','footprints','visibility','
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),ctx,{filename:file});
 }
 const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-inscription.json')));
+Y.NewSunEntranceSigns=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-entrance-signs.json')));
 const {frame,sourceFrame}=Y.Hall45Entry,root=Y.M.multiply(Y.M.transform([frame.centre[0],0,frame.centre[1]],[(frame.w-.15)/sourceFrame.w,1,(frame.d-.15)/sourceFrame.d],frame.r),Y.M.transform([0,0,-sourceFrame.centre[1]],[1,1,1],0));
 const rows=new Map();
 Y.CentralLandmarks.emit({add(key,g,m,c,meta){if(!rows.has(key))rows.set(key,[]);rows.get(key).push({g,m,meta});}},root);
@@ -326,6 +327,22 @@ test('the two north flights meet the intermediate gallery from different directi
  }
  assert.equal(topAt((n.well.u0+n.inner.u0)*.5,15),-Infinity);
  assert.equal(part.count,1);assert(n.lower<n.landing&&n.landing<n.top);
+});
+
+test('the three stair signs face the public flight with every printed corner on its own panel',()=>{
+ const pieces={};Y.NewSunNorthCourt.emit({add(key,g){if(key.includes('north-sign-'))pieces[key.split('north-sign-')[1]]=g.v;}});
+ const panels=[];
+ for(let first=0;first<pieces.enamel.length;first+=36*8){
+  const p=pieces.enamel.slice(first,first+36*8),axis=k=>p.filter((_,i)=>i%8===k);
+  panels.push([Math.min(...axis(0)),Math.max(...axis(0)),Math.min(...axis(1)),Math.max(...axis(1)),Math.min(...axis(2))]);
+ }
+ assert.equal(panels.length,3);assert.equal(panels[1][0],panels[2][0]);assert(panels[0][0]>panels[1][1]&&panels[2][3]<panels[1][2]);
+ const hits=panels.map(()=>0),v=pieces.lettering;
+ for(let i=0;i<v.length;i+=8){
+  const index=panels.findIndex(([l,r,b,t,face])=>v[i]>l&&v[i]<r&&v[i+1]>b&&v[i+1]<t&&Math.abs(face-v[i+2]-.002)<1e-6);
+  assert(index>=0&&v[i+5]<-.999);hits[index]++;
+ }
+ assert(hits.every(x=>x>100));
 });
 
 test('the four recesses pass through the old soil face while the intervening wall stays closed',()=>{

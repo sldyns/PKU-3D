@@ -9,6 +9,10 @@ upper.end=upper.start-upper.tread*upper.steps;
 const well={u0:43.15,u1:51.90,v0:10.67,v1:21.98};
 const inner={u0:49.78,u1:51.90,start:well.v0,tread:.31,steps:18};
 inner.end=inner.start+inner.steps*inner.tread;
+// The photographic return looks east, with the boards on its right. The
+// bookstore is above the photographer's plaque, toward the foot of the stair.
+const bridgeParapet=top+1.69;
+const sign={east:60.96,top:bridgeParapet-.13,pitch:.00413,face:upper.v1-.040};
 const drainU=upper.end-.25,channel=.144,branchV=11.49;
 const drains=[[drainU-channel/2,drainU+channel/2,9.10,upper.v1],
  [well.u1+.07,drainU-channel/2,branchV-channel/2,branchV+channel/2]];
@@ -20,7 +24,7 @@ const stone='#c0bdb3',steel='#747d7d';
 let meshes;
 function geometry(){
  if(meshes)return meshes;
- const names=['treads','tread-joints','rails','risers','walls','coping','floor','drain-metal','drain-bed','columns','joints'];
+ const names=['treads','tread-joints','rails','risers','walls','coping','floor','drain-metal','drain-bed','columns','joints','sign-enamel'];
  const g=Object.fromEntries(names.map(n=>[n,new G.Geometry()]));
  function box(part,u,U,y,Yh,v,V){
   if(U<=u||Yh<=y||V<=v)return;
@@ -78,13 +82,32 @@ function geometry(){
  box(g.walls,inner.u0-.10,well.u1+.15,lower,landing,well.v1+1.10,well.v1+1.23);
  box(g.walls,well.u0-.16,well.u0,lower,landing,well.v0,well.v1);
  box(g.walls,well.u0,inner.u0,lower,landing,well.v0-.17,well.v0);
- box(g.walls,upper.end-.15,upper.start,landing,top+.64,upper.v1,upper.v1+.16);
+ box(g.walls,upper.end-.15,upper.start,landing,bridgeParapet,upper.v1,upper.v1+.16);
  box(g.walls,upper.end,upper.start,landing,top+.18,upper.v0-.16,upper.v0);
+ box(g.walls,upper.start-2.24,upper.start,top+.18,top+1.89,upper.v0-.16,upper.v0);
+ // Slabs continue behind the signs. The joints in the pale lining meet
+ // the cap and follow the flight down to the platform.
+ const flank=upper.v1-.012,head=bridgeParapet;
+ for(let u=upper.end;u<upper.start-.001;u+=.91){
+  const end=Math.min(u+.91,upper.start);
+  const foot=top-(upper.start-u)*(top-landing)/(upper.start-upper.end)-.16;
+  for(let y=head;y>foot;y-=.63){
+   const bottom=Math.max(foot,y-.63)+.003;
+   g.columns.quad([end-.003,y-.003,flank],[end-.003,bottom,flank],
+    [u+.003,bottom,flank],[u+.003,y-.003,flank]);
+  }
+ }
+ for(const [x,y] of [[0,0],[488,0],[488,140]]){
+  box(g['sign-enamel'],sign.east-(x+480)*sign.pitch,sign.east-x*sign.pitch,
+   sign.top-(y+134)*sign.pitch,sign.top-y*sign.pitch,sign.face,flank+.002);
+ }
  // The silver handrails follow both grades. The rail beside the central
  // bridge is fixed to its stone wall with short returns.
  const broadHeight=d=>top-d*(top-landing)/(upper.start-upper.end);
  for(const [v,side] of [[upper.v0+.12,-1],[upper.v1-.12,1]]){
+  rail([upper.start+.15,top+.89,v],[upper.start,top+.89,v],.055);
   rail([upper.start,broadHeight(0)+.89,v],[upper.end,landing+.89,v],.055);
+  rail([upper.end,landing+.89,v],[upper.end-.15,landing+.89,v],.055);
   for(let i=0;i<=6;i++){
    const d=(upper.start-upper.end)*i/6,u=upper.start-d,y=broadHeight(d)+.87;
    rail([u,y,v],[u,y-.045,v+side*.16],.029);
@@ -162,8 +185,12 @@ function fit(key,src,shape){
 }
 function emit(e){
  const g=geometry();
- for(const [name,color,mat] of [['risers','#a79d91',24],['tread-joints','#898982',24],['walls','#b4b2a9',26],['coping','#b1afa6',26],['floor','#a4a49d',24],['drain-metal','#757a79',9],['drain-bed','#363b39',21],['columns','#c2c0b7',24],['joints','#96958e',21]])
+ for(const [name,color,mat] of [['risers','#a79d91',24],['tread-joints','#898982',24],['walls','#b4b2a9',26],['coping','#b1afa6',26],['floor','#a4a49d',24],['drain-metal','#757a79',9],['drain-bed','#363b39',21],['columns','#c2c0b7',24],['joints','#96958e',21],['sign-enamel','#8b3033',38]])
   e.add('new-sun-court-north-'+name,g[name],frame,color,[mat,195,0,0]);
+ const data=Y.NewSunEntranceSigns,ink=new G.Geometry();
+ const point=i=>[sign.east-data.points[i*2]*sign.pitch,sign.top-data.points[i*2+1]*sign.pitch,sign.face-.002];
+ for(let i=0;i<data.triangles.length;i+=3)ink.tri(point(data.triangles[i]),point(data.triangles[i+1]),point(data.triangles[i+2]));
+ e.add('new-sun-court-north-sign-lettering',ink,frame,'#f5eee3',[38,195,0,0]);
 }
 function approach(court=false){
  const v=(upper.v0+upper.v1)*.5,p=model.world(court?[upper.end-1.20,14.65]:[upper.start+.67,v]),q=model.world(court?[well.u0+1.1,17.3]:[upper.end-.65,v]);
