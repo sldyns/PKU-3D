@@ -13,23 +13,38 @@ const openings=[-1,1].flatMap(sign=>corners.map(o=>({...o,s:sign*o.s}))).sort((a
 const sideBack=half+.37,oldEdge=half-.12;
 const boxes=[[-sideBack,-oldEdge+.095],[oldEdge-.095,sideBack]].map(([a,b])=>[back-.05,east,a,b]);
 for(const o of openings)boxes.push([front-o.depth-.065,back+.05,o.s-o.half-.015,o.s+o.half+.015]);
+const north=Y.NewSunNorthCourt;
+for(const key of north.sourceKeys)sourceKeys.add(key);
 const cutPolygons=boxes.map(([u,U,s,S])=>[[u,s],[U,s],[U,S],[u,S]].map(q=>local(...q)));
-const outline=[[back,-sideBack],[east,-sideBack],[east,sideBack],[back,sideBack]];
+const upper=north.upper;
+const outline=[[back,-sideBack],[east,-sideBack],[east,upper.v0-mid],[upper.outer,upper.v0-mid],
+ [upper.outer,upper.v1-mid],[east,upper.v1-mid],[east,sideBack],[back,sideBack]];
 for(const o of openings.slice().reverse()){
  const b=front-o.depth-.065;outline.push([back,o.s+o.half+.015],[b,o.s+o.half+.015],[b,o.s-o.half-.015],[back,o.s-o.half-.015]);
 }
 const ring=outline.map(q=>local(...q));ring.push(ring[0]);
 const bounds=[0,1].map(i=>Math.min(...ring.map(p=>p[i]))).concat([0,1].map(i=>Math.max(...ring.map(p=>p[i]))));
 model.walkArea={pickId:owner,ring};
-// Keep a single top surface at the existing walking height. Only the paving
-// visible by the walls gets fitted joints. The middle retains its older finish.
+// The walking film shows a continuous grid of grey stone in the open court.
+// The central paving carries metric coordinates in the building frame.
 let floorMeshes;
 function pavingMeshes(){
  if(floorMeshes)return floorMeshes;
  const centre=new G.Geometry(),joints=new G.Geometry(),slabs=[new G.Geometry(),new G.Geometry()];
  function rect(g,u,U,s,S){
   if(U<=u||S<=s)return;
-  g.quad([u,floor,s],[u,floor,S],[U,floor,S],[U,floor,s],[0,1,0]);
+  let pieces=[[u,U,s,S]];
+  for(const [x,X,z,Z] of north.pavingCuts){
+   const next=[];
+   for(const [a,b,c,d] of pieces){
+    const l=Math.max(a,x),r=Math.min(b,X),n=Math.max(c,z),t=Math.min(d,Z);
+    if(l>=r||n>=t){next.push([a,b,c,d]);continue;}
+    if(a<l)next.push([a,l,c,d]);if(r<b)next.push([r,b,c,d]);
+    if(c<n)next.push([l,r,c,n]);if(t<d)next.push([l,r,t,d]);
+   }
+   pieces=next;
+  }
+  for(const [a,b,c,d] of pieces)g.quad([a,floor,c],[a,floor,d],[b,floor,d],[b,floor,c],[0,1,0]);
  }
  function band(u,U,s,S,alongWing){
   const [a,A,b,B]=alongWing?[s,S,u,U]:[u,U,s,S],rows=Math.max(1,Math.round((A-a)/.72));
@@ -48,15 +63,20 @@ function pavingMeshes(){
  }
  const end=front+2.15,side=oldEdge-2.12;
  rect(centre,end,east,-side,side);
+ for(let i=0;i<centre.v.length;i+=8){
+  centre.v[i+6]=centre.v[i]-end;centre.v[i+7]=centre.v[i+2]+side;
+ }
  band(back,end,-oldEdge,oldEdge,false);
  band(end,east,-oldEdge,-side,true);band(end,east,side,oldEdge,true);
  return floorMeshes={centre,joints,slabs};
 }
 function fit(key,src,geometry){
+ if(north.sourceKeys.has(key))return north.fit(key,src,geometry);
  if(key==='studentcenter46-sunken-court-floor'){
   if(src.length!==28||src[21]!==owner)throw Error('Review the New Sun paving footprint');
   const {centre}=pavingMeshes(),shape={v:new Float32Array(centre.v)},data=src.slice(),origin=local(0,0);
-  data[12]=origin[0];data[14]=origin[1];
+  data[12]=origin[0];data[14]=origin[1];data.set(M.color('#a0a29d'),16);data[20]=26;
+  data.set([0,0,1,1],24);
   return {geometry:shape,data,count:1,spatial:Y.Visibility.prepare(data,shape)};
  }
  const kept=[];
@@ -138,10 +158,10 @@ function emit(engine){
   }
  }
  function glazing(at,lo,hi,sill,lintel,depth,door){
-  const d=-depth,edge=.047,t=(lo+hi)/2,transom=door?lintel-.48:sill+.44;
+  const d=-depth,edge=.047,t=(lo+hi)/2,transom=door?lintel-.48:sill+.44,frame=door?'door-frames':'frames';
   block('glass',at,lo,hi,sill,lintel,d-.05,d);
-  for(const k of [lo+edge,t,hi-edge])block('frames',at,k-edge,k+edge,sill,lintel,d,d+.074);
-  for(const h of [sill+.046,transom,lintel-.046])block('frames',at,lo,hi,h-.043,h+.043,d+.001,d+.075);
+  for(const k of [lo+edge,t,hi-edge])block(frame,at,k-edge,k+edge,sill,lintel,d,d+.074);
+  for(const h of [sill+.046,transom,lintel-.046])block(frame,at,lo,hi,h-.043,h+.043,d+.001,d+.075);
   if(door)for(const c of [t-.14,t+.14])block('hardware',at,c-.017,c+.017,sill+.79,sill+1.17,d+.071,d+.115);
  }
  function recess(at,o,door){
@@ -172,16 +192,16 @@ function emit(engine){
    pavement(front-o.depth-.055,back,lo-.012,hi+.012);edge=hi;
   }
   facing(rear,edge,sign<0?-15.525:half,floor,head,.015);
-  const at=side(sign),d=-.25,from=front-.011,to=east,windows=sign<0?[[44.0,46.18],[48.42,50.83]]:[];
+  const at=side(sign),d=-.25,from=front-.011,to=east,windows=sign<0?[[44.0,45.22],[46.18,47.68],[48.52,50.51],[52.02,54.11,true]]:[];
   let u=from;
-  for(const [lo,hi] of windows){
-   const sill=floor+.55,lintel=sideHead-.045;
+  for(const [lo,hi,door] of windows){
+   const sill=floor+(door?.04:.55),lintel=sideHead-.045;
    facing(at,u,lo,floor,sideHead,d);
    facing(at,lo,hi,floor,sill,d);
    block('soffit',at,lo,hi,lintel,sideHead,d-.14,d);
    block('stone',at,lo,lo+.07,sill,lintel,d-.13,d);
    block('stone',at,hi-.07,hi,sill,lintel,d-.13,d);
-   glazing(at,lo+.045,hi-.045,sill,lintel,.365,false);u=hi;
+   glazing(at,lo+.045,hi-.045,sill,lintel,.365,!!door);u=hi;
   }
   facing(at,u,to,floor,sideHead,d);
   facing(at,from,to,sideHead,head,.055);
@@ -195,19 +215,19 @@ function emit(engine){
  // The street sits against the far edge of each upper landing. Carry its
  // retaining face up to the underside of the slab, leaving the deck open.
  const stairs=Y.StudentCenter195SideStairs;
- for(const plan of stairs.plans){
+ for(const plan of stairs.plans.filter(p=>p.side>0)){
   const [a,b]=plan.opening;
   block('stone',rear,a-mid,b-mid,floor,stairs.top-.20,east-front-.23,east-front);
  }
+ north.emit(engine);
  const {joints,slabs}=pavingMeshes();
  parts.set('paving-joints',joints);parts.set('paving',slabs[0]);parts.set('paving-warm',slabs[1]);
- const finish={'paving-joints':['#9d9d94',24],paving:['#b3b3ac',24],'paving-warm':['#b7b6ae',24],backing:['#9a9588',21],stone:['#bdbcb6',24],'stone-warm':['#bbb9b2',24],soffit:['#bcb7ad',24],
-  pocket:['#807c72',21],glass:['#4c5554',28],frames:['#51473c',6],hardware:['#88867c',9],thresholds:['#b8b5a9',24]};
+ const finish={'paving-joints':['#90928c',24],paving:['#a3a59f',24],'paving-warm':['#aba9a0',24],backing:['#9a9588',21],stone:['#bdbcb6',24],'stone-warm':['#bbb9b2',24],soffit:['#bcb7ad',24],
+  pocket:['#807c72',21],glass:['#4c5554',28],frames:['#51473c',6],'door-frames':['#804438',6],hardware:['#88867c',9],thresholds:['#a7a79f',24]};
  for(const [name,g] of parts){const [colour,material]=finish[name];engine.add('new-sun-court-'+name,g,frame,colour,[material,owner,0,0]);}
 }
 function approach(){
- const p=local(50.2,-12.4),q=local(41.1,-18.9);
- return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.03};
+ return north.approach(true);
 }
 Y.NewSunCourt={cutPolygons,bounds,sourceKeys,fit,trimPlateWalls,emit,approach};
 })(YY);

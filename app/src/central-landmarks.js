@@ -328,10 +328,10 @@ function emitStudent(engine){
  add('new-sun-stele-inscription',inkGeometry(Y.NewSunInscription),sunMatrix(u+.323,mid,v,[1,1,1],Math.PI/2),'#963138',38);
  for(const s of sideBays)for(const side of [-1,1])for(const y of [6.97,8.53])
   box('new-sun-transoms',arcadeRear+.019,y,28.713+side*s,.085,.078,1.84,'#594a40',6);
- // Each nosing returns over the riser, leaving the full established tread
- // elevation and both 2.30 m passages available to the walking controller.
+ // The south stair uses fitted metal-edged nosings. The north stone flight
+ // and its intermediate landing are registered separately to the walk-through.
  const spec=Y.StudentCenter195SideStairs,g=new G.Geometry();
- for(const plan of spec.plans)for(let j=0;j<spec.steps;j++){
+ for(const plan of spec.plans.filter(p=>p.side>0))for(let j=0;j<spec.steps;j++){
   const edge=plan.start+plan.side*(j+1)*spec.tread;
   const h=spec.top-(spec.top-spec.floor)*(j+1)/spec.steps;
   const q=(offset,y,s)=>[spec.u+offset,y,edge+plan.side*s],l=-spec.width/2+.038,r=-l;

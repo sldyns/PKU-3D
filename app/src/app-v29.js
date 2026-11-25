@@ -575,6 +575,8 @@ function landmarkApproach(id,stone=false,south=false){
   if(stone){
    const face=Y.NewSunTablet,dist=Math.max(4.3,4.45*innerHeight/innerWidth);
    p=world([face.u+.323+dist,face.v]);q=world([face.u+.323,face.v]);pitch=-Math.atan2(.58,dist);
+  }else if(!south&&Y.NewSunNorthCourt){
+   return Y.NewSunNorthCourt.approach();
   }else{
    const setback=s.landing*.625,eye=1.68,drop=s.top-s.floor;
    p=world([s.u,n.start-n.side*setback]);q=world([s.u,n.end]);

@@ -1072,7 +1072,7 @@ function fitCourtyard(key,source,geometry){
  if(hotelTreeParts.has(key))return gardenTrees(key,source);
  if(!['080-court-floor','008-court-grass-floor','080-garden-stairs-box','080-court-retaining-wall',
       '080-garden-pool','080-garden-pool-edge','080-garden-stones-sphereSmooth','studentcenter46-main-door-box','studentcenter195-main-door-bottom-box','studentcenter195-side-stairs-boundary-box'].includes(key))return null;
- const data=new Float32Array(source);let shape=geometry;
+ const data=key==='studentcenter195-side-stairs-boundary-box'&&Y.NewSunNorthCourt?Y.NewSunNorthCourt.edgeRows(source):new Float32Array(source);let shape=geometry;
  if(key.endsWith('floor')){data[20]=0;}
  else if(key==='080-court-retaining-wall')shape=gardenStairOpening(geometry);
  else if(key.startsWith('080-garden-pool')){

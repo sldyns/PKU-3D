@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=path.resolve(__dirname,'..'),ctx=vm.createContext({YY:{},Float32Array,Map,Set});
-for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','new-sun-court','studentcenter195-side-stairs','campus-terrain','central-landmarks','site-fabric']){
+for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','new-sun-north-court','new-sun-court','studentcenter195-side-stairs','campus-terrain','central-landmarks','site-fabric']){
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),ctx,{filename:file});
 }
 const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-inscription.json')));
@@ -40,11 +40,11 @@ test('the photographed inscription has three body lines and a right-aligned sign
  const front=Y.M.apply(m,[0,0,.1,1]),at=Y.StudentCenterSouth46.local([m[12],m[14]]),toward=Y.StudentCenterSouth46.local([front[0],front[2]]);
  assert.ok(toward[0]>at[0]);assert.equal(meta[1],195);
 });
-test('both stair finishes point outward and stay within five millimetres of the load-bearing treads',()=>{
+test('the fitted south stair edges point outward and stay within five millimetres of the load-bearing treads',()=>{
  const {g}=rows.get('new-sun-stair-edges')[0],s=Y.StudentCenter195SideStairs;
- assert.equal(g.v.length/24,s.steps*2*4);
- for(let j=0;j<2*s.steps;j++){
-  const offset=j*4*24,y=s.top-(s.top-s.floor)*(j%s.steps+1)/s.steps,side=s.plans[Math.floor(j/s.steps)].side;
+ assert.equal(g.v.length/24,s.steps*4);
+ for(let j=0;j<s.steps;j++){
+  const offset=j*4*24,y=s.top-(s.top-s.floor)*(j%s.steps+1)/s.steps,side=s.plans[1].side;
   assert.ok(Math.abs(g.v[offset+1]-y-.004)<.00001);
   for(let t=0;t<4;t++){
    const k=offset+t*24,a=g.v.slice(k,k+3),b=g.v.slice(k+8,k+11),c=g.v.slice(k+16,k+19),n=Y.M.norm(Y.M.cross(Y.M.sub(b,a),Y.M.sub(c,a)));
@@ -278,7 +278,7 @@ test('the Centennial tower has an open octagonal stone surround in front of the 
  assert.ok(Math.abs(area+2.4**2-4*2.4**2*Math.sin(Math.PI/4))<.00003,'the centre and perimeter fill the original opening once');
 });
 
-test('the court floor, paver joints and flagstones tile the original footprint once at landing height',()=>{
+test('the terrace pavers cover the court once up to the lower light well and the slot drains',()=>{
  const court=Y.NewSunCourt,model=Y.StudentCenterSouth46,parts=new Map(),src=new Float32Array(28);
  src.set(Y.M.transform([0,0,0],[1,1,1],0));src[21]=195;
  const {geometry,data}=court.fit('studentcenter46-sunken-court-floor',src,Y.Geo.box());
@@ -289,8 +289,43 @@ test('the court floor, paver joints and flagstones tile the original footprint o
  }return area;};
  assert(geometry.v instanceof Float32Array);
  const coverage=[geometry,...['paving-joints','paving','paving-warm'].map(k=>parts.get('new-sun-court-'+k))].reduce((a,g)=>a+sum(g),0);
- assert(Math.abs(coverage-(61.18-41.43)*(2*(20.819-.12)))<.001);
+ const voidArea=Y.NewSunNorthCourt.pavingCuts.reduce((n,[a,b,c,d])=>n+(b-a)*(d-c),0);
+ assert(Math.abs(coverage+voidArea-(61.18-41.43)*(2*(20.819-.12)))<.001);
+ assert.equal(data[20],26);
+ for(let i=0;i<geometry.v.length;i+=8){
+  assert(Math.abs(geometry.v[i+6]-(geometry.v[i]-43.84))<1e-5);
+  assert(Math.abs(geometry.v[i+7]-(geometry.v[i+2]+18.579))<1e-5);
+ }
  const expected=model.world([0,28.713]);assert(Math.hypot(data[12]-expected[0],data[14]-expected[1])<.0001);
+});
+
+test('the two north flights meet the intermediate gallery from different directions at their authored heights',()=>{
+ const n=Y.NewSunNorthCourt,row=new Float32Array(28);row.set(Y.M.identity());row[20]=24;row[21]=195;
+ const part=n.fit('studentcenter195-side-stairs-north-box',row,Y.Geo.box());
+ const v=Array.from(part.geometry.v);
+ n.emit({add(key,g){if(key==='new-sun-court-north-tread-joints')v.push(...g.v);}});
+ // Intersect uploaded horizontal triangles at the first, middle and far edges
+ // of every tread. A crossing at the former narrow flight cannot pass this.
+ function topAt(u,z){
+  let y=-Infinity;
+  for(let i=0;i<v.length;i+=24){
+   if(v[i+4]<.9999||Math.abs(v[i+1]-v[i+9])>.00001||Math.abs(v[i+1]-v[i+17])>.00001)continue;
+   const ax=v[i],az=v[i+2],bx=v[i+8]-ax,bz=v[i+10]-az,cx=v[i+16]-ax,cz=v[i+18]-az;
+   const det=bx*cz-bz*cx;if(Math.abs(det)<1e-7)continue;
+   const l=((u-ax)*cz-(z-az)*cx)/det,t=(bx*(z-az)-bz*(u-ax))/det;
+   if(l>=-1e-6&&t>=-1e-6&&l+t<=1.000001)y=Math.max(y,v[i+1]);
+  }return y;
+ }
+ for(let i=0;i<n.upper.steps;i++)for(const f of [.04,.5,.96]){
+  const z=n.upper.v0+(n.upper.v1-n.upper.v0)*f;
+  assert(Math.abs(topAt(n.upper.start-(i+.5)*n.upper.tread,z)-(n.top+i*(n.landing-n.top)/n.upper.steps))<1e-5);
+ }
+ for(let i=0;i<n.inner.steps;i++)for(const f of [.08,.5,.92]){
+  const u=n.inner.u0+(n.inner.u1-n.inner.u0)*f;
+  assert(Math.abs(topAt(u,n.inner.start+(i+.5)*n.inner.tread)-(n.landing+i*(n.lower-n.landing)/n.inner.steps))<1e-5);
+ }
+ assert.equal(topAt((n.well.u0+n.inner.u0)*.5,15),-Infinity);
+ assert.equal(part.count,1);assert(n.lower<n.landing&&n.landing<n.top);
 });
 
 test('the four recesses pass through the old soil face while the intervening wall stays closed',()=>{

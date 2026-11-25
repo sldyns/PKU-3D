@@ -1233,8 +1233,15 @@ void main(){
  if(mat==43.){float u=(vWorld.x*.9989-vWorld.z*.0467)/.66;float fw=max(fwidth(u),.0001);float edge=abs(fract(u+.5)-.5);float seam=1.-smoothstep(.025-fw*.5,.025+fw*.5,edge);float fade=1.-smoothstep(.45,1.2,fw);base*=1.-.15*seam*fade;}
  // Evergreen needles use 33; 26 remains the library paving material.
  if(mat==33.){base*=.88+.17*noise(vWorld.xz*2.3+vWorld.y*.6);rough=.93;if(uSeason>2.5)base=mix(base,vec3(.86,.89,.87),smoothstep(.60,.98,gn.y)*.62);}
- // Library forecourt: physical-scale paving joints with derivative antialiasing.
- if(mat==26.){vec2 t=st/vec2(1.25,.85),q=fract(t),fw=fwidth(t);vec2 a=smoothstep(vec2(.004),vec2(.010)+fw,q)*smoothstep(vec2(.004),vec2(.010)+fw,1.-q);float joint=a.x*a.y,fade=1.-smoothstep(.16,.70,max(fw.x,fw.y));base*=.9425+.045*(noise(floor(t))-.5)*fade+.020*filteredNoise(st*27.);base*=1.-(1.-joint)*.34*fade;rough=.93;if(dist<65.)n=bump(n,joint*.0015*fade);}
+ // The New Sun court's square pavers follow the wing. The library forecourt
+ // uses the mapped axes and its larger rectangular flagstones.
+ if(mat==26.){
+  vec2 t=vId==195.?vUV/.60:st/vec2(1.25,.85),q=fract(t),fw=fwidth(t);
+  vec2 a=smoothstep(vec2(.004),vec2(.010)+fw,q)*smoothstep(vec2(.004),vec2(.010)+fw,1.-q);
+  float joint=a.x*a.y,fade=1.-smoothstep(.16,.70,max(fw.x,fw.y));
+  base*=.9425+.045*(noise(floor(t))-.5)*fade+.020*filteredNoise(st*27.);
+  base*=1.-(1.-joint)*.34*fade;rough=.93;if(dist<65.)n=bump(n,joint*.0015*fade);
+ }
  if(mat==23.){base*=.92+.08*noise(vWorld.xz*4.);rough=.94;if(uSeason>2.5)base=mix(base,vec3(.84,.87,.84),smoothstep(.4,.95,gn.y)*.50);}
  if(mat==22.){base*=.89+.12*filteredNoise(st*31.);rough=.94;}
  if(mat==34.){vec2 q=st/1.15,cell=floor(q);float first=100.,second=100.,tone=.5;for(int ix=-1;ix<=1;ix++){for(int iz=-1;iz<=1;iz++){vec2 c=cell+vec2(float(ix),float(iz)),site=c+vec2(.20)+.60*vec2(hash(c),hash(c+vec2(17.7)));float dd=length(q-site);if(dd<first){second=first;first=dd;tone=hash(c+vec2(9.1));}else second=min(second,dd);}}float aa=max(.008,length(fwidth(q))),edge=smoothstep(.025-aa,.025+aa,second-first);base*=mix(.69,.94+tone*.09,edge);rough=.96;}
