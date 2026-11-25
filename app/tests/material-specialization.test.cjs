@@ -25,7 +25,9 @@ test('specialized sources preserve the full material expression by literal subst
    assert.equal(e[name].v,e.main.v.replace(/\biMeta\.x(?===)/g,'25.0'));
    assert.equal(e[name].v,e.ceramic.v);
   }
-  assert.equal(e[name].f,e.main.f.replace(/\bvMat\b/g,mat+'.').replace('flat in float '+mat+'.;',''));
+  const ordinary=e.main.f.replace('#define LINHU_PEBBLES\n','');
+  assert.match(e.main.f,/^#define LINHU_PEBBLES$/m);
+  assert.equal(e[name].f,ordinary.replace(/\bvMat\b/g,mat+'.').replace('flat in float '+mat+'.;',''));
  }
 });
 test('mixed instance data cannot route as constant material or merge across program boundaries',()=>{
@@ -64,6 +66,8 @@ test('ground and ordinary switches independently preserve draw order and all six
 });
 
 test('discard-free main shading requires actual opaque values in every instance',()=>{
+ const paving=bucket(55,2);assert.equal(paving.primaryOpaque,true);
+ paving.data[49]=154;P.compileBucket.call(Object.create(P),paving,{});assert.equal(paving.primaryOpaque,false);
  const opaque=bucket(21,2);
  assert.equal(opaque.primaryOpaque,true);
  for(const mat of [4,8,16,44,45,46,47,NaN]){

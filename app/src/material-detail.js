@@ -67,6 +67,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   rough=mix(.78,.46,clamp(uWeather,0.,1.))+.12*seam;
   if(dist<70.)n=bump(n,-.0022*seam+.0007*fibre*fade);
  }
+#ifdef LINHU_PEBBLES
  if(mat==55.&&vId==154.){
   // Rounded, irregularly packed pebbles. Two nearest seed points give the
   // metric bisector, even where three different stones meet in the mortar.
@@ -95,7 +96,9 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    vec2 slope=.0023*nearVec*face*fade;
    n=bumpWithDerivatives(n,dFdx(vWorld),dFdy(vWorld),vec2(dot(slope,dx),dot(slope,dy)));
   }
- }else if(mat==55.||mat==60.){
+ }else
+#endif
+ if(mat==55.||mat==60.){
   // Paving uses metric UVs; the tower stone maps one UV row to each
   // photographed course, including the thin bonding rows.
   bool museumGrid=vId==57.,ashlar=mat==60.,hallPaving=vColor.a==12.;
