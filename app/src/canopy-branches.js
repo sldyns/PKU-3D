@@ -13,7 +13,7 @@ function configure(trees,island){
  for(const t of trees)if(!stoneBoatAsh.has(t.id)&&t.point[0]>east&&['broad','upright','spreading'].includes(t.type)&&Y.Footprints.inside(t.point,island.geometry))islandMaples.add(t.id);
 }
 function keyForm(key){
- const m=/^(?:tree46-(broad|spreading|upright|pine|cypress|willow)|site-(willow))-(\d+)-(wood|light|shade)$/.exec(key);
+ const m=/^(?:(?:tree46|site-wusi)-(broad|spreading|upright|pine|cypress|willow)|site-(willow))-(\d+)-(wood|light|shade)$/.exec(key);
  return m&&{type:m[1]||m[2],variant:Number(m[3]),part:m[4]};
 }
 function appearance(key,data){
@@ -22,7 +22,7 @@ function appearance(key,data){
   const id=data[i+21];
   if(f.part==='wood'){
    // Static bark finish. Root fits, dimensions and picking ID keep their own fields.
-   if(frontageGinkgo.has(id))data[i+22]=6;
+   if(frontageGinkgo.has(id)||id===Y.WusiCrowns?.entrancePit.id)data[i+22]=6;
   }else data[i+24]=2*(ginkgo.has(id)?8:stoneBoatAsh.has(id)?9:islandMaples.has(id)?7:forms[f.type]);
  }
 }

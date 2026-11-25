@@ -215,3 +215,34 @@ test('the island verge stays on land beside the mapped path and leaves the boat 
  const rocks=rows.filter(r=>r.key.includes('outcrop'));
  assert.ok(rocks.length>15);assert.equal(new Set(rocks.map(r=>r.g)).size,3);
 });
+
+test('the Wusi approach keeps each surveyed stem, its root flares and both distance meshes',()=>{
+ const ctx=vm.createContext({YY:{},Float32Array,Map,Set});
+ for(const module of ['math','geometry','models','trees-v46','wusi-crowns','site-fabric','canopy-branches'])vm.runInContext(read('src/'+module+'.js'),ctx);
+ const y=ctx.YY,W=y.WusiCrowns,B=y.CanopyBranches,canopy=JSON.parse(read('data/campus-canopy.json'));
+ y.StudentCenterSouth46={world:point=>point};
+ y.SiteFabric.configure(fit,finishes);
+ const trees=Array.from(W.profiles,([id,profile])=>{
+  const [source,x,z,height]=canopy.crowns[id-850000];assert.equal(profile.source,source);
+  return {id,type:source===814000?'broad':'upright',point:[x,z],height:height/4};
+ });
+ const meshes=new Map(),parts=new Map(),radii=new Map();
+ W.emit({add(key,mesh,matrix,colour,meta){
+  const id=meta[1],tree=trees.find(t=>t.id===id),info=B.keyForm(key);assert.ok(tree&&info);
+  const seen=parts.get(id)||new Set();assert.ok(!seen.has(info.part));seen.add(info.part);parts.set(id,seen);
+  assert.deepEqual([matrix[12],matrix[14]],Array.from(W.point(tree),Math.fround));assert.equal(matrix[5],tree.height);
+  if(meshes.has(key)){assert.equal(mesh,meshes.get(key));return;}
+  meshes.set(key,mesh);assert.equal(mesh.qualityRole,'tree');assert.equal(mesh.qualityLods.length,2);
+  const profile=W.profiles.get(id);
+  for(const [lod,g] of [mesh,...mesh.qualityLods].entries()){
+   if(info.part==='wood'){assert.equal(B.rootRings(g,lod).length,5);continue;}
+   for(let i=0;i<g.v.length;i+=8)assert.ok(Number.isFinite(g.v[i+1])&&g.v[i+6]>=0&&g.v[i+6]<=1);
+   if(lod===0){let radius=0;for(let i=0;i<g.v.length;i+=8)radius=Math.max(radius,Math.hypot(g.v[i],g.v[i+2]));
+    assert.ok(radius<=profile.radius);radii.set(profile,Math.max(radius,radii.get(profile)||0));}
+  }
+ }},trees,()=>0);
+ for(const [profile,radius] of radii)assert.ok(profile.radius-radius<.001);
+ assert.equal(W.eastern.size,7);assert.equal(parts.size,10);assert.equal(meshes.size,9);
+ for(const seen of parts.values())assert.equal(seen.size,3);
+ assert.deepEqual(Array.from(W.point(trees.find(t=>t.id===W.entrancePit.id))),[65.32,16.5]);
+});

@@ -144,6 +144,19 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   }else if(mat==24.){
    float grain=field.r-.5;
    base*=.98+.142*grain*nearDetail;
+   if(vColor.a==9.&&vUV.y>=4.&&dist<48.){
+    // On the New Sun flights, each cut stone crosses the nose into its
+    // riser. The film resolves mineral colour shifts and narrow runoff
+    // below the lip. The grain field above remains the fine granite relief.
+    float slab=floor(vUV.x*.5),tone=fract(slab*.75487767+.326)-.5;
+    float riser=step(6.,vUV.y),depth=riser>0.?vUV.y-6.:vUV.y-4.;
+    float wash=filteredNoise(vec2(vUV.x*12.1,slab*.623+depth*.36));
+    float streak=smoothstep(.50,.84,wash);
+    float fade=1.-smoothstep(23.,48.,dist);
+    base*=1.+fade*(tone*.11-(streak-.18)*mix(.034,.125,riser));
+    base*=1.+fade*grain*.16;
+    base+=fade*tone*vec3(.009,.002,-.009);
+   }
    rough=.91+.07*grain*nearDetail;
    h=grain*.0024;
   }else{

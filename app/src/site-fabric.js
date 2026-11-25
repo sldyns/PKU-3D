@@ -15,7 +15,7 @@ const rules=[
 // outcrop beside the Stone Boat. Its individual root and lean are a visual fit.
 const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
-const frontageTrees=new Set([850456,850467,850468,850470,850517,850518,850519]);
+const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
 // The 2022 East Field handover shows continuous green synthetic turf and
 // subtle roll bands. May 2026 photographs show the separate track and infield.
 const stadiumFinishes={
@@ -26,7 +26,7 @@ const stadiumFinishes={
 // These mapped stair centre lines cross the built New Sun flights, the open
 // excavation or its photographed level apron. Their map and route IDs remain.
 const modelledStairWays=new Set(['way/1119535555','way/1157605809','way/1157605810','way/1159305417','way/1157605801']);
-let data,stepRuns,westProfile,roof,finishes,willowIds,willowRoots,crownShapes,painted;
+let data,stepRuns,westProfile,roof,finishes,willowIds,willowRoots,replacedTrees,crownShapes,painted;
 function configure(survey,facades,shapes=[],streetProfile=null){
  westProfile=streetProfile;
  if(westProfile){
@@ -40,7 +40,7 @@ function configure(survey,facades,shapes=[],streetProfile=null){
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
  finishes=new Map(Object.entries({...stadiumFinishes,...facades}).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
  crownShapes=new Map(shapes.map(([id,yaw,x,z])=>[id,[yaw/4096,x/1024,z/1024]]));
- willowIds=new Set(survey.willows);willowRoots=new Map((survey.willowRoots||[]).map(([id,x,z,height])=>[id,{point:[x,z],height}]));painted=new WeakMap();
+ willowIds=new Set(survey.willows);replacedTrees=new Set([...willowIds,...(Y.WusiCrowns?.profiles.keys()||[])]);willowRoots=new Map((survey.willowRoots||[]).map(([id,x,z,height])=>[id,{point:[x,z],height}]));painted=new WeakMap();
 }
 function paint(key,rows){
  if(!data||!rows.length)return;
@@ -52,6 +52,7 @@ function paint(key,rows){
  let lastId=-1,palette,factor;
  for(let i=0;i<rows.length;i+=28){
   if(wallFinish)rows[i+19]=wallFinish;
+  if((key==='studentcenter195-side-stairs-north-box'||key==='new-sun-court-north-risers')&&rows[i+20]===24)rows[i+19]=9;
   if(key==='new-sun-tablet-wing-glass'&&rows[i+20]===5)rows[i+19]=6;
   if(key==='new-sun-tablet-wing-brick'&&rows[i+20]===31)rows[i+19]=8;
   if(key==='new-sun-tablet-wing-sill'&&rows[i+20]===62)rows[i+19]=7;
@@ -134,11 +135,11 @@ function fitCrowns(key,rows,spatial,geometry){
 }
 function filterTrees(key,rows,spatial){
  if(!data||!key.startsWith('tree46-'))return null;
- let kept=0;for(let i=21;i<rows.length;i+=28)if(!willowIds.has(rows[i]))kept++;
+ let kept=0;for(let i=21;i<rows.length;i+=28)if(!replacedTrees.has(rows[i]))kept++;
  if(kept===rows.length/28)return null;
- if(!kept)throw Error('Willow replacement emptied an original bucket');
+ if(!kept)throw Error('Tree replacement emptied an original bucket');
  const out=new Float32Array(kept*28),bounds=new Float32Array(kept*5);
- for(let i=0,j=0;i<rows.length/28;i++){if(willowIds.has(rows[i*28+21]))continue;out.set(rows.subarray(i*28,i*28+28),j*28);bounds.set(spatial.subarray(i*5,i*5+5),j++*5);}
+ for(let i=0,j=0;i<rows.length/28;i++){if(replacedTrees.has(rows[i*28+21]))continue;out.set(rows.subarray(i*28,i*28+28),j*28);bounds.set(spatial.subarray(i*5,i*5+5),j++*5);}
  return {data:out,spatial:bounds,count:kept};
 }
 // Consecutive runs of mapped northern rail segments repeat the common opaque
@@ -1135,7 +1136,7 @@ function emitCourtPlanting(engine){
  }
 }
 
-function emitStudentApron(engine){
+function emitStudentApron(engine,trees){
  const model=Y.StudentCenterSouth46,road=Y.CAMPUS?.features?.find(f=>f.properties.id==='way/33455720');
  if(!model||!road)return;
  const points=road.geometry.coordinates.map(model.local);
@@ -1168,6 +1169,24 @@ function emitStudentApron(engine){
  fill(stone,[rectangle(inner,seam,20.5,36.92)]);
  const edge=close([[seam,20.5],[outer(20.5),20.5],[outer(26.83557),26.83557],[outer(36.92),36.92],[seam,36.92]]);
  fill(roadbed,[edge,...covers.map(([u,v,r])=>circle(u,v,r)),...grates]);
+ // The walk from the street to the bridge passes a square, unpaved tree
+ // pit. Continue the asphalt up to the paved stair approach and the road.
+ function pavedBand(north,south,pit){
+  const {u,v,halfU,halfV,rim}=pit;
+  const mouth=rectangle(u-halfU,u+halfU,v-halfV,v+halfV);
+  const kerb=rectangle(u-halfU-rim,u+halfU+rim,v-halfV-rim,v+halfV+rim);
+  const band=close([[64.40,north],[outer(north),north],[outer(south),south],[64.40,south]]);
+  fill(roadbed,[band,kerb]);fill(stone,[kerb,mouth]);
+ }
+ const pit=Y.WusiCrowns?.entrancePit;
+ if(pit){
+  pavedBand(7.90,20.50,pit);
+  const southTree=trees.find(t=>t.id===850522);
+  if(southTree){
+   const [u,v]=model.local(southTree.point);
+   pavedBand(36.92,49.54,{...pit,u,v});
+  }
+ }
  for(const [u,v,r] of covers){
   const rings=[[r,0],[r-.017,.003],[r-.053,.003],[r-.060,-.005],[r-.070,-.005],[r-.077,.001],
    [r*.69,.001],[r*.68,.006],[r*.66,.001],[r*.41,.001],[r*.40,.005],[r*.38,.001]];
@@ -1294,7 +1313,7 @@ function emit(engine,trees,fences,hallFrame){
  emitIslandBough(engine,trees.find(t=>t.id===islandBankTree.id));
  emitScienceEntrance(engine);
  emitMuseumGarden(engine);
- emitStudentApron(engine);
+ emitStudentApron(engine,trees);
  emitWusiFrontage(engine,trees);
  Y.CentralLandmarks?.emit(engine,hallFrame);
  Y.NewSunCourt?.emit(engine);
@@ -1320,6 +1339,7 @@ function emit(engine,trees,fences,hallFrame){
  for(const [id,line] of data.curbs)for(let i=1;i<line.length;i++)laid('site-kerb',caps,line[i-1],line[i],(x,z)=>elevation(x,z)+.183,.14,.139,'#aaa99e',21,id,.93);
  for(const f of fences){if(!f.campus||!['rubble','masonry'].includes(f.style))continue;const stone=f.style==='rubble';
   laid('site-wall-coping',caps,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a699':'#92958b',21,f.pickId||0,1.15);}
+ Y.WusiCrowns?.emit(engine,trees,elevation);
  const geometry=new Map();
  for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};
   const i=t.id%3;if(!geometry.has(i))geometry.set(i,willowGeometry(i));const g=geometry.get(i),rand=M.rng(Y.Trees46.seedOf(t.id));
@@ -1335,7 +1355,12 @@ function treesWithForms(trees){
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
   if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*.56,basis:'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
   const shape=crownShapes.get(t.id);
-  if(frontageTrees.has(t.id))t={...t,basis:'五四路路缘的树冠位置与高度参照卫星数据；新太阳旁的银杏与涂白树干见校方照片，单株对应为拟合。'};
+  const profile=Y.WusiCrowns?.profiles.get(t.id);
+  if(profile){
+   const basis=frontageTrees.has(t.id)?'新太阳对面的连续树带参照卫星树高和街景拟合。校方照片可辨附近的银杏，树池、单株冠幅与树种对应仍为近似。':
+    t.id===Y.WusiCrowns.entrancePit.id?'宽梯旁的开口树池和涂白树干见于东入口行走影像。位置按台阶、井盖和方柱拟合，树种未确定。':'五四路西侧落叶树带参照卫星树高拟合，树种及单株边界未确定。';
+   return {...t,point:Y.WusiCrowns.point(t),crownRadius:t.height*profile.radius,basis};
+  }
   if(!shape)return t;
   return {...t,crownRadius:(t.crownRadius??t.height*.5)*Math.max(shape[1],shape[2]),crownYaw:shape[0],crownScale:shape.slice(1),
    basis:'2019 年卫星树冠高度图支持该处冠幅方向；连续树带只拟合两侧可辨的一轴。'};

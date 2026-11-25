@@ -20,7 +20,7 @@ const pavingCuts=[[well.u0,well.u1,well.v0,well.v1],...drains].map(([a,b,c,d])=>
 const o=model.world([0,0]),ex=model.world([1,0]),rotation=Math.atan2(o[1]-ex[1],ex[0]-o[0]);
 const frame=M.transform([o[0],0,o[1]],[1,1,1],rotation),cube=G.box().v;
 const sourceKeys=new Set(['studentcenter195-side-stairs-north-box','studentcenter195-side-stairs-north-cyl8_1','studentcenter195-side-stairs-street-guard-box']);
-const stone='#c0bdb3',steel='#747d7d';
+const stone='#bcbab4',steel='#747d7d';
 let meshes;
 function geometry(){
  if(meshes)return meshes;
@@ -46,19 +46,25 @@ function geometry(){
    const q=(atD,y,side)=>at(atD,y,side*width*.5);
    const cells=Math.max(2,Math.round(width/1.2)),pitch=width/cells;
    const edges=[0];for(let x=(i%2?.5:1)*pitch;x<width-.001;x+=pitch)edges.push(x);edges.push(width);
-   function face(d1,y1,d2,y2,left,right,part){
-    part.quad(at(d1,y1,left),at(d2,y2,left),at(d2,y2,right),at(d1,y1,right));
-   }
-   function stone(left,right,joint){
+   function stone(left,right,joint,slab){
+    function face(d1,y1,d2,y2,part){
+     const p=at(d1,y1,left),q=at(d2,y2,left),r=at(d2,y2,right),s=at(d1,y1,right);
+     if(joint){part.quad(p,q,r,s);return;}
+     // This chart gives both faces of a stone a common edge coordinate.
+     // Fractions across the physical width retain the scale of runoff marks.
+     const tex=(d,y,x)=>[slab*2+x-left,y1===y2?4+b-d:6+(h-y)/rise];
+     const A=tex(d1,y1,left),B=tex(d2,y2,left),C=tex(d2,y2,right),D=tex(d1,y1,right);
+     part.tri(p,q,r,[A,B,C]);part.tri(p,r,s,[A,C,D]);
+    }
     const cap=joint?g['tread-joints']:g.treads,riser=joint?g['tread-joints']:g.risers;
-    face(a,h,b-.004,h,left,right,cap);face(b-.004,h,b,h-.004,left,right,cap);
-    face(b,h-.004,b,h-.031,left,right,cap);face(b,h-.031,b-.012,h-.034,left,right,cap);
-    face(b-.012,h-.034,b-.012,next,left,right,riser);face(b-.012,next,b,next,left,right,riser);
+    face(a,h,b-.004,h,cap);face(b-.004,h,b,h-.004,cap);
+    face(b,h-.004,b,h-.031,cap);face(b,h-.031,b-.012,h-.034,cap);
+    face(b-.012,h-.034,b-.012,next,riser);face(b-.012,next,b,next,riser);
    }
    for(let j=1;j<edges.length;j++){
     const left=edges[j-1]-width*.5,right=edges[j]-width*.5;
     if(j>1)stone(left-.003,left+.003,true);
-    stone(left+(j>1?.003:0),right-(j<edges.length-1?.003:0),false);
+    stone(left+(j>1?.003:0),right-(j<edges.length-1?.003:0),false,(startY===top?0:320)+i*16+j);
    }
    for(const sign of [-1,1]){
     const edge=[q(a,endY,sign),q(b,endY,sign),q(b,h-.004,sign),q(a,h,sign)];
@@ -185,7 +191,7 @@ function fit(key,src,shape){
 }
 function emit(e){
  const g=geometry();
- for(const [name,color,mat] of [['risers','#a79d91',24],['tread-joints','#898982',24],['walls','#b4b2a9',26],['coping','#b1afa6',26],['floor','#a4a49d',24],['drain-metal','#757a79',9],['drain-bed','#363b39',21],['columns','#c2c0b7',24],['joints','#96958e',21],['sign-enamel','#8b3033',38]])
+ for(const [name,color,mat] of [['risers','#bab7b0',24],['tread-joints','#898982',24],['walls','#b4b2a9',26],['coping','#b1afa6',26],['floor','#a4a49d',24],['drain-metal','#757a79',9],['drain-bed','#363b39',21],['columns','#c2c0b7',24],['joints','#96958e',21],['sign-enamel','#8b3033',38]])
   e.add('new-sun-court-north-'+name,g[name],frame,color,[mat,195,0,0]);
  const data=Y.NewSunEntranceSigns,ink=new G.Geometry();
  const point=i=>[sign.east-data.points[i*2]*sign.pitch,sign.top-data.points[i*2+1]*sign.pitch,sign.face-.002];
