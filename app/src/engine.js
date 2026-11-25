@@ -2208,6 +2208,7 @@ class Engine{
  upload(){pickR5Publication(this,'fallback-upload');
   const g=this.gl;this.stats.triangles=0;this.meshResources=[];
   Y.SiteFabric?.registerGardenTrees?.(this.buckets.get('080-garden-trees-cyl7_0.58')?.instances);
+  const sharedColumns=Y.RoofCourses?.sharedColumnKeys?.(this.buckets);
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
@@ -2236,7 +2237,7 @@ class Engine{
     if(wood||infield||ramp)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
     if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');
    }
-   const tile=Y.RoofCourses?.ceramicColumn?.(key,b.qualityRole,b.data)&&Y.RoofCourses.indexColumn(b.geometry);
+   const tile=Y.RoofCourses?.ceramicColumn?.(key,b.qualityRole,b.data,sharedColumns)&&Y.RoofCourses.indexColumn(b.geometry);
    const vertices=tile?tile.vertices:b.geometry.v;
    const resource={vertexCount:b.geometry.v.length/8,indexType:tile?.indexType||null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    if(courtWalls.has(key))resource.courtWall=true;

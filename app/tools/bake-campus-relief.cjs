@@ -307,7 +307,8 @@ function collectWalkways(key,geometry,rows){
  }
 }
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
-const tileColumns=new Map();
+// Adjacent eave columns can use the same authored mesh as the main roof.
+const tileColumns=new Map(),sharedColumns=Y.RoofCourses.sharedColumnKeys(new Map(manifest.buckets.map(b=>[b.key,b])));
 const rootSupport=require('./tree-root-support.cjs')(),rootBuckets=[],willowNormals={};
 const footings=require('./ground-footings.cjs')(rootSupport.probe,Y.ShaoyuanPortico.tread),footingBuckets=[];
 for(const b of manifest.buckets){
@@ -352,7 +353,7 @@ for(let i=0;i<manifest.buckets.length;i++){
   if(bark){delta.authoredBarkUV=[result,...lods].map(lod=>lod.authoredUV);rootBuckets.push({b,delta});}
   if(surface){fitted++;groundVertices+=geom.v.length/8;}
  }
- if(Y.RoofCourses.ceramicColumn(b.key,b.qualityRole,d)){
+ if(Y.RoofCourses.ceramicColumn(b.key,b.qualityRole,d,sharedColumns)){
   if(!tileColumns.has(b.mesh)){
    const original=sourceMesh(b.mesh),draw=Y.RoofCourses.tileNormals(original),authored=manifest.meshes[b.mesh];
    let result=null;

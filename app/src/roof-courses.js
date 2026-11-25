@@ -139,8 +139,24 @@ function apply(parts,stream,eye,vp,clipFloor){
 // Every pass transforms these static ceramic tile normals through the same
 // finite basis. A zero component contributes zero with either IEEE sign.
 // Positions, UVs, nonzero normal words and ordered triangle corners stay exact.
-function ceramicColumn(key,role,rows){
- if(role!=='roof'||!/tile.*column/.test(key)||!rows.length||rows.length%28)return false;
+// An individually swept tile at the end of the eave can still be flat.
+// Use the stored mesh identity in a package and the original Float32 corners
+// when rebuilding directly from geometry. Curved columns keep their own mesh.
+function sharedColumnKeys(buckets){
+ const shared=new Set();
+ for(const [key,b] of buckets){
+  const match=/^(.*tile.*column.*)-swept-\d+$/.exec(key);
+  if(!match||b.qualityRole)continue;
+  const main=buckets.get(match[1]);
+  if(main?.qualityRole!=='roof')continue;
+  if(b.mesh!==undefined){if(b.mesh===main.mesh)shared.add(key);continue;}
+  const a=b.geometry.v,c=main.geometry.v;
+  if(a.length===c.length&&a.every((x,i)=>Object.is(Math.fround(x),Math.fround(c[i]))))shared.add(key);
+ }
+ return shared;
+}
+function ceramicColumn(key,role,rows,shared){
+ if((role!=='roof'&&!shared?.has(key))||!/tile.*column/.test(key)||!rows.length||rows.length%28)return false;
  for(let i=0;i<rows.length;i+=28)if(rows[i+20]!==25||rows[i+22]!==0)return false;
  return true;
 }
@@ -165,5 +181,5 @@ function indexColumn(geometry){
  if(vertices.length*4+indices.length*Type.BYTES_PER_ELEMENT>=source.byteLength*.95)return {vertices:source,indices:null,indexType:null};
  return {vertices:new Float32Array(vertices),indices:new Type(indices),indexType:Type===Uint16Array?'uint16':'uint32'};
 }
-Y.RoofCourses={roles,tag,apply,ceramicColumn,tileNormals,indexColumn,closedCube:resource=>readMesh(resource,'slab')};
+Y.RoofCourses={roles,tag,apply,sharedColumnKeys,ceramicColumn,tileNormals,indexColumn,closedCube:resource=>readMesh(resource,'slab')};
 })(YY);

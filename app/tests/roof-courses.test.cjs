@@ -3,6 +3,16 @@ const context=vm.createContext({YY:{}});
 for(const name of ['math','geometry','roof-courses'])
  vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../src/'+name+'.js'),'utf8'),context);
 const {M,Geo:G,RoofCourses:R}=context.YY;
+test('a tagged roof and its untagged eave copies keep their shared mesh',()=>{
+ const key='293-tile-column-main-west',edge=key+'-swept-10',curved=key+'-swept-9';
+ const aliases=R.sharedColumnKeys(new Map([[edge,{mesh:8}],[curved,{mesh:7}],[key,{mesh:8,qualityRole:'roof'}]]));
+ const direct=R.sharedColumnKeys(new Map([[edge,{geometry:{v:[1,-0]}}],[curved,{geometry:{v:[1,.01]}}],[key,{geometry:{v:[1,-0]},qualityRole:'roof'}]]));
+ assert.deepEqual([...direct],[...aliases]);
+ const rows=record(M.identity(),25);
+ assert.ok(R.ceramicColumn(edge,undefined,rows,aliases));
+ assert.equal(R.ceramicColumn(curved,undefined,rows,aliases),false);
+ rows[20]=6;assert.equal(R.ceramicColumn(edge,undefined,rows,aliases),false);
+});
 test('ceramic column indexing preserves ordered corners and shares opposite signs of zero only in normals',()=>{
  const rows=record(M.identity(),25),key='016-tile-column-north';
  assert.ok(R.ceramicColumn(key,'roof',rows));
