@@ -2218,14 +2218,15 @@ class Engine{
     const bark=Y.CanopyBranches?.metricBark(key,b.data);
     const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
     const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
-    b.geometry=surface||wood||infield||(Y.CampusTerrain.usesMetricCorners(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
+    const ramp=Y.ShaoyuanPortico.fitRamp(key,originalGeometry,b.data);
+    b.geometry=surface||wood||infield||ramp||(Y.CampusTerrain.usesMetricCorners(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
     // The baked alternatives read their parent rings from Float32 storage.
     // Use those same coordinates before selecting and extending a lower-tier fork.
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));
     Y.CanopyBranches?.appearance(key,b.data);
     Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface,this.canopyPlan?.fenceRuns);
     Y.CampusTerrain.fitFootings(key,b.data,b.spatial,b.geometry);
-    if(wood||infield)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+    if(wood||infield||ramp)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
     if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');
    }
    const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};

@@ -1141,6 +1141,40 @@ function emitCourtPlanting(engine){
  }
 }
 
+function emitShaoyuanApron(engine){
+ const portico=Y.ShaoyuanPortico,road=Y.CAMPUS?.features.find(f=>f.properties.id==='way/240825492');
+ if(!portico||!road)return;
+ const line=road.geometry.coordinates,paving=new G.Geometry(),stone=new G.Geometry(),lawn=new G.Geometry();
+ function kerb(u){
+  const z=portico.world([u,0])[1];
+  const j=line.findIndex((a,i)=>i+1<line.length&&(z-a[1])*(z-line[i+1][1])<=0&&a[1]!==line[i+1][1]);
+  if(j<0)throw Error('Shaoyuan Road no longer spans the east entrance');
+  const a=line[j],b=line[j+1],slope=(b[0]-a[0])/(b[1]-a[1]);
+  return a[0]+(z-a[1])*slope-road.properties.width*.5*Math.hypot(1,slope)-portico.world([u,0])[0];
+ }
+ function vertex(u,v,lift=0){
+  const [x,z]=portico.world([u,v]),t=Math.max(0,Math.min(1,(v-7)/(kerb(u)-7)));
+  return [x,portico.paving+(.12-portico.paving)*t+lift,z];
+ }
+ function strip(mesh,lo,hi,near,far,lift=0){
+  mesh.quad(vertex(lo,near,lift),vertex(lo,far??kerb(lo),lift),vertex(hi,far??kerb(hi),lift),vertex(hi,near,lift));
+ }
+ // The December 2018 frontal view places the dark lawn surround between
+ // two paved ways. The sidewalk joins the mapped west edge of Shaoyuan Road.
+ for(const [lo,hi] of [[-11,-7.4],[-7.4,7.4],[7.4,11]]){
+  strip(paving,lo,hi,3.35,7);
+  if(lo===-7.4){strip(paving,lo,hi,7,7.9);strip(paving,lo,hi,10.8,null);}
+  else strip(paving,lo,hi,7,null);
+ }
+ const rim=.16,top=.27,ring=[[-7.4,7.9],[7.4,7.9],[7.4,10.8],[-7.4,10.8]];
+ for(let i=0;i<4;i++){const a=ring[i],b=ring[(i+1)%4];stone.quad(vertex(...a),vertex(...a,top),vertex(...b,top),vertex(...b));}
+ strip(stone,-7.4,7.4,7.9,7.9+rim,top);strip(stone,-7.4,7.4,10.8-rim,10.8,top);
+ strip(stone,-7.4,-7.4+rim,7.9+rim,10.8-rim,top);strip(stone,7.4-rim,7.4,7.9+rim,10.8-rim,top);
+ strip(lawn,-7.4+rim,7.4-rim,7.9+rim,10.8-rim,top-.025);
+ engine.add('site-walk-shaoyuan-paving',paving,M.identity(),'#c1bfb6',[55,125,0,0]);
+ engine.add('site-walk-shaoyuan-bed-stone',stone,M.identity(),'#494947',[24,125,0,0]);
+ engine.add('site-walk-shaoyuan-bed-lawn',lawn,M.identity(),'#77845d',[0,125,0,0]);
+}
 function emitStudentApron(engine,trees){
  const model=Y.StudentCenterSouth46,road=Y.CAMPUS?.features?.find(f=>f.properties.id==='way/33455720');
  if(!model||!road)return;
@@ -1305,6 +1339,7 @@ function emitWusiFrontage(engine,trees){
 }
 function emit(engine,trees,fences,hallFrame){
  if(!data)return;
+ emitShaoyuanApron(engine);
  emitLakeHeritage(engine);
  if(Y.WeimingStoneFace){
   const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;

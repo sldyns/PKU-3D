@@ -7,11 +7,11 @@ from pathlib import Path
 import numpy as np
 import rasterio
 from affine import Affine
-from rasterio.features import rasterize
+from rasterio.features import rasterize, shapes
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 from scipy.spatial import Delaunay, cKDTree
-from shapely import covers, distance as polygon_distance, points as shapely_points
-from shapely.geometry import Point, Polygon, box, shape
+from shapely import constrained_delaunay_triangles, covers, distance as polygon_distance, get_coordinates, get_parts, points as shapely_points
+from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import unary_union
 
 TILES = {39: '561107eb43ee1ef26056d0689bcacb8050ef45699c1d4145d5377469a693b75a',
@@ -113,6 +113,53 @@ def passage_grade(first, first_cm, second, second_cm):
         return heights
     return bounds,fit
 
+def cut_survey_boundary(spec, field, west, north, spacing):
+    """Split the original planes along the exact edge of the bilinear correction."""
+    active=(field[:-1,:-1]!=0)|(field[1:,:-1]!=0)|(field[:-1,1:]!=0)|(field[1:,1:]!=0)
+    if not np.any(active):return spec
+    transform=Affine.translation(west,north)*Affine.scale(spacing,spacing)
+    region=unary_union([shape(g) for g,_ in shapes(active.astype('uint8'),mask=active,transform=transform)]).simplify(0)
+    seam=region.boundary
+    source=np.asarray(spec['vertices']).reshape(-1,3);nodes=source.tolist()
+    indices={tuple(np.round(p[:2],10)):i for i,p in enumerate(nodes)}
+    boxes=[g.bounds for g in get_parts(region)]
+    triangles=[];cuts={}
+    def intersections(a,b):
+        pair=(min(a,b),max(a,b))
+        if pair not in cuts:
+            start,end=source[list(pair),:2];delta=end-start
+            pts=get_coordinates(seam.intersection(LineString([start,end])))
+            along=(pts-start)@delta/(delta@delta)
+            cuts[pair]=[p for t,p in sorted(zip(along.tolist(),pts.tolist())) if 1e-10<t<1-1e-10]
+        return cuts[pair] if a<b else reversed(cuts[pair])
+    for face in np.asarray(spec['triangles']).reshape(-1,3):
+        base=source[face];xz=base[:,:2]
+        x,z=xz.min(axis=0);X,Z=xz.max(axis=0)
+        if not any(x<=c and z<=d and X>=a and Z>=b for a,b,c,d in boxes):
+            triangles.extend(face.tolist());continue
+        poly=Polygon(xz)
+        if not poly.intersects(seam):
+            triangles.extend(face.tolist());continue
+        # Neighbours include the same edge vertices, even if a corner of the
+        # survey only touches one triangle. This avoids T-junctions at pads.
+        ring=[]
+        for a,b in zip(face,np.roll(face,-1)):
+            ring.append(source[a,:2].tolist());ring.extend(intersections(a,b))
+        poly=Polygon(ring)
+        for piece in [poly.intersection(region),poly.difference(region)]:
+            for tri in get_parts(constrained_delaunay_triangles(piece)):
+                for pos in get_coordinates(tri)[:3]:
+                    key=tuple(np.round(pos,10))
+                    if key not in indices:
+                        uv=np.linalg.solve((xz[1:]-xz[0]).T,pos-xz[0])
+                        # A boundary is an interpolation of the old plane.
+                        # Rounding it to the nearest centimetre tilts that plane.
+                        h=float(base[0,2]+uv@(base[1:,2]-base[0,2]))
+                        indices[key]=len(nodes);nodes.append([*key,h])
+                    triangles.append(indices[key])
+    check_edges(nodes,triangles)
+    return dict(spec,vertices=np.asarray(nodes).ravel().tolist(),triangles=triangles)
+
 def displace_surface(spec, displacement, west, north, spacing, tolerance=4, passage=None):
     """Fit a local centimetre displacement on the existing triangular surface."""
     original=np.array(spec['vertices']).reshape(-1,3)
@@ -127,7 +174,7 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
     def coordinate(v):
         return int(v) if float(v).is_integer() else float(v)
     node_heights=target(original[:,:2],original[:,2],delta(original[:,:2]))
-    nodes=[[coordinate(x),coordinate(z),int(h)] for (x,z),h in zip(original[:,:2],node_heights)]
+    nodes=[[coordinate(x),coordinate(z),coordinate(h) if h==prior else int(h)] for (x,z,prior),h in zip(original,node_heights)]
     faces=[];edges={};max_error=0.
     def add(point,value):
         x,z=map(coordinate,point)
@@ -171,8 +218,11 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
         inside=(uv.min(axis=1)>1e-8)&(uv.sum(axis=1)<1-1e-8)
         samples=samples[inside]
         desired=target(samples,base[0,2]+uv[inside]@(base[1:,2]-base[0,2]),tile.ravel()[inside])
-        indices=list(map(int,face))
-        for a,b in zip(face,np.roll(face,-1)):indices.extend(edge_points(a,b))
+        indices=list(map(int,face));boundary_edges={}
+        for k,(a,b) in enumerate(zip(face,np.roll(face,-1))):
+            split=edge_points(a,b);indices.extend(split)
+            for node in [a,b,*split]:
+                boundary_edges[node]=boundary_edges.get(node,0)|(1<<k)
         while True:
             vertices=np.array([nodes[k] for k in indices])
             if len(indices)==3:
@@ -190,7 +240,12 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
             bad=np.flatnonzero(error>tolerance)
             if not len(bad):
                 if len(error):max_error=max(max_error,float(error.max()))
-                faces.extend(map(int,np.asarray(indices)[triangles].flat));break
+                for a,b,c in np.asarray(indices)[triangles]:
+                    # In floating point, three subdivisions of the same
+                    # inherited edge can appear to Qhull as a thin fourth face.
+                    if boundary_edges.get(a,0)&boundary_edges.get(b,0)&boundary_edges.get(c,0):continue
+                    faces.extend((int(a),int(b),int(c)))
+                break
             # Insert one worst point per failing triangle, then re-evaluate its neighbors.
             ranked=bad[np.argsort(-error[bad],kind='stable')]
             _,which=np.unique(groups[ranked],return_index=True)
@@ -451,6 +506,7 @@ def derive(campus, sources, output, receipt):
     passage=passage_grade(geometries[115],surveyed_anchors[115],pads[49][1],pads[49][0])
     spec,error=displace_surface(lake_spec,dry_shift,west,north,spacing,passage=passage)
     survey_shift=dry_ground_shift(spec,controls['dryGround']['observations'],X,Z,blocks+waters+fields,geometries[385])
+    spec=cut_survey_boundary(spec,survey_shift,west,north,spacing)
     spec,dry_error=displace_surface(spec,survey_shift,west,north,spacing,tolerance=2)
     # The independent May Fourth plateau is outside the lake and court surveys.
     anchors=dict(athletics_spec['anchors']);base_anchors=dict(original['anchors'])

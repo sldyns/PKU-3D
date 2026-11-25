@@ -111,6 +111,12 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 11 月 16 日的地面照片拍到了浅色小方砖、倾斜的石栏墙和柱廊前修剪成团的低木。校史馆位置的影像元数据记录了 2026 年 1 月 11 日的 WorldView-2 影像，原始分辨率 0.5 米，报告的水平精度为 8.47 米。影像上可以辨认浅色铺地和沿荷花池斜行的步道。模型按可辨的铺地边界接到原有入口平台，靠池一端顺应地形。树种、单株位置、砖块尺寸和台阶附近阴影遮挡处的轮廓仍为拟合。[现场照片第 86 项](https://www.meipian.cn/5r2oek9x) · [Esri 世界影像](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [馆址影像元数据](https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/10/query?geometry=116.30007590158708%2C39.99198699987852&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json)
 
+## 勺园 7 号楼东门廊
+
+北大基建工程部 2018 年 12 月的正面和斜向照片显示，横匾位于石屏一侧，门前铺浅色石材，临街有一块深色石边围合的草坪。模型按外侧门柱校准横匾的位置，并将前场接到勺园路西缘。该入口的 World Imagery 记录对应 2026 年 1 月 11 日的 WorldView-2 影像，源分辨率 0.5 米，标称平面精度 8.47 米。道路配准、草坪轮廓和石边高度均为估算。[北大竣工实拍](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159255.htm) · [入口处影像元数据](https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/10/query?geometry=116.30033506%2C39.98911801&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE%2CSRC_RES%2CSRC_ACC%2CSRC_DESC%2CNICE_NAME&returnGeometry=false&f=json)
+
+2024 年 1 月，勺园 7、8 号楼完成新一轮改造。竣工报道所附照片为室内空间。模型沿用拟合的四级前阶和北侧通道，级数、尺寸和改造后的室外布置仍待近年实景核实。实拍中的南侧宽弧形坡道、内退门洞和部分窗墙分格还需校准。步行高度取自铺石、坡道和平台的实际渲染表面，抵达闭合的玻璃门即止。[北大改造工程竣工报道](https://jjgcb.pku.edu.cn/gcdt/1059jjgcb161792.htm)
+
 ## 其他楼宇的实景资料
 
 法学院题为“陈明楼秋色”的照片拍到了玻璃转角和挑出的檐口。教育基金会的黄廷方楼照片能辨认中英文楼名、砖墙和屋檐，两张照片均未标注拍摄日期。家园食堂 2020 年 11 月开业报道标注了落成时的外景，可以辨认主楼体量和入口。[法学院风景图集](https://www.law.pku.edu.cn/xygk/xyfj/index.htm) · [教育基金会黄廷方楼资料](https://www.pkuef.org/old/info/1025/6206.htm) · [家园食堂开业与建筑外景](https://news.pku.edu.cn/info/2861/60671.htm)

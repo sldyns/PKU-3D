@@ -165,6 +165,13 @@ function museumSurface(key,rows,i){
 // Identify actual load-bearing instances before transforming their vertices.
 // Negative owner ranges describe the garden water masking the lawn beneath it.
 function courtyardPart(key,owner,rows,i){
+ if(owner===125){
+  if(key==='shaoyuan125-entry164-floor'||key==='shaoyuan125-entry164-north-ramp'||
+     key==='box'&&Y.ShaoyuanPortico.tread(rows,i)>=0)return 'solid';
+  if(key==='shaoyuan7-125-fretwork'||/^shaoyuan125-entry164-(?:stone-screen|screen-grille|door-frame|glass|return|pulls)$/.test(key))return 'wall';
+  if(key==='box'&&rows[i+20]===24&&Math.abs(rows[i+5]-4.6)<.001&&
+     Math.abs(Math.hypot(rows[i],rows[i+2])-.58)<.001)return 'wall';
+ }
  if(owner===45){
   if(key==='centennial-porch-paving')return 'sheet';
   if(/^hall45-(?:doors149|side-doors150)-(?:glass|frames)$/.test(key))return 'wall';
@@ -222,12 +229,12 @@ function collectWalkways(key,geometry,rows){
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  const field=/^sport-(?:49|50|177|198|248|287|288|289|488|759|768)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
- const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307';
+ const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307'||key==='site-walk-shaoyuan-bed-stone';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const pavilionDeck=key==='bell-plinth-deck';
  const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
- const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$)/.test(key)||key==='box';
+ const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
  if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
@@ -269,7 +276,7 @@ function collectWalkways(key,geometry,rows){
 }
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
 const rootSupport=require('./tree-root-support.cjs')(),rootBuckets=[],willowNormals={};
-const footings=require('./ground-footings.cjs')(rootSupport.probe),footingBuckets=[];
+const footings=require('./ground-footings.cjs')(rootSupport.probe,Y.ShaoyuanPortico.tread),footingBuckets=[];
 for(const b of manifest.buckets){
  footings.register(b.key,view(b.data),()=>sourceMesh(b.mesh));
  if(B.keyForm(b.key)?.part!=='wood')continue;
@@ -314,7 +321,9 @@ for(let i=0;i<manifest.buckets.length;i++){
  }
  const infield=b.key==='track40-infield';
  if(infield){geom=T.stadiumInfield(sourceMesh(b.mesh),d);delta.mesh=addMesh(geom);}
- B.appearance(b.key,d);T.place(b.key,d,sp,geom,surface,manifest.campus.fenceRuns);if(infield||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
+ const ramp=b.key==='shaoyuan125-entry164-north-ramp'&&Y.ShaoyuanPortico.fitRamp(b.key,sourceMesh(b.mesh),d);
+ if(ramp){geom=ramp;delta.mesh=addMesh(geom);}
+ B.appearance(b.key,d);T.place(b.key,d,sp,geom,surface,manifest.campus.fenceRuns);if(infield||ramp||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
  if(rootSupport.isSoil(b.key))rootSupport.sample(d,surface||infield||T.metricGround(b.key,d)?geom:sourceMesh(b.mesh));
  if(b.key==='box')for(let j=0;j<d.length;j+=28){
   if(isCourtSlab(d,j))rootSupport.sample(d.subarray(j,j+28),sourceMesh(b.mesh));
@@ -322,7 +331,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  if(footings.has(b.key))footingBuckets.push({i,b,delta,geom});
  // Named fixtures contribute collision faces after their final placement.
  // The shared cube also carries unrelated courtyard floors and bridge decks.
- if(!footings.has(b.key)||b.key==='box')collectWalkways(b.key,()=>surface||infield?geom:sourceMesh(b.mesh),d);
+ if(!footings.has(b.key)||b.key==='box')collectWalkways(b.key,()=>surface||infield||ramp?geom:sourceMesh(b.mesh),d);
  const dh=hash(bytes(d)),sh=hash(bytes(sp));
  if(dh!==b.dataHash||sh!==b.spatialHash){touched.add(b.data.chunk);touched.add(b.spatial.chunk);delta.dataHash=dh;delta.spatialHash=sh;rowsMoved+=b.count;}
  if(Object.keys(delta).length>1)updates.push([i,delta]);

@@ -2,7 +2,7 @@
 
 // The prepared render meshes define support. Record only the millimetres needed
 // by the procedural builder, keeping the same vertices and instance order.
-module.exports=function groundFootings(probe){
+module.exports=function groundFootings(probe,porticoTread){
  const records=new Map(),plinthHeights=new Map([[260,.20],[340,.26],[420,2.02],[440,.28],[520,.28]]);
  const sports=new Set([49,50,51,198,287,288,289]);
  function register(key,rows,geometry){
@@ -21,7 +21,8 @@ module.exports=function groundFootings(probe){
   }
   for(let i=0;i<rows.length;i+=28){
    const m=rows.subarray(i,i+16),h=m[5],depth=Math.hypot(m[8],m[10]);
-   if(box){
+   // The lowest Shaoyuan tread also has an exposed base against the forecourt.
+   if(box&&porticoTread?.(rows,i)!==0){
     const id=rows[i+21],material=rows[i+20];
     // The original builder places each boundary plinth and sports post at
     // the same 16 cm construction datum. Other cubes include roofs and gates.

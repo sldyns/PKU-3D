@@ -82,6 +82,49 @@ function walkHeight(x,z){
  return t?t.dx*x+t.dz*z+t.constant:0;
 }
 function objectHeight(id,x,z){return anchors.get(id)??height(x,z);}
+// The level doorway of Shaoyuan 7 faces east. Its northern bypass meets the
+// sloping campus-land surface at the two ends of the lower edge.
+const porticoWorld=([x,z])=>[-320.2+z,324-x];
+const porticoPaving=.04;
+const porticoRing=[[-8.5,3.41],[3.89,3.41],[3.89,1.73],[9.9,1.73],
+ [9.9,6.5],[8.5,6.5],[8.5,5.52],[-8.5,5.52],[-8.5,3.41]];
+function porticoTread(rows,i){
+ if(rows[i+21]!==125||rows[i+20]!==10||Math.abs(rows[i+14]-324)>.001||
+    Math.abs(Math.hypot(rows[i],rows[i+2])-17)>.001||Math.abs(rows[i+5]-.16)>.001||
+    Math.abs(Math.hypot(rows[i+8],rows[i+10])-1)>.001)return -1;
+ const tread=(5.02-(rows[i+12]+320.2))/.37,nearest=Math.round(tread);
+ return nearest>=0&&nearest<4&&Math.abs(tread-nearest)<.001?nearest:-1;
+}
+function fitPorticoRamp(key,geometry,row){
+ if(key!=='shaoyuan125-entry164-north-ramp'||row.length!==28||row[21]!==125||row[20]!==10)return null;
+ const v=new Float32Array(geometry.v),anchor=objectHeight(125,row[12],row[14]);
+ for(let i=0;i<v.length;i+=24){
+  let changed=false;
+  for(let j=i;j<i+24;j+=8){
+   if(Math.abs(v[j+1])>.0001)continue;
+   const x=row[0]*v[j]+row[8]*v[j+2]+row[12],z=row[2]*v[j]+row[10]*v[j+2]+row[14];
+   v[j+1]+=height(x,z)+porticoPaving-anchor-row[13];changed=true;
+  }
+  if(changed){
+   const edge=k=>[v[i+k]-v[i],v[i+k+1]-v[i+1],v[i+k+2]-v[i+2]];
+   const n=Y.M.cross(edge(8),edge(16)),len=Math.hypot(...n);
+   if(len)for(let j=i;j<i+24;j+=8)for(let k=0;k<3;k++)v[j+3+k]=n[k]/len;
+  }
+ }
+ return {...geometry,v};
+}
+function fitPorticoSign(key,rows,i){
+ if(rows[i+21]!==125||Math.abs(rows[i+14]-324)>.001)return false;
+ const board=key==='box'&&rows[i+20]===6&&Math.abs(rows[i+12]+316.70)<.001&&Math.abs(rows[i+13]-3.65)<.001;
+ const text=key==='plane'&&rows[i+20]===8&&Math.abs(rows[i+12]+316.58)<.001&&Math.abs(rows[i+13]-3.69)<.001;
+ if(!board&&!text)return false;
+ const width=board?7.80:7.16,ratio=width/Math.hypot(rows[i],rows[i+2]);
+ rows[i]*=ratio;rows[i+2]*=ratio;rows[i+14]-=3.25;
+ if(board){rows.set(Y.M.color('#523936'),i+16);rows[i+20]=29;}
+ return true;
+}
+Y.ShaoyuanPortico={walkArea:{pickId:125,ring:porticoRing.map(porticoWorld)},world:porticoWorld,
+ paving:porticoPaving,tread:porticoTread,fitRamp:fitPorticoRamp};
 function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
@@ -131,13 +174,19 @@ function unpackWalkways(input){
 }
 function indexWalls(mesh){
  const {p,indices}=unpackWalkways(mesh);
+ const sameXZ=(a,b)=>p[a]===p[b]&&p[a+2]===p[b+2];
  for(let i=0;i<indices.length;i+=3){
-  const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+  let a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+  // A vertical pair projects to one point, including on a rotated facade.
+  if(sameXZ(b,c))[a,b,c]=[b,c,a];
+  else if(sameXZ(c,a))[a,b,c]=[c,a,b];
+  const vertical=sameXZ(a,b);
+  if(vertical&&p[a+1]>p[b+1])[a,b]=[b,a];
   const box=[Math.min(p[a],p[b],p[c])-.3,Math.min(p[a+2],p[b+2],p[c+2])-.3,
    Math.max(p[a],p[b],p[c])+.3,Math.max(p[a+2],p[b+2],p[c+2])+.3];
   // Keep coordinate offsets. Allocate the three point views only when a body
   // actually touches this triangle's horizontal and vertical bounds.
-  const tri={p,a,b,c,box,low:Math.min(p[a+1],p[b+1],p[c+1]),high:Math.max(p[a+1],p[b+1],p[c+1]),points:null};
+  const tri={p,a,b,c,box,low:Math.min(p[a+1],p[b+1],p[c+1]),high:Math.max(p[a+1],p[b+1],p[c+1]),vertical,points:null};
   cells(box,key=>{let bin=wallBins.get(key);if(!bin)wallBins.set(key,bin=[]);bin.push(tri);},walkBinSize);
  }
 }
@@ -242,6 +291,20 @@ function clipWall(points,h,above){
  }
  return out;
 }
+// At position t along a vertical triangle, the available heights interpolate
+// from the two ends of its vertical edge to the height at the opposite tip.
+// Intersect those two linear bounds with the body's height interval first.
+function hitsVerticalWall(tri,x,z,low,high,radius){
+ const {p,a,b,c}=tri,bottom=p[a+1],top=p[b+1],tip=p[c+1];
+ let first=0,last=1;
+ if(bottom>high)first=(bottom-high)/(bottom-tip);
+ else if(tip>high)last=(high-bottom)/(tip-bottom);
+ if(top<low)first=Math.max(first,(low-top)/(tip-top));
+ else if(tip<low)last=Math.min(last,(top-low)/(top-tip));
+ const dx=p[c]-p[a],dz=p[c+2]-p[a+2],px=x-p[a],pz=z-p[a+2];
+ const t=Math.max(first,Math.min(last,(px*dx+pz*dz)/(dx*dx+dz*dz||1)));
+ return (px-t*dx)**2+(pz-t*dz)**2<=radius*radius;
+}
 // Clip to the body's vertical interval before testing its footprint. A walker
 // can pass underneath a landing while another can stand on the same triangle.
 function wallHits(x,z,low,high,radius){
@@ -264,6 +327,7 @@ function wallHits(x,z,low,high,radius){
  }
  for(const tri of group){
   const b=tri.box;if(tri.high<low||tri.low>high||x<b[0]||x>b[2]||z<b[1]||z>b[3])continue;
+  if(tri.vertical){if(hitsVerticalWall(tri,x,z,low,high,radius))return true;continue;}
   let poly=tri.points;
   if(!poly){const {p,a,b,c}=tri;poly=tri.points=[p.subarray(a,a+3),p.subarray(b,b+3),p.subarray(c,c+3)];}
   if(tri.low<low)poly=clipWall(poly,low,true);
@@ -490,6 +554,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  const coping=key==='site-wall-coping',beds=coping&&fenceRuns?copingBeds(fenceRuns):null;
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
   if(key==='v30-box'&&data[i+21]===45&&Y.HallStageRoof?.fitRidge(data,i))altered=true;
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];

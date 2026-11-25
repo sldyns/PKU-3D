@@ -112,6 +112,35 @@ test('visible dry surfaces follow independent classified photons at the Hall and
   assert.ok(Math.abs(visible-o.egm2008)<tolerance,o.area+' '+o.extentSegment+' '+visible);
  }
 });
+test('the Hall and Tianyuan survey edges preserve the adjacent terrain planes for walking',()=>{
+ // Barycentres on the original slopes outside the observed ground. These
+ // relative heights come from the parent triangles before the dry-ground fit.
+ const stations=[
+  [109+1/3,441+1/3,4.7522633745],
+  [288+2/3,-97-5/12,1.0846527778],
+  [237+1/3,-58,1.4016666667],
+  [366+2/3,-74-2/3,1.4385555556],
+  [348,50+2/3,2.1743197279],
+ ];
+ for(const [x,z,h] of stations){
+  approx(T.height(x,z),h,1e-8);
+  approx(T.walkHeight(x,z),h,1e-8);
+ }
+});
+test('the Shaoyuan ramp meets the mapped paving across its width and holds the doorway level',()=>{
+ const portico=Y.ShaoyuanPortico,frame=new Float32Array(28);
+ frame.set([0,0,-1,0,0,1,0,0,1,0,0,0,-320.2,0,324,1]);frame[20]=10;frame[21]=125;
+ const G=Y.Geo.Geometry,g=new G();
+ g.quad([8.5,.475,3.41],[8.5,0,6.5],[9.9,0,6.5],[9.9,.475,3.41]);
+ const mesh=portico.fitRamp('shaoyuan125-entry164-north-ramp',g,frame),anchor=T.objectHeight(125,0,0);
+ for(let i=0;i<mesh.v.length;i+=8){
+  const x=frame[12]+mesh.v[i+2],z=frame[14]-mesh.v[i];
+  if(mesh.v[i+2]>6)approx(anchor+mesh.v[i+1],T.height(x,z)+portico.paving,1e-6);
+  else approx(mesh.v[i+1],.475,1e-6);
+  approx(Math.hypot(...mesh.v.slice(i+3,i+6)),1,1e-6);
+ }
+ assert.equal(portico.fitRamp('box',g,frame),null);
+});
 test('shared railing panels pitch across the full authored width and uprights remain plumb',()=>{
  const x=-170,z=-127,geom={v:new Float32Array(Y.Geo.box().v)};
  for(const key of ['perimeter335-rubble-2-0','north336-rail-panel','perimeter336-east-tile-coping','north336-rail-post']){
@@ -275,6 +304,19 @@ test('five buttress terminal rings keep their junctions and follow the highest g
   assert.ok(draw.v[6]>=16&&draw.v[6]<21);assert.equal(draw.v.at(-2),0);
  }
  delete Y.BarkSupport;
+});
+test('rotated vertical triangles clip both ends of their projected segment to the body height',()=>{
+ const a=[0,0,0],b=[0,2,0],c=[4,4,3];
+ for(const order of [[a,b,c],[c,b,a],[b,c,a]]){
+  const floor=[];floor.obstacles=order.flat();T.registerDecks(floor);
+  // At t=.5 the triangle spans heights 2 to 3. At t=.6 it spans 2.4 to 3.2.
+  assert.equal(T.wallHits(2,1.5,2.05,2.95,.14),true);
+  assert.equal(T.wallHits(2,1.5,.2,1.6,.14),false);
+  assert.equal(T.wallHits(2.4,1.8,3.5,3.7,.14),false);
+  assert.equal(T.wallHits(2.4,1.8,3.15,3.25,.14),true);
+  assert.equal(T.wallHits(2.2,1.25,1,3,.14),false);
+ }
+ T.registerDecks([]);
 });
 test('two entrance levels can share plan coordinates and the wall test follows the height of the body',()=>{
  const patch=h=>[0,h,0,2,h,0,0,h,2];
