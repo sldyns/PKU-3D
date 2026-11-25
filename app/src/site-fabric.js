@@ -52,6 +52,9 @@ function paint(key,rows){
  let lastId=-1,palette,factor;
  for(let i=0;i<rows.length;i+=28){
   if(wallFinish)rows[i+19]=wallFinish;
+  if(key==='new-sun-tablet-wing-glass'&&rows[i+20]===5)rows[i+19]=6;
+  if(key==='new-sun-tablet-wing-brick'&&rows[i+20]===31)rows[i+19]=8;
+  if(key==='new-sun-tablet-wing-sill'&&rows[i+20]===62)rows[i+19]=7;
   const id=rows[i+21],mat=rows[i+20];if(id!==lastId){lastId=id;palette=finishes.get(id);factor=roof.get(id);}
   if(!palette&&(!factor||(!namedRoof&&mat!==25)))continue;
   if(palette){
@@ -952,6 +955,23 @@ function stoneApron(){
   const world=t.map(p=>xyz(p,.138));if(M.cross(M.sub(world[1],world[0]),M.sub(world[2],world[0]))[1]<0)world.reverse();
   bed.tri(...world);
  }
+ // In the November and alumni views the irregular flags run out into sandy
+ // soil. Carry their bed down to the native bank on both sides of the turnout.
+ // Offsetting both incident edges at once closes the corners of this ring.
+ const normals=outline.map(([u,v],i)=>{
+  const q=ring[i+1],du=q[0]-u,dv=q[1]-v,l=Math.hypot(du,dv);return [dv/l,-du/l];
+ });
+ function shoulder(i,offset,h){
+  const a=normals[(i+outline.length-1)%outline.length],b=normals[i],m=offset/(1+a[0]*b[0]+a[1]*b[1]),p=outline[i];
+  return xyz([p[0]+m*(a[0]+b[0]),p[1]+m*(a[1]+b[1])],h);
+ }
+ const rim=outline.map(p=>xyz(p,.138));
+ const lip=outline.map((p,i)=>shoulder(i,.088+.025*Math.sin(i*2.3),.101));
+ const toe=outline.map((p,i)=>shoulder(i,(p[1]>2?.36:.24)+.046*Math.cos(i*1.91),-.075));
+ for(let i=0;i<outline.length;i++){
+  const j=(i+1)%outline.length;
+  bed.quad(rim[i],rim[j],lip[j],lip[i]);bed.quad(lip[i],lip[j],toe[j],toe[i]);
+ }
  // Clip each joint at its neighbours' bisectors; the same clipped polygons
  // tile the shore. Small opposing setbacks expose sand between the stones.
  const seeds=[];
@@ -1013,6 +1033,8 @@ function stoneFacets(name){
  return mesh;
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.CentralLandmarks?.tabletWingKeys.has(key))
+  return Y.CentralLandmarks.fitTabletWing(key,source,geometry);
  if(key.startsWith('heritage31-stone-paving307-')&&Y.WeimingStoneFace){
   const index=Number(key.slice(key.lastIndexOf('-')+1)),g=stoneApron().slabs[index];
   if(!g?.v.length||source.length!==28||source[21]!==1103)throw Error('Review the lake marker paving');

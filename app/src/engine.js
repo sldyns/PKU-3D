@@ -1211,7 +1211,17 @@ void main(){
  // constructor's physical arc-length UV. Avoids triplanar seams on round wings.
  if(mat==32.){rough=.52;metal=.32;base*=.97+.022*filteredNoise(st*vec2(12.,77.));}
  if(mat==30.){vec2 b=st/vec2(.24,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,q)*smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.4,1.8,max(fw.x,fw.y));base*=.97+.045*(hash(floor(b))-.5)*fade;base*=mix(.80,1.,mix(1.,mortar,fade));rough=.95;if(dist<50.)n=bump(n,mortar*.0013*fade);}
- if(mat==31.){vec2 b=vUV/vec2(.24,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,q)*smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.4,1.8,max(fw.x,fw.y));base*=.97+.045*(hash(floor(b))-.5)*fade;base*=mix(.80,1.,mix(1.,mortar,fade));rough=.95;if(dist<50.)n=bump(n,mortar*.0013*fade);}
+ if(mat==31.){
+  bool tabletWing=vId==195.&&vColor.a==8.;
+  // A median 33-by-11-pixel brick in the photograph, registered to the
+  // adjoining tablet. Keep the stronger fired-brick variation on these bays.
+  vec2 b=vUV/(tabletWing?vec2(.21,.070):vec2(.24,.060));b.x+=mod(floor(b.y),2.)*.5;
+  vec2 q=fract(b),fw=fwidth(b);
+  vec2 aa=smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,q)*smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,1.-q);
+  float mortar=aa.x*aa.y,fade=1.-smoothstep(.4,1.8,max(fw.x,fw.y)),tone=hash(floor(b))-.5;
+  base*=.97+(tabletWing?.27:.045)*tone*fade;base*=mix(.80,1.,mix(1.,mortar,fade));rough=.95;
+  if(dist<50.)n=bump(n,mortar*.0013*fade);
+ }
  if(mat==27.){vec2 b=st/vec2(.255,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,q)*smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.32,1.7,max(fw.x,fw.y));vec3 brick=base*(.97+.045*(hash(floor(b))-.5)*fade);base=mix(brick*1.10,brick,mix(1.,mortar,fade));rough=.91;if(dist<60.)n=bump(n,mortar*.0014*fade+noise(st*37.)*.00025);}
  if(mat==28.){rough=.10;metal=.08;base*=.88+.07*noise(st*.47);}
  if(mat==38.){rough=.94;base*=.96;}

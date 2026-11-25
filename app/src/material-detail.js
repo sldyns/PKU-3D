@@ -39,7 +39,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    grain=(value-.70*(value*value-.041))*coarse;
    if(fine>0.)grain+=.46*(leafNoise(mat2(.69,-.724,.724,.69)*st*136.)-.5)*fine;
   }
-  base*=1.+(vId==195.?.32:.19)*grain;
+  base*=1.+(vId==195.?(vColor.a==7.?.14:.32):.19)*grain;
   rough=clamp(.76-.10*grain,.65,.85);
  }
  if(mat==61.){

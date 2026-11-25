@@ -255,8 +255,70 @@ function emitSunEntrance(engine){
 }
 
 
+// Two lower openings behind the tablet can be registered to its photographed
+// width. The other bay and the upper storeys keep the original wing geometry.
+const tabletWing={front:61.133,lo:63.749-2*(63.749-49.532)/3,hi:63.749,
+ top:1.85+(15.70-.45-1.85)/3,pier:59.04};
+const tabletWingKeys=new Set(['studentcenter46-south-east-masonry-box','studentcenter46-south-east-masonry-studentcenter46-south-east-window-box']);
+function fitTabletWing(key,source,geometry){
+ const masonry=key==='studentcenter46-south-east-masonry-box';
+ const data=new Float32Array(source.length),edge=tabletWing.lo,top=tabletWing.top;
+ let written=0,removed=0,shortened=0;
+ for(let i=0;i<source.length;i+=28){
+  const z=Y.StudentCenterSouth46.local([source[i+12],source[i+14]])[1],h=source[i+5],y=source[i+13];
+  if(z>edge&&y<top&&(!masonry||source[i+20]===18)){removed++;continue;}
+  data.set(source.subarray(i,i+28),written);
+  if(masonry&&z>edge&&close(h,13.85)&&source[i+20]===18){
+   const head=y+h/2;data[written+5]=head-top;data[written+13]=(head+top)/2;shortened++;
+  }
+  written+=28;
+ }
+ if(removed!==(masonry?4:14)||shortened!==(masonry?4:0))throw Error('Review the two lower New Sun tablet bays');
+ const rows=data.subarray(0,written);
+ return {geometry,data:rows,count:rows.length/28,spatial:Y.Visibility.prepare(rows,geometry)};
+}
+function emitTabletWing(engine){
+ const {front,lo,hi,top,pier}=tabletWing,cube=G.box(),frame=sunMatrix(0,0,0);
+ const materials={brick:['#b2b1ae',31],granite:['#88857d',62],sill:['#cbc9c4',62],wood:['#493730',6],glass:['#393d39',5]};
+ const pieces=Object.fromEntries(Object.keys(materials).map(k=>[k,new G.Geometry()]));
+ function block(kind,a,b,y0,y1,back,face){
+  const output=pieces[kind].v;
+  for(let i=0;i<cube.v.length;i+=8){
+   const v=cube.v,u=back+(face-back)*(v[i]+.5),y=y0+(y1-y0)*(v[i+1]+.5),z=a+(b-a)*(v[i+2]+.5);
+   // The brick bonds continue around the returns in real metres. The glass
+   // keeps the original pane UV convention for contact shadows.
+   const uv=kind==='brick'?(v[i+4]?[z,u]:[v[i+3]?z:u,y]):[v[i+6],v[i+7]];
+   output.push(u,y,z,v[i+3],v[i+4],v[i+5],...uv);
+  }
+ }
+ const sill=plaque.bottom+plaque.height+.014,head=sill+2.88,back=front-.58;
+ const windows=[[pier-.86-1.65,pier-.86],[pier+.86,pier+.86+1.69]];
+ let last=lo;
+ for(const [a,b] of windows){
+  block('brick',last,a,sill,top,back-.08,front);
+  const joint=(a+b)/2+.12;
+  block('sill',a,joint-.006,head,top,back-.08,front+.012);
+  block('sill',joint+.006,b,head,top,back-.08,front+.012);
+  block('granite',joint-.006,joint+.006,head+.008,top,back-.08,front-.018);
+  block('glass',a+.036,b-.036,sill+.035,head-.038,back-.045,back-.015);
+  const bars=[sill+.037,sill+1.56,head-.47,head-.038];
+  for(const y of bars)block('wood',a,b,y-.033,y+.033,back-.02,back+.073);
+  for(const z of [a+.035,b-.035])block('wood',z-.035,z+.035,sill,head,back-.025,back+.072);
+  last=b;
+ }
+ block('brick',last,hi,sill,top,back-.08,front);
+ // A light sill course runs into both reveals. The darker granite slabs
+ // below it and their fine vertical joints can be seen beside the inscription.
+ for(const [kind,low,high,count] of [['granite',.11,sill-.475,9],['sill',sill-.462,sill,12]]){
+  for(let j=0;j<count;j++){
+   const a=lo+(hi-lo)*j/count,b=lo+(hi-lo)*(j+1)/count;
+   block(kind,a+.005,b-.005,low,high,kind==='sill'?back-.08:front-.045,front+(kind==='sill'?.029:.014));
+  }
+ }
+ for(const [kind,[colour,mat]] of Object.entries(materials))engine.add('new-sun-tablet-wing-'+kind,pieces[kind],frame,colour,[mat,195,0,0]);
+}
 function emitStudent(engine){
- emitMainBridge(engine);emitSunEntrance(engine);
+ emitMainBridge(engine);emitSunEntrance(engine);emitTabletWing(engine);
  const cube=G.box(),stone=Y.SiteFabric.bevelBox([.010,.004,.002]),id=195;
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,id,0,0]);
  const box=(key,u,y,v,d,h,w,c,mat=24)=>add(key,cube,sunMatrix(u,y,v,[d,h,w]),c,mat);
@@ -696,6 +758,27 @@ function towerCourses(front,aspect){
  return mesh;
 }
 
+function emitPierCourses(engine,frame){
+ // The November front view resolves two horizontal beds across the upper
+ // third of each paired shaft. Return each facing around its own pier so the
+ // open slot still admits daylight. The structural cores receive the joints.
+ const facing=new G.Geometry(),pierHalfWidth=hallPiers.width/2,pierHalfDepth=(hallPiers.front-hallPiers.back)/2;
+ const beds=[.66,1.63,2.61,3.59,4.59,5.65,6.67,7.62,8.55,9.53,10.53,11.52,11.90];
+ const ring=(y,lip)=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([x,z])=>[x*(pierHalfWidth+lip),y,z*(pierHalfDepth+lip)]);
+ for(let j=1;j<beds.length;j++){
+  const low=beds[j-1],high=beds[j];
+  const levels=[ring(low+.006,.002),ring(low+.015,.014),ring(high-.015,.014),ring(high-.006,.002)];
+  for(let k=1;k<levels.length;k++)for(let side=0;side<4;side++){
+   const next=(side+1)%4,a=levels[k-1],b=levels[k];
+   facing.quad(a[side],a[next],b[next],b[side]);
+  }
+ }
+ for(const x of pierAxes){
+  const m=M.multiply(frame,M.transform([x,0,(hallPiers.front+hallPiers.back)/2],[1,1,1],0));
+  engine.add('centennial-pier-courses',facing,m,'#d1c6ba',[62,45,0,0]);
+ }
+}
+
 // The fitted colonnade supplies the same transform in both scene paths.
 function emitHall(engine,root){
  if(!root||root.length<16)throw Error('Missing Centennial Hall front registration');
@@ -706,6 +789,7 @@ function emitHall(engine,root){
  const box=(key,x,y,z,w,h,d,c,mat=24)=>add(key,cube,matrix(x,y,z,[w,h,d]),c,mat);
  Y.HallStageRoof?.emit(engine,frame);
  emitHallReturns(engine,at);emitHallFascia(engine,frame);
+ emitPierCourses(engine,frame);
  // In the upper arcade the dressed side faces run back to the glazing.
  // The narrow slot between each pair stays open, including at the soffit.
  const cheeks=new G.Geometry(),{width,back,sill,head}=hallPiers,glassFace=26.09;
@@ -990,5 +1074,5 @@ function fitWestWing(key,source,geometry,profile){
 function emit(engine,hallFrame){
  emitStudent(engine);emitHall(engine,hallFrame||engine.buckets?.get(hallKey)?.instances);
 }
-Y.CentralLandmarks={emit,fitHall,fitMainBridge,fitSunEntrance,fitWestWing,hallKey,plaque};
+Y.CentralLandmarks={emit,fitHall,fitMainBridge,fitSunEntrance,fitTabletWing,tabletWingKeys,fitWestWing,hallKey,plaque};
 })(YY);

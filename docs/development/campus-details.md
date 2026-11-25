@@ -118,6 +118,8 @@ The fixed-condition comparison completed all 24 phases with stable inputs and ow
 
 **百讲南侧柱廊。** 2026 年 11 月正面照中，一个开间约 96 像素，双柱各占约 10–11 像素，中间留空约 8 像素。八组双柱按这个比例布置，上层石材侧壁伸到后排玻璃，旧屋面在柱廊内的部分已裁掉。上层约 2.96 米的净高和窗洞进深均按影像拟合。[北大新闻网十一月照片](https://pkunews.pku.edu.cn/info/7921/3340491.htm) · [冬季正面照片](https://commons.wikimedia.org/wiki/File:Peking_University_Centennial_Hall_(20231203122217).jpg)
 
+十一月正面照中，双柱上段能看到两道横缝，缝线随前脸折进侧面。十六根石柱各自包覆分层石材，柱间保留现场可见的透空间隙。上段分缝按开口高度配准，下段受人群和横幅遮挡的部分沿用相近层高。[北大新闻网活动正面照](https://pkunews.pku.edu.cn/info/7921/3340491.htm) · [北京大学教育基金会的讲堂介绍](https://www.pkuef.org/info/1034/4383.htm)
+
 **新太阳东廊。** 主桥左右各有四个窄开间。2025 年校方照片与设计方照片中，越远离中轴，后排砖柱遮住的窗扇越多。模型将上下窗、木框和横梃布置在同一后排墙面，外排洞口保留窄砖侧壁与浅色腰带。两排墙面的间距按照片透视拟合为约 5.6 米。[校方东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [设计方东廊照片](https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg)
 
 **百讲舞台塔楼屋面。** 2026 年 1 月 11 日的冬季卫星影像能辨出向中央汇聚的四个坡面。冬季正面照和设计方照片补充了直檐、瓦垄、斜脊和石檐下的细小构件。瓦垄收在各自的斜脊处。最高处按讲堂公布的 34.8 米落在脊顶收头。瓦距、屋坡及构件截面按影像拟合。[讲堂场地介绍](https://hall.pku.edu.cn/gyjt/cdyl/index.htm) · [卫星影像](https://livingatlas.arcgis.com/wayback/#active=26334&ext=116.3025,39.9875,116.3065,39.9905) · [冬季正面照片](https://commons.wikimedia.org/wiki/File:Peking_University_Centennial_Hall_%2820231203122217%29.jpg)

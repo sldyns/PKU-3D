@@ -7,6 +7,18 @@ const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,
 const {frame,sourceFrame}=Y.Hall45Entry,root=Y.M.multiply(Y.M.transform([frame.centre[0],0,frame.centre[1]],[(frame.w-.15)/sourceFrame.w,1,(frame.d-.15)/sourceFrame.d],frame.r),Y.M.transform([0,0,-sourceFrame.centre[1]],[1,1,1],0));
 const rows=new Map();
 Y.CentralLandmarks.emit({add(key,g,m,c,meta){if(!rows.has(key))rows.set(key,[]);rows.get(key).push({g,m,meta});}},root);
+test('the two lower tablet windows meet the sill and sit behind the central brick pier',()=>{
+ const geometry=part=>rows.get('new-sun-tablet-wing-'+part)[0].g.v;
+ const values=(part,k)=>Array.from(geometry(part)).filter((_,i)=>i%8===k);
+ const front=Math.max(...values('brick',0)),pane=Math.max(...values('glass',0));
+ const sill=Y.NewSunTablet.bottom+Y.NewSunTablet.height+.014;
+ assert.ok(front-pane>.57&&front-pane<.62);
+ assert.ok(values('sill',1).some(y=>Math.abs(y-sill)<1e-7));
+ assert.ok(Math.abs(Math.min(...values('glass',1))-sill-.035)<1e-7);
+ assert.equal(rows.get('centennial-pier-courses').length,16);
+ const faces=rows.get('centennial-pier-courses')[0].g.v;
+ assert.ok(faces.some((v,i)=>i%8===1&&Math.abs(v-9.536)<1e-6));
+});
 test('the Centennial inscription is one outward-facing relief inside its stone surround',()=>{
  const [{g,m,meta}]=rows.get('centennial-carved-stone'),[{g:frameMesh}]=rows.get('centennial-plaque-frame');
  const width=Math.hypot(m[0],m[1],m[2]),height=m[5];
