@@ -16,6 +16,12 @@ const rules=[
 const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
 const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
+// The 2018 south-wall close-up shows a charcoal coping course and muted
+// grey/brown fieldstones in grey pointing. Keep the six original stone groups.
+const yannanFinishes=new Map([
+ ['yannan319-mortar','#a2a397'],['yannan319-cap','#747970'],
+ ...['#a3a194','#93968c','#b0ad9f','#929788','#aba291','#9b9e94'].map((c,i)=>['yannan319-stone-'+i,c])
+].map(([key,c])=>[key,M.color(c)]));
 // The 2022 East Field handover shows continuous green synthetic turf and
 // subtle roll bands. May 2026 photographs show the separate track and infield.
 const stadiumFinishes={
@@ -47,10 +53,12 @@ function paint(key,rows){
  let offsets=painted.get(rows.buffer);if(!offsets)painted.set(rows.buffer,offsets=new Set());
  if(offsets.has(rows.byteOffset))return;offsets.add(rows.byteOffset);
  const wallFinish=key.startsWith('perimeter335-rubble-')?2:key==='north336-rail-panel'||key==='north336-rail-post'?3:key==='perimeter336-east-tile-coping'?4:0;
- const sash=trimRule(key);
+ const sash=trimRule(key),yannanColour=yannanFinishes.get(key);
  const namedRoof=/roof|tile|eave|ridge|gable|coping/i.test(key)&&!/light|glass|door|window|pane|joint|shadow|solar/i.test(key);
  let lastId=-1,palette,factor;
  for(let i=0;i<rows.length;i+=28){
+  if(yannanColour)rows.set(yannanColour,i+16);
+  if(key==='site-walk-yannan-guide')rows[i+19]=15;
   if(wallFinish)rows[i+19]=wallFinish;
   if((key==='studentcenter195-side-stairs-north-box'||key==='new-sun-court-north-risers')&&rows[i+20]===24)rows[i+19]=9;
   if(key==='site-walk-hall-stone-1')rows[i+19]=10;
@@ -1340,6 +1348,7 @@ function emitWusiFrontage(engine,trees){
 function emit(engine,trees,fences,hallFrame){
  if(!data)return;
  emitShaoyuanApron(engine);
+ Y.YannanRoadside?.emit(engine);
  emitLakeHeritage(engine);
  if(Y.WeimingStoneFace){
   const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;

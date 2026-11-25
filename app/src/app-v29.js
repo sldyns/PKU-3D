@@ -564,7 +564,7 @@ function syncLandmarkWalks(id){
  stone.setAttribute('aria-label',spring?'步行查看校友泉冬季砚池':id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
  $('walk-south').hidden=id!==195;
  const primary=$('walk-here');
- primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===1103?'到湖石前':id===1109?'到钟亭台边':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===838?'沿燕南路看园墙':id===1103?'到湖石前':id===1109?'到钟亭台边':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
  primary.setAttribute('aria-label',id===195?'从新太阳北侧台阶下行':primary.textContent);
 }
 function landmarkApproach(id,stone=false,south=false){
@@ -584,6 +584,8 @@ function landmarkApproach(id,stone=false,south=false){
    const first=Math.atan2(eye+drop/s.steps,setback+s.tread),last=Math.atan2(eye+drop,setback+Math.abs(n.end-n.start));
    pitch=-(first+last)/2;
   }
+ }else if(id===838&&Y.YannanRoadside){
+  return Y.YannanRoadside.approach();
  }else if(id===125&&Y.ShaoyuanPortico){
   p=Y.ShaoyuanPortico.world([8.9,10.4]);q=Y.ShaoyuanPortico.world([5.8,2.1]);pitch=.02;
  }else if(id===1103){
@@ -783,7 +785,7 @@ async function init(recover=false){finishPanelOffset();
    }else if(params.has('place')&&by.has(Number(params.get('place')))){
     const id=Number(params.get('place')),walk=params.get('walk');
     select(id,true);finishPanelOffset();
-    const visits={195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],92:['courtyard'],125:['porch'],1103:['shore']};
+    const visits={195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],92:['courtyard'],125:['porch'],838:['wall'],1103:['shore']};
     if(id===Y.AlumniSpring?.feature.properties.pickId&&walk==='basin')visitLandmarkStone(id);
     else if(id===195&&walk==='lightwell')enterFirstPerson(null,Y.NewSunNorthCourt.wellApproach());
     else if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));

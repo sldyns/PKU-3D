@@ -9,6 +9,18 @@
 YY.SURFACE_DETAIL_END=125;
 YY.MATERIAL_DETAIL_GLSL=`
 void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+ // The south-wall photograph resolves worn stone within a narrow, dark
+ // shoulder beside the pointing. Each original stone fan supplies its own rim.
+ if(vId==838.&&vMat==21.&&dist<48.){
+  float edge=1.-vUV.x,aa=max(fwidth(edge),.0001);
+  float lo=.012-.5*aa,span=.13+aa,t=clamp((edge-lo)/span,0.,1.);
+  float face=t*t*(3.-2.*t),fade=(1.-smoothstep(.09,.46,aa))*(1.-smoothstep(32.,48.,dist));
+  vec2 grainUV=st*1.85;
+  float grit=textureGrad(uSurfaceRelief,grainUV,dFdx(grainUV),dFdy(grainUV)).r-.5;
+  base*=1.+fade*(.28*grit-.23*(1.-face));
+  vec2 slope=-.0035*fade*(6.*t*(1.-t)/span)*vec2(dFdx(vUV.x),dFdy(vUV.x));
+  n=bumpWithDerivatives(n,dFdx(vWorld),dFdy(vWorld),slope);
+ }
  // Separate weather responses for identified stonework, painted rails and fired coping.
  if(vColor.a>1.5&&vColor.a<4.5&&dist<85.){
   float fade=1.-smoothstep(48.,85.,dist);
@@ -59,10 +71,11 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   // Paving uses metric UVs; the tower stone maps one UV row to each
   // photographed course, including the thin bonding rows.
   bool museumGrid=vId==57.,ashlar=mat==60.,hallPaving=vColor.a==12.;
-  vec2 tileSize=hallPaving?vec2(.36,.187):(museumGrid?vec2(.18):vec2(.60,.30));
+  bool guide=vId==77.&&vColor.a==15.;
+  vec2 tileSize=guide?vec2(.30):hallPaving?vec2(.36,.187):(museumGrid?vec2(.18):vec2(.60,.30));
   vec2 chart=hallPaving?vUV.yx:vUV;
   vec2 b=chart/tileSize,fw=max(fwidth(b),vec2(.0001));
-  if(!museumGrid)b.x+=mod(floor(b.y),2.)*.5;
+  if(!museumGrid&&!guide)b.x+=mod(floor(b.y),2.)*.5;
   vec2 edge=min(fract(b),1.-fract(b));
   vec2 inner=ashlar?vec2(.018,.029):vec2(.003,.007);
   vec2 outer=ashlar?vec2(.046,.075):vec2(.009,.018);
@@ -85,6 +98,15 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    vec2 span=outer-inner+fw,t=clamp((edge-inner+.5*fw)/span,0.,1.);
    vec2 gradient=.0032*fade*face.yx*(6.*t*(1.-t)/span)*(1.-2.*step(vec2(.5),fract(b)));
    n=bumpWithDerivatives(n,pDx,pDy,vec2(dot(gradient,uvDx),dot(gradient,uvDy)));
+  }
+  if(guide){
+   // Four longitudinal ribs per unit. The ends stop short of the tile joint.
+   float phase=chart.y*(6.2831853/.075),wave=cos(phase);
+   float rib=.5-.5*wave,stop=smoothstep(.018,.048,edge.x);
+   float detail=1.-smoothstep(.018,.055,fwidth(chart.y));
+   base*=1.+.08*(rib-.5)*stop*detail;
+   float slope=.0025*(3.14159265/.075)*sin(phase)*stop*detail;
+   n=bumpWithDerivatives(n,pDx,pDy,slope*vec2(dFdx(chart.y),dFdy(chart.y)));
   }
  }
  if(mat==56.){

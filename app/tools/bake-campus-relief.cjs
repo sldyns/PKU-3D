@@ -79,6 +79,17 @@ function addMesh(g){
 }
 const walkways={points:[],crossings:[],paving:[],vertices:new Map(),courts:new Map()};
 const wallRegions=new Map();
+function obstacleRegion(owner,x,z){
+ // A garden perimeter surrounds many empty walk cells. Decode its short
+ // stretches on approach, independently of the rest of the enclosure.
+ const key=x===undefined?owner:owner+'/'+Math.floor(x/32)+'/'+Math.floor(z/32);
+ let region=wallRegions.get(key);
+ if(!region){
+  region={owner,points:[],crossings:[],paving:[],vertices:new Map()};
+  wallRegions.set(key,region);
+ }
+ return region;
+}
 // Keep all authored corner attributes recoverable from the distributed cache.
 // Six words per vertex are already identical. The ordinary triangle UV pattern
 // accounts for most corners, including every uncut triangle on the island.
@@ -232,10 +243,12 @@ function collectWalkways(key,geometry,rows){
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307'||key==='site-walk-shaoyuan-bed-stone';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const pavilionDeck=key==='bell-plinth-deck';
+ const gardenWall=key==='yannan319-mortar'||key==='yannan319-cap';
+ const gardenSeat=key.startsWith('site-walk-yannan-seat-');
  const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts)return;
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
@@ -252,10 +265,10 @@ function collectWalkways(key,geometry,rows){
    if(!walkways.courts.has(id))walkways.courts.set(id,[]);
    target=walkways.courts.get(id);
   }
-  const floor=!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
-  if(solid&&!wallRegions.has(owner))wallRegions.set(owner,{points:[],crossings:[],paving:[],vertices:new Map()});
-  const walls=wallRegions.get(owner);
+  const tiledObstacle=gardenWall||gardenSeat;
+  const floor=!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const localWalls=solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   const v=geometry().v,matrix=rows.subarray(i,i+16);
   for(let k=0;k<v.length;k+=24){
@@ -270,7 +283,10 @@ function collectWalkways(key,geometry,rows){
    const normal=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
    if(kind&&p.every(pt=>pt[1]>maxY))continue;
    if(floor&&(kind==='sheet'||kind==='water'?Math.abs(normal[1]):normal[1])>.25*Math.hypot(...normal))target.push(...p.map(pt=>walkVertex(walkways,pt)));
-   if(solid)walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
+   if(solid){
+    const walls=localWalls||obstacleRegion(owner,p[0][0],p[0][2]);
+    walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
+   }
   }
  }
 }
@@ -382,11 +398,11 @@ for(const [i,c] of manifest.chunks.entries()){
 effective.stats.triangles=effective.buckets.reduce((s,b)=>s+b.count*effective.meshes[b.mesh].vertexCount/3,0);
 effective.packedStats.compressedBytes=effective.chunks.reduce((a,c)=>a+c.bytes,0);
 fs.writeFileSync(file('relief-effective.json'),JSON.stringify(effective));
-const regions=[...wallRegions].map(([owner,region])=>{
+const regions=[...wallRegions.values()].map(region=>{
  const bounds=[Infinity,Infinity,-Infinity,-Infinity],v=region.points;
  for(let i=0;i<v.length;i+=3){bounds[0]=Math.min(bounds[0],v[i]-.3);bounds[1]=Math.min(bounds[1],v[i+2]-.3);
   bounds[2]=Math.max(bounds[2],v[i]+.3);bounds[3]=Math.max(bounds[3],v[i+2]+.3);}
- return {owner,bounds,mesh:packWalkways(region)};
+ return {owner:region.owner,bounds,mesh:packWalkways(region)};
 });
 const obstacles={version:2,regions,indexCount:regions.reduce((n,r)=>n+r.mesh.indexCount,0)};
 const walkIndex=JSON.stringify({...tileWalkways(walkways),obstacles});

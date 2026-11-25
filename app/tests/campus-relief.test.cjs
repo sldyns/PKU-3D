@@ -6,6 +6,33 @@ for(const n of ['data','math','geometry','models','footprints','architecture-v30
 const Y=c.YY,T=Y.CampusTerrain,grid=JSON.parse(read('data/campus-relief.json')),site=JSON.parse(read('data/site-survey.json'));
 T.configure(grid);Y.SiteFabric.configure(site,{},[]);
 function approx(x,y,epsilon=1e-4){assert.ok(Math.abs(x-y)<epsilon,x+' compared with '+y);}
+test('a graded garden stone shares its crown and rim only within its own fan, on both wall faces',()=>{
+ const shape=new Y.Geo.Geometry(),rim=[[-71,.3,493],[-70.6,.27,493],[-70.58,.68,493],[-71,.74,493]];
+ for(const side of [-1,1]){
+  const centre=[-70.8,.51,493+side*.09];
+  for(let i=0;i<rim.length;i++){
+   const a=rim[i],b=rim[(i+1)%rim.length];shape.tri(centre,side>0?a:b,side>0?b:a);
+  }
+ }
+ const input=Array.from(shape.v),plain=T.warp('yannan319-mortar',shape).v,stone=T.warp('yannan319-stone-0',shape).v;
+ assert.deepEqual(Array.from(shape.v),input);
+ const crowns=[],stride=8;
+ for(let fan=0;fan<2;fan++){
+  const shared=new Map();
+  for(let j=0;j<rim.length*3;j++){
+   const i=(fan*rim.length*3+j)*stride,position=Array.from(stone.slice(i,i+3)),key=position.join(',');
+   assert.deepEqual(position,Array.from(plain.slice(i,i+3)));
+   const attributes=Array.from(stone.slice(i+3,i+8));
+   approx(Math.hypot(...attributes.slice(0,3)),1);
+   assert.deepEqual(attributes.slice(3),[j%3===0?0:1,0]);
+   if(shared.has(key))assert.deepEqual(attributes,shared.get(key));
+   else shared.set(key,attributes);
+   if(j===0)crowns.push(attributes);
+  }
+  assert.equal(shared.size,rim.length+1);
+ }
+ assert.ok(crowns[0][2]*crowns[1][2]<-.99);
+});
 test('walking cells retain both grades, the diagonal and clamped edges after a new survey',()=>{
  const local=vm.createContext({YY:{},Math,Float32Array,Set,Map});
  vm.runInContext(read('src/campus-terrain.js'),local);

@@ -441,6 +441,43 @@ function stadiumInfield(geometry,row){
  }
  return {...geometry,v:new Float32Array(out)};
 }
+// Each dressed fieldstone has its own closed triangle fan. Its rim and crown
+// are continuous, while the mortar and the next stone have separate normals.
+// A shared rim coordinate also lets the prepared mesh index the original fan.
+function dressWallStones(v){
+ const same=(a,b)=>v[a]===v[b]&&v[a+1]===v[b+1]&&v[a+2]===v[b+2];
+ let faces=new Float64Array(96);
+ function normal(i,x,y,z){
+  const length=Math.hypot(x,y,z);
+  if(length){v[i+3]=x/length;v[i+4]=y/length;v[i+5]=z/length;}
+ }
+ for(let start=0;start<v.length;){
+  let end=start+24;
+  while(end<v.length&&same(start,end))end+=24;
+  const count=(end-start)/24;
+  if(count<3)throw Error('Incomplete Yannan fieldstone fan');
+  if(faces.length<count*3)faces=new Float64Array(count*3);
+  let sx=0,sy=0,sz=0;
+  for(let j=0;j<count;j++){
+   const i=start+24*j,ax=v[i+8]-v[i],ay=v[i+9]-v[i+1],az=v[i+10]-v[i+2];
+   const bx=v[i+16]-v[i],by=v[i+17]-v[i+1],bz=v[i+18]-v[i+2];
+   const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;
+   faces[j*3]=x;faces[j*3+1]=y;faces[j*3+2]=z;sx+=x;sy+=y;sz+=z;
+  }
+  const forward=same(start+16,start+24+8);
+  for(let j=0;j<count;j++){
+   const i=start+24*j,h=j*3,prev=3*((j+count-1)%count),next=3*((j+1)%count);
+   const a=forward?prev:next,b=forward?next:prev;
+   normal(i,sx,sy,sz);
+   normal(i+8,faces[h]+faces[a],faces[h+1]+faces[a+1],faces[h+2]+faces[a+2]);
+   normal(i+16,faces[h]+faces[b],faces[h+1]+faces[b+1],faces[h+2]+faces[b+2]);
+   // X runs from the crown to the perimeter on either winding.
+   v[i+6]=0;v[i+7]=0;v[i+14]=1;v[i+15]=0;v[i+22]=1;v[i+23]=0;
+  }
+  start=end;
+ }
+ return v;
+}
 // Split ground, road and bank triangles on the same edges. Interpolate source UVs,
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
@@ -473,6 +510,7 @@ function warp(key,g){
    const nx=v[i+3]-t.dx*v[i+4],ny=v[i+4],nz=v[i+5]-t.dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
    v[i+3]=nx*n;v[i+4]=ny*n;v[i+5]=nz*n;
   }
+  if(key.startsWith('yannan319-stone-'))dressWallStones(v);
   return {v,detailWidth:g.detailWidth||0};
  }
  function write(p,t){
