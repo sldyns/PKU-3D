@@ -194,6 +194,12 @@ test('only the two fixed soil receivers may share vertices across authored UV se
  assert.deepEqual([...draw.v],[1,2,3,0,1,0,0,0]);
  assert.deepEqual([...original.v],[1,2,3,0,1,0,.25,.75]);
 });
+test('every iron panel must use the static metric finish before corner UVs can be shared',()=>{
+ const a=new Float32Array(56),key='north336-rail-panel';a[20]=a[48]=29;
+ assert.ok(T.metricRail(key,a));a[48]=8;assert.equal(T.metricRail(key,a),false);a[48]=29;
+ a[50]=1;assert.equal(T.metricRail(key,a),false);a[50]=0;
+ assert.equal(T.metricRail('box',a),false);assert.equal(T.metricRail(key,a.subarray(1)),false);
+});
 test('only complete bark records opt into the metric projection at every tree quality',()=>{
  const B=Y.CanopyBranches,rows=new Float32Array(56),key='tree46-spreading-2-wood';
  rows[20]=rows[48]=6;

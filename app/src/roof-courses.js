@@ -136,5 +136,57 @@ function apply(parts,stream,eye,vp,clipFloor){
  }
  return removed;
 }
-Y.RoofCourses={roles,tag,apply,closedCube:resource=>readMesh(resource,'slab')};
+// A ceramic shadow consumes only the transformed position. Reuse the first
+// identical position in the existing vertex buffer without changing any
+// triangle, its winding, or any colour-pass attribute.
+function shadowIndices(vertices,indices){
+ if(!vertices||vertices.length%8||!indices||indices.BYTES_PER_ELEMENT!==2)return null;
+ const words=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length),count=words.length/8;
+ if(!count||count>65536)return null;
+ const remap=new Uint16Array(count),seen=new Map();
+ for(let j=0;j<count;j++){
+  const i=j*8,key=words[i]+','+words[i+1]+','+words[i+2];
+  let prior=seen.get(key);
+  if(prior===undefined){prior=j;seen.set(key,j);}remap[j]=prior;
+ }
+ if(seen.size===count)return null;
+ const result=new Uint16Array(indices.length);
+ for(let i=0;i<indices.length;i++){
+  if(indices[i]>=count)return null;
+  result[i]=remap[indices[i]];
+ }
+ return result;
+}
+function releaseShadow(gl,resource){
+ const job=resource.roofShadow;if(!job)return;
+ if(job.idle!=null&&typeof cancelIdleCallback==='function')cancelIdleCallback(job.idle);
+ if(job.buffer)gl.deleteBuffer(job.buffer);
+ delete resource.roofShadow;
+}
+function shadowBinding(engine,m){
+ const {roofVertices:v,roofIndices:ix}=m,g=engine.gl;
+ if(!v||!ix||m.page208||m.indexType!=='uint16'||!m.indexBuffer||typeof requestIdleCallback!=='function')return null;
+ const prev=m.roofShadow;
+ if(prev&&prev.vertices===v&&prev.indices===ix)return prev.buffer;
+ releaseShadow(g,m);
+ const job=m.roofShadow={vertices:v,indices:ix,buffer:null,idle:null};
+ // Leave the first shadow on the original stream. In a later idle slice the
+ // four certified column meshes can share positions on each subsequent draw.
+ job.idle=requestIdleCallback(()=>{
+  job.idle=null;
+  if(engine.disposed||g.isContextLost()||m.roofShadow!==job||m.roofVertices!==v||m.roofIndices!==ix)return;
+  const indices=shadowIndices(v,ix);if(!indices)return;
+  const buffer=g.createBuffer();if(!buffer)return;
+  g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,buffer);
+  try{
+   g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);
+   if(g.getBufferParameter(g.ELEMENT_ARRAY_BUFFER,g.BUFFER_SIZE)===indices.byteLength)job.buffer=buffer;
+  }finally{
+   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+   if(!job.buffer)g.deleteBuffer(buffer);
+  }
+ });
+ return null;
+}
+Y.RoofCourses={roles,tag,apply,shadowIndices,shadowBinding,releaseShadow,closedCube:resource=>readMesh(resource,'slab')};
 })(YY);

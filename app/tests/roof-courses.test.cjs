@@ -55,3 +55,11 @@ test('the mirrored clip plane and a camera inside the roof retain the original c
  assert.equal(fixture().invoke([0,1,-60],5.90),0);
  const f=fixture();f.tiles.b.data[28+22]=1;assert.equal(f.invoke(),0);
 });
+test('opaque shadow indices preserve the exact position of each submitted corner',()=>{
+ const corners=new Float32Array([[1,2,3,1,0,0,0,0],[1,2,3,0,1,0,1,1],
+  [1,2,4,1,0,0,0,0],[-0,2,3,1,0,0,0,0],[0,2,3,1,0,0,0,0]].flat());
+ const indices=new Uint16Array([1,2,3,4,1,2]);
+ assert.deepEqual(Array.from(R.shadowIndices(corners,indices)),[0,2,3,4,0,2]);
+ assert.equal(R.shadowIndices(corners,new Uint16Array([5,0,2])),null);
+ assert.equal(R.shadowIndices(corners,new Uint32Array(indices)),null);
+});

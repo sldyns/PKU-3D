@@ -281,7 +281,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  const b=manifest.buckets[i],d=view(b.data),sp=view(b.spatial),delta={key:b.key};
  const originalGeom={v:view(manifest.meshes[b.mesh].buffer)},surface=T.isSurface(b.key);
  const tree=B.keyForm(b.key);let geom=originalGeom;
- if(T.metricGround(b.key,d)){
+ if(T.metricGround(b.key,d)||T.metricRail(b.key,d)){
   const original=sourceMesh(b.mesh);
   geom=T.metricDrawMesh(original);
   const previousMeshCount=added.length;delta.mesh=addMesh(geom);

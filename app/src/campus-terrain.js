@@ -290,6 +290,13 @@ function metricGround(key,rows){
  const owner=key==='island42-relief'?849:key==='xiaojing42-hill-pond-ground-cut-3'?390:null;
  return owner!==null&&rows.length===28&&rows[20]===0&&rows[21]===owner&&rows[22]===0;
 }
+// The painted iron uses metric projection for its finish. No pass reads
+// authored corner UVs for these static material-29 panels.
+function metricRail(key,rows){
+ if(key!=='north336-rail-panel'||!rows.length||rows.length%28)return false;
+ for(let i=0;i<rows.length;i+=28)if(rows[i+20]!==29||rows[i+21]!==0||rows[i+22]!==0)return false;
+ return true;
+}
 function metricDrawMesh(geometry){
  const v=new Float32Array(geometry.v);
  for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
@@ -483,7 +490,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.
