@@ -39,7 +39,8 @@ test('label eligibility and priority react to live names, selection and precinct
 
 test('context loss cancels navigation; actual recovery init renders fresh labels only after the queue accepts',async()=>{
  const h=fixture();h.tick(200);const events=new Map(),old=h.c.engine;let disposed=0,next;
- h.c.root.dataset={ready:'true'};h.c.window={};h.c.changeMode=()=>{};h.c.fitRegion=()=>{};h.c.stopWalkInput=()=>{};h.c.cancelAnimationFrame=()=>{};
+ const publishedCampus={network:{}};h.c.campus=publishedCampus;h.c.window={Yanyuan:{engine:old,campus:publishedCampus}};
+ h.c.root.dataset={ready:'true'};h.c.changeMode=()=>{};h.c.fitRegion=()=>{};h.c.stopWalkInput=()=>{};h.c.cancelAnimationFrame=()=>{};
  h.c.canvas.addEventListener=(name,handler)=>events.set(name,handler);old.dispose=()=>disposed++;
  h.c.Y.Engine=function(){next={...old,resize(){},compilePrograms(){},dispose(){}};next.project=h.c.project.bind(next);return next;};
  h.c.Y.Pedestrians46={create:()=>undefined};h.c.loadRenderResources=async()=>({network:{}});
@@ -50,6 +51,7 @@ test('context loss cancels navigation; actual recovery init renders fresh labels
  assert(prevented);assert.equal(disposed,1);assert.equal(h.c.ready,false);assert.equal(h.c.browseCamera.goal,null);assert.equal(h.c.root.dataset.ready,'recovering');
  h.c.orbit.target[0]+=8;const count=h.c.labelDraws;h.tick(216);assert.equal(h.c.labelDraws,count);
  await events.get('webglcontextrestored')();assert.equal(h.c.ready,true);assert.equal(h.c.root.dataset.ready,'true');assert.equal(h.c.window.Yanyuan.engine,next);
+ assert.notEqual(h.c.window.Yanyuan.campus,publishedCampus);assert.equal(h.c.selected,195);
  const renders=h.c.renders.length;h.available(false);h.tick(232);assert.equal(h.c.renders.length,renders);assert.equal(h.c.labelDraws,count);
  h.available(true);h.tick(248);assert.equal(h.c.renders.length,renders+1);assert.equal(h.c.labelDraws,count+1);assert(h.assertAligned()>0);
 });
