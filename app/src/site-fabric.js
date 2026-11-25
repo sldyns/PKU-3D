@@ -13,6 +13,7 @@ const rules=[
 ];
 // The November walk locates a spreading deciduous crown above the uphill
 // outcrop beside the Stone Boat. Its individual root and lean are a visual fit.
+const boatWillow=800011;
 const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
 const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
@@ -174,6 +175,17 @@ function filterPosts(key,rows,spatial){
  return {data:out,spatial:space,count:keep.length};
 }
 function willowGeometry(variant){
+ const landing=variant===3&&willowRoots.get(boatWillow);
+ const island=landing&&Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531')?.geometry;
+ // All coordinates here are metres above the common island/lake datum.
+ function terminalHeight(x,z,n){
+  const h=landing.height,q=[landing.point[0]+x*h,landing.point[1]+z*h];
+  const bank=island.coordinates[0],onLand=Y.Footprints.inside(q,island);
+  const distance=Math.min(...bank.slice(1).map((b,j)=>Y.Footprints.distSegment(q,bank[j],b)));
+  const wet=M.clamp((.30+(onLand?-distance:distance))/.75,0,1);
+  const dry=.042+.014*n,water=(.5+.085+.048*n-Y.Landscape42.elevation(...landing.point))/h;
+  return dry+(water-dry)*wet;
+ }
  const tree=Y.Trees46.geometry('willow',variant);
  // Attach pendulous sprays to the actual outer branches of this shared tree.
  const wood=tree.wood.v,anchors=[];
@@ -206,12 +218,21 @@ function willowGeometry(variant){
   for(const [p,c,s] of anchors)for(let n=0;n<5;n++){
    const side=(n-2)*.043+(fanRand()-.5)*.033,reach=.064+fanRand()*.105,drop=.24+fanRand()*.245;
    const width=.047+fanRand()*.052,twist=(fanRand()-.5)*1.3,offset=fanRand()*.035;
+   // The tree north of the boat spreads over the water. Its longest shoots
+   // descend close to the bank while the landward side has open branches.
+   const shore=variant===3?Math.max(0,(c+.4)/1.4):0;
+   const overhang=shore*(.34+.035*n),tipReach=reach*Math.sin(Math.PI*.78)-offset+overhang;
+   let fall=drop;
+   if(island&&shore>.12){
+    const fan=side*1.19,x=p[0]+c*tipReach-s*fan,z=p[2]+s*tipReach+c*fan;
+    fall+=Math.min(1,shore*1.55)*Math.max(0,p[1]-drop-terminalHeight(x,z,n));
+   }
    if(lod&&n%(lod===1?2:3))continue;
    const count=lod===2?2:lod===1?3:5;
    function edge(t,sign){
     const bulge=Math.sin(Math.PI*t*.78),fan=side*(.25+.94*t),w=width*(.38+.73*Math.sin(Math.PI*(.11+.74*t)));
-    const cc=Math.cos(twist*t),ss=Math.sin(twist*t);
-    return [p[0]+c*(reach*bulge-offset)-s*fan+sign*w*(-s*cc+c*ss),p[1]+.028*Math.sin(3*t)-drop*(.26*t+.74*t*t),p[2]+s*(reach*bulge-offset)+c*fan+sign*w*(c*cc+s*ss)];
+    const cc=Math.cos(twist*t),ss=Math.sin(twist*t),run=reach*bulge-offset+overhang*(1-(1-t)**3);
+    return [p[0]+c*run-s*fan+sign*w*(-s*cc+c*ss),p[1]+.028*Math.sin(3*t)-fall*(.26*t+.74*t*t),p[2]+s*run+c*fan+sign*w*(c*cc+s*ss)];
    }
    for(let j=0;j<count;j++){
     const t=j/count,u=(j+1)/count,a=edge(t,-1),b=edge(t,1),c0=edge(u,1),d=edge(u,-1);
@@ -492,6 +513,21 @@ function emitIslandVerge(engine,vertex,total,half){
     instance('outcrop-'+variant,rocks[variant],p,[1.24*size,relief*size*(row?.83:1),1.63*size],
      (random()-.5)*1.2,rockColours[Math.floor(random()*4)],10);
    }
+  }
+ }
+ const shore=island.geometry.coordinates[0],bankRand=M.rng(1431124);
+ for(const [first,last] of [[boatZ-27.5,boatZ-11.65],[boatZ+11.6,boatZ+18.2]]){
+  for(let z=first;z<last;z+=.70+.69*bankRand()){
+   let x=-Infinity;
+   for(let j=1;j<shore.length;j++){
+    const a=shore[j-1],b=shore[j];if((a[1]<=z)===(b[1]<=z))continue;
+    x=Math.max(x,a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1]));
+   }
+   if(!Number.isFinite(x))continue;
+   x-=.09+.23*bankRand();
+   const variant=Math.floor(bankRand()*3),size=.66+.65*bankRand();
+   instance('outcrop-'+variant,rocks[variant],[x,.48+.05*bankRand(),z],[1.20*size,.59*size,1.50*size],
+    bankRand()*Math.PI,rockColours[Math.floor(bankRand()*4)],10);
   }
  }
  // Multi-stem waterside shrubs, with open twig networks through winter.
@@ -1391,8 +1427,8 @@ function emit(engine,trees,fences,hallFrame){
  Y.WusiCrowns?.emit(engine,trees,elevation);
  const geometry=new Map();
  for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};
-  const i=t.id%3;if(!geometry.has(i))geometry.set(i,willowGeometry(i));const g=geometry.get(i),rand=M.rng(Y.Trees46.seedOf(t.id));
-  const m=M.transform([t.point[0],elevation(...t.point),t.point[1]],[t.height,t.height,t.height],rand()*Math.PI*2);
+  const i=t.id===boatWillow?3:t.id%3;if(!geometry.has(i))geometry.set(i,willowGeometry(i));const g=geometry.get(i),rand=M.rng(Y.Trees46.seedOf(t.id));
+  const m=M.transform([t.point[0],elevation(...t.point),t.point[1]],[t.height,t.height,t.height],t.id===boatWillow?0:rand()*Math.PI*2);
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
  }
  emitNorthBankReeds(engine);
@@ -1402,7 +1438,7 @@ function treesWithForms(trees){
  return trees.map(t=>{
   if(t.id===islandBankTree.id)return {...t,point:islandBankTree.point.slice(),crownRadius:(t.crownRadius??t.height*.5)+t.height*Math.sin(islandBankTree.lean),
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
-  if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*.56,basis:'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
+  if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*(t.id===boatWillow?.78:.56),basis:t.id===boatWillow?'11 月校方照片可见石舫北侧向水面伸展的柳冠。树位、树高和岸侧枝条按卫星冠幅及照片估计。':'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
   const shape=crownShapes.get(t.id);
   const profile=Y.WusiCrowns?.profiles.get(t.id);
   if(profile){

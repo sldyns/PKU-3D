@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','hall-stage-roof','teaching-courtyard','wusi-crowns','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','teaching-courtyard','wusi-crowns','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const groundContours=JSON.parse(flat);
 for(const [key,fit] of Object.entries(groundContours)){
@@ -13,7 +13,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,grid,flat,read('src/hall-stage-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -119,6 +119,19 @@ function authoredBarkUV(source,draw){
  for(let i=0;i<restored.length;i+=32)recovered.copy(restored,i+24,i/4,i/4+8);
  if(!restored.equals(original))throw Error('Bark vertex attributes failed to round trip');
  return {sha256:hash(original),deflateRawLE:compressed.toString('base64')};
+}
+// Keep the source sign bits off the GPU. Restoring the mask must reproduce
+// the immutable input SHA, including every signed zero in original draw order.
+function authoredTileNormals(source,draw,expected){
+ const count=source.v.length/8,mask=Buffer.alloc(Math.ceil(3*count/8)),out=draw.v.slice();
+ for(let i=0;i<count;i++)for(let n=0;n<3;n++){
+  const k=i*8+3+n,bit=3*i+n;
+  if(Object.is(source.v[k],-0))mask[bit>>>3]|=1<<(bit&7);
+ }
+ const compressed=zlib.deflateRawSync(mask,{level:9}),restored=zlib.inflateRawSync(compressed);
+ for(let bit=0;bit<3*count;bit++)if(restored[bit>>>3]&(1<<(bit&7)))out[Math.floor(bit/3)*8+3+bit%3]=-0;
+ if(hash(bytes(out))!==expected)throw Error('Tile normal round trip differs from authored mesh');
+ return {sha256:expected,deflateRaw:compressed.toString('base64')};
 }
 function packWalkways({points,crossings,paving,courts}){
  const bits=new Uint32Array(new Float32Array(points).buffer),bytes=[];
@@ -245,10 +258,11 @@ function collectWalkways(key,geometry,rows){
  const pavilionDeck=key==='bell-plinth-deck';
  const gardenWall=key==='yannan319-mortar'||key==='yannan319-cap';
  const gardenSeat=key.startsWith('site-walk-yannan-seat-');
+ const boatWall=key==='047-cap'||key==='047-rim';
  const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall)return;
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
@@ -266,8 +280,8 @@ function collectWalkways(key,geometry,rows){
    target=walkways.courts.get(id);
   }
   const tiledObstacle=gardenWall||gardenSeat;
-  const floor=!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const floor=!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=boatWall||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   const localWalls=solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   const v=geometry().v,matrix=rows.subarray(i,i+16);
@@ -282,6 +296,8 @@ function collectWalkways(key,geometry,rows){
    const p=[0,8,16].map(n=>Y.M.apply(matrix,[...v.subarray(k+n,k+n+3),1]));
    const normal=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
    if(kind&&p.every(pt=>pt[1]>maxY))continue;
+   // Only the upper mortar bed bridges the narrow deck joints.
+   if(key==='047-joints'&&(v[k+1]<1.28||normal[1]<.95*Math.hypot(...normal)))continue;
    if(floor&&(kind==='sheet'||kind==='water'?Math.abs(normal[1]):normal[1])>.25*Math.hypot(...normal))target.push(...p.map(pt=>walkVertex(walkways,pt)));
    if(solid){
     const walls=localWalls||obstacleRegion(owner,p[0][0],p[0][2]);
@@ -291,6 +307,7 @@ function collectWalkways(key,geometry,rows){
  }
 }
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
+const tileColumns=new Map();
 const rootSupport=require('./tree-root-support.cjs')(),rootBuckets=[],willowNormals={};
 const footings=require('./ground-footings.cjs')(rootSupport.probe,Y.ShaoyuanPortico.tread),footingBuckets=[];
 for(const b of manifest.buckets){
@@ -334,6 +351,19 @@ for(let i=0;i<manifest.buckets.length;i++){
   if(b.lods)delta.lods=lods.map(lod=>lod.index);
   if(bark){delta.authoredBarkUV=[result,...lods].map(lod=>lod.authoredUV);rootBuckets.push({b,delta});}
   if(surface){fitted++;groundVertices+=geom.v.length/8;}
+ }
+ if(Y.RoofCourses.ceramicColumn(b.key,b.qualityRole,d)){
+  if(!tileColumns.has(b.mesh)){
+   const original=sourceMesh(b.mesh),draw=Y.RoofCourses.tileNormals(original),authored=manifest.meshes[b.mesh];
+   let result=null;
+   if(draw){
+    const size=added.length,id=addMesh(draw);
+    if(added.length>size)added[size].ranges=authored.ranges;
+    result={mesh:id,authoredTileNormals:authoredTileNormals(original,draw,authored.hash)};
+   }
+   tileColumns.set(b.mesh,result);
+  }
+  Object.assign(delta,tileColumns.get(b.mesh));
  }
  const infield=b.key==='track40-infield';
  if(infield){geom=T.stadiumInfield(sourceMesh(b.mesh),d);delta.mesh=addMesh(geom);}

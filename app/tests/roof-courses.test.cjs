@@ -3,6 +3,20 @@ const context=vm.createContext({YY:{}});
 for(const name of ['math','geometry','roof-courses'])
  vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../src/'+name+'.js'),'utf8'),context);
 const {M,Geo:G,RoofCourses:R}=context.YY;
+test('ceramic column indexing preserves ordered corners and shares opposite signs of zero only in normals',()=>{
+ const rows=record(M.identity(),25),key='016-tile-column-north';
+ assert.ok(R.ceramicColumn(key,'roof',rows));
+ const mixed=new Float32Array([...rows,...rows]);mixed[48]=6;assert.equal(R.ceramicColumn(key,'roof',mixed),false);
+ rows[22]=1;assert.equal(R.ceramicColumn(key,'roof',rows),false);assert.equal(R.ceramicColumn('016-tile-hip','roof',rows),false);
+ const face=[0,0,0,0,1,-0,-0,0,1,0,0,-0,1,0,.25,0,1,0,1,2**-125,1,-0,.25,1];
+ const src=new Float32Array([...face,...face,...face,...face]);src[24+3]=-0;src[24+5]=0;
+ const tile=R.indexColumn({v:src});assert.ok(tile);assert.equal(tile.vertices.length/8,3);
+ for(let i=0;i<tile.indices.length;i++)for(let j=0;j<8;j++){
+  const orig=src[i*8+j],v=tile.vertices[tile.indices[i]*8+j];
+  assert.ok(Object.is(v,j>=3&&j<=5&&orig===0?0:orig));
+ }
+ assert.ok(Object.is(src[5],-0)&&Object.is(src[24+3],-0));
+});
 function record(m,material){
  const a=new Float32Array(28);a.set(m);a[20]=material;a[21]=19;return a;
 }

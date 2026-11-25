@@ -42,7 +42,7 @@ test('the two adjoining mapped roads, outdoor stair segments, selected crowns an
  assert.deepEqual([...new Set(fit.pavements.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
  assert.deepEqual([...new Set(fit.curbs.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
  assert.equal(new Set(fit.stepRuns.map(a=>a[0])).size,34);
- assert.deepEqual(fit.willows,[800153,800200,800249,800366,800422,850209,850210,850240,850243,850247,850248,850252,850260,850292]);
+ assert.deepEqual(fit.willows,[800011,800153,800200,800249,800366,800422,850209,850210,850240,850243,850247,850248,850252,850260,850292]);
  assert.equal(new Set(fit.roofFactors.map(a=>a[0])).size,127);
  for(const row of fit.roofFactors)assert(row.slice(1).every(n=>Number.isInteger(n)&&n>=890&&n<=1160));
 });
@@ -121,6 +121,28 @@ test('the island footbridge has five open lintels, six coursed supports and adjo
  assert.ok(rows.every(r=>r.id===1110));
  for(let i=1;i<5;i++)assert.ok(Math.abs(lintels[i].m[14]-lintels[i-1].m[14]-1.43)<.0001);
  for(const {g} of lintels)for(let i=1;i<g.v.length;i+=8)assert.ok(g.v[i]>.94&&g.v[i]<1.3);
+});
+test('the registered island willow has low, over-water shoots in each canopy detail level',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map});
+ for(const name of ['data','math','geometry','models','footprints','trees-v46','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
+ const y=scope.YY,island=y.CAMPUS.features.find(f=>f.properties.id==='precinct/531');
+ y.CAMPUS={features:[island]};y.Landscape42={elevation:()=>.8};
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[800011],willowRoots:[[800011,-17.84,-188.16,11.8]]},{});
+ const entry={id:800011,height:12.3,point:[-17.84,-188.16],type:'broad'},rows=[];
+ y.SiteFabric.emit({add:(key,g,m,col,meta)=>rows.push({key,g,m,meta})},[entry],[]);
+ const leaf=rows.find(r=>r.key==='site-willow-3-light');assert.equal(leaf.meta[1],800011);
+ assert.equal(rows.filter(r=>r.key.startsWith('site-willow-')).length,3);
+ assert.ok(y.Footprints.inside([leaf.m[12],leaf.m[14]],island.geometry));
+ for(const g of [leaf.g,...leaf.g.qualityLods]){
+  let low=Infinity,landward=0;
+  for(let i=0;i<g.v.length;i+=8){
+   if(g.v[i+7]>-6||g.v[i+1]>.3)continue;
+   const q=y.M.apply(leaf.m,[g.v[i],g.v[i+1],g.v[i+2],1]);
+   if(y.Footprints.inside([q[0],q[2]],island.geometry))landward++;
+   else low=Math.min(low,q[1]-.5);
+  }
+  assert.ok(low>.015&&low<.35,'water clearance '+low);assert.ok(landward>0);
+ }
 });
 test('north-bank reed roots stay inside the lake below water with stable wind anchors',()=>{
  const scope=vm.createContext({YY:{},Float32Array,Set,Map});

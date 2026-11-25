@@ -136,5 +136,34 @@ function apply(parts,stream,eye,vp,clipFloor){
  }
  return removed;
 }
-Y.RoofCourses={roles,tag,apply,closedCube:resource=>readMesh(resource,'slab')};
+// Every pass transforms these static ceramic tile normals through the same
+// finite basis. A zero component contributes zero with either IEEE sign.
+// Positions, UVs, nonzero normal words and ordered triangle corners stay exact.
+function ceramicColumn(key,role,rows){
+ if(role!=='roof'||!/tile.*column/.test(key)||!rows.length||rows.length%28)return false;
+ for(let i=0;i<rows.length;i+=28)if(rows[i+20]!==25||rows[i+22]!==0)return false;
+ return true;
+}
+function tileNormals(geometry){
+ const src=geometry.v,v=new Float32Array(src);
+ let changed=false;
+ for(let j=0;j<v.length;j+=8)for(let k=j+3;k<j+6;k++)if(Object.is(v[k],-0)){v[k]=0;changed=true;}
+ return changed?{...geometry,v}:null;
+}
+// The procedural failover uploads these same first-seen, eight-word vertices.
+// The packed scene performs the corresponding indexing once during the build.
+function indexColumn(geometry){
+ const normalised=tileNormals(geometry);
+ if(!normalised)return null;
+ const source=normalised.v,words=new Uint32Array(source.buffer),indices=[],first=new Map(),vertices=[];
+ for(let j=0;j<words.length;j+=8){
+  const key=words.subarray(j,j+8).join(','),previous=first.get(key);
+  if(previous!==undefined){indices.push(previous);continue;}
+  const i=vertices.length/8;first.set(key,i);indices.push(i);vertices.push(...source.subarray(j,j+8));
+ }
+ const Type=first.size<=65535?Uint16Array:Uint32Array;
+ if(vertices.length*4+indices.length*Type.BYTES_PER_ELEMENT>=source.byteLength*.95)return {vertices:source,indices:null,indexType:null};
+ return {vertices:new Float32Array(vertices),indices:new Type(indices),indexType:Type===Uint16Array?'uint16':'uint32'};
+}
+Y.RoofCourses={roles,tag,apply,ceramicColumn,tileNormals,indexColumn,closedCube:resource=>readMesh(resource,'slab')};
 })(YY);

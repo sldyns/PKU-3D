@@ -128,7 +128,7 @@ Y.ShaoyuanPortico={walkArea:{pickId:125,ring:porticoRing.map(porticoWorld)},worl
 function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
-function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach)$)/.test(key);}
+function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 function registerDecks(surfaceMesh){
  fineWallBins.clear();wallBins.clear();wallRegions.clear();
  floorTiles=null;singleFloor=null;knownCourts=new Set();

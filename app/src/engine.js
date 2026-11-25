@@ -1209,6 +1209,12 @@ void main(){
  // v13FacadeMaterial: dedicated fine dark masonry, blue glazing and aluminium.
  // v14ArcMasonry: flat brick uses metric surface UV; curved brick uses the
  // constructor's physical arc-length UV. Avoids triplanar seams on round wings.
+ if(mat==10.&&vId==143.){
+  float grain=filteredNoise(st*vec2(11.,19.)),patina=filteredNoise(vWorld.xz*2.1+vWorld.y*.61);
+  base*=.94+.09*grain+.06*patina;
+  float damp=(1.-smoothstep(.04,.39,vWorld.y-uWaterLevel+.06*patina))*(1.-smoothstep(.55,.9,gn.y));
+  base=mix(base,base*vec3(.61,.65,.60),damp);rough=mix(.89,.65,damp);
+ }
  if(mat==32.){rough=.52;metal=.32;base*=.97+.022*filteredNoise(st*vec2(12.,77.));}
  if(mat==30.){vec2 b=st/vec2(.24,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,q)*smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.4,1.8,max(fw.x,fw.y));base*=.97+.045*(hash(floor(b))-.5)*fade;base*=mix(.80,1.,mix(1.,mortar,fade));rough=.95;if(dist<50.)n=bump(n,mortar*.0013*fade);}
  if(mat==31.){
@@ -1293,7 +1299,8 @@ void main(){
    float form=floor(vUV.x*.5);
    // Late-autumn lake photographs retain green willow sprays beside russet crowns.
    if(form==6.){float fringe=smoothstep(.53,.91,branch*.74+tone*.26);
-    base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);}
+    base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);
+    if(vId==800011.||vId==800200.||vId==800422.)base=mix(base,mix(vec3(.52,.49,.14),vec3(.88,.77,.21),branch),.69+.20*fringe);}
    if(form==8.)base=mix(base,mix(vec3(.59,.36,.055),vec3(.96,.78,.17),branch),.88);
    if(form==9.)base=mix(base,mix(vec3(.48,.42,.092),vec3(.82,.75,.22),branch),.83);
    if(form==7.)base=mix(base,mix(vec3(.41,.085,.035),vec3(.79,.27,.065),branch),.85);
@@ -2204,7 +2211,7 @@ class Engine{
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   const fit=Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
+   const fit=Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
    if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    const originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
@@ -2229,11 +2236,18 @@ class Engine{
     if(wood||infield||ramp)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
     if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');
    }
-   const resource={vertexCount:b.geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};
+   const tile=Y.RoofCourses?.ceramicColumn?.(key,b.qualityRole,b.data)&&Y.RoofCourses.indexColumn(b.geometry);
+   const vertices=tile?tile.vertices:b.geometry.v;
+   const resource={vertexCount:b.geometry.v.length/8,indexType:tile?.indexType||null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    if(courtWalls.has(key))resource.courtWall=true;
-   this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,b.geometry.v,g.STATIC_DRAW);
+   this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,vertices,g.STATIC_DRAW);
+   if(tile?.indices){
+    resource.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,resource.indexBuffer);
+    g.bufferData(g.ELEMENT_ARRAY_BUFFER,tile.indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+   }
    b.resource=resource;b.vertexCount=resource.vertexCount;Y.RoofCourses?.tag(b,key);markLandmarkWall(b,key);
-   if(resource.measureWaterBounds||b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,b.geometry.v);
+   if(resource.measureWaterBounds||b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,vertices);
+   if(tile?.indices&&resource.roofSource)resource.roofIndices=tile.indices;
    if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(geometry.v),g.STATIC_DRAW);return m;});b.lodResources=alternatives;}
    b.geometry=null;b.passes=new Map();this.compileBucket(b);this.stats.triangles+=b.vertexCount/3*b.count;if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.qualityLods=null;
   }
