@@ -73,6 +73,8 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 钟亭土山、博雅塔东南岸高地及临湖轩的坡地位置按校方文物记录建模。慈济寺山门前的石铺平台取自《航拍燕园》第三集 1 分 25 秒至 1 分 29 秒，平面沿用地图中的弧形岸线。钟亭六开间的透空花格依据校方照片，石块尺度、花格截面和被树遮挡的边缘为拟合。[钟亭](https://fdcb.pku.edu.cn/yyww/wwxx/a2eee7429a1a414980df8cbd041a6196.htm) · [博雅塔](https://fdcb.pku.edu.cn/yyww/wwxx/0322a24e16a748928a26e260ff721b76.htm) · [临湖轩](https://fdcb.pku.edu.cn/yyww/wwxx/d62e3420935d45dc98ed70558ee302f8.htm) · [山门航拍镜头](https://www.youtube.com/watch?v=phPLwla1cx4&t=85s)
 
+临湖轩的园景照片可辨弯曲的卵石路、间隔铺设的深色石板、园牌、矮灯和夹道的竹丛。2026 年 7 月的门前照片还能辨认浅色柱础上的两根朱柱、三扇八角格心气窗和梁枋彩画的阶形边界。园路走向、踏步高度和石盆落点按原有院落拟合。影像支持路西侧的树冠范围，单株树根和这处门面的具体堂屋归属仍属推定。[北大文物档案](https://fdcb.pku.edu.cn/yyww/wwxx/d62e3420935d45dc98ed70558ee302f8.htm) · [国际合作部](https://www.oir.pku.edu.cn/gywm.htm) · [2026 年 7 月 8 日博士学位授予仪式](https://pkunews.pku.edu.cn/info/8081/2631611.htm)
+
 2023 年从南侧拍摄的钟亭照片可辨石台、卵石台壁、柱间坐栏、钟外的金属围栏、圆形瓦檐和宝顶。模型依照可见的开间布置坐栏，外圈铺地随土山坡面起伏。亭心依据照片相机位置推定，约有 10 米平面不确定度。2026 年 1 月的影像在此处受树冠遮挡。亭心和山顶高程仍用既有拟合值。[南侧照片与相机信息](https://commons.wikimedia.org/wiki/File:%E5%8C%97%E4%BA%AC%E5%A4%A7%E5%AD%B8%E9%90%98%E4%BA%AD.jpg) · [北大钟亭文物记录](https://fdcb.pku.edu.cn/yyww/wwxx/a2eee7429a1a414980df8cbd041a6196.htm)
 
 西北岸垂柳、东北岸银杏、湖心岛东侧红枫和石舫一带白蜡的形态来自当地观察和秋季影像。按可辨树冠选择代表树，树位和树种关系仍有推定。11 月新闻视频提供同季水面、秋叶和逆光下的轮廓。图集日期为发布日期，航拍原片的拍摄日未标明。[北大新闻网《未名湖六题》](https://news.pku.edu.cn/info/2991/270501.htm) · [校方 10 月图集](https://photo.pku.edu.cn/detail/277.html) · [11 月 6 日银杏视频](https://www.bjnews.com.cn/detail/1793952886129545.html) · [11 月 9 日塔影视频](https://www.bjnews.com.cn/detail/1794225439129814.html) · [11 月 15 日校方图文](https://www.bjnews.com.cn/detail/1794719271019784.html)

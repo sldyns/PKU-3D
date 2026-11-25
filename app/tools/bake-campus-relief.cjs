@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','teaching-courtyard','wusi-crowns','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','teaching-courtyard','wusi-crowns','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const groundContours=JSON.parse(flat);
 for(const [key,fit] of Object.entries(groundContours)){
@@ -259,10 +259,11 @@ function collectWalkways(key,geometry,rows){
  const gardenWall=key==='yannan319-mortar'||key==='yannan319-cap';
  const gardenSeat=key.startsWith('site-walk-yannan-seat-');
  const boatWall=key==='047-cap'||key==='047-rim';
+ const linhuStep=key===Y.LinhuCourt.stepKey,linhuBasin=key===Y.LinhuCourt.basinKey;
  const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall)return;
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
@@ -279,9 +280,10 @@ function collectWalkways(key,geometry,rows){
    if(!walkways.courts.has(id))walkways.courts.set(id,[]);
    target=walkways.courts.get(id);
   }
+  const basin=linhuBasin||linhuStep&&Y.LinhuCourt.local(rows[i+12],rows[i+14])[1]>9;
   const tiledObstacle=gardenWall||gardenSeat;
-  const floor=!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=boatWall||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const floor=!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=basin||boatWall||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   const localWalls=solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   const v=geometry().v,matrix=rows.subarray(i,i+16);

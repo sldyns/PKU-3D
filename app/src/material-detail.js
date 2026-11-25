@@ -67,7 +67,35 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   rough=mix(.78,.46,clamp(uWeather,0.,1.))+.12*seam;
   if(dist<70.)n=bump(n,-.0022*seam+.0007*fibre*fade);
  }
- if(mat==55.||mat==60.){
+ if(mat==55.&&vId==154.){
+  // Rounded, irregularly packed pebbles. Two nearest seed points give the
+  // metric bisector, even where three different stones meet in the mortar.
+  vec2 uv=mat2(.927,.375,-.375,.927)*vUV;
+  vec2 p=uv*vec2(20.,26.)+.35*vec2(sin(uv.y*6.+uv.x*1.6),sin(uv.x*5.-uv.y*1.8));
+  vec2 dx=dFdx(p),dy=dFdy(p);
+  float fw=max(length(dx),length(dy)),fade=1.-smoothstep(.34,.98,fw);
+  rough=.90;
+  if(fade>0.){
+   vec2 origin=floor(p),f=fract(p),nearVec=vec2(0.),nextVec=vec2(0.),stoneId=origin;
+   float first=8.,second=8.;
+   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 offset=vec2(i,j),cell=origin+offset;
+    vec2 toSeed=offset+.13+.74*vec2(hash(cell+13.7),hash(cell.yx+83.1))-f;
+    float dd=dot(toSeed,toSeed);
+    if(dd<first){second=first;nextVec=nearVec;first=dd;nearVec=toSeed;stoneId=cell;}
+    else if(dd<second){second=dd;nextVec=toSeed;}
+   }
+   float seam=(second-first)/max(.02,2.*length(nearVec-nextVec)),tone=hash(stoneId+54.8)-.5;
+   float rim=min(seam,.57+tone*.14-.80*sqrt(first));
+   float face=smoothstep(.016-.32*fw,.084+.32*fw,rim);
+   float grain=filteredNoise(vWorld.xz*73.)-.5;
+   base*=1.+fade*((face-.76)*.18+face*(.26*tone+.053*grain));
+   base.r+=fade*face*tone*.018;base.b-=fade*face*tone*.014;
+   rough+=fade*(.047-.075*face);
+   vec2 slope=.0023*nearVec*face*fade;
+   n=bumpWithDerivatives(n,dFdx(vWorld),dFdy(vWorld),vec2(dot(slope,dx),dot(slope,dy)));
+  }
+ }else if(mat==55.||mat==60.){
   // Paving uses metric UVs; the tower stone maps one UV row to each
   // photographed course, including the thin bonding rows.
   bool museumGrid=vId==57.,ashlar=mat==60.,hallPaving=vColor.a==12.;

@@ -1279,6 +1279,10 @@ void main(){
    vec3 straw=head?plume:(blade?vec3(.73,.44,.16):vec3(.75,.53,.25));
    base=mix(green,straw,dry)*(.92+.13*noise(vWorld.xz*1.7));
   }
+  if(mat==3.&&vId==154.){
+   float leafLight=.91+.12*filteredNoise(vWorld.xz*2.1);
+   base=vColor.rgb*leafLight*(uSeason>2.5?vec3(.88,.93,.82):vec3(1.));
+  }
   if(mat==3.&&vId==1342.){
    // Leaf-scale surface variation on the trimmed evergreen garden. This
    // remains visible between the individual modelled leaves and twigs.
@@ -2212,7 +2216,7 @@ class Engine{
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   const fit=Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
+   const fit=Y.LinhuCourt?.fit(key,b.data,b.geometry)||Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
    if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    const originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
@@ -3010,6 +3014,8 @@ fenceInstancePool239(pass,cached=null){
   const cached=this.visibleScene(vp,pass===1?0:pass);
   const waterMask=pass===3&&this.activeWaterMask,rect=waterMask?new Float64Array(4):null;
   let skippedDraws=0,skippedTriangles=0,splitDraws=0;
+  const groundProof=pass===3&&p===this.main&&this.qualityPreset==='high'&&!this.state.isolate&&!this.state.explode&&this.state.reflectionGround!==false&&Y.GroundReflection;
+  let groundWitness=null,groundDraws=0,groundTriangles=0;
   // stateUniforms binds its program; ceramic setup was the last binding above.
   const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=0,active=ceramic?this.ceramic:p;try{for(const item of cached.drawItems){
    const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
@@ -3032,6 +3038,17 @@ fenceInstancePool239(pass,cached=null){
       (combinedBuckets||record.count!==b.count)&&b.vertexCount>=2000&&record.count>=2&&record.count<=256&&b.vertexCount*record.count>=60000){
     const reduced=ReflectionCoverage.submittedRuns(waterMask,vp,item,this.instanceStreams.get(pass),rect);
     if(reduced){instanceRuns=reduced.kept;skippedTriangles+=reduced.removed*(item.roofIndices||b.vertexCount)/3;if(!instanceRuns.length){index++;skippedDraws++;continue;}}
+   }
+   if(groundWitness&&index<cached.drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&b.ceramicExtent&&b.vertexCount*record.count>=12000){
+    if(groundProof.hides(groundWitness,ReflectionCoverage.staticBounds(b))){
+     const n=instanceRuns?instanceRuns.reduce((s,r)=>s+r[1],0):record.count;
+     const vertices=ranges?ranges.reduce((s,r)=>s+r[1],0):b.vertexCount;
+     groundDraws++;groundTriangles+=n*vertices/3;index++;continue;
+    }
+    if(!instanceRuns&&record.count===1&&b.count===1&&b.vertexCount>=180000){
+     const visible=groundProof.visibleRanges(groundWitness,b,ranges);
+     if(visible){groundTriangles+=visible.removed/3;ranges=visible.kept;if(!ranges.length){groundDraws++;index++;continue;}}
+    }
    }
    if(index===cached.drawClearStart&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
    if(index++===cached.drawClearStart&&(pass===0||pass===3)){
@@ -3084,9 +3101,12 @@ fenceInstancePool239(pass,cached=null){
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
+   if(groundProof&&!groundWitness&&!instanceRuns&&!blending&&b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'){
+    groundWitness=groundProof.witness(item,this.instanceStreams.get(pass),ranges,eye,vp,this.waterLevel,this.reflectTarget);
+   }
   }if(cached.drawClearStart===cached.drawItems.length&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
   }finally{if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}
-  if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,occupied:waterMask?waterMask.occupied:null,total:ReflectionCoverage.columns*ReflectionCoverage.rows};
+  if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,groundDraws,groundTriangles,occupied:waterMask?waterMask.occupied:null,total:ReflectionCoverage.columns*ReflectionCoverage.rows};
   if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;Object.assign(this.stats,{drawnInstances:cached.submitted-skipped45Instances+(people?.instances||0),drawnTriangles:cached.triangles-skipped45Triangles+(people?.triangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0),people});}
  }
 

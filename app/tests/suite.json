@@ -3,6 +3,8 @@
     "canopy-survey.test.cjs",
     "site-fabric.test.cjs",
     "stone-boat.test.cjs",
+    "ground-reflection.test.cjs",
+    "linhu-court.test.cjs",
     "sackler-sundial.test.cjs",
     "central-landmarks.test.cjs",
     "roof-courses.test.cjs",

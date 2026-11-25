@@ -513,7 +513,13 @@ function warp(key,g){
   if(key.startsWith('yannan319-stone-'))dressWallStones(v);
   return {v,detailWidth:g.detailWidth||0};
  }
+ const linhu=key.startsWith('site-walk-linhu-');
  function write(p,t){
+  if(linhu){
+   const terrain=t.dx*p[0]+t.dz*p[2]+t.constant+(Y.Landscape42?.elevation(p[0],p[2])||0);
+   const y=Y.LinhuCourt.floorHeight(p[0],p[2],terrain,objectHeight(154,p[0],p[2]));
+   out.push(p[0],p[1]+y,p[2],0,1,0,p[6],p[7]);return;
+  }
   if(key==='site-walk-teaching-court'){
    const [u,v]=Y.TeachingCourtyard.local(p[0],p[2]);
    const d=Math.min(Math.hypot(Math.max(0,u-8.35,-u),v-27.6),Math.hypot(u-14.6,Math.max(0,11.82-v,v-17.32)));
@@ -532,7 +538,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(linhu||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }
@@ -588,7 +594,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel)$/.test(key);
  const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
  const planter=key.startsWith('centennial-planter-')||key.startsWith('centennial-pines-');
- const lawnTree=key.startsWith('teaching-court-tree-lawn-');
+ const lawnTree=key.startsWith('teaching-court-tree-lawn-'),gardenPlanting=key.startsWith('linhu-bamboo-')||key.startsWith('linhu-garden-');
  const coping=key==='site-wall-coping',beds=coping&&fenceRuns?copingBeds(fenceRuns):null;
  let altered=false;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
@@ -612,7 +618,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    }
   }
   // Each planter kit shares one origin, including its soil, seats, light and tree.
-  if(dy===undefined)dy=lawnTree?height(x,z)+.13:planter?height(x,z):objectHeight(id,x,z);
+  if(dy===undefined)dy=gardenPlanting?height(x,z)+.027:lawnTree?height(x,z)+.13:planter?height(x,z):objectHeight(id,x,z);
   data[i+13]+=dy;spatial[j+1]+=dy;
  }
  if(altered)spatial.set(Y.Visibility.prepare(data,geom));

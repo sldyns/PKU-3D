@@ -122,7 +122,7 @@ function bevelBox(r){
 function fitCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
  const indices=[];
- for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||rows[i+21]===islandBankTree.id)indices.push(i);
+ for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId)indices.push(i);
  if(!indices.length)return null;
  const out=rows.slice(),bounds=spatial.slice(),changed=new Float32Array(indices.length*28);
  for(const [n,i] of indices.entries()){
@@ -140,7 +140,10 @@ function fitCrowns(key,rows,spatial,geometry){
    }
    out[i+12]=x;out[i+13]=Y.Landscape42.elevation(x,z);out[i+14]=z;
   }
-  out[i+19]=7;
+  if(rows[i+21]===Y.LinhuCourt?.pineId){
+   const [x,z]=Y.LinhuCourt.pinePoint();out[i+12]=x;out[i+13]=Y.Landscape42.elevation(x,z);out[i+14]=z;
+  }
+  if(shape||rows[i+21]===islandBankTree.id)out[i+19]=7;
   changed.set(out.subarray(i,i+28),n*28);
  }
  const updated=Y.Visibility.prepare(changed,geometry);
@@ -1385,6 +1388,7 @@ function emit(engine,trees,fences,hallFrame){
  if(!data)return;
  emitShaoyuanApron(engine);
  Y.YannanRoadside?.emit(engine);
+ Y.LinhuCourt?.emit(engine);
  emitLakeHeritage(engine);
  if(Y.WeimingStoneFace){
   const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;
@@ -1446,6 +1450,7 @@ function treesWithForms(trees){
     t.id===Y.WusiCrowns.entrancePit.id?'宽梯旁的开口树池和涂白树干见于东入口行走影像。位置按台阶、井盖和方柱拟合，树种未确定。':'五四路西侧落叶树带参照卫星树高拟合，树种及单株边界未确定。';
    return {...t,point:Y.WusiCrowns.point(t),crownRadius:t.height*profile.radius,basis};
   }
+  if(t.id===Y.LinhuCourt?.pineId)t={...t,point:Y.LinhuCourt.pinePoint(),basis:'临湖轩实景的门前视线穿过竹径。乔木保留于院树冠西侧，单株树位与树种对应为拟合。'};
   if(!shape)return t;
   return {...t,crownRadius:(t.crownRadius??t.height*.5)*Math.max(shape[1],shape[2]),crownYaw:shape[0],crownScale:shape.slice(1),
    basis:'2019 年卫星树冠高度图支持该处冠幅方向；连续树带只拟合两侧可辨的一轴。'};

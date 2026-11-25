@@ -564,11 +564,12 @@ function syncLandmarkWalks(id){
  stone.setAttribute('aria-label',spring?'步行查看校友泉冬季砚池':id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
  $('walk-south').hidden=id!==195;
  const primary=$('walk-here');
- primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===838?'沿燕南路看园墙':id===1103?'到湖石前':id===1109?'到钟亭台边':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===154?'沿竹径走近':id===838?'沿燕南路看园墙':id===1103?'到湖石前':id===1109?'到钟亭台边':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
  primary.setAttribute('aria-label',id===195?'从新太阳北侧台阶下行':primary.textContent);
 }
 function landmarkApproach(id,stone=false,south=false){
  let p,q,pitch;
+ if(id===154&&Y.LinhuCourt)return Y.LinhuCourt.approach();
  if(id===143&&Y.StoneBoat)return Y.StoneBoat.approach();
  if(id===92&&Y.TeachingCourtyard)return Y.TeachingCourtyard.approach();
  if(id===195&&Y.StudentCenterSouth46&&Y.StudentCenter195SideStairs){
@@ -786,7 +787,7 @@ async function init(recover=false){finishPanelOffset();
    }else if(params.has('place')&&by.has(Number(params.get('place')))){
     const id=Number(params.get('place')),walk=params.get('walk');
     select(id,true);finishPanelOffset();
-    const visits={195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],92:['courtyard'],125:['porch'],838:['wall'],1103:['shore']};
+    const visits={195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1103:['shore']};
     if(id===Y.AlumniSpring?.feature.properties.pickId&&walk==='basin')visitLandmarkStone(id);
     else if(id===195&&walk==='lightwell')enterFirstPerson(null,Y.NewSunNorthCourt.wellApproach());
     else if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));
