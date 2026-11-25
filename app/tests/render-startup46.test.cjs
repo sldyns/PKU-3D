@@ -109,3 +109,26 @@ test('program readiness overlaps uploads but every completion order gates scene 
   jobs[last].resolve(expected);assert.equal(await ready,expected);assert.equal(settled,true);
  }
 });
+
+test('a context recovery applies the walking bookmark on the first published scene only',async()=>{
+ const app=fs.readFileSync(path.join(root,'src/app-v29.js'),'utf8');
+ const init=app.match(/async function init\(recover=false\)\{[\s\S]*?\n\}/)[0];
+ const visits=[],noop=()=>{},context=vm.createContext({
+  Y:{Engine:class{resize(){}compilePrograms(){}dispose(){}},Pedestrians46:{create:()=>({})}},
+  root:{dataset:{}},state:{},window:{},D:{features:[]},canvas:{},campus:undefined,
+  qualityPreset:'high',innerWidth:864,innerHeight:678,renderGeneration:0,frameRequest:0,
+  orbit:{},planView:{},developmentReferences:false,URLSearchParams,
+  location:{search:'?place=195&walk=inscription'},by:new Map([[195,{}]]),
+  select:id=>visits.push(id),landmarkApproach:(id,close)=>({id,close}),
+  enterFirstPerson:(_,p)=>visits.push(p.close?'inscription':'stairs'),
+  finishPanelOffset:noop,syncHighCPUControl:noop,fitRegion:noop,changeMode:noop,
+  loadRenderResources:async()=>({trees:[]}),cancelAnimationFrame:noop,requestAnimationFrame:noop,
+  tick:noop,$:()=>({}),console:{error:e=>{throw e}}
+ });
+ vm.runInContext(init,context);
+ await context.init(true);
+ assert.equal(context.root.dataset.ready,'true');
+ assert.deepEqual(visits,[195,'inscription']);
+ await context.init(true);
+ assert.deepEqual(visits,[195,'inscription']);
+});

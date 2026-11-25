@@ -2401,46 +2401,69 @@ fenceInstancePool239(pass,cached=null){
  async loadScan1119(){
  const spec=Y.SCAN1119_TEXTURE315,g=this.gl;
  if(!spec)throw Error('Original scan texture configuration is missing');
- // Decode all sources before creating any GL allocation. No partially loaded draw.
  const settled=await Promise.allSettled(spec.layers.map(row=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Original scan image cannot decode'));img.src=row.url;})));
  for(const item of settled)if(item.status==='rejected')throw item.reason;
  if(this.disposed)throw Error('Scan texture loading was interrupted');
  const images=settled.map(x=>x.value),W=spec.width,H=spec.height;
  images.forEach((img,i)=>{if(img.width!==spec.layers[i].width||img.height!==spec.layers[i].height||img.width>W||img.height>H)throw Error('Original scan dimensions changed');});
- const texture=g.createTexture();this.scan1119=texture;
- const source=g.createTexture(),read=g.createFramebuffer(),draw=g.createFramebuffer();
- const original=document.createElement('canvas');const pixels=original.getContext('2d');
+ const texture=g.createTexture(),source=g.createTexture(),read=g.createFramebuffer(),draw=g.createFramebuffer();
+ this.scan1119=texture;
  try{
- g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
- g.texImage3D(g.TEXTURE_2D_ARRAY,0,g.RGBA8,W,H,images.length,0,g.RGBA,g.UNSIGNED_BYTE,null);
- // A native upload per image and GPU blits reproduce nearest-edge padding.
- // Keep individual submissions within the original 2 MiB scheduling bound.
- for(let layer=0;layer<images.length;layer++){
-  if(this.disposed)throw Error('Scan texture loading was interrupted');
-  const img=images[layer],w=img.width,h=img.height;
-  const previousRead=g.getParameter(g.READ_FRAMEBUFFER_BINDING),previousDraw=g.getParameter(g.DRAW_FRAMEBUFFER_BINDING),previousTexture=g.getParameter(g.TEXTURE_BINDING_2D),scissor=g.isEnabled(g.SCISSOR_TEST);
+  if(!texture||!source||!read||!draw)throw Error('Scan texture allocation failed');
+  const canvas=document.createElement('canvas'),pixels=canvas.getContext('2d');
+  g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
+  g.texStorage3D(g.TEXTURE_2D_ARRAY,1+Math.floor(Math.log2(Math.max(W,H))),g.RGBA8,W,H,images.length);
+  const previousTexture=g.getParameter(g.TEXTURE_BINDING_2D),previousRead=g.getParameter(g.READ_FRAMEBUFFER_BINDING);
   try{
-   g.bindTexture(g.TEXTURE_2D,source);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
-   original.width=w;original.height=h;pixels.imageSmoothingEnabled=false;pixels.drawImage(img,0,0);
-   g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,original);
+   g.bindTexture(g.TEXTURE_2D,source);g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,W,H);
    g.bindFramebuffer(g.READ_FRAMEBUFFER,read);g.framebufferTexture2D(g.READ_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,source,0);
-   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,draw);g.framebufferTextureLayer(g.DRAW_FRAMEBUFFER,g.COLOR_ATTACHMENT0,texture,0,layer);
-   if(g.checkFramebufferStatus(g.READ_FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE||g.checkFramebufferStatus(g.DRAW_FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Scan texture framebuffer is incomplete');
-   if(scissor)g.disable(g.SCISSOR_TEST);
-   const copy=(x,y,dx,dy,dw,dh)=>g.blitFramebuffer(x,y,w,h,dx,dy,dw,dh,g.COLOR_BUFFER_BIT,g.NEAREST);
-   copy(0,0,0,0,w,h);
-   if(w<W)copy(w-1,0,w,0,W,h);
-   if(h<H)copy(0,h-1,0,h,w,H);
-   if(w<W&&h<H)copy(w-1,h-1,w,h,W,H);
-  }finally{
-   if(scissor)g.enable(g.SCISSOR_TEST);g.bindFramebuffer(g.READ_FRAMEBUFFER,previousRead);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,previousDraw);g.bindTexture(g.TEXTURE_2D,previousTexture);
+  }finally{g.bindFramebuffer(g.READ_FRAMEBUFFER,previousRead);g.bindTexture(g.TEXTURE_2D,previousTexture);}
+  for(const [layer,img] of images.entries()){
+   if(this.disposed)throw Error('Scan texture loading was interrupted');
+   const w=img.width,h=img.height;canvas.width=w;canvas.height=h;pixels.imageSmoothingEnabled=false;pixels.drawImage(img,0,0);
+   const prevTex=g.getParameter(g.TEXTURE_BINDING_2D),prevRead=g.getParameter(g.READ_FRAMEBUFFER_BINDING),prevDraw=g.getParameter(g.DRAW_FRAMEBUFFER_BINDING),scissor=g.isEnabled(g.SCISSOR_TEST);
+   try{
+    g.bindTexture(g.TEXTURE_2D,source);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
+    g.texSubImage2D(g.TEXTURE_2D,0,0,0,g.RGBA,g.UNSIGNED_BYTE,canvas);
+    g.bindFramebuffer(g.READ_FRAMEBUFFER,read);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,draw);
+    g.framebufferTextureLayer(g.DRAW_FRAMEBUFFER,g.COLOR_ATTACHMENT0,texture,0,layer);
+    if(scissor)g.disable(g.SCISSOR_TEST);
+    const copy=(x,y,dx,dy,dw,dh)=>g.blitFramebuffer(x,y,w,h,dx,dy,dw,dh,g.COLOR_BUFFER_BIT,g.NEAREST);
+    copy(0,0,0,0,w,h);
+    if(w<W)copy(w-1,0,w,0,W,h);
+    if(h<H)copy(0,h-1,0,h,w,H);
+    if(w<W&&h<H)copy(w-1,h-1,w,h,W,H);
+   }finally{
+    if(scissor)g.enable(g.SCISSOR_TEST);g.bindFramebuffer(g.READ_FRAMEBUFFER,prevRead);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,prevDraw);g.bindTexture(g.TEXTURE_2D,prevTex);
+   }
+   // Keep each source upload inside the existing 2 MiB scheduling bound.
+   await new Promise(resolve=>setTimeout(resolve,0));
   }
-  await new Promise(resolve=>setTimeout(resolve,0));
- }
- g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.generateMipmap(g.TEXTURE_2D_ARRAY);
- g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MAG_FILTER,g.LINEAR);
- g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
- const ext=g.getExtension('EXT_texture_filter_anisotropic');if(ext)g.texParameterf(g.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  if(this.disposed)throw Error('Scan texture loading was interrupted');
+  // All layers have the same immutable RGBA8 storage. A status query during
+  // each upload stalls the main thread behind unrelated scene work on Metal.
+  // Let the driver finish the copies while scene preparation can keep running.
+  const fence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);
+  if(fence){
+   try{
+    g.flush();
+    let status;
+    while((status=g.clientWaitSync(fence,0,0))===g.TIMEOUT_EXPIRED){
+     await new Promise(resolve=>setTimeout(resolve,0));
+     if(this.disposed||g.isContextLost())throw Error('Scan texture loading was interrupted');
+    }
+    if(status===g.WAIT_FAILED)throw Error('Scan texture readiness check failed');
+   }finally{g.deleteSync(fence);}
+  }
+  const beforeRead=g.getParameter(g.READ_FRAMEBUFFER_BINDING),beforeDraw=g.getParameter(g.DRAW_FRAMEBUFFER_BINDING);
+  try{
+   g.bindFramebuffer(g.READ_FRAMEBUFFER,read);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,draw);
+   if(g.checkFramebufferStatus(g.READ_FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE||g.checkFramebufferStatus(g.DRAW_FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Scan texture framebuffer is incomplete');
+  }finally{g.bindFramebuffer(g.READ_FRAMEBUFFER,beforeRead);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,beforeDraw);}
+  g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.generateMipmap(g.TEXTURE_2D_ARRAY);
+  g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MAG_FILTER,g.LINEAR);
+  g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+  const ext=g.getExtension('EXT_texture_filter_anisotropic');if(ext)g.texParameterf(g.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
  }catch(error){if(this.scan1119===texture){g.deleteTexture(texture);this.scan1119=null;}throw error;}finally{g.deleteTexture(source);g.deleteFramebuffer(read);g.deleteFramebuffer(draw);}
  }
 
