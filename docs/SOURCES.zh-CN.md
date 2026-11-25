@@ -97,6 +97,14 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 地球与空间科学学院于 2026 年 11 月 4 日在理科三号楼东门前广场举行大楼启用仪式。正面照片可见三开间浅石门廊、石材横带、圆形院徽和金色院名。按中间两柱的净宽拟合门楣、文字与徽章的比例。院名采用开源马善政字体近似，徽章内纹仍待核。广场红毯为当日活动布置。6 月和 8 月未铺红毯的入口照片可见浅石踏步和前场深灰铺装。铺装范围按照片、门廊和现有地图拟合。[北大新闻网现场照片](https://news.pku.edu.cn/info/7921/3325621.htm) · [马善政字体](https://github.com/google/fonts/tree/main/ofl/mashanzheng) · [6 月入口照片](https://sess.pku.edu.cn/info/1033/31531.htm) · [8 月入口照片](https://sess.pku.edu.cn/info/1033/32161.htm)
 
+## 未名湖西岸翻尾石鱼
+
+北大文物档案记载鱼身长 165 厘米、高 87 厘米，下部鱼肚宽 90 厘米，上部鱼嘴宽 42 厘米。鱼腹贴近底面、尾部内卷，鱼口向上。模型依照校方 2020 年公开的文物数字化侧视、俯视与斜视图调整鱼身截面、尾孔和鱼口，用馆藏照片估计临水位置。北京市文物局在 2024 年 11 月 26 日的复函中原则同意抢险加固方案，要求原位安装，桩基穿过淤泥。复函于 12 月 2 日公开。现状雕痕、水下基础和修缮进展仍待核实。[北大文物档案](https://zys.pku.edu.cn/wwbh/wwxx/6bazys332.htm) · [校方文物数字化记录](https://news.pku.edu.cn/info/7921/2928451.htm) · [市文物局修复批复](https://wwj.beijing.gov.cn/bjww/362679/362680/482911/543473285/index.html)
+
+2026 年 1 月 11 日的 WorldView-2 影像可辨石鱼西侧伸入浅水的岸头。该点的源影像采样间距为 0.30 米，标称水平精度为 8.47 米。模型沿现有湖岸线拟合土坡与石滩，以当地水面裁出干燥可走的部分。岸石、草簇的位置、底座埋深和常年水线为近似。[该位置的影像元数据](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r07/MapServer/4/query?f=json&where=1%3D1&outFields=SRC_DATE2%2CNICE_DESC%2CSRC_DESC%2CSAMP_RES%2CSRC_ACC&geometry=%7B%22spatialReference%22%3A+%7B%22wkid%22%3A+4326%7D%2C+%22x%22%3A+116.30234010003853%2C+%22y%22%3A+39.99322859999364%7D&returnGeometry=false&geometryType=esriGeometryPoint&spatialRel=esriSpatialRelIntersects)
+
+校方 2023 年更新文物数字博物馆时刊出了低空摄影测量的全校鸟瞰图，也再次刊出石鱼侧视模型。鸟瞰可用于辨认湖心岛、湖岸树冠带及周边屋顶的遮挡关系，原片采集日未注明。[燕园文物数字博物馆更新记录](https://news.pku.edu.cn/info/7921/2833511.htm)
+
 ## 西岸未名湖石
 
 2026 年 11 月 16 日步行记录的第 11 张照片从湖石正面拍到三字红色题刻、左侧小款、左肩斜折面和近岸垂柳。2024 年校友网照片从另一角度显示石脚、临水石岸和向右延伸的不规则铺地。模型按前一张照片描摹笔画和刻槽，以两张照片约束可见轮廓。小款文字待考。背面厚度、刻槽深度、临水石块和石板位置均为拟合。石前柳冠沿用近旁已有树位及树高估计。[11 月 16 日步行照片](https://www.meipian.cn/5r2oek9x) · [北大校友网湖石照片](https://www.pku.org.cn/info/1210/5013.htm) · [湖石地图点](https://www.openstreetmap.org/node/10060807295)

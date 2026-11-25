@@ -247,10 +247,24 @@ function isCourtSlab(rows,i){
  return top!==undefined&&Math.hypot(rows[i],rows[i+2])>4&&Math.hypot(rows[i+8],rows[i+10])>4&&
   Math.abs(rows[i+13]+rows[i+5]*.5-T.objectHeight(owner,rows[i+12],rows[i+14])-top)<.002;
 }
+// Shore dirt can extend beyond the mapped water polygon. Only its dry top
+// can support a walker there. Detached rocks and the fish plinth stay outside.
+function collectDryBank(triangle,level){
+ const dry=[];let a=triangle[triangle.length-1];
+ for(const b of triangle){
+  if((a[1]>level)!==(b[1]>level)){
+   const t=(level-a[1])/(b[1]-a[1]);dry.push(a.map((n,k)=>n+t*(b[k]-n)));
+  }
+  if(b[1]>level)dry.push(b);
+  a=b;
+ }
+ for(let i=2;i<dry.length;i++)walkways.crossings.push(...[dry[0],dry[i-1],dry[i]].map(v=>walkVertex(walkways,v)));
+}
 function collectWalkways(key,geometry,rows){
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
- const paving=key.startsWith('heritage31-stone-paving307-')||/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-');
+ const dryBank=key==='west-fish-bank-earth'||key==='site-verge-west-fish-soil';
+ const paving=key.startsWith('heritage31-stone-paving307-')||/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-')||/^(?:west-fish-bank-(?:earth|ledges|cobbles)|site-verge-west-fish-(?:soil|stones))$/.test(key);
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  const field=/^sport-(?:49|50|177|198|248|287|288|289|488|759|768)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
@@ -287,6 +301,8 @@ function collectWalkways(key,geometry,rows){
   const solid=basin||boatWall||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   const localWalls=solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
+  // Fixed model water plane at 0.50 m plus a dry margin of 3.5 cm.
+  const bankLevel=dryBank ? .535+T.objectHeight(252,rows[i+12],rows[i+14]) : 0;
   const v=geometry().v,matrix=rows.subarray(i,i+16);
   for(let k=0;k<v.length;k+=24){
    // Ordinary ribbons elsewhere share the planar campus TIN. At these two
@@ -301,7 +317,10 @@ function collectWalkways(key,geometry,rows){
    if(kind&&p.every(pt=>pt[1]>maxY))continue;
    // Only the upper mortar bed bridges the narrow deck joints.
    if(key==='047-joints'&&(v[k+1]<1.28||normal[1]<.95*Math.hypot(...normal)))continue;
-   if(floor&&(kind==='sheet'||kind==='water'?Math.abs(normal[1]):normal[1])>.25*Math.hypot(...normal))target.push(...p.map(pt=>walkVertex(walkways,pt)));
+   if(floor&&(kind==='sheet'||kind==='water'?Math.abs(normal[1]):normal[1])>.25*Math.hypot(...normal)){
+    if(dryBank)collectDryBank(p,bankLevel);
+    else target.push(...p.map(pt=>walkVertex(walkways,pt)));
+   }
    if(solid){
     const walls=localWalls||obstacleRegion(owner,p[0][0],p[0][2]);
     walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));

@@ -253,6 +253,7 @@ node_modules/
 !/app/tests/campus-relief.test.cjs
 !/app/tests/roof-courses.test.cjs
 !/app/tests/stone-boat.test.cjs
+!/app/tests/west-lake-fish.test.cjs
 !/app/tests/teaching-courtyard.test.cjs
 !/app/tools/bake-canopy-coverage.py
 !/app/assets/appearance/canopy-coverage.png

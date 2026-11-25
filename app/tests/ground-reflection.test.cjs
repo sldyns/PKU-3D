@@ -42,3 +42,18 @@ test('partial roof draws preserve original order and only omit the covered porti
  const broken={count:1,vertexCount:b.vertexCount,worldRanges:worldRanges.map(r=>r.slice())};
  broken.worldRanges[2][0]+=3;assert.equal(proof.visibleRanges(witness,broken,input),null);
 });
+
+test('instance occlusion intersects submitted runs and keeps partial or unproven coverage',()=>{
+ const witness=setup().view(),outside=[350,18,0,1,1,1];
+ const blocks=Array.from({length:6},(_,i)=>({first:i*8,count:8,bounds:i===1||i===3?roof:outside}));
+ const runs=[[5,12],[23,14],[45,3]],copy=JSON.stringify(runs);
+ const result=proof.visibleInstances(witness,blocks,48,runs,3000);
+ assert.deepEqual(Array.from(result.kept,r=>Array.from(r)),[[5,3],[16,1],[23,1],[32,5],[45,3]]);
+ assert.equal(result.removed,16);assert.equal(JSON.stringify(runs),copy);
+ assert.equal(proof.visibleInstances(witness,blocks.slice(1),48,runs,3000),null);
+ assert.equal(proof.visibleInstances(witness,blocks,49,runs,3000),null);
+ assert.equal(proof.visibleInstances(witness,blocks,48,runs,30),null);
+ assert.equal(proof.visibleInstances(null,blocks,48,runs,3000),null);
+ const hidden=proof.visibleInstances(witness,blocks.map(b=>({...b,bounds:roof})),48,null,3000);
+ assert.equal(hidden.removed,48);assert.equal(hidden.kept.length,0);
+});

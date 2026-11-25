@@ -1249,16 +1249,25 @@ void main(){
   base*=1.-(1.-joint)*.34*fade;rough=.93;if(dist<65.)n=bump(n,joint*.0015*fade);
  }
  if(mat==23.){base*=.92+.08*noise(vWorld.xz*4.);rough=.94;if(uSeason>2.5)base=mix(base,vec3(.84,.87,.84),smoothstep(.4,.95,gn.y)*.50);}
- if(mat==22.){base*=.89+.12*filteredNoise(st*31.);rough=.94;}
+ if(mat==22.){base*=.89+.12*filteredNoise(st*31.);rough=.94;
+  if(vId==1102.){
+   float damp=1.-smoothstep(.014,.19,vUV.y+.022*filteredNoise(st*5.));
+   base*=mix(vec3(1.),vec3(.64,.68,.64),damp);rough=mix(rough,.72,damp);
+  }else if(vId==252.&&vUV.y< -20.){
+   vec2 rock=vWorld.xz+vec2(.31,-.49)*vWorld.y;
+   float mineral=filteredNoise(rock*3.8),wet=1.-smoothstep(.025,.24,vWorld.y-uWaterLevel+.055*(mineral-.5));
+   base*=(.76+.31*mineral+.08*filteredNoise(rock*37.))*mix(vec3(1.),vec3(.53,.60,.57),wet);
+   rough=mix(.91,.62,wet);
+  }}
  if(mat==34.){vec2 q=st/1.15,cell=floor(q);float first=100.,second=100.,tone=.5;for(int ix=-1;ix<=1;ix++){for(int iz=-1;iz<=1;iz++){vec2 c=cell+vec2(float(ix),float(iz)),site=c+vec2(.20)+.60*vec2(hash(c),hash(c+vec2(17.7)));float dd=length(q-site);if(dd<first){second=first;first=dd;tone=hash(c+vec2(9.1));}else second=min(second,dd);}}float aa=max(.008,length(fwidth(q))),edge=smoothstep(.025-aa,.025+aa,second-first);base*=mix(.69,.94+tone*.09,edge);rough=.96;}
  if(mat==21.){float footprint=max(length(dFdx(st)),length(dFdy(st)));float fine=1.-smoothstep(.006,.035,footprint);float grain=mix(.5,filteredNoise(st*55.),fine),big=mix(.5,noise(st*1.7),1.-smoothstep(.25,.8,footprint));base*=.88+.12*grain+.05*big;rough=.98;vec3 roofDx=dFdx(vWorld),roofDy=dFdy(vWorld);float roofHeight=grain*.0012;vec2 roofGradient=vec2(dFdx(roofHeight),dFdy(roofHeight));if(dist<65.&&fine>.01)n=bumpWithDerivatives(n,roofDx,roofDy,roofGradient);}
  // The mapped ground keeps its existing texture, relief and two noise scales.
  // Softer, differently oriented colour variation avoids large square patches.
  if(mat==40.)base*=vec3(.94,.94,.925);
  if(mat==0.){
-  // A feathered woodland floor under the mapped island path verge. Use the
+  // Feather the island path verge and the west bank into mapped grass. Use the
   // original grass colour at its outside edge and the same seasonal lighting.
-  if(vId==849.&&vUV.y< -14.){
+  if((vId==849.||vId==252.)&&vUV.y< -14.){
    float fleck=filteredNoise(vWorld.xz*3.3),mottle=noise(vWorld.xz*.63);
    float cover=smoothstep(.05,.95,vUV.x+(mottle-.5)*.38);
    vec3 soil=mix(vec3(.37,.33,.23),vec3(.53,.47,.32),.56*fleck+.44*mottle);
@@ -2217,7 +2226,7 @@ class Engine{
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   const fit=Y.LinhuCourt?.fit(key,b.data,b.geometry)||Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
+   const fit=Y.WestLakeFish?.fit(key,b.data,b.geometry)||Y.LinhuCourt?.fit(key,b.data,b.geometry)||Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
    if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    const originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
@@ -3040,13 +3049,22 @@ fenceInstancePool239(pass,cached=null){
     const reduced=ReflectionCoverage.submittedRuns(waterMask,vp,item,this.instanceStreams.get(pass),rect);
     if(reduced){instanceRuns=reduced.kept;skippedTriangles+=reduced.removed*(item.roofIndices||b.vertexCount)/3;if(!instanceRuns.length){index++;skippedDraws++;continue;}}
    }
-   if(groundWitness&&index<cached.drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&b.ceramicExtent&&b.vertexCount*record.count>=12000){
+   if(groundWitness&&index<cached.drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&
+      (b.ceramicExtent||b.primaryOpaque&&!b.animated&&b.resource.waterLocalBox)&&b.vertexCount*record.count>=12000){
     if(groundProof.hides(groundWitness,ReflectionCoverage.staticBounds(b))){
      const n=instanceRuns?instanceRuns.reduce((s,r)=>s+r[1],0):record.count;
      const vertices=ranges?ranges.reduce((s,r)=>s+r[1],0):b.vertexCount;
      groundDraws++;groundTriangles+=n*vertices/3;index++;continue;
     }
-    if(!instanceRuns&&record.count===1&&b.count===1&&b.vertexCount>=180000){
+    if(b.ceramicExtent&&record.count===b.count&&record.count<=512&&b.waterDrawBlocks&&(!ranges||item.roofIndices)&&
+       b.vertexCount*record.count>=90000){
+     const reduced=groundProof.visibleInstances(groundWitness,b.waterDrawBlocks,record.count,instanceRuns,item.roofIndices||b.vertexCount);
+     if(reduced){
+      instanceRuns=reduced.kept;groundTriangles+=reduced.removed*(item.roofIndices||b.vertexCount)/3;
+      if(!instanceRuns.length){groundDraws++;index++;continue;}
+     }
+    }
+    if(b.ceramicExtent&&!instanceRuns&&record.count===1&&b.count===1&&b.vertexCount>=180000){
      const visible=groundProof.visibleRanges(groundWitness,b,ranges);
      if(visible){groundTriangles+=visible.removed/3;ranges=visible.kept;if(!ranges.length){groundDraws++;index++;continue;}}
     }

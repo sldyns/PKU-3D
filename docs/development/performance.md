@@ -143,6 +143,7 @@ The table above belongs to the retained 1.4.0 source/build comparison. It remain
 - Decoder messages carry only the record counts, byte offsets, lengths and detail widths consumed by the worker. The complete manifest remains on the main thread; decoded scene bytes and visibility metadata remain unchanged.
 - Deferred builder data, shared geometry pages and conservative visibility handling retain ordinary fallback paths. Context recovery, lazy photos and local-file/offline behavior remain supported.
 - Reflection scissoring and conservative reflection culling retain full-resolution targets and fall back where bounds cannot prove a safe restriction.
+- After the continuous terrain has written depth in a High reflection pass, its verified coverage can also hide rigid opaque meshes and contiguous groups of roof-tile instances. The test intersects the instance spans surviving the water mask, preserves draw order and retains spans where the ground has holes or depth separation is uncertain.
 
 ## User-selectable quality
 

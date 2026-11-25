@@ -112,5 +112,28 @@ function visibleRanges(p,b,spans){
  if(removed<9216||kept.length>input.length+4||covered!==input.reduce((sum,r)=>sum+r[1],0))return null;
  return {kept,removed};
 }
-Y.GroundReflection={witness,hides,visibleRanges};
+// The reflection mask may already have removed instance spans. Compare only
+// the runs that survived it, retaining their original draw and instance order.
+function visibleInstances(proof,blocks,count,prior,vertices){
+ if(!proof||!blocks?.length)return null;
+ const input=prior||[[0,count]],kept=[];
+ let cursor=0,position=0,covered=0,removed=0;
+ for(const part of blocks){
+  if(part.first!==position||!Number.isInteger(part.count)||part.count<1)return null;
+  position+=part.count;
+  while(cursor<input.length&&input[cursor][0]+input[cursor][1]<=part.first)cursor++;
+  if(cursor===input.length||input[cursor][0]>=position)continue;
+  const hidden=hides(proof,part.bounds);
+  for(let i=cursor;i<input.length&&input[i][0]<position;i++){
+   const start=Math.max(input[i][0],part.first),length=Math.min(input[i][0]+input[i][1],position)-start;
+   if(length<=0)continue;covered+=length;
+   if(hidden){removed+=length;continue;}
+   const last=kept[kept.length-1];
+   if(last&&last[0]+last[1]===start)last[1]+=length;else kept.push([start,length]);
+  }
+ }
+ if(position!==count||covered!==input.reduce((n,r)=>n+r[1],0)||removed*vertices<12000||kept.length>input.length+2)return null;
+ return {kept,removed};
+}
+Y.GroundReflection={witness,hides,visibleRanges,visibleInstances};
 })(YY);

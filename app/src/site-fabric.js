@@ -1440,6 +1440,7 @@ function emit(engine,trees,fences,hallFrame){
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
  }
  emitNorthBankReeds(engine);
+ Y.WestLakeFish?.emit(engine);
  Y.SacklerSundial?.emit(engine);
 }
 function treesWithForms(trees){
