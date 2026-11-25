@@ -907,7 +907,7 @@ function emitHall(engine,root){
  // Retain the mapped diagonal curb and the stone margin outside the seated
  // planter corners. Tree cover obscures the western edge in the January image.
  const boundary=[[-49.0,43.7],[-34.3,30.1],[34.3,30.1],[51.3,49.4],[16.3,94.7],[7.0,101],[-5.8,101],[-16.7,95.2],[-48.5,53.7]];
- function surface(poly,tone){
+ function surface(poly,tone,chart){
   for(let i=0;i<boundary.length&&poly.length;i++){
    const a=boundary[i],b=boundary[(i+1)%boundary.length],side=q=>(b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]);
    const next=[];
@@ -920,15 +920,34 @@ function emitHall(engine,root){
   }
   const g=surfaces[tone],p=poly.map(([x,z])=>{const [u,v]=at(x,z);return [u,.205,v];});
   for(let i=1;i+1<p.length;i++){
-   const a=p[0],b=p[i],c=p[i+1],tc=[poly[0],poly[i],poly[i+1]].map(([x,z])=>[x*.71,z*.69]);
+   const a=p[0],b=p[i],c=p[i+1],tc=[poly[0],poly[i],poly[i+1]].map(([x,z])=>chart?chart(x,z):[x*.71,z*.69]);
    const ny=M.cross(M.sub(b,a),M.sub(c,a))[1];if(Math.abs(ny)<1e-9)continue;
    if(ny<0)g.tri(a,c,b,[tc[0],tc[2],tc[1]]);else g.tri(a,b,c,tc);
   }
  }
- const panel=(x0,z0,x1,z1,t)=>surface([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],t);
  const [cx,cz]=Y.AlumniSpring.local,half=10.25,end=cz-half;
  const xGrid=[-40.9,-34.2,-27.5,-20.8,-14.1,-5.6,5.6,14.1,20.8,27.5,34.2,40.9],
   zGrid=[40.35,47.0,53.65,60.3,66.95,73.6,94.65],rows=[38.1,44.7,51.4,58.1,64.7,71.4];
+ const acrossBand=z=>zGrid.some(v=>Math.abs(z-v)>.38&&Math.abs(z-v)<.62);
+ // The UV along a polished ribbon follows the long stones as the ribbon
+ // turns. Its neighbours retain the north-facing courses of the flamed field.
+ function ribbonChart(dx,dz){
+  const length=Math.hypot(dx,dz),u=dx/length,v=dz/length;
+  return (x,z)=>[x*.71*u+z*.69*v,-x*.71*v+z*.69*u];
+ }
+ const eastCourse=ribbonChart(1,0),northCourse=ribbonChart(0,1);
+ function panel(x0,z0,x1,z1,t){
+  const z=(z0+z1)/2;
+  let chart;
+  if(t===1)chart=acrossBand(z)?eastCourse:northCourse;
+  if(t===3){
+   const right=x0>0,row=rows.findIndex(v=>Math.abs(z-v)<1.25);
+   const left=(right?2.65:-2.65)-1.24,front=rows[row]-1.25;
+   const field=(rows.length-1-row)*2+Number(right);
+   chart=(x,z)=>[2*field+(x-left)/2.48,(z-front)/2.5];
+  }
+  surface([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],t,chart);
+ }
  const cuts=(min,max,values)=>[...new Set([min,max,...values.filter(v=>v>min&&v<max)])].sort((a,b)=>a-b);
  const xs=cuts(-52,52,[...xGrid.flatMap(v=>[v-.68,v-.42,v+.42,v+.68]),
   ...[-2.65,2.65].flatMap(v=>[v-1.24,v+1.24]),cx-half,cx+half]);
@@ -937,7 +956,7 @@ function emitHall(engine,root){
  function tone(x,z){
   if(Math.abs(x-cx)<half&&Math.abs(z-cz)<half)return -1;
   if(xGrid.some(v=>Math.abs(x-v)>.42&&Math.abs(x-v)<.68)||
-     zGrid.some(v=>Math.abs(z-v)>.38&&Math.abs(z-v)<.62))return 1;
+     acrossBand(z))return 1;
   if(Math.abs(x)<5.18&&z<end){
    if(Math.abs(Math.abs(x)-2.65)<1.24&&rows.some(v=>Math.abs(z-v)<1.25))return 3;
    return 2;
@@ -957,11 +976,15 @@ function emitHall(engine,root){
   .map(([x,z])=>[cx+x,cz+z]);
  let prev=ring(half,0);
  for(const [h,cut,tone] of [[half,3.65,0],[half-.42,3.41,1],[7.38,2.62,0],[7.07,2.46,1]]){
-  const next=ring(h,cut);for(let i=0;i<8;i++)surface([prev[i],prev[(i+1)%8],next[(i+1)%8],next[i]],tone);
+  const next=ring(h,cut);
+  for(let i=0;i<8;i++){
+   const j=(i+1)%8,a=next[i],b=next[j];
+   surface([prev[i],prev[j],b,a],tone,tone===1?ribbonChart((b[0]-a[0])*.71,(b[1]-a[1])*.69):null);
+  }
   prev=next;
  }
  surface(prev,0);
- for(const [i,c] of ['#cfbfb1','#747071','#b7aaa0','#d9c9b9'].entries())add('site-walk-hall-stone-'+i,surfaces[i],M.identity(),c,55);
+ for(const [i,c] of ['#c8beb1','#696768','#b7aaa0','#c1b2a4'].entries())add('site-walk-hall-stone-'+i,surfaces[i],M.identity(),c,i===1||i===3?24:55);
  emitSpring(engine,r);emitHallPlantings(engine,at,r);
 }
 function fitHall(key,source,geometry){

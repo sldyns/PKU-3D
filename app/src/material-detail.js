@@ -58,8 +58,10 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
  if(mat==55.||mat==60.){
   // Paving uses metric UVs; the tower stone maps one UV row to each
   // photographed course, including the thin bonding rows.
-  bool museumGrid=vId==57.,ashlar=mat==60.;
-  vec2 b=vUV/(museumGrid?vec2(.18):vec2(.60,.30)),fw=max(fwidth(b),vec2(.0001));
+  bool museumGrid=vId==57.,ashlar=mat==60.,hallPaving=vColor.a==12.;
+  vec2 tileSize=hallPaving?vec2(.36,.187):(museumGrid?vec2(.18):vec2(.60,.30));
+  vec2 chart=hallPaving?vUV.yx:vUV;
+  vec2 b=chart/tileSize,fw=max(fwidth(b),vec2(.0001));
   if(!museumGrid)b.x+=mod(floor(b.y),2.)*.5;
   vec2 edge=min(fract(b),1.-fract(b));
   vec2 inner=ashlar?vec2(.018,.029):vec2(.003,.007);
@@ -69,10 +71,15 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   base*=1.-(ashlar?.29:.24)*joint+.052*(hash(floor(b))-.5)*fade;
   if(ashlar)base*=1.+.065*(filteredNoise(st*16.)-.5)*fade;
   rough=.88+.09*joint;
+  if(hallPaving){
+   vec2 gritUV=st*.86;
+   float grit=textureGrad(uSurfaceRelief,gritUV,dFdx(gritUV),dFdy(gritUV)).r-.5;
+   base*=1.+(.12*grit+.10*(hash(floor(b))-.5))*fade;
+   rough=.93+(.07*grit+.04*joint)*fade;
+  }
   // Differentiate the filtered joint profile analytically. Taking dFdx of
   // joint would differentiate fwidth a second time at grazing step edges.
-  vec2 tileSize=museumGrid?vec2(.18):vec2(.60,.30);
-  vec2 uvDx=dFdx(vUV)/tileSize,uvDy=dFdy(vUV)/tileSize;
+  vec2 uvDx=dFdx(chart)/tileSize,uvDy=dFdy(chart)/tileSize;
   vec3 pDx=dFdx(vWorld),pDy=dFdy(vWorld);
   if(dist<60.){
    vec2 span=outer-inner+fw,t=clamp((edge-inner+.5*fw)/span,0.,1.);
@@ -159,6 +166,44 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    }
    rough=.91+.07*grain*nearDetail;
    h=grain*.0024;
+   if(vColor.a==10.){
+    // Only cross joints interrupt the two parallel polished ribbons.
+    float run=vUV.x/1.42,fw=max(fwidth(run),.0001),edge=abs(fract(run+.5)-.5);
+    float joint=(1.-smoothstep(.0011-fw*.5,.0035+fw*.5,edge))*(1.-smoothstep(.16,.70,fw));
+    base*=1.-.24*joint;
+    rough=mix(.39+.09*grain*nearDetail,.83,joint);
+    h=grain*.00055;
+   }else if(vColor.a==11.){
+    // Broad stone divisions in the three pairs nearest the fountain are
+    // discernible in the registered winter photograph. Finer marks are unresolved.
+    float plate=floor((vUV.x+.25)*.5);
+    vec2 uv=vec2(vUV.x-2.*plate,vUV.y),fw=max(fwidth(vUV),vec2(.0001));
+    vec2 edge=min(uv,1.-uv);
+    vec2 face=smoothstep(vec2(.045)-fw*.5,vec2(.065)+fw*.5,edge);
+    float x=uv.x,y=uv.y,ash=0.,red=0.,pale=0.;
+    if(plate<6.){
+     // The photo reads from the facade towards the fountain in this chart.
+     float slant=x+(y-.5)*(plate==2.?-.10:.18),w=max(fw.x+.18*fw.y,.002);
+     if(plate==0.){
+      ash=1.;red=smoothstep(.49-w,.49+w,x)*(1.-smoothstep(.53-fw.y,.53+fw.y,y));
+      pale=1.-smoothstep(.015-w,.032+w,min(abs(x-.51),abs(y-.53)));
+     }else if(plate==1.){
+      ash=1.;pale=max(1.-smoothstep(.036-w,.064+w,abs(slant-.25)),
+                      (1.-smoothstep(.030-fw.y,.055+fw.y,abs(y-.49)))*smoothstep(.46-w,.46+w,x));
+     }else if(plate==2.){
+      red=1.;pale=1.-smoothstep(.035-w,.063+w,abs(slant-.48));
+     }else if(plate==4.){
+      ash=1.;pale=max(1.-smoothstep(.031-w,.06+w,abs(slant-.30)),1.-smoothstep(.023-w,.05+w,abs(x-.60)));
+     }else{
+      red=1.-smoothstep(.55-w,.55+w,slant);ash=smoothstep(.56-w,.56+w,slant);
+      pale=1.-smoothstep(.024-w,.052+w,abs(slant-(plate==3.?.75:.83)));
+     }
+    }
+    vec3 stone=base*mix(vec3(1.),vec3(.83,.85,.88),ash);
+    stone=mix(stone,base*vec3(.96,.75,.71),red);
+    base=mix(base,mix(stone,base*1.075,pale),face.x*face.y);
+    rough=.62+.09*grain*nearDetail;h=grain*.0011;
+   }
   }else{
    float clay=field.r-.5;
    base*=.91+.115*clay*nearDetail;

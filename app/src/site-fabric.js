@@ -53,6 +53,9 @@ function paint(key,rows){
  for(let i=0;i<rows.length;i+=28){
   if(wallFinish)rows[i+19]=wallFinish;
   if((key==='studentcenter195-side-stairs-north-box'||key==='new-sun-court-north-risers')&&rows[i+20]===24)rows[i+19]=9;
+  if(key==='site-walk-hall-stone-1')rows[i+19]=10;
+  if(key==='site-walk-hall-stone-3')rows[i+19]=11;
+  if(key==='site-walk-hall-stone-0'||key==='site-walk-hall-stone-2')rows[i+19]=12;
   if(key==='new-sun-tablet-wing-glass'&&rows[i+20]===5)rows[i+19]=6;
   if(key==='new-sun-tablet-wing-brick'&&rows[i+20]===31)rows[i+19]=8;
   if(key==='new-sun-tablet-wing-sill'&&rows[i+20]===62)rows[i+19]=7;

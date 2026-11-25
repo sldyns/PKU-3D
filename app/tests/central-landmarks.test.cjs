@@ -101,6 +101,32 @@ test('both angled galleries meet the mapped front and their stone pavement faces
   const {g}=rows.get(key)[0];for(let i=0;i<g.v.length;i+=8)assert.ok(g.v[i+4]>.999);
  }
 });
+test('polished plaza courses turn with the inkstone and each inset has one continuous face',()=>{
+ const finishes=[12,10,12,11],directions=new Set(),insets=new Set();
+ Y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ for(let i=0;i<4;i++){
+  const key='site-walk-hall-stone-'+i,[{g,meta}]=rows.get(key);
+  const instance=new Float32Array(28);instance.set(meta,20);Y.SiteFabric.paint(key,instance);
+  assert.equal(instance[19],finishes[i]);assert.equal(meta[0],i===1||i===3?24:55);
+  const v=g.v;
+  for(let k=0;k<v.length;k+=24){
+   if(i===1){
+    for(const [a,b] of [[k,k+8],[k+8,k+16],[k+16,k]]){
+     const dx=v[b]-v[a],dz=v[b+2]-v[a+2],du=v[b+6]-v[a+6],dv=v[b+7]-v[a+7];
+     assert.ok(Math.abs(Math.hypot(dx,dz)-Math.hypot(du,dv))<.06);
+     if(Math.abs(dv)<1e-5&&Math.abs(du)>.2)directions.add(Math.round(Math.atan2(dz,dx)*4/Math.PI+8)%4);
+    }
+   }else if(i===3){
+    const plate=Math.floor((v[k+6]+.25)/2);insets.add(plate);
+    for(const n of [k,k+8,k+16]){
+     assert.ok(v[n+6]-2*plate>=-1e-5&&v[n+6]-2*plate<=1.00001);
+     assert.ok(v[n+7]>=-1e-5&&v[n+7]<=1.00001);
+    }
+   }
+  }
+ }
+ assert.equal(directions.size,4);assert.deepEqual([...insets].sort((a,b)=>a-b),Array.from({length:12},(_,i)=>i));
+});
 test('the Alumni Spring has a mapped site, a square wet surface and an open, circular dry dish',()=>{
  const site=Y.AlumniSpring,f=site.feature,ring=f.geometry.coordinates[0];
  assert.equal(f.properties.id,'way/1157945333');
