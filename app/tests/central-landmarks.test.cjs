@@ -127,7 +127,7 @@ test('polished plaza courses turn with the inkstone and each inset has one conti
  }
  assert.equal(directions.size,4);assert.deepEqual([...insets].sort((a,b)=>a-b),Array.from({length:12},(_,i)=>i));
 });
-test('the Alumni Spring has a mapped site, a square wet surface and an open, circular dry dish',()=>{
+test('the Alumni Spring has a square wet surface and an open oval basin with a low round outlet',()=>{
  const site=Y.AlumniSpring,f=site.feature,ring=f.geometry.coordinates[0];
  assert.equal(f.properties.id,'way/1157945333');
  assert.equal(ring.length,9);assert.deepEqual(ring[0],ring.at(-1));
@@ -137,12 +137,20 @@ test('the Alumni Spring has a mapped site, a square wet surface and an open, cir
  const c=f.properties.centre,old=Mpoint(0,45);assert.ok(Math.hypot(c[0]-old[0],c[1]-old[1])>25);
  function Mpoint(x,z){const p=Y.M.apply(root,[x,0,z,1]);return [p[0],p[2]];}
  assert.ok(Math.hypot(c[0]-m[12],c[1]-m[14])<.001);
- let rim=-Infinity,foot=Infinity;
+ let rim=-Infinity,foot=Infinity,halfWidth=0,halfDepth=0;
  for(let i=0;i<dish.v.length;i+=8){
   const [x,y,z]=dish.v.slice(i,i+3);rim=Math.max(rim,y);foot=Math.min(foot,y);
+  halfWidth=Math.max(halfWidth,Math.abs(x));halfDepth=Math.max(halfDepth,Math.abs(z));
   assert.ok(Math.hypot(x,z)<=site.radius+.031);
  }
  assert.ok(rim-foot>.32);assert.ok(water.v[1]>rim&&water.v[1]-rim<.005);
+ assert.ok(halfWidth>1.78&&halfWidth<1.82&&halfDepth>1.42&&halfDepth<1.47);
+ const outlet=rows.get('alumni-spring-nozzle')[0].g.v,extent=[0,0];let outletTop=0;
+ for(let i=0;i<outlet.length;i+=8){
+  extent[0]=Math.max(extent[0],Math.abs(outlet[i]));extent[1]=Math.max(extent[1],Math.abs(outlet[i+2]));
+  outletTop=Math.max(outletTop,outlet[i+1]);
+ }
+ assert.equal(extent[0],extent[1]);assert.ok(outletTop>foot&&outletTop-foot<.015);
  for(const k of ['skirt','lip','dish','nozzle'])assert.equal(rows.get('alumni-spring-'+k)[0].meta[1],f.properties.pickId);
  assert.equal(rows.has('centennial-plaza-light'),false);assert.equal(rows.get('centennial-planter-lamp-metal').length,2);
  assert.equal(rows.get('centennial-planter-back').length,8);

@@ -1110,7 +1110,7 @@ vec2 campusShelterAt(vec3 p,vec3 normal){
  float cover=smoothstep(1.25,4.,field.b*96.-p.y);
  return vec2(openSky,1.-cover);
 }
-uniform vec3 uZenith;uniform float uSkyCover;uniform highp sampler2D uSurfaceRelief;uniform highp sampler2D uCentennialCarving;uniform mat4 uReflectionVP;
+uniform vec3 uZenith;uniform float uSkyCover;uniform highp sampler2D uSurfaceRelief;uniform highp sampler2D uCentennialCarving;uniform highp sampler2D uSpringStone;uniform mat4 uReflectionVP;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // Equal-frequency foliage grain without four per-fragment sine evaluations.
@@ -2002,7 +2002,7 @@ class Engine{
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}for(const page of this.geometryPages||[])if(!deleted208.has(page.buffer))g.deleteBuffer(page.buffer);
   this.geometryPages?.clear();this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
-  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
+  for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving','springStone'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
@@ -2494,7 +2494,7 @@ fenceInstancePool239(pass,cached=null){
    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(neutral));
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,key==='campusShelter'||key==='centennialCarving'?g.CLAMP_TO_EDGE:g.REPEAT);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,key==='campusShelter'||key==='centennialCarving'||key==='springStone'?g.CLAMP_TO_EDGE:g.REPEAT);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,repeatT?g.REPEAT:g.CLAMP_TO_EDGE);
    const url='assets/appearance/'+filename;
    try{
@@ -2515,7 +2515,8 @@ fenceInstancePool239(pass,cached=null){
      g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
      g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
      g.bindTexture(g.TEXTURE_2D,tex);
-     g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,img);
+     const monochrome=key==='springStone';
+     g.texImage2D(g.TEXTURE_2D,0,monochrome?g.R8:g.RGBA8,monochrome?g.RED:g.RGBA,g.UNSIGNED_BYTE,img);
      // Facade rows are independent discrete building IDs and the program
      // explicitly samples level zero. Their lower mip levels have no consumers.
      if(key!=='facadeEnvironment'&&key!=='canopyMask'){
@@ -2534,6 +2535,7 @@ fenceInstancePool239(pass,cached=null){
   this.appearanceStatus={};
   const results=await Promise.allSettled([load('cloudField','cloud-field.webp',false),load('surfaceRelief','surface-relief.webp',true),
    load('centennialCarving','centennial-carving.png',false,[128,128,255,255]),
+   load('springStone','alumni-spring-stone.webp',false),
    load('waveSlope','wave-slope.png',true,[128,128,128,128]),load('mountainProfile','beijing-horizon.png',false,[0,0,0,0]),
    load('campusShelter','campus-shelter.png',false,[255,255,0,255]),
    load('facadeEnvironment','facade-environment.png',false,[0,0,0,0]),
@@ -2587,6 +2589,9 @@ fenceInstancePool239(pass,cached=null){
    this.uniform(p,'uSkyCover',this.lighting.overcast);
    this.sampler(p,'uCloudField',6,this.cloudField,textureState,true);
    this.sampler(p,'uSurfaceRelief',7,this.surfaceRelief,textureState,true);
+   // Unit nine holds the horizon only in the sky program. Every scene pass
+   // binds its own stone texture, including the transition back from the sky.
+   if(this.springStone)this.sampler(p,'uSpringStone',9,this.springStone,textureState,true);
    this.sampler(p,'uWaveSlope',8,this.waveSlope,textureState,true);
    this.sampler(p,'uCampusShelter',10,this.campusShelter,textureState,true);
    if(this.facadeEnvironment)this.sampler(p,'uFacadeEnvironment',11,this.facadeEnvironment,textureState,true);

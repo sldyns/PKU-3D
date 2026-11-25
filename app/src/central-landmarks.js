@@ -44,7 +44,7 @@ function world(x,z){
   if(Y.CAMPUS.features.some(f=>f.properties.pickId===feature.properties.pickId))throw Error('Alumni Spring picking identifier is in use');
   Y.CAMPUS={...Y.CAMPUS,features:[...Y.CAMPUS.features,feature]};
  }
- Y.AlumniSpring={feature:existing||feature,world,local,width:6.28,depth:6.12,radius:2.17};
+ Y.AlumniSpring={feature:existing||feature,world,local,width:6.28,depth:6.12,radius:1.77,depthRadius:1.42};
  // The mapped building envelope includes the open porch. Access ends at
  // the actual glazed doors or at the curtain behind the other bays.
  const porch=[[-32.65,25.79],[32.65,25.79],[32.65,30.10],[34.5,30.10],[34.5,34.10],
@@ -579,7 +579,7 @@ function emitHallReturns(engine,at){
 // One level stone slab. A radial parameterisation joins the square arris to a
 // circular dish without a hidden rectangular lid across the dry winter view.
 function emitSpring(engine,yaw){
- const {feature,width,depth,radius}=Y.AlumniSpring,[x,z]=feature.properties.centre;
+ const {feature,width,depth,radius,depthRadius}=Y.AlumniSpring,[x,z]=feature.properties.centre;
  const m=M.transform([x,.205,z],[1,1,1],yaw),halfX=width/2,halfZ=depth/2,top=.60;
  const skirt=new G.Geometry(),lip=new G.Geometry(),dish=new G.Geometry(),nozzle=new G.Geometry(),water=new G.Geometry();
  const rect=(u,v,y)=>[[-u,y,-v],[u,y,-v],[u,y,v],[-u,y,v]];
@@ -601,21 +601,30 @@ function emitSpring(engine,yaw){
  for(const [inset,h] of [[.06,top],[.075,.578],[.102,.578],[.119,top]]){
   const next=square(inset,h);ring(lip,prev,next);prev=next;
  }
- let next=round(radius+.03,top);ring(lip,prev,next);prev=next;
+ // At the December camera the far rim, both flanks and the outlet are
+ // visible. The recessed field is oval. The outlet at its base is round.
+ function basinRing(r,y){
+  const rz=.125+(r-.125)*(depthRadius-.125)/(radius-.125);
+  return round(r,y).map(([x,h,z])=>[x,h,z*rz/r]);
+ }
+ let next=basinRing(radius+.03,top);ring(lip,prev,next);prev=next;
  for(const [r,h] of [[radius,.592],[radius-.045,.535],[radius-.14,.46],[radius*.80,.389],[radius*.52,.309],[radius*.19,.277],[.125,.275]]){
-  next=round(r,h);ring(dish,prev,next);prev=next;
+  next=basinRing(r,h);ring(dish,prev,next);prev=next;
  }
  // The central outlet sits in the bottom of the gently narrowing dish.
- const metal=round(.125,.278),cap=round(.108,.302),bore=round(.024,.302),bottom=round(.024,.274);
+ const metal=round(.125,.282),cap=round(.121,.285),bore=round(.010,.285),bottom=round(.010,.274);
  ring(nozzle,prev,metal);ring(nozzle,metal,cap);ring(nozzle,cap,bore);ring(nozzle,bore,bottom);
  for(let i=0;i<segments;i++)nozzle.tri(bottom[i],[0,.274,0],bottom[(i+1)%segments]);
  const face=rect(halfX-.120,halfZ-.120,top+.003);
  // UVs are in local metres for the small disturbance at the centre outlet.
  const uv=point=>[point[0],point[2]];
  for(const t of [[0,2,1],[0,3,2]])water.tri(...t.map(i=>face[i]),t.map(i=>uv(face[i])));
+ for(const g of [lip,dish,nozzle])for(let i=0;i<g.v.length;i+=8){
+  g.v[i+6]=g.v[i];g.v[i+7]=g.v[i+2];
+ }
  for(const [name,mesh,colour,material] of [
-  ['skirt',skirt,'#363536',24],['lip',lip,'#6c655d',24],['dish',dish,'#a59b89',21],
-  ['nozzle',nozzle,'#827c70',9],['water',water,'#333837',4]
+  ['skirt',skirt,'#363536',24],['lip',lip,'#aba18a',24],['dish',dish,'#a49780',24],
+  ['nozzle',nozzle,'#bbb39b',24],['water',water,'#333837',4]
  ])engine.add('alumni-spring-'+name,mesh,m,colour,[material,feature.properties.pickId,0,0]);
 }
 // The long faces are cut as separate stone lengths. The darker setback below
@@ -904,9 +913,17 @@ function emitHall(engine,root){
  // Split each paving field at its inlaid stones. Continuous metric UVs and
  // disjoint faces survive terrain cutting and shadow filtering at oblique angles.
  const surfaces=[new G.Geometry(),new G.Geometry(),new G.Geometry(),new G.Geometry()];
+ const [cx,cz]=Y.AlumniSpring.local;
+ // In the winter view the transverse ribbons cross the two longitudinal
+ // pairs at different distances from the facade. Keep the mapped curb and
+ // entrance edge fixed while laying the stone grid at its observed angle.
+ const skew=.065,depthOffset=x=>skew*(x-cx),front=34.08;
+ const westFront=-34.3+(-49+34.3)*(front-30.1)/(43.7-30.1);
+ const eastFront=34.3+(51.3-34.3)*(front-30.1)/(49.4-30.1);
  // Retain the mapped diagonal curb and the stone margin outside the seated
  // planter corners. Tree cover obscures the western edge in the January image.
- const boundary=[[-49.0,43.7],[-34.3,30.1],[34.3,30.1],[51.3,49.4],[16.3,94.7],[7.0,101],[-5.8,101],[-16.7,95.2],[-48.5,53.7]];
+ const boundary=[[-49.0,43.7],[westFront,front],[eastFront,front],[51.3,49.4],[16.3,94.7],[7.0,101],[-5.8,101],[-16.7,95.2],[-48.5,53.7]]
+  .map(([x,z])=>[x,z-depthOffset(x)]);
  function surface(poly,tone,chart){
   for(let i=0;i<boundary.length&&poly.length;i++){
    const a=boundary[i],b=boundary[(i+1)%boundary.length],side=q=>(b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]);
@@ -918,22 +935,23 @@ function emitHall(engine,root){
    }
    poly=next;
   }
-  const g=surfaces[tone],p=poly.map(([x,z])=>{const [u,v]=at(x,z);return [u,.205,v];});
+  const g=surfaces[tone],p=poly.map(([x,z])=>{const [u,v]=at(x,z+depthOffset(x));return [u,.205,v];});
   for(let i=1;i+1<p.length;i++){
    const a=p[0],b=p[i],c=p[i+1],tc=[poly[0],poly[i],poly[i+1]].map(([x,z])=>chart?chart(x,z):[x*.71,z*.69]);
    const ny=M.cross(M.sub(b,a),M.sub(c,a))[1];if(Math.abs(ny)<1e-9)continue;
    if(ny<0)g.tri(a,c,b,[tc[0],tc[2],tc[1]]);else g.tri(a,b,c,tc);
   }
  }
- const [cx,cz]=Y.AlumniSpring.local,half=10.25,end=cz-half;
- const xGrid=[-40.9,-34.2,-27.5,-20.8,-14.1,-5.6,5.6,14.1,20.8,27.5,34.2,40.9],
-  zGrid=[40.35,47.0,53.65,60.3,66.95,73.6,94.65],rows=[38.1,44.7,51.4,58.1,64.7,71.4];
- const acrossBand=z=>zGrid.some(v=>Math.abs(z-v)>.38&&Math.abs(z-v)<.62);
+ const half=7.82,end=cz-half,panelX=[-2.43,1.68],halfPanel=1.22;
+ const xGrid=[-40.9,-34.2,-27.5,-20.8,-14.1,-6.43,5.57,14.1,20.8,27.5,34.2,40.9],
+  zGrid=[37.40,44.03,50.62,57.24,63.96,70.32,76.49,94.65],rows=[40.87,47.4,53.91,60.52,67.03,73.39];
+ const acrossBand=z=>zGrid.some(v=>Math.abs(z-v)>.55&&Math.abs(z-v)<.91);
  // The UV along a polished ribbon follows the long stones as the ribbon
  // turns. Its neighbours retain the north-facing courses of the flamed field.
  function ribbonChart(dx,dz){
+  dz+=dx*skew*.69/.71;
   const length=Math.hypot(dx,dz),u=dx/length,v=dz/length;
-  return (x,z)=>[x*.71*u+z*.69*v,-x*.71*v+z*.69*u];
+  return (x,z)=>{const run=(z+depthOffset(x))*.69;return [x*.71*u+run*v,-x*.71*v+run*u];};
  }
  const eastCourse=ribbonChart(1,0),northCourse=ribbonChart(0,1);
  function panel(x0,z0,x1,z1,t){
@@ -942,23 +960,23 @@ function emitHall(engine,root){
   if(t===1)chart=acrossBand(z)?eastCourse:northCourse;
   if(t===3){
    const right=x0>0,row=rows.findIndex(v=>Math.abs(z-v)<1.25);
-   const left=(right?2.65:-2.65)-1.24,front=rows[row]-1.25;
+   const left=panelX[Number(right)]-halfPanel,front=rows[row]-1.25;
    const field=(rows.length-1-row)*2+Number(right);
-   chart=(x,z)=>[2*field+(x-left)/2.48,(z-front)/2.5];
+   chart=(x,z)=>[2*field+(x-left)/(2*halfPanel),(z-front)/2.5];
   }
   surface([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],t,chart);
  }
  const cuts=(min,max,values)=>[...new Set([min,max,...values.filter(v=>v>min&&v<max)])].sort((a,b)=>a-b);
- const xs=cuts(-52,52,[...xGrid.flatMap(v=>[v-.68,v-.42,v+.42,v+.68]),
-  ...[-2.65,2.65].flatMap(v=>[v-1.24,v+1.24]),cx-half,cx+half]);
- const zs=cuts(34.08,101.1,[...zGrid.flatMap(v=>[v-.62,v-.38,v+.38,v+.62]),
+ const xs=cuts(-52,52,[...xGrid.flatMap(v=>[v-.98,v-.58,v+.58,v+.98]),
+  ...panelX.flatMap(v=>[v-halfPanel,v+halfPanel]),cx-half,cx+half]);
+ const zs=cuts(30,105,[...zGrid.flatMap(v=>[v-.91,v-.55,v+.55,v+.91]),
   ...rows.flatMap(v=>[v-1.25,v+1.25]),end,cz+half]);
  function tone(x,z){
   if(Math.abs(x-cx)<half&&Math.abs(z-cz)<half)return -1;
-  if(xGrid.some(v=>Math.abs(x-v)>.42&&Math.abs(x-v)<.68)||
+  if(xGrid.some(v=>Math.abs(x-v)>.58&&Math.abs(x-v)<.98)||
      acrossBand(z))return 1;
-  if(Math.abs(x)<5.18&&z<end){
-   if(Math.abs(Math.abs(x)-2.65)<1.24&&rows.some(v=>Math.abs(z-v)<1.25))return 3;
+  if(x>xGrid[5]+.98&&x<xGrid[6]-.98&&z<end){
+   if(panelX.some(v=>Math.abs(x-v)<halfPanel)&&rows.some(v=>Math.abs(z-v)<1.25))return 3;
    return 2;
   }
   return 0;
@@ -975,7 +993,7 @@ function emitHall(engine,root){
  const ring=(h,cut)=>[[-h+cut,-h],[h-cut,-h],[h,-h+cut],[h,h-cut],[h-cut,h],[-h+cut,h],[-h,h-cut],[-h,-h+cut]]
   .map(([x,z])=>[cx+x,cz+z]);
  let prev=ring(half,0);
- for(const [h,cut,tone] of [[half,3.65,0],[half-.42,3.41,1],[7.38,2.62,0],[7.07,2.46,1]]){
+ for(const [h,cut,tone] of [[half,2.66,0],[half-.36,2.48,1],[6.31,1.96,0],[5.98,1.80,1]]){
   const next=ring(h,cut);
   for(let i=0;i<8;i++){
    const j=(i+1)%8,a=next[i],b=next[j];

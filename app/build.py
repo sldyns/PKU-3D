@@ -139,6 +139,7 @@ texture_data = {'materials': 'data:image/jpeg;base64,' + base64.b64encode((R / '
 appearance_files = {'cloudField': 'assets/appearance/cloud-field.webp',
                     'surfaceRelief': 'assets/appearance/surface-relief.webp',
                     'centennialCarving': 'assets/appearance/centennial-carving.png',
+                    'springStone': 'assets/appearance/alumni-spring-stone.webp',
                     'waveSlope': 'assets/appearance/wave-slope.png',
                     'mountainProfile': 'assets/appearance/beijing-horizon.png',
                     'campusShelter': 'assets/appearance/campus-shelter.png',

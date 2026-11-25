@@ -56,6 +56,8 @@ function paint(key,rows){
   if(key==='site-walk-hall-stone-1')rows[i+19]=10;
   if(key==='site-walk-hall-stone-3')rows[i+19]=11;
   if(key==='site-walk-hall-stone-0'||key==='site-walk-hall-stone-2')rows[i+19]=12;
+  if(key==='alumni-spring-dish'||key==='alumni-spring-lip')rows[i+19]=13;
+  if(key==='alumni-spring-nozzle')rows[i+19]=14;
   if(key==='new-sun-tablet-wing-glass'&&rows[i+20]===5)rows[i+19]=6;
   if(key==='new-sun-tablet-wing-brick'&&rows[i+20]===31)rows[i+19]=8;
   if(key==='new-sun-tablet-wing-sill'&&rows[i+20]===62)rows[i+19]=7;

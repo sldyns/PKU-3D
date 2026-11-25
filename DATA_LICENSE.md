@@ -32,6 +32,10 @@ The cloud-field and surface-relief textures derive from CC0 images provided by P
 
 The relief texture at `app/assets/appearance/centennial-carving.png` is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). PKU-3D rectified two photographs and fitted tangent slopes and cavity shading to the carved entrance panel. The photographs are “百年讲堂” by Jucember (2011, CC BY-SA 3.0) and “北京大学百年大讲堂 2012-05-27 062601” by David290 (2012, CC BY-SA 4.0). [Jucember's original](https://commons.wikimedia.org/wiki/File:%E7%99%BE%E5%B9%B4%E8%AE%B2%E5%A0%82.jpg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) · [David290's original](https://commons.wikimedia.org/wiki/File:%E5%8C%97%E4%BA%AC%E5%A4%A7%E5%AD%A6%E7%99%BE%E5%B9%B4%E5%A4%A7%E8%AE%B2%E5%A0%82_2012-05-27_062601.jpg)
 
+### Alumni Spring stone
+
+The diffuse surface variation in `app/assets/appearance/alumni-spring-stone.webp` derives from N509FZ's 3 December 2023 photograph of Centennial Hall. PKU-3D projected the photographed stone onto the fitted basin, removed broad illumination, masked the rim shadow and outlet, and filled unseen areas with a sample of the same stone. The derived texture is distributed under CC BY-SA 4.0. [Original photograph](https://commons.wikimedia.org/wiki/File:Peking_University_Centennial_Hall_%2820231203122217%29.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
 ## Canopy heights
 
 Meta and World Resources Institute (WRI), 2026. *Version 2 High Resolution Canopy Height Maps (CHMv2)*. Source imagery for CHM © 2016 Vantor. Accessed 24 November 2026. The CHMv2 values used for the height fits and approximate crown placements in `app/data/campus-canopy.json` and scene instances are adapted from the CC BY 4.0 dataset. The derivation registers the raster to campus coordinates, filters continuous cover, fits heights, selects locations and quantizes the output. Geographic masks use the campus database credited above. [Source and attribution](https://registry.opendata.aws/dataforgood-fb-forestsv2/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

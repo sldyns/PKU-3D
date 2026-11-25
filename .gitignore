@@ -59,6 +59,7 @@ node_modules/
 !/app/tools/scene-collector46.js
 !/app/tools/atlas-input879.cjs
 !/app/tools/build-appearance.py
+!/app/tools/build-alumni-spring-stone.py
 !/app/tools/bake-centennial-carving.py
 !/app/tools/bake-new-sun-inscription.py
 !/app/tools/bake-new-sun-signs.py

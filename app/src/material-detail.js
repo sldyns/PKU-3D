@@ -200,9 +200,22 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
      }
     }
     vec3 stone=base*mix(vec3(1.),vec3(.83,.85,.88),ash);
-    stone=mix(stone,base*vec3(.96,.75,.71),red);
+    stone=mix(stone,base*mix(vec3(1.),vec3(.96,.75,.71),plate==2.||plate==3.?.53:.81),red);
     base=mix(base,mix(stone,base*1.075,pale),face.x*face.y);
     rough=.62+.09*grain*nearDetail;h=grain*.0011;
+   }else if(vColor.a==13.||vColor.a==14.){
+    // The exposed winter stone has mottled deposits both on the flat margin
+    // and inside the dish. World-metric UVs keep their size across the rim.
+    float mineral=grain;
+    if(vColor.a==13.){
+     vec2 photoUV=vUV/6.4+.5;
+     float stain=textureGrad(uSpringStone,photoUV,dFdx(photoUV),dFdy(photoUV)).r-128./255.;
+     base*=exp(stain*1.65*nearDetail);
+     base*=1.-.15*(1.-smoothstep(.15,.37,length(vUV)))*nearDetail;
+     mineral+=stain;
+    }
+    rough=(vColor.a==14.?.67:.86)+.09*mineral*nearDetail;
+    h=grain*.0016;
    }
   }else{
    float clay=field.r-.5;
