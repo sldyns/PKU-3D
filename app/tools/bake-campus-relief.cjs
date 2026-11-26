@@ -328,6 +328,13 @@ function collectWalkways(key,geometry,rows){
   // Fixed model water plane at 0.50 m plus a dry margin of 3.5 cm.
   const bankLevel=dryBank ? .535+T.objectHeight(252,rows[i+12],rows[i+14]) : 0;
   const v=geometry().v,matrix=rows.subarray(i,i+16);
+  if(owner===195&&key==='studentcenter195-side-stairs-north-box'&&floor){
+   // Walking only. The visual stream keeps all stone joints and bevels.
+   for(const quad of Y.NewSunNorthCourt.treadBeds()){
+    const [a,b,c,d]=quad.map(v=>walkVertex(walkways,Y.M.apply(matrix,[...v,1])));
+    target.push(a,b,c,a,c,d);
+   }
+  }
   for(let k=0;k<v.length;k+=24){
    // Ordinary ribbons elsewhere share the planar campus TIN. At these two
    // older, locally sculpted sites they follow an independently tessellated relief.

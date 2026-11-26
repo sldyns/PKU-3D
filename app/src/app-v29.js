@@ -618,7 +618,10 @@ function landmarkApproach(id,stone=false,south=false){
    const stoneHeight=(Y.CampusTerrain?.objectHeight(45,...q)??0)+10.225*.99788;
    const eyeHeight=(Y.CampusTerrain?.walkHeight(...p)??0)+.23+1.68;
    pitch=Math.atan2(stoneHeight-eyeHeight,Math.hypot(p[0]-q[0],p[1]-q[1]));
-  }else{p=world(12.6,76.2);q=world(11.2,30.1);pitch=.13;}
+  }else{
+   // Beside Alumni Spring, the entry view includes the tower above the portico.
+   p=world(8,94);q=world(0,28);pitch=.24;
+  }
  }else return null;
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch};
 }

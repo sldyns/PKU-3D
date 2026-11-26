@@ -27,6 +27,7 @@ function geometry(){
  if(meshes)return meshes;
  const names=['treads','tread-joints','rails','risers','walls','coping','floor','drain-metal','drain-bed','columns','joints','sign-enamel','well-surface','well-lining','well-planter','well-foliage'];
  const g=Object.fromEntries(names.map(n=>[n,new G.Geometry()]));
+ const treadBeds=[];
  function box(part,u,U,y,Yh,v,V){
   if(U<=u||Yh<=y||V<=v)return;
   for(let i=0;i<cube.length;i+=8)part.v.push(u+(cube[i]+.5)*(U-u),y+(cube[i+1]+.5)*(Yh-y),v+(cube[i+2]+.5)*(V-v),...cube.slice(i+3,i+8));
@@ -45,6 +46,11 @@ function geometry(){
   for(let i=0;i<count;i++){
    const a=i*length,b=(i+1)*length,h=startY-i*rise,next=h-rise;
    const q=(atD,y,side)=>at(atD,y,side*width*.5);
+   // The stone nosing bevel ends 4 mm below its wearing surface. A full-width
+   // support at that level joins the staggered stones on this tread. Adjacent
+   // beds share the same plan endpoints when packed to world float32.
+   const support=h-.004;
+   treadBeds.push([q(a,support,-1),q(b,support,-1),q(b,support,1),q(a,support,1)]);
    const cells=Math.max(2,Math.round(width/1.2)),pitch=width/cells;
    const edges=[0];for(let x=(i%2?.5:1)*pitch;x<width-.001;x+=pitch)edges.push(x);edges.push(width);
    function stone(left,right,joint,slab){
@@ -201,7 +207,7 @@ function geometry(){
    p[i+7]=(up?p[i+2]:p[i+1])*.60/.68;
   }
  }
- return meshes=g;
+ return meshes={...g,treadBeds};
 }
 function built(g,src,colour,mat){
  const geometry={v:new Float32Array(g.v)},data=new Float32Array(src.slice(0,28));
@@ -246,5 +252,5 @@ function wellApproach(){
  const p=model.world([inner.u1-.47,well.v1-.82]),q=model.world([garden.edge-1.32,inner.end-1.35]);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.19};
 }
-Y.NewSunNorthCourt={upper,inner,well,garden,top,landing,lower,pavingCuts,sourceKeys,fit,edgeRows,emit,approach,wellApproach};
+Y.NewSunNorthCourt={upper,inner,well,garden,top,landing,lower,pavingCuts,sourceKeys,treadBeds:()=>geometry().treadBeds,fit,edgeRows,emit,approach,wellApproach};
 })(YY);
