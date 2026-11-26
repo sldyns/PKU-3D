@@ -6,6 +6,33 @@ for(const n of ['data','math','geometry','models','footprints','architecture-v30
 const Y=c.YY,T=Y.CampusTerrain,grid=JSON.parse(read('data/campus-relief.json')),site=JSON.parse(read('data/site-survey.json'));
 T.configure(grid);Y.SiteFabric.configure(site,{},[]);
 function approx(x,y,epsilon=1e-4){assert.ok(Math.abs(x-y)<epsilon,x+' compared with '+y);}
+test('the History Museum approach meets the level forecourt and the pond footpath across its full width',()=>{
+ vm.runInContext(read('src/jianzhai200-entry238.js'),c);
+ const start=[-350.941,.3945],end=[-360.577,9.331],width=2.2;
+ const raw=Y.JianEntry238.pavement([start,end],width),mesh=T.warp('history240-shell-history240-road-connector',raw);
+ const dx=end[0]-start[0],dz=end[1]-start[1],length=Math.hypot(dx,dz);
+ function top(x,z){
+  let h=-Infinity;
+  for(let i=0;i<mesh.v.length;i+=24){
+   const v=mesh.v;if(v[i+4]<.7)continue;
+   const a=v[i+8]-v[i],b=v[i+10]-v[i+2],d=v[i+16]-v[i],e=v[i+18]-v[i+2],det=a*e-b*d;
+   const u=((x-v[i])*e-(z-v[i+2])*d)/det,t=(a*(z-v[i+2])-b*(x-v[i]))/det;
+   if(u>=-1e-5&&t>=-1e-5&&u+t<1.00001)h=Math.max(h,v[i+1]+u*(v[i+9]-v[i+1])+t*(v[i+17]-v[i+1]));
+  }
+  return h;
+ }
+ for(const across of [-1.08,0,1.08]){
+  let prev=null;
+  for(let i=0;i<=52;i++){
+   const t=.0001+i*.9998/52,x=start[0]+dx*t-across*dz/length,z=start[1]+dz*t+across*dx/length;
+   const h=top(x,z);assert.ok(Number.isFinite(h),'the closed slab must cover the route to its two edges');
+   if(t*length<.96)approx(h,T.objectHeight(57,x,z)+.122,.001);
+   if(t*length>4.05)approx(h,T.height(x,z)+.122,.001);
+   if(prev!==null)assert.ok(Math.abs(h-prev)<.055,'no isolated ledge across a quarter-metre step');
+   prev=h;
+  }
+ }
+});
 test('a graded garden stone shares its crown and rim only within its own fan, on both wall faces',()=>{
  const shape=new Y.Geo.Geometry(),rim=[[-71,.3,493],[-70.6,.27,493],[-70.58,.68,493],[-71,.74,493]];
  for(const side of [-1,1]){
@@ -165,6 +192,33 @@ test('Shaoyuan Road and its west verge share the measured grade with the connect
  approx(T.objectHeight(125,0,0)-T.objectHeight(126,0,0),.22,.001);
  approx(T.objectHeight(50,0,0),2.90,.001);
 });
+test('the Wusi Road ground track calibrates the visible surface while keeping the neighbouring foundations',()=>{
+ const survey=JSON.parse(read('data/campus-laser-controls.json')).wusiRoad;
+ const median=a=>{a.sort((a,b)=>a-b);return (a[(a.length-1)>>1]+a[a.length>>1])/2;};
+ const limits={fit:.025,check:.23,'short-check':.3,'scatter-check':.3};
+ const used=new Set();
+ for(const s of survey.observations){
+  const residuals=s.points.map(([x,z,h,surf,row])=>{
+   assert.ok(!used.has(row));used.add(row);
+   return h-(grid.datum+T.height(x,z)+survey.surfaces[surf].offset);
+  });
+  approx(median(residuals),0,limits[s.role]);
+ }
+ assert.equal(used.size,40);
+ for(const [id,corner,anchor] of [[178,2.6100475,2.64],[185,3.0035625,3.03],[186,3.3660138,3.42],[188,2.301945,2.27]]){
+  const f=Y.CAMPUS.features.find(f=>f.properties.pickId===id),[x,z]=f.geometry.coordinates[0][0];
+  approx(T.height(x,z),corner,.001);approx(T.objectHeight(id,x,z),anchor,.001);
+ }
+ const grade=(from,to)=>{
+  const dx=(to[0]-from[0])/100,dz=(to[1]-from[1])/100;
+  let last=T.height(...from),worst=0;
+  for(let i=1;i<=100;i++){const h=T.height(from[0]+i*dx,from[1]+i*dz);worst=Math.max(worst,Math.abs(h-last)/Math.hypot(dx,dz));last=h;}
+  return worst;
+ };
+ assert.ok(grade([88.803,104.55],[94.841,199.04])<.06);
+ assert.ok(grade([64,146],[114,146])<.07);
+});
+
 test('the Shaoyuan ramp meets the mapped paving across its width and holds the doorway level',()=>{
  const portico=Y.ShaoyuanPortico,frame=new Float32Array(28);
  frame.set([0,0,-1,0,0,1,0,0,1,0,0,0,-320.2,0,324,1]);frame[20]=10;frame[21]=125;

@@ -133,6 +133,13 @@ function walkHeight(x,z){
  return t?t.dx*x+t.dz*z+t.constant:0;
 }
 function objectHeight(id,x,z){return anchors.get(id)??height(x,z);}
+// The public strip runs from the east forecourt to the closed bronze doors.
+// The gate leaves and canopy piers lie beyond its inner and side limits.
+const libraryEntryBounds=[29.42,148.65,44.20,156.35];
+const [doorX,northZ,forecourtX,southZ]=libraryEntryBounds;
+Y.LibraryEastEntry={bounds:libraryEntryBounds,walkArea:{pickId:1,ring:[
+ [doorX,northZ],[forecourtX,northZ],[forecourtX,southZ],[doorX,southZ],[doorX,northZ]
+]}};
 // The level doorway of Shaoyuan 7 faces east. Its northern bypass meets the
 // sloping campus-land surface at the two ends of the lower edge.
 const porticoWorld=([x,z])=>[-320.2+z,324-x];
@@ -394,10 +401,11 @@ function wallHits(x,z,low,high,radius){
  }
  return false;
 }
+const museumConnector='history240-shell-history240-road-connector';
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key===museumConnector||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals. Its
 // registered island-floor weight also depends only on position, so the
@@ -566,6 +574,32 @@ function dressWallStones(v){
  }
  return v;
 }
+// The museum ribbon starts inside the level apron and ends at the pond path.
+function museumPathGrade(src){
+ const x=src[0],z=src[2],vx=src[8]-x,vz=src[10]-z,length=Math.hypot(vx,vz);
+ const dx=vx/length,dz=vz/length;
+ const distance=(px,pz)=>(px-x)*dx+(pz-z)*dz;
+ // Keep the first metre level across the skewed joint. The next three metres
+ // blend its small foundation offset into the existing continuous terrain.
+ const cuts=[1,4].map(at=>{
+  const p=[x+at*dx,z+at*dz];
+  return [p,[p[0]+dz,p[1]-dx]];
+ });
+ const v=[];
+ for(let i=0;i<src.length;i+=24){
+  let remaining=[0,8,16].map(k=>Array.from(src.subarray(i+k,i+k+8)));
+  for(const [a,b] of cuts){
+   if(!remaining.length)break;
+   const before=clipAgainst(remaining,b,a);
+   append(before);remaining=clipAgainst(remaining,a,b);
+  }
+  append(remaining);
+ }
+ function append(poly){
+  for(let i=1;i+1<poly.length;i++)v.push(...poly[0],...poly[i],...poly[i+1]);
+ }
+ return {v,weight:(px,pz)=>Math.max(0,Math.min(1,(distance(px,pz)-1)/3))};
+}
 // Split ground, road and bank triangles on the same edges. Interpolate source UVs,
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
@@ -584,6 +618,8 @@ function warp(key,g){
  if(key.startsWith('site-steps-')&&Y.SiteFabric){const steps=Y.SiteFabric.gradedSteps(key,height);if(steps)return {v:new Float32Array(steps.v)};}
  const out=[];
  let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
+ const museumPath=key===museumConnector?museumPathGrade(src):null;
+ if(museumPath)src=new Float32Array(museumPath.v);
  const flat=(Y.TerrainGroundFaces||groundFaces)[key];
  if(flat&&flat.sourceVertices===src.length/8){
   // These cut ground materials use world coordinates for their surface detail.
@@ -633,8 +669,9 @@ function warp(key,g){
    const blend=Math.max(0,Math.min(1,(d-.20)/3.5)),pad=objectHeight(92,p[0],p[2]);
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
   }
-  if(key==='site-walk-museum-plaza'){
-   const blend=Math.max(0,Math.min(1,(p[7]-9)/6)),pad=objectHeight(57,p[0],p[2]);
+  if(key==='site-walk-museum-plaza'||museumPath){
+   const blend=museumPath?museumPath.weight(p[0],p[2]):Math.max(0,Math.min(1,(p[7]-9)/6));
+   const pad=objectHeight(57,p[0],p[2]);
    // Surface normals are reconstructed from the final graded triangles below.
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
   }
@@ -659,7 +696,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(linhu||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }

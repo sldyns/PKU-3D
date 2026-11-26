@@ -83,10 +83,11 @@ for(let i=0;i<base.buckets.length;i++){
   const spec=S.bevelSpec(b.key,original(b.data));if(spec)updates.push([i,{key:b.key,mesh:mesh(S.bevelBox(spec))}]);
  }
 }
+const libraryCanopy=base.buckets.find(b=>b.key===S.libraryCanopyKey);
 S.emit({add(key,g,m,colour,meta,uv=[0,0,1,1]){
  let group=groups.get(key);if(!group){group={g,rows:[]};groups.set(key,group);}
  group.rows.push(...m,...Y.M.color(colour),1,...meta,...uv);
-}},base.campus.trees,base.campus.fenceRuns,original(base.buckets.find(b=>b.key===Y.CentralLandmarks.hallKey).data),gateRows);
+}},base.campus.trees,base.campus.fenceRuns,original(base.buckets.find(b=>b.key===Y.CentralLandmarks.hallKey).data),gateRows,original(base.meshes[libraryCanopy.mesh].buffer));
 if(groups.get(Y.WestGateDrums.key)?.rows.length!==56)throw Error('Missing paired West Gate door drums');
 for(const [key,group] of groups){
  const g=group.g,b={key,mesh:mesh(g),count:group.rows.length/28};

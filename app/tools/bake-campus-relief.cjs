@@ -284,7 +284,47 @@ function collectDryBank(triangle,level){
  }
  for(let i=2;i<dry.length;i++)walkways.crossings.push(...[dry[0],dry[i-1],dry[i]].map(v=>walkVertex(walkways,v)));
 }
+// Register the existing eastern apron, stone treads and upper landing. The
+// entrance occupies only a small part of the library's mapped building ring.
+function collectLibraryEntry(key,geometry,rows){
+ const stone=key==='v30-box',apron=key==='library57-entry-apron'||key==='v30-clipped-1-library-east-#b9b7a9|26|0';
+ const ground=key==='footpaths-pond-ground-cut-6'||key==='campus-land-pond-ground-cut-2';
+ if(!stone&&!apron&&!ground)return;
+ const [x0,z0,x1,z1]=Y.LibraryEastEntry.bounds,planes=[[0,x0,1],[0,x1,-1],[2,z0,1],[2,z1,-1]];
+ const owner=Y.LibraryEastEntry.walkArea.pickId;
+ if(!walkways.courts.has(owner))walkways.courts.set(owner,[]);
+ const faces=walkways.courts.get(owner);
+ for(let i=0;i<rows.length;i+=28){
+  if(!ground&&rows[i+21]!==owner)continue;
+  const matrix=rows.subarray(i,i+16);
+  if(stone){
+   const base=T.objectHeight(owner,matrix[12],matrix[14]);
+   if(Math.abs(matrix[13]-matrix[5]/2-base)>.002||matrix[5]>.451)continue;
+  }
+  const v=geometry().v;
+  for(let k=0;k<v.length;k+=24){
+   // The two world-space surface buckets have identity plan transforms.
+   if(ground&&(Math.max(v[k],v[k+8],v[k+16])<x0||Math.min(v[k],v[k+8],v[k+16])>x1||
+    Math.max(v[k+2],v[k+10],v[k+18])<z0||Math.min(v[k+2],v[k+10],v[k+18])>z1))continue;
+   let poly=[0,8,16].map(n=>Y.M.apply(matrix,[v[k+n],v[k+n+1],v[k+n+2],1]).slice(0,3));
+   const normal=Y.M.cross(Y.M.sub(poly[1],poly[0]),Y.M.sub(poly[2],poly[0]));
+   if(normal[1]<=.8*Math.hypot(...normal))continue;
+   for(const [axis,limit,side] of planes){
+    const next=[];let a=poly[poly.length-1];
+    for(const b of poly){
+     const da=(a[axis]-limit)*side,db=(b[axis]-limit)*side;
+     if((da<0)!==(db<0))next.push(Y.M.lerp(a,b,da/(da-db)));
+     if(db>=0)next.push(b);
+     a=b;
+    }
+    poly=next;if(poly.length<3)break;
+   }
+   for(let j=2;j<poly.length;j++)faces.push(...[poly[0],poly[j-1],poly[j]].map(p=>walkVertex(walkways,p)));
+  }
+ }
+}
 function collectWalkways(key,geometry,rows){
+ collectLibraryEntry(key,geometry,rows);
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
  const dryBank=key==='west-fish-bank-earth'||key==='site-verge-west-fish-soil';

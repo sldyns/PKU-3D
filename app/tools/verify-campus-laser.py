@@ -7,6 +7,32 @@ import h5py
 import numpy as np
 
 
+def verify_wusi_product(filename, survey, frame):
+    """Verify the archived ATL03/ATL08 join using its native filtered row indices."""
+    import hashlib
+    import pyarrow.parquet as parquet
+    from shapely import from_wkb
+
+    if hashlib.sha256(filename.read_bytes()).hexdigest() != survey['parquetSHA256']:
+        raise ValueError('Unexpected classified photon product')
+    cols = ['geometry','height','geoid','quality_ph','atl03_cnf','atl08_class','segment_id','track','pair']
+    table = parquet.read_table(filename,columns=cols)
+    lon,lat = frame['origin']
+    count = 0
+    for record in survey['observations']:
+        rows = table.take([p[4] for p in record['points']]).to_pylist()
+        for (x,z,h,*_),row in zip(record['points'],rows):
+            if (row['segment_id']!=record['extentSegment'] or row['track']!=3 or row['pair']!=0 or
+                    row['quality_ph']!=0 or row['atl03_cnf']<3 or row['atl08_class']!=1):
+                raise ValueError(f"Unexpected classification or segment in {record['extentSegment']}")
+            pos = from_wkb(row['geometry'])
+            observed = [(pos.x-lon)*frame['metresPerLongitudeDegree'],
+                        (lat-pos.y)*frame['metresPerLatitudeDegree'],row['height']-row['geoid']]
+            np.testing.assert_allclose(observed,[x,z,h],rtol=0,atol=.00006)
+            count += 1
+    return count
+
+
 def verify(directory):
     data = Path(__file__).resolve().parents[1] / 'data'
     survey = json.loads((data / 'campus-laser-controls.json').read_text())
@@ -51,6 +77,17 @@ def verify(directory):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('directory', type=Path, help='directory containing the original named ATL03.007 files')
-    count, photons = verify(parser.parse_args().directory)
-    print(f'Verified {count} segments and {photons} photons')
+    parser.add_argument('directory', type=Path, nargs='?', help='directory containing the original named ATL03.007 files')
+    parser.add_argument('--wusi-product', type=Path, help='the archived 2019 SlideRule classified-photon parquet')
+    args = parser.parse_args()
+    if not args.directory and not args.wusi_product:
+        parser.error('provide an ATL03 directory or --wusi-product')
+    if args.directory:
+        count, photons = verify(args.directory)
+        print(f'Verified {count} ATL03 segments and {photons} photons')
+    if args.wusi_product:
+        data = Path(__file__).resolve().parents[1] / 'data'
+        survey = json.loads((data/'campus-laser-controls.json').read_text())
+        frame = json.loads((data/'campus.json').read_text())['frame']
+        count = verify_wusi_product(args.wusi_product,survey['wusiRoad'],frame)
+        print(f'Verified {count} classified Wusi Road photons')

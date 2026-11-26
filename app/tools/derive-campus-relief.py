@@ -437,12 +437,27 @@ def fit_boya_road(spec, features, survey):
                             tolerance=3,passage=(bounds,fit_ground))
 
 
+def local_height_sampler(spec, bounds):
+    from shapely import STRtree, polygons
+    west,north,east,south = bounds
+    vertices = np.asarray(spec['vertices']).reshape(-1,3)
+    faces = vertices[np.asarray(spec['triangles']).reshape(-1,3)]
+    local = ((faces[:,:,0].max(1)>=west)&(faces[:,:,0].min(1)<=east)&
+             (faces[:,:,1].max(1)>=north)&(faces[:,:,1].min(1)<=south))
+    faces = faces[local]
+    lookup = STRtree(polygons(faces[:,:,:2]))
+    def soil(x,z):
+        face = faces[lookup.query(Point(x,z),predicate='intersects')[0]]
+        uv = np.linalg.solve((face[1:,:2]-face[0,:2]).T,[x-face[0,0],z-face[0,1]])
+        return face[0,2]+uv@(face[1:,2]-face[0,2])
+    return soil
+
+
 def fit_shaoyuan_road(spec, features, observations):
     """Tie the east frontage to the ground track, keeping each foundation rigid."""
     from scipy.ndimage import label
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import spsolve
-    from shapely import STRtree, polygons
 
     # The street, its west verge and the entrance form one surface. Tennis
     # courts to the east have independent laser levels. The outer collar
@@ -468,18 +483,7 @@ def fit_shaoyuan_road(spec, features, observations):
     allowed = covers(extent.buffer(-8), grid) & ~covers(unary_union(protected), grid)
     fixed[node[~allowed]] = 0
 
-    vertices = np.asarray(spec['vertices']).reshape(-1,3)
-    faces = vertices[np.asarray(spec['triangles']).reshape(-1,3)]
-    local = ((faces[:,:,0].max(1)>=west)&(faces[:,:,0].min(1)<=xx.max())&
-             (faces[:,:,1].max(1)>=north)&(faces[:,:,1].min(1)<=zz.max()))
-    faces = faces[local]
-    lookup = STRtree(polygons(faces[:,:,:2]))
-    def soil(x,z):
-        pt = Point(x,z)
-        face = faces[lookup.query(pt, predicate='intersects')[0]]
-        uv = np.linalg.solve((face[1:,:2]-face[0,:2]).T, [x-face[0,0],z-face[0,1]])
-        return face[0,2] + uv @ (face[1:,2]-face[0,2])
-
+    soil = local_height_sampler(spec,extent.bounds)
     ends = sorted((p for p in observations if p['role']=='fit'),key=lambda p:p['z'])
     segment = LineString([(p['x'],p['z']) for p in ends])
     levels = [100*(p['egm2008']-spec['datum']-p['surfaceOffset']) for p in ends]
@@ -527,6 +531,43 @@ def fit_shaoyuan_road(spec, features, observations):
         anchors[i] += int(round(change[0]))
     revised['anchors'] = [[i,h] for i,h in sorted(anchors.items())]
     return revised,error
+
+
+def fit_wusi_ground(spec, features, survey):
+    """Fit the open ground track on Wusi Road west of Wenshi and Geosciences halls."""
+
+    # The registered radii produce a bounded transition toward adjacent
+    # unmeasured ground. Keep building aprons, including the library, intact.
+    west, north, spacing = 46, 52, 2
+    xx, zz = np.meshgrid(np.arange(west,148,spacing), np.arange(north,252,spacing))
+    grid = shapely_points(xx,zz)
+    road = shape(features[31]['geometry'])
+    distance_to_road = polygon_distance(road,grid)
+    section = box(west,north,xx.max(),zz.max())
+    pads = unary_union([shape(f['geometry']).buffer(0) for f in features.values()
+                        if f['properties']['kind']=='building' and shape(f['geometry']).intersects(section)])
+    # Retain the constructed local crossfall. Only the median error of the
+    # fourteen high-confidence ground returns supplies an elevation target.
+    soil = local_height_sampler(spec,section.bounds)
+    fit = next(row for row in survey['observations'] if row['role']=='fit')['points']
+    residual = []
+    for x,z,h,surface,*_ in fit:
+        residual.append(100*(h-spec['datum']-survey['surfaces'][surface]['offset'])-soil(x,z))
+    # One segment measures a vertical translation, not a new longitudinal
+    # grade. Extend it one 20 m segment beyond each observed end, then taper.
+    z = np.array([v[1] for v in fit])
+    beyond = np.maximum.reduce([z.min()-zz,zz-z.max(),np.zeros_like(zz)])
+    across = 1-smooth((distance_to_road-features[31]['properties']['width']/2-3)/30)
+    along = 1-smooth((beyond-20)/48)
+    pad_clearance = np.maximum(polygon_distance(pads,grid)-3,0)
+    road_clearance = np.maximum(distance_to_road-features[31]['properties']['width']/2-2,0)
+    # Crossfall spans the actual gap between fixed foundations and the road.
+    # An adjoining building cannot distort the road profile at its centreline.
+    blend = pad_clearance/np.maximum(.001,pad_clearance+road_clearance)
+    weight = np.minimum(across,blend)*along
+    delta = np.rint(np.median(residual)*weight)
+    clipped = cut_survey_boundary(spec,delta,west,north,spacing)
+    return displace_surface(clipped,delta,west,north,spacing,tolerance=2)
 
 
 def dry_ground_shift(spec, observations, X, Z, structures, lawn):
@@ -801,6 +842,8 @@ def derive(campus, sources, output, receipt):
     site_survey=json.loads((Path(__file__).resolve().parents[1]/'data/site-survey.json').read_text())
     spec,mound_error=fit_snow_mound(spec,features,site_survey)
     metrics['snowMoundMaxFitErrorCM']=mound_error
+    spec,wusi_error=fit_wusi_ground(spec,features,controls['wusiRoad'])
+    metrics['wusiRoadMaxFitErrorCM']=wusi_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

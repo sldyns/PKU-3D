@@ -1481,6 +1481,82 @@ function emitSnowUnderstory(engine,trees){
  if(soil.v.length)engine.add('site-verge-snow-soil',soil,M.identity(),'#81735c',[0,0,0,0]);
 }
 
+// The September 2026 exterior by He Guanxin and PKU's December 2020 reopening
+// photograph identify the bronze rim, level side wings and two transverse
+// frames above the reader approach. Wing lengths and frame depths are fits.
+const libraryCanopyKey='v30-clipped-1-library-east-#484338|9|0';
+function emitLibraryCanopy(engine,vertices){
+ if(!vertices)return;
+ // Footprint clipping opens the existing shell on a slightly oblique line.
+ // Register both ends from the actual bronze vertices in campus coordinates.
+ // Compacted meshes and expanded fallback geometry can contain repeated rows.
+ let west=Infinity,east=-Infinity;
+ for(let i=0;i<vertices.length;i+=8){west=Math.min(west,vertices[i]);east=Math.max(east,vertices[i]);}
+ const rims=[[[],[]],[[],[]]];
+ for(let i=0;i<vertices.length;i+=8){
+  if(Math.abs(vertices[i+4])<.6)continue;
+  const end=vertices[i]>(west+east)/2?1:0,upper=vertices[i+4]<0?1:0;
+  rims[end][upper].push([vertices[i],vertices[i+1],vertices[i+2]]);
+ }
+ for(const pair of rims)for(let i=0;i<2;i++){
+  const points=pair[i].sort((a,b)=>a[2]-b[2]);
+  pair[i]=points.filter((p,j)=>!j||p[2]-points[j-1][2]>.0001);
+ }
+ if(rims.some(pair=>pair.some(line=>line.length<20)))throw Error('Library east canopy rim registration changed');
+ function edge(line,u){
+  const first=line[0],last=line[line.length-1],z=first[2]+u*(last[2]-first[2]);
+  const j=line.findIndex(p=>p[2]>=z);
+  if(j<1)return j===0?first:last;
+  return M.lerp(line[j-1],line[j],(z-line[j-1][2])/(line[j][2]-line[j-1][2]));
+ }
+ const at=(depth,u,upper)=>M.lerp(edge(rims[0][upper],u),edge(rims[1][upper],u),depth);
+ const bronze=new G.Geometry(),panes=new G.Geometry(),iron=new G.Geometry();
+ const front=rims[1],lo=front[0][0][2],span=front[0][front[0].length-1][2]-lo;
+ const stations=[...new Set(front.flat().map(p=>Math.max(0,Math.min(1,(p[2]-lo)/span))))].sort((a,b)=>a-b);
+ for(let i=1;i<stations.length;i++){
+  const a=stations[i-1],b=stations[i];
+  if(b-a>.000001)bronze.quad(at(1,a,0),at(1,a,1),at(1,b,1),at(1,b,0));
+ }
+ const shifted=(p,x,y,z)=>[p[0]+x,p[1]+y,p[2]+z];
+ // The near-side and far-side wings measure about .28 and .39 of the arch
+ // width in the oblique field photo. Fit .32 on each side in plan.
+ const width=span*.32;
+ function wing(depth,side,t){
+  const p=M.lerp(at(depth,side,0),at(depth,side,1),.63);
+  return shifted(p,0,-.06*t,(side?1:-1)*width*t);
+ }
+ for(const side of [0,1]){
+  const a=wing(0,side,0),b=wing(1,side,0),c=wing(1,side,1),d=wing(0,side,1);
+  const bottom=[a,b,c,d].map(p=>shifted(p,0,-.30,0));
+  bronze.quad(a,b,c,d);bronze.quad(...bottom.slice().reverse());
+  for(const i of [1,2,3]){const j=(i+1)%4;bronze.quad([a,b,c,d][i],[a,b,c,d][j],bottom[j],bottom[i]);}
+  for(let j=0;j<7;j++){
+   const depth=.07+j*.14,p=wing(depth,side,.025),q=wing(depth,side,.985);
+   iron.quad(shifted(p,-.035,-.31,0),shifted(q,-.035,-.31,0),shifted(q,.035,-.31,0),shifted(p,.035,-.31,0));
+  }
+ }
+ // Shallow smoked panes follow the existing underside. Bare strips between
+ // panes reveal its dark ribs. These surfaces and the frames remain overhead.
+ for(let u=0;u<10;u++)for(let j=0;j<6;j++){
+  const a=(u+.042)/10,b=(u+.958)/10,d=(j+.038)/6,e=(j+.962)/6;
+  const underside=(s,t)=>shifted(at(s,t,0),0,-.032,0);
+  panes.quad(underside(d,a),underside(d,b),underside(e,b),underside(e,a));
+ }
+ function girder(a,b,deep,high){
+  const top=[a,b].map(p=>shifted(p,0,high/2,0)),base=[a,b].map(p=>shifted(p,0,-high/2,0));
+  const face=[top[0],top[1],base[1],base[0]],back=face.map(p=>shifted(p,-deep,0,0));
+  iron.quad(...face);iron.quad(...back.slice().reverse());
+  for(let i=0;i<4;i++){const j=(i+1)%4;iron.quad(face[i],back[i],back[j],face[j]);}
+ }
+ for(const depth of [.24,.75]){
+  const left=shifted(at(depth,.025,0),0,-.045,0),right=shifted(at(depth,.975,0),0,-.045,0);
+  const middle=shifted(at(depth,.50,0),0,-.30,0);
+  girder(left,right,.34,.32);girder(left,middle,.26,.23);girder(middle,right,.26,.23);
+ }
+ for(const [key,g,colour,mat] of [['rim',bronze,'#765e52',9],['glazing',panes,'#768080',28],['frames',iron,'#49464a',9]])
+  engine.add('site-library-east-canopy-'+key,g,M.identity(),colour,[mat,1,0,1.8]);
+}
+
 function emitCourtPlanting(engine){
  if(!Y.Building008||!Y.Building080)return;
  // The photographs resolve low groups beside paths and water, without a
@@ -1704,10 +1780,11 @@ function emitWusiFrontage(engine,trees){
  engine.add('site-walk-wusi-frontage',pavement,M.identity(),'#b5aea0',[55,31,0,0]);
  engine.add('site-walk-wusi-edging',edge,M.identity(),'#a6a095',[24,31,0,0]);
 }
-function emit(engine,trees,fences,hallFrame,westGateBoxes){
+function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
  if(!data)return;
  emitWestGateStones(engine,westGateBoxes||engine.buckets?.get('v30-box')?.instances);
  emitEastGateTablet(engine);
+ emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
  emitShaoyuanApron(engine);
  Y.YannanRoadside?.emit(engine);
  Y.LinhuCourt?.emit(engine);
@@ -1793,7 +1870,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
+Y.SiteFabric={libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

@@ -73,6 +73,8 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 规划资料将燕园分为西北侧原河道低地（海拔 44.50–45.50 米）和东南侧原河岸台地（48.60–50.56 米）。毕琼《朗润园东、中、西三所考》的图一及正文记录了湖区南侧的 46 米等高线。模型用两幅约 30 米间距的 Copernicus 地表高程瓦片估计区域趋势，排除水面、屋面和浓密树冠后保留 1,296 个样点。局部丘顶、坡长、驳岸和建筑散水高程按影像拟合。[北大保护规划](https://zys.pku.edu.cn/web_zys/htmlsub/h30.html) · [《朗润园东、中、西三所考》](https://ccj.pku.edu.cn/Article/DownLoad?id=271012924&type=ArticleFile) · [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
 
+2019 年 1 月 12 日，ICESat-2 的轨迹穿过五四路转弯处和东侧路缘。779905 段筛出的 14 个地面光子用于校准局部地形，同轨 779904 段的 11 个光子整段留作检验。按各点对应的路面、便道或地表比较，留出段观测高于模型的中位数由 1.33 米降到 0.20 米。两段数据来自已归档的 ATL03/ATL08 分类产品。2026 年 1 月的 WorldView-2 影像可以辅助定位道路和绿带，资料标注的水平精度为 8.47 米。轨迹至周边建筑台基之间的坡面采用插值。[光子记录与筛选条件](../app/data/campus-laser-controls.json) · [NASA ATL03](https://nsidc.org/data/atl03/versions/7) · [NASA ATL08](https://nsidc.org/data/atl08/versions/7)
+
 2025 年 12 月 29 日，ICESat-2 在五四体育场三个开阔地段记录了 127 个通过筛选的光子。各段高程中位数为 50.88–50.90 米，采用 ATL03 同轨 EGM2008 无潮汐大地水准面。按体育场实际绘制表面校准后，五四运动区比原模型高 1.35 米。同次过境的北侧篮球场另有 18 个光子，该处留作检验，模型场面比观测中位数高 0.07 米。相邻场地沿用运动区的修正，外围与原有地形渐变衔接。[NASA ATL03 数据](https://nsidc.org/data/atl03/versions/7)
 
 东操场 2022 年翻修后，2023 年 7 月有四个 ATL03 测段穿过球场。北场两段将草皮校准为 EGM2008 高程 46.25 米，另两段用于复核场间地面和南场。2019 年 1 月的两段观测将球场北侧的户外拓展平台约束在 46.0 米附近。二体网球场采用 2022 年 1 月观测，球场面为 47.63 米，2021 年 10 月的独立观测为 47.66 米。三处共用到 102 个光子。四个预留测段在各自坐标中点与渲染表面相差 0.04–0.09 米。场沿位置、岩壁垫与平台的衔接及周边坡度仍为拟合。一体与东操场之间的步道按两侧台地边缘的距离拟合横坡。东操场人工草皮的颜色和铺设条带参考校方竣工照片。2026 年 10 月的比赛照片可核对二体场地的近况。[光子行号与模型坐标](../app/data/campus-laser-controls.json) · [北大总务部竣工记录](https://zwb.pku.edu.cn/zwdt/xwdt/50120zwb366929.htm) · [二体网球场十月比赛照片](https://pkunews.pku.edu.cn/info/7921/3322981.htm)
@@ -145,11 +147,17 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 石舫沿湖心岛东岸原有的地图轴线放置，长、宽按北京市文物局记载的 22 米、6 米校准。11 月 16 日的第 25 张近照可辨北端叠砌、下部开口、较大的卷纹、甲板铺石与远端两座矮石柱。北大 11 月 24 日发布的湖面照片可辨侧面的分层、船端起翘和石舫北侧垂向水面的柳冠。石块分缝、石刻剖面、露出水面的高度及矮柱尺寸按照片估计。2026 年 1 月的冬季卫星影像用于核对船体与岸线的关系，2019 年卫星树高产品用于约束冠高。两者均不能定位单株树根。岸石与枝条的个体形状为拟合。[北京市文物局](https://wwj.beijing.gov.cn/bjww/wwjzzcslm/1737418/1738090/wwgs/623021/index.html) · [11 月 16 日湖心岛近照](https://www.meipian.cn/5r2oek9x) · [11 月 24 日北大图集](https://news.pku.edu.cn/info/7921/3342031.htm)
 
+## 图书馆主馆东门
+
+北京日报 2026 年 9 月 14 日刊发的和冠欣外景照片可辨弧形雨棚的铜色前沿和两侧低平翼檐。北大 2020 年 12 月 1 日东楼重启仪式的照片可从人行高度辨认门前短石阶、棚底分格、横梁与斜撑。模型按这些视角拟合构件尺寸，其中两侧平檐各向拱部外伸约 5.4 米。[北京日报外景照片](https://news.bjd.com.cn/2026/09/14/11958760.shtml) · [北大新闻网东楼重启现场](https://news.pku.edu.cn/info/2861/60681.htm)
+
 ## 校史馆入口与荷花池畔广场
 
 北大 2026 年 10 月 21 日参观活动的照片可以辨认出七个立体馆名字、右侧小字落款、深绿色上亮玻璃和金属收边。校史馆介绍记载馆名由江泽民题写，馆舍有地上一层、地下两层。模型沿用现有门廊，依据近照拟合字形与字距。室外平台高差、踏步高度和进深均为估计值。[北大新闻网活动照片](https://pkunews.pku.edu.cn/info/7921/3316181.htm) · [校史馆简介与外观照片](https://www.xsg.pku.edu.cn/about.html)
 
 11 月 16 日的地面照片拍到了浅色小方砖、倾斜的石栏墙和柱廊前修剪成团的低木。校史馆位置的影像元数据记录了 2026 年 1 月 11 日的 WorldView-2 影像，原始分辨率 0.5 米，报告的水平精度为 8.47 米。影像上可以辨认浅色铺地和沿荷花池斜行的步道。模型按可辨的铺地边界接到原有入口平台，靠池一端顺应地形。树种、单株位置、砖块尺寸和台阶附近阴影遮挡处的轮廓仍为拟合。[现场照片第 86 项](https://www.meipian.cn/5r2oek9x) · [Esri 世界影像](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [馆址影像元数据](https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/10/query?geometry=116.30007590158708%2C39.99198699987852&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json)
+
+门前平台侧面有一条约 13.1 米长的铺装小径，斜接荷花池旁的步道。模型按底图和影像放置小径，在平台接缝处保留一段平地，再随局部地形下坡。纵坡和平台过渡段的长度均为拟合值。[校史馆外观](https://www.xsg.pku.edu.cn/about.html) · [Esri 世界影像](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9)
 
 ## 勺园 7 号楼东门廊
 
