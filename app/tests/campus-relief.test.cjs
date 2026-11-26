@@ -616,3 +616,26 @@ test('the earthen shoulder lights continuously across a shared grade edge while 
  assert.ok(Math.abs(paving[i+3]-paving[j+3])>.2);
  approx(Math.hypot(...earth.slice(i+3,i+6)),1);
 });
+test('the passage west of Residence 23 fits one pass and retains the independent date and footing checks',()=>{
+ const survey=JSON.parse(read('data/campus-laser-controls.json')).courierPassage;
+ const expected={fit:.524,'segment-check':.725,'short-check':.401,'date-check':.703};
+ assert.equal(survey.passes.length,2);
+ assert.notEqual(survey.passes[0].granule,survey.passes[1].granule);
+ assert.notEqual(survey.passes[0].beam,survey.passes[1].beam);
+ assert.ok(survey.passes[1].observations.every(o=>o.role==='date-check'));
+ for(const pass of survey.passes)for(const {role,points} of pass.observations){
+  const errors=points.map(([x,z,h,index])=>h-grid.datum-T.height(x,z)-survey.surfaces[index].offset).sort((a,b)=>a-b);
+  approx((errors[(errors.length-1)>>1]+errors[errors.length>>1])/2,expected[role],.015);
+ }
+ // Differences between the original slab datum and the local sloping TIN.
+ for(const [id,x,z,clearance] of [[11,83.43268,668.95739,-.0465855],[12,86.2461,737.6424,-.0052962],
+                                  [14,54.49233,690.32899,-.0476557],[83,5.51879,684.28375,-.03884],
+                                  [760,124.391,747.262,-.0216151]]){
+  approx(T.objectHeight(id,x,z)-T.height(x,z),clearance,.00005);
+ }
+ // The western gate columns and front wing wall extend well outside the map point.
+ for(const [x,z,h] of [[117.941,733.087,4.77289724],[133.24,734.64,4.78288571],[110.49,741.79,4.77118571]]){
+  approx(T.height(x,z),h,.00005);
+ }
+ approx(T.height(35,754),4.751583,.00005);
+});

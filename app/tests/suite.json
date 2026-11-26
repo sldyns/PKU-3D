@@ -2,6 +2,7 @@
   "runtimeAndModelTests": [
     "canopy-survey.test.cjs",
     "site-fabric.test.cjs",
+    "wenshi-eave.test.cjs",
     "langrun-garden.test.cjs",
     "langrun-crossings.test.cjs",
     "ciji-gate.test.cjs",

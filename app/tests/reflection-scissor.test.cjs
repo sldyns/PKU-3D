@@ -294,3 +294,29 @@ test('submitted crown bounds enclose the full wind orbit in world space for ever
  stream.data=data.slice();stream.data[2*28+22]=5;
  assert.equal(coverage.submittedBounds(item,stream,true),null);
 });
+
+test('baked water bounds require a verified vertex range and preserve wall and roof publication',()=>{
+ const hash='ab'.repeat(32),v=new Float32Array(new ArrayBuffer(96),32,16);
+ v.set([-2,-0,3,0,0,0,16.25,-3,4,+0,-1,0,0,0,1,0]);
+ const measured={},box=c.YY.Engine.reflectionMeshBounds(v,measured);
+ const hint=[hash,v.byteOffset,v.length,...box,measured.rootWeight];
+ const resource={buffer:{offset:v.byteOffset,length:v.length},uniqueVertexCount:2,bakedWaterBounds:hint,roofSource:true,courtWall:true};
+ let published=0;const engine=Object.assign(Object.create(c.YY.Engine.prototype),{occluderPublished(){published++;}});
+ assert.equal(resource.waterLocalBox,undefined);
+ engine.measureWaterMesh(resource,v,hash);
+ assert.deepEqual(Array.from(resource.waterLocalBox),Array.from(box));assert.equal(resource.rootWeight,3.25);
+ assert.notEqual(resource.wallVertices.buffer,v.buffer);assert.notEqual(resource.roofVertices.buffer,v.buffer);
+ assert.deepEqual(resource.wallVertices,v);assert.deepEqual(resource.roofVertices,v);assert.equal(published,2);
+ // Direct republication can replace the geometry, even at the same byte offset and length.
+ v[0]=-18;v[7]=-5;
+ const changed={},expected=c.YY.Engine.reflectionMeshBounds(v,changed),missing=hint.slice();delete missing[4];
+ for(const [certificate,digest] of [[hint,undefined],[hint,'cd'.repeat(32)],[null,hash],
+  [hint.map((x,i)=>i===1?0:x),hash],[hint.map((x,i)=>i===2?24:x),hash],
+  [hint.map((x,i)=>i===3?NaN:x),hash],[hint.map((x,i)=>i===4?null:x),hash],
+  [hint.map((x,i)=>i===6?-1:x),hash],[hint.map((x,i)=>i===9?0:x),hash],
+  [missing,hash]]){
+  resource.bakedWaterBounds=certificate;engine.measureWaterMesh(resource,v,digest);
+  assert.deepEqual(Array.from(resource.waterLocalBox),Array.from(expected));assert.equal(resource.rootWeight,5.25);
+  assert.deepEqual(resource.wallVertices,v);assert.deepEqual(resource.roofVertices,v);
+ }
+});

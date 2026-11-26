@@ -533,6 +533,49 @@ def fit_shaoyuan_road(spec, features, observations):
     return revised,error
 
 
+def fit_courier_passage(spec, features, survey):
+    """Reduce the measured passage error within the fixed dormitory and gate grades."""
+    fit = next(record['points'] for visit in survey['passes'] for record in visit['observations']
+               if record['role']=='fit')
+    trace = sorted(((x,z) for x,z,*_ in fit),key=lambda p:p[1])
+    x0,z0 = trace[0]
+    x1,z1 = trace[-1]
+    # Keep the original longitudinal grade for a single screened footprint
+    # beyond each end. Only the 2019 segment supplies a height constraint.
+    centreline = LineString([(x0,z0-7.5),*trace,(x1,z1+7.5)])
+    strip = centreline.buffer(3,cap_style='flat')
+    reach = 30
+    region = strip.buffer(reach+4)
+    campus = unary_union([shape(f['geometry']) for f in features.values() if f['properties']['kind']=='boundary'])
+    fixed = [region.difference(campus.buffer(-1))]
+    for f in features.values():
+        if f['properties']['kind'] not in ('building','sport','water'):continue
+        g = shape(f['geometry'])
+        if g.intersects(region):fixed.append(g)
+    stable = unary_union(fixed)
+    soil = local_height_sampler(spec,region.bounds)
+    residual = [100*(h-spec['datum']-survey['surfaces'][index]['offset'])-soil(x,z)
+                for x,z,h,index,_ in fit]
+    # Residence 24 meets the South Gate and shares footprints with 22 and 23.
+    # Their registered footings cannot move independently. A conservative
+    # seven centimetres of correction per horizontal metre limits the
+    # unmeasured crossfall; keep the remaining photon error in the checks.
+    rise_per_metre = 7
+    apron = 2
+    clear = polygon_distance(stable,shapely_points(np.asarray(trace)))-apron
+    shift = min(np.median(residual),rise_per_metre*np.median(clear))
+    spacing = 1
+    west,north,east,south = region.bounds
+    west,north = np.floor([west/spacing,north/spacing]).astype(int)*spacing
+    xx,zz = np.meshgrid(np.arange(west,east+3,spacing),np.arange(north,south+3,spacing))
+    grid = shapely_points(xx,zz)
+    taper = 1-smooth(polygon_distance(strip,grid)/reach)
+    clearance = np.maximum(0,polygon_distance(stable,grid)-apron)
+    delta = np.rint(np.minimum(shift*taper,rise_per_metre*clearance))
+    clipped = cut_survey_boundary(spec,delta,west,north,spacing)
+    return displace_surface(clipped,delta,west,north,spacing,tolerance=1)
+
+
 def fit_wusi_ground(spec, features, survey):
     """Fit the open ground track on Wusi Road west of Wenshi and Geosciences halls."""
 
@@ -844,6 +887,8 @@ def derive(campus, sources, output, receipt):
     metrics['snowMoundMaxFitErrorCM']=mound_error
     spec,wusi_error=fit_wusi_ground(spec,features,controls['wusiRoad'])
     metrics['wusiRoadMaxFitErrorCM']=wusi_error
+    spec,courier_error=fit_courier_passage(spec,features,controls['courierPassage'])
+    metrics['courierPassageMaxFitErrorCM']=courier_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

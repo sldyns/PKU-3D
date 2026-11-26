@@ -1905,7 +1905,9 @@ class Engine{
   const half=new Uint16Array(packed.buffer,packed.byteOffset,length*2);
   for(let i=0,j=0;i<words.length;i+=8,j+=7){
    if(storage&&(!exactHalfUV(words[i+6])||!exactHalfUV(words[i+7])))return null;
-   for(let k=0;k<6;k++)packed[j+k]=words[i+k];
+   // Copy the fixed position and normal lanes as raw words, in source order.
+   packed[j]=words[i];packed[j+1]=words[i+1];packed[j+2]=words[i+2];
+   packed[j+3]=words[i+3];packed[j+4]=words[i+4];packed[j+5]=words[i+5];
    half[(j+6)*2]=halfUVBits(words[i+6]);half[(j+6)*2+1]=halfUVBits(words[i+7]);
   }
   return packed;
@@ -1957,6 +1959,10 @@ class Engine{
  // Compile surface programs before scene loading; specialized leaf draws retain
  // the shared lighting equations, geometry, order and transparency boundary.
  constructor(canvas,{deferPrograms=false,qualityPreset='high'}={}){const profile=qualityProfile(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;
+ // Query the context cap before compilePrograms submits work. A first
+ // extension query from the image callback can wait behind the shader queue.
+ const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic');
+ this.textureAnisotropy=anisotropy&&{parameter:anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,value:Math.min(8,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT))};
  // All flat outputs (vId/vMat) come from iMeta, which is constant per instance.
  // Selecting the native first vertex avoids ANGLE index rewrites on Metal;
  // unsupported contexts keep the WebGL default with identical flat values.
@@ -1969,6 +1975,10 @@ class Engine{
  this.hdr=!!floatColor&&Array.from(floatSamples).includes(this.msaaSamples);
  this.buckets=new Map();this.visibilityCaches=new Map();this.stats={instances:0,triangles:0,visibilityBuilds:0,instanceUploadBytes:0};this.dummy=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.dummy);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([115,150,145,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  this.shadowDirty=true;let dbg=gl.getExtension('WEBGL_debug_renderer_info');this.rendererName=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'WebGL 2';this.software=/swiftshader|llvmpipe|software/i.test(this.rendererName);this.quality=(this.software?.66:1)*profile.renderScale;this.shadowSize=this.software?Math.round(768*profile.shadowSize/2048):profile.shadowSize;this.reflectionTargetGeneration=0;this.shadowTarget=this.target(this.shadowSize,this.shadowSize,true);this.emptyVAO=gl.createVertexArray();let random=M.rng(23),arr=[];for(let i=0;i<550;i++){let p=[random()*650,random(),random()*650];arr.push(...p,0,...p,1)}this.particleVAO=gl.createVertexArray();gl.bindVertexArray(this.particleVAO);let pb=this.particleBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0);this.particleCount=arr.length/4;gl.bindVertexArray(null);this.lastReflection=-1;this.frame=0;if(!deferPrograms)this.compilePrograms();
+ }
+ applyTextureAnisotropy(target){
+  const cap=this.textureAnisotropy;
+  if(cap)this.gl.texParameterf(target,cap.parameter,cap.value);
  }
  initShore(){
   const g=this.gl,field=Y.WATER_SHORE;this.shoreId=Y.CAMPUS?.features.find(f=>f.properties.id===field?.feature)?.properties.pickId??-1;
@@ -2197,8 +2207,17 @@ class Engine{
   for(const key of landmarkWalls.keys()){const b=this.buckets.get(key);if(b)markLandmarkWall(b,key);}
   for(const key of courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
  }
- measureWaterMesh(resource,vertices){
-  resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices,resource);
+ measureWaterMesh(resource,vertices,verifiedHash){
+  // The worker authenticates the final decoded chunk. Its offset and word
+  // count identify the exact mesh, even when a page contains several meshes.
+  const hint=resource.bakedWaterBounds;
+  if(Array.isArray(hint)&&hint.length===10&&typeof verifiedHash==='string'&&verifiedHash.length===64&&
+     hint[0]===verifiedHash&&hint[1]===vertices.byteOffset&&hint[2]===vertices.length&&
+     hint[1]===resource.buffer?.offset&&hint[2]===resource.buffer?.length&&
+     hint[2]===resource.uniqueVertexCount*8&&!hint.includes(undefined)&&hint.slice(3).every(Number.isFinite)&&
+     hint[6]>=0&&hint[7]>=0&&hint[8]>=0&&hint[9]>=1){
+   resource.waterLocalBox=hint.slice(3,9);resource.rootWeight=hint[9];
+  }else resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices,resource);
   if(resource.roofSource){resource.roofVertices=vertices.slice();this.occluderPublished();}
   if(resource.courtWall){resource.wallVertices=vertices.slice();this.occluderPublished();}
  }
@@ -2230,7 +2249,7 @@ class Engine{
   }
   return {limit,runs};
  }
- publishGeometryPage(records,first,bytes,indexed){
+ publishGeometryPage(records,first,bytes,indexed,verifiedHash){
   if(this.disposed)throw Error('Scene loading was interrupted');
   if(this.geometryPagesDisabled||first+1>=records.length)return first;
   const plans=this.geometryUploadPlans||(this.geometryUploadPlans=new WeakMap());
@@ -2282,7 +2301,7 @@ class Engine{
    else{
     const ref=mesh.buffer,vertices=new Float32Array(bytes,ref.offset,ref.length);
     const stride=run.compact?vertexStride(this.meshResources[index],ref.length):32;
-    this.preparedVertices(index,vertices,run.compact?{owner,offset:cursor,stride}:binding);
+    this.preparedVertices(index,vertices,run.compact?{owner,offset:cursor,stride}:binding,verifiedHash);
     if(run.compact)cursor+=vertexBytes(ref.length,stride);
    }
   }
@@ -2304,10 +2323,10 @@ class Engine{
   this.invalidateGeometryVAOs(m);
   if(--owner.users===0){this.gl.deleteBuffer(owner.buffer);owner.buffer=null;this.geometryPages.delete(owner);}
  }
- preparedVertices(index,vertices,page=null){
+ preparedVertices(index,vertices,page=null,verifiedHash){
   pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');
   const g=this.gl,m=this.meshResources[index];
-  if(m.measureWaterBounds)this.measureWaterMesh(m,vertices);
+  if(m.measureWaterBounds)this.measureWaterMesh(m,vertices,verifiedHash);
   if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
   const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32,oldMarker=m.uvMarkerOffset||0;
   this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?(page.offset??(vertices.byteOffset-page.base)):0;
@@ -2683,7 +2702,7 @@ fenceInstancePool239(pass,cached=null){
   g.bindTexture(g.TEXTURE_2D_ARRAY,texture);g.generateMipmap(g.TEXTURE_2D_ARRAY);
   g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MAG_FILTER,g.LINEAR);
   g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-  const ext=g.getExtension('EXT_texture_filter_anisotropic');if(ext)g.texParameterf(g.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  this.applyTextureAnisotropy(g.TEXTURE_2D_ARRAY);
  }catch(error){if(this.scan1119===texture){g.deleteTexture(texture);this.scan1119=null;}throw error;}finally{g.deleteTexture(source);g.deleteFramebuffer(read);g.deleteFramebuffer(draw);}
  }
 
@@ -2728,8 +2747,7 @@ fenceInstancePool239(pass,cached=null){
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
      }
      if(repeatT||key==='centennialCarving'){
-      const ext=g.getExtension('EXT_texture_filter_anisotropic');
-      if(ext)g.texParameterf(g.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      this.applyTextureAnisotropy(g.TEXTURE_2D);
      }
     }finally{g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL,conversion);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,flip);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,premultiply);}
     if(key==='cloudField')this.hasCloudField=true;
@@ -2757,7 +2775,7 @@ fenceInstancePool239(pass,cached=null){
  for(let layer=0;layer<16;layer++){ctx.setTransform(1,0,0,-1,0,N);ctx.clearRect(0,0,N,N);ctx.drawImage(img,(layer%4)*N,Math.floor(layer/4)*N,N,N,0,0,N,N);g.texSubImage3D(g.TEXTURE_2D_ARRAY,0,0,0,layer,N,N,1,g.RGBA,g.UNSIGNED_BYTE,canvas);}
  g.generateMipmap(g.TEXTURE_2D_ARRAY);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_MAG_FILTER,g.LINEAR);
  g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_S,g.REPEAT);g.texParameteri(g.TEXTURE_2D_ARRAY,g.TEXTURE_WRAP_T,g.REPEAT);
- let ext=g.getExtension('EXT_texture_filter_anisotropic');if(ext)g.texParameterf(g.TEXTURE_2D_ARRAY,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,g.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+ this.applyTextureAnisotropy(g.TEXTURE_2D_ARRAY);
  }
 
  stateUniforms(p,vp,eye,pass,textureState){
@@ -3462,6 +3480,7 @@ fenceInstancePool239(pass,cached=null){
 
  project(p,width=this.canvas.clientWidth,height=this.canvas.clientHeight){let q=M.apply(this.vp,[...p,1]);return{x:(q[0]/q[3]+1)*.5*width,y:(1-q[1]/q[3])*.5*height,visible:q[3]>0&&q[2]/q[3]<1}}
 }
+Engine.reflectionMeshBounds=ReflectionCoverage.meshBounds;
 Engine.normalProjectionFormat54=1;
 Engine.normalTransformFormat194=2;
 Object.defineProperty(Engine,'qualityProfiles',{value:qualityProfiles});
@@ -3517,7 +3536,7 @@ function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMembe
    if(p.indexRemaining208===0){g.bindVertexArray(null);p.indexBuffer=g.createBuffer();if(!p.indexBuffer)throw Error('Page208 index buffer allocation failed');for(const x of p.members)x.indexBuffer=p.indexBuffer;g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);releaseIndices208(p);}
   }catch(error){p.failed=true;releaseIndices208(p);throw error;}
 }
-P.preparedVertices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena);if(m.measureWaterBounds)this.measureWaterMesh(m,v);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
+P.preparedVertices=function(index,v,arena,verifiedHash){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena,verifiedHash);if(m.measureWaterBounds)this.measureWaterMesh(m,v,verifiedHash);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
 P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);if(m.roofSource){m.roofIndices=v.slice();this.occluderPublished();}if(m.courtWall){m.wallIndices=v.slice();this.occluderPublished();}indexUpload(this,m,v);};
 P.finishPrepared=function(...args){for(const p of this.pages208||[])if(p.failed||!p.vertexSeen.every(Boolean)||!p.indexSeen.every(Boolean)||p.indexRemaining208!==0||!p.indexBuffer||p.packedIndices208){releasePages208(this,true);throw Error('Incomplete logical page208 uploads');}this.pageIndexScratch208=null;return finish.apply(this,args);};
 P.dispose=function(...args){releasePages208(this,true);return dispose.apply(this,args);};

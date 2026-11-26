@@ -207,3 +207,18 @@ test('a large projected mesh streams through one bounded scratch and a late mism
  source[source.length-1]=1/3;q.e.preparedVertices(0,source);
  assert.equal(mesh.vertexByteStride,32);assert.deepEqual(q.stored.get(mesh.vertexBuffer),new Uint8Array(source.buffer));
 });
+
+test('verified page publications forward the chunk identity and a direct replacement recomputes bounds',()=>{
+ const digest='cd'.repeat(32),vertices=new Float32Array(16);
+ const meshes=[0,1].map((i)=>{
+  vertices[i*8]=3+i;
+  return {buffer:{offset:i*32,length:8},uniqueVertexCount:1,measureWaterBounds:true,
+   bakedWaterBounds:[digest,i*32,8,3+i,0,0,0,0,0,1]};
+ });
+ const {e,records,ready}=fixture(meshes),digests=[],measure=e.measureWaterMesh;
+ e.measureWaterMesh=function(resource,view,verifiedHash){digests.push(verifiedHash);measure.call(this,resource,view,verifiedHash);};
+ assert.ok(meshes.every(m=>m.waterLocalBox===undefined));
+ assert.equal(e.publishGeometryPage(records,0,vertices.buffer,false,digest),2);assert.deepEqual(ready,meshes);
+ const shifted=vertices.slice(8);shifted[0]=19;e.preparedVertices(1,shifted);
+ assert.deepEqual(digests,[digest,digest,undefined]);assert.equal(meshes[0].waterLocalBox[0],3);assert.equal(meshes[1].waterLocalBox[0],19);
+});

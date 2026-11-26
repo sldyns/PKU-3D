@@ -40,6 +40,8 @@ def runtime_builder_data(file, source):
         return '', ('HallCourtRoof', source)
     if file == 'src/hall-stage-roof.js':
         return '', ('HallStageRoof', source)
+    if file == 'src/wenshi-eave.js':
+        return '', ('WenshiEave', source)
     if file == 'src/snow-memorial.js':
         return '', ('SnowMemorial', source)
     if file == 'src/westgate-drums.js':

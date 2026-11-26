@@ -7,7 +7,7 @@ import h5py
 import numpy as np
 
 
-def verify_wusi_product(filename, survey, frame):
+def verify_classified_product(filename, survey, frame):
     """Verify the archived ATL03/ATL08 join using its native filtered row indices."""
     import hashlib
     import pyarrow.parquet as parquet
@@ -18,11 +18,13 @@ def verify_wusi_product(filename, survey, frame):
     cols = ['geometry','height','geoid','quality_ph','atl03_cnf','atl08_class','segment_id','track','pair']
     table = parquet.read_table(filename,columns=cols)
     lon,lat = frame['origin']
+    track = int(survey['beam'][2])
+    pair = 'lr'.index(survey['beam'][3])
     count = 0
     for record in survey['observations']:
         rows = table.take([p[4] for p in record['points']]).to_pylist()
         for (x,z,h,*_),row in zip(record['points'],rows):
-            if (row['segment_id']!=record['extentSegment'] or row['track']!=3 or row['pair']!=0 or
+            if (row['segment_id']!=record['extentSegment'] or row['track']!=track or row['pair']!=pair or
                     row['quality_ph']!=0 or row['atl03_cnf']<3 or row['atl08_class']!=1):
                 raise ValueError(f"Unexpected classification or segment in {record['extentSegment']}")
             pos = from_wkb(row['geometry'])
@@ -79,15 +81,21 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, nargs='?', help='directory containing the original named ATL03.007 files')
     parser.add_argument('--wusi-product', type=Path, help='the archived 2019 SlideRule classified-photon parquet')
+    parser.add_argument('--courier-products', type=Path, help='directory containing the archived passage photon parquets')
     args = parser.parse_args()
-    if not args.directory and not args.wusi_product:
-        parser.error('provide an ATL03 directory or --wusi-product')
+    if not args.directory and not args.wusi_product and not args.courier_products:
+        parser.error('provide an ATL03 directory, --wusi-product or --courier-products')
     if args.directory:
         count, photons = verify(args.directory)
         print(f'Verified {count} ATL03 segments and {photons} photons')
-    if args.wusi_product:
+    if args.wusi_product or args.courier_products:
         data = Path(__file__).resolve().parents[1] / 'data'
         survey = json.loads((data/'campus-laser-controls.json').read_text())
         frame = json.loads((data/'campus.json').read_text())['frame']
-        count = verify_wusi_product(args.wusi_product,survey['wusiRoad'],frame)
+    if args.wusi_product:
+        count = verify_classified_product(args.wusi_product,survey['wusiRoad'],frame)
         print(f'Verified {count} classified Wusi Road photons')
+    if args.courier_products:
+        count = sum(verify_classified_product(args.courier_products/(visit['granule']+'.parquet'),visit,frame)
+                    for visit in survey['courierPassage']['passes'])
+        print(f'Verified {count} classified Residence 23 passage photons')

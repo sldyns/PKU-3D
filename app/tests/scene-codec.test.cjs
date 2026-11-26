@@ -39,6 +39,7 @@ function worker(opts={}){
 test('modern success publishes verified bytes; one decoder import; prefetch reused',async()=>{
  const w=worker();const nextModern=modern+'-2',nextLegacy=legacy+'-2';
  const a=await w.send(message({shuffle:32,prefetchURL:nextLegacy,prefetchAlternative:{...descriptor,url:nextModern}}));
+ assert.equal(a.verifiedHash,hash(raw));
  assert.equal(a.codec,descriptor.codec);assert.equal(a.fallbackReason,undefined);assert.deepEqual(new Uint8Array(a.buffer),raw);assert.equal(w.decodes[0].length,4,'no filter parameter');
  const b=await w.send(message({index:8,url:nextLegacy,alternative:{...descriptor,url:nextModern}}));
  assert.equal(b.codec,descriptor.codec);assert.equal(w.imports.length,1);assert.deepEqual(w.fetches,[modern,nextModern]);
@@ -69,6 +70,7 @@ test('prefetched modern response is aborted after raw verification failure',asyn
 test('legacy without extension; unknown extension; no WASM; no subtle',async()=>{
  for(const [opts,extra] of [[{}, {alternative:null}],[{}, {alternative:{...descriptor,codec:'unknown'}}],[{noWasm:true},{}],[{noSubtle:true},{}]]){
   const w=worker(opts),r=await w.send(message(extra));assert.equal(r.codec,'legacy');assert.equal(r.fallbackReason,undefined);assert.equal(w.imports.length,0);assert.deepEqual(w.fetches,[legacy]);
+  assert.equal(r.verifiedHash,opts.noSubtle?undefined:hash(raw));
  }
 });
 test('file protocol uses retained encoded legacy without import or fetch',async()=>{

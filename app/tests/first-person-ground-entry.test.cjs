@@ -102,7 +102,7 @@ function terrainWalker(ids,t){
  terrain.configure(JSON.parse(fs.readFileSync(path.join(APP,'data/campus-relief.json'),'utf8')));
  terrain.registerDecks(JSON.parse(fs.readFileSync(index,'utf8')));
  const roads=Y.CAMPUS.features.filter(f=>ids.includes(f.properties.pickId));
- return setup(roads.map(f=>({points:f.geometry.coordinates,w:f.properties.width})),Y.CAMPUS.features,local.YY);
+ return {terrain,...setup(roads.map(f=>({points:f.geometry.coordinates,w:f.properties.width})),Y.CAMPUS.features,local.YY)};
 }
 test('the east library porch admits a pedestrian in both directions and stops them at the doors',t=>{
  const fixture=terrainWalker([444,625,626,483],t);if(!fixture)return;
@@ -128,4 +128,28 @@ test('walking straight from the museum visitor entrance follows the paving to th
   if(direction===1)assert.ok(Math.hypot(walk.position[0]+350.28,walk.position[1]+.22)<.08,'arrive on the museum platform');
  }
  assert.ok(Math.hypot(...walk.position.map((n,i)=>n-entrance.p[i]))<.001,'return to the pond path');
+});
+
+test('the Jingyuan memorial has a four-metre main stone, the original rear peak and an open cobbled side path',t=>{
+ const fixture=terrainWalker([423],t);if(!fixture)return;
+ const {terrain,walk}=fixture,[cx,cz]=Y.CAMPUS.features.find(f=>f.properties.pickId===1117).properties.centre;
+ // Probe the actual baked collision faces just below and above each stone tip.
+ for(const [u,v,height] of [[-3.75,.785,4],[1.85,-.21,1.954]]){
+  const x=cx+u,z=cz+v,bed=terrain.walkFloor(x,z);
+  assert.ok(Number.isFinite(bed),'paving directly under the registered peak');
+  assert.ok(terrain.wallHits(x,z,bed+height-.02,bed+height-.01,.015),'stone reaches its registered height');
+  assert.equal(terrain.wallHits(x,z,bed+height+.01,bed+height+.02,.015),false);
+ }
+ const side=[[-7.02,2.22],[-6.38,.90],[-5.06,-.11],[-3.85,-.24],[-1.40,-.42]].map(([u,v])=>[cx+u,cz+v]);
+ assert.ok(walk.enterNearby(side[0],0));
+ for(const [x,z] of [...side.slice(1),...side.slice(0,-1).reverse()]){
+  const dx=x-walk.position[0],dz=z-walk.position[1],length=Math.hypot(dx,dz),steps=Math.ceil(length/.08);
+  walk.yaw=Math.atan2(dx,-dz);
+  for(let i=0;i<steps;i++){
+   const h=walk.supportHeight();assert.ok(walk.move(1,0,length/steps/2.1));
+   assert.ok(Number.isFinite(terrain.walkFloor(...walk.position)),'continuous cobbled floor between the stones');
+   assert.ok(Math.abs(walk.supportHeight()-h)<.025,'no ledge at the buried plinth');
+  }
+  assert.ok(Math.hypot(walk.position[0]-x,walk.position[1]-z)<.001);
+ }
 });

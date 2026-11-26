@@ -104,6 +104,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   if(!self.crypto?.subtle){if(required)throw Error('Scene codec requires checksum verification');return;}
   const digest=await crypto.subtle.digest('SHA-256',buffer),actual=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
   if(actual!==sha)throw Error('Scene chunk checksum mismatch');
+  return actual;
  }
  async function inflate(bytes){
   const view=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
@@ -229,9 +230,10 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    compiled.push(bucket);
   }
   if(metadataOffset!==metadataBytes)throw Error('Incomplete visibility metadata arena');
-  await verified; // Apply fitted display colours only to independently verified source bytes.
+  let verifiedHash=await verified; // Apply fitted display colours only to independently verified source bytes.
   const colours=m.splitFinishes?.length?records.concat(m.splitFinishes):records;
   for(const r of colours)if(r.finishRuns){
+   verifiedHash=undefined;
    const src=new Uint32Array(buffer,r.data.offset,r.data.length),runs=r.finishRuns;
    if(runs.length%3)throw Error('Invalid surface colour runs');
    let end=0;
@@ -242,7 +244,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
     for(let q=start*28+16;q<end*28;q+=28){src[q]=colour[0];src[q+1]=colour[1];src[q+2]=colour[2];src[q+3]=colour[3];}
    }
   }
-  return{buffer,compiled,transfers};
+  return{buffer,compiled,transfers,verifiedHash};
  }
  self.onmessage=async({data:m})=>{try{
   let result,codec='legacy',fallbackReason;
@@ -257,7 +259,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    catch(e){modernDisabled=true;discardPrefetch();fallbackReason=String(e).slice(0,160);result=await decodeLegacy(m);}
   }else result=await decodeLegacy(m);
   // Both representations share this one final publication. Legacy failure is terminal.
-  self.postMessage({index:m.index,buffer:result.buffer,compiled:result.compiled,codec,fallbackReason},result.transfers);
+  self.postMessage({index:m.index,buffer:result.buffer,compiled:result.compiled,verifiedHash:result.verifiedHash,codec,fallbackReason},result.transfers);
  }catch(e){self.postMessage({index:m.index,error:String(e)});}};`;
  // Keep the seven-millisecond publication budget. One additional task may use
  // the time left in a freshly painted frame; both decode workers share the slot.
@@ -462,7 +464,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
     let next=requestNext(),checkpoint=performance.now();
     while(next){
      const {index,result}=next,waiting=performance.now();
-     const {buffer,compiled}=await result;
+     const {buffer,compiled,verifiedHash}=await result;
      // Decoder wait does not consume the main-thread upload work budget.
      // Preserve accumulated upload time across chunks, excluding only this await.
      checkpoint+=performance.now()-waiting;next=requestNext();
@@ -471,12 +473,12 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
      for(const indexed of [false,true]){
       const records=indexed?content.indices:content.meshes;
       for(let ri=0;ri<records.length;){
-       const next=engine.publishGeometryPage?.(records,ri,buffer,indexed)??ri;
+       const next=engine.publishGeometryPage?.(records,ri,buffer,indexed,verifiedHash)??ri;
        if(next>ri)ri=next;
        else{
         const {mesh,index:mi}=records[ri++];
         if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));}
-        else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length));
+        else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length),null,verifiedHash);
        }
        if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
       }

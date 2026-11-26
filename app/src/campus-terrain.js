@@ -791,6 +791,15 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(key==='box'&&data[i+21]===1105&&Y.SnowMemorial){
    Y.SnowMemorial.fitLegacyBox(data,i);altered=true;
   }
+  if(data[i+21]===1117&&(key==='martyrs33-front'||key==='martyrs1117-masonry-front'||
+     key==='martyrs1117-plaque'||key==='plane'&&data[i+20]===8)){
+   // The PKU History Museum records four metres from the ground to the main
+   // stone's peak. Register that point to the south face of the pebble court.
+   const x=-167.64847,z=121.16858,bed=ground(x,z)+.264;
+   const foot=.10+.16,scale=(bed+4-objectHeight(1117,x,z)-foot)/(3.15-.16);
+   data[i+1]*=scale;data[i+5]*=scale;data[i+9]*=scale;
+   data[i+13]=foot+(data[i+13]-foot)*scale;altered=true;
+  }
   if(data[i+21]===1108&&Y.CijiGate?.fitRow(key,data,i))altered=true;
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
@@ -869,5 +878,6 @@ YY.CampusTerrain.apply=function(base,patch){
  const live=YY.CampusTerrain.liveMeshes({...base,sourceHash:patch.hash,meshes:base.meshes.concat(patch.meshes),chunks,buckets,stats:patch.stats,packedStats:patch.packedStats});
  for(const i of patch.halfUV||[])live.meshes[i]={...live.meshes[i],halfUV:true};
  for(const [i,mode] of patch.projectedUV||[])live.meshes[i]={...live.meshes[i],projectedUV:mode};
+ for(const [i,hint] of patch.waterBounds||[])live.meshes[i]={...live.meshes[i],bakedWaterBounds:hint};
  return live;
 };

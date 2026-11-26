@@ -281,6 +281,7 @@ node_modules/
 !/app/tests/ciji-willow-bank.test.cjs
 !/app/tools/bake-langrun-inscription.py
 !/app/tests/langrun-garden.test.cjs
+!/app/tests/wenshi-eave.test.cjs
 !/app/tests/langrun-crossings.test.cjs
 !/app/data/new-sun-west-profile.json
 !/app/tests/central-landmarks.test.cjs

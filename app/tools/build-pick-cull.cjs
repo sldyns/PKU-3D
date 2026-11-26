@@ -17,8 +17,17 @@ function build(root,profileFile=path.join(root,'data/pick-cull-profile.json'),ef
  const selected=profile.meshIndices.flatMap(i=>{
   const original=manifest.meshes[i],n=byHash.get(original.hash);if(n===undefined)return [];
   // Storage hints apply after decoding the certified positions and ranges.
-  const {halfUV,projectedUV,...stored}=effective.meshes[n];assert(halfUV===undefined||halfUV===true);
+  const {halfUV,projectedUV,bakedWaterBounds,...stored}=effective.meshes[n];assert(halfUV===undefined||halfUV===true);
   assert(projectedUV===undefined||projectedUV===1||projectedUV===2);
+  // Reflection bounds describe the authenticated vertex slice. Picking still
+  // certifies the original positions, indices and every ordered draw range.
+  if(bakedWaterBounds!==undefined){
+   assert(Array.isArray(bakedWaterBounds)&&bakedWaterBounds.length===10);
+   const [digest,offset,words,...values]=bakedWaterBounds;
+   assert.equal(digest,effective.chunks[stored.buffer.chunk].sha256);
+   assert.equal(offset,stored.buffer.offset);assert.equal(words,stored.buffer.length);
+   assert(values.every(Number.isFinite)&&values.slice(3,6).every(n=>n>=0)&&values[6]>=1);
+  }
   assert.deepEqual(stored,original);return [n];
  });
  const decode=index=>{const c=effective.chunks[index],packed=fs.readFileSync(path.join(base,c.file));assert.equal(packed.length,c.bytes);const inflated=zlib.gunzipSync(packed);assert.equal(inflated.length,c.rawBytes);let raw=inflated;if(c.shuffle){assert([2,4,32].includes(c.shuffle));raw=Buffer.allocUnsafe(inflated.length);let q=0;for(let lane=0;lane<c.shuffle;lane++)for(let i=lane;i<raw.length;i+=c.shuffle)raw[i]=inflated[q++];assert.equal(q,raw.length);}assert.equal(hash(raw),c.sha256);return raw;};

@@ -1290,6 +1290,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.WenshiEave?.keys.has(key))return Y.WenshiEave.fit(key,source,geometry);
  if(key==='v30-box'&&Y.WestGateDrums)return fitWestGateStones(source,geometry);
  if(key==='gate40-cap'){
   if(source.length!==6*28||!Array.from({length:6},(_,i)=>source[i*28+21]===764).every(Boolean))
@@ -1378,6 +1379,106 @@ function fitCourtyard(key,source,geometry){
   }
  }
  return {geometry:shape,data,count:data.length/28,spatial:Y.Visibility.prepare(data,shape)};
+}
+
+// In the 2025/2026 Qingming photographs the two south-facing stones emerge
+// from a blue-green, spreading evergreen bed. The west end of the taller
+// stone opens onto rounded pebble paving. Its width and planting are fitted.
+function emitJingyuanMemorialGarden(engine){
+ const monument=Y.CAMPUS.features.find(f=>f.properties.pickId===1117);
+ const road=Y.CAMPUS.features.find(f=>f.properties.pickId===423);
+ if(!monument||!road)return;
+ const [cx,cz]=monument.properties.centre,random=M.rng(913784),elevation=Y.Landscape42.elevation;
+ const line=road.geometry.coordinates,bed=new G.Geometry(),joint=new G.Geometry();
+ const stones=Array.from({length:3},()=>new G.Geometry()),foliage=[new G.Geometry(),new G.Geometry()];
+ // The original 9.1 x 3.3 m base has a top .24 m above the fixed datum.
+ // Cover that footprint and feather its shoulders into the mapped green.
+ const roadDistance=(u,v)=>Math.min(...line.slice(1).map((b,i)=>Y.Footprints.distSegment([cx+u,cz+v],line[i],b)));
+ function offset(u,v){
+  const outside=Math.max(0,Math.abs(u)-4.58,Math.abs(v)-1.69);
+  const flat=1-M.clamp(outside/.92,0,1),path=1-M.clamp((roadDistance(u,v)-.95)/.70,0,1);
+  const surrounding=.038+.084*path;
+  return surrounding+(.264-surrounding)*flat;
+ }
+ function point(u,v,lift=0){return [cx+u,elevation(cx+u,cz+v)+offset(u,v)+lift,cz+v];}
+ const xs=[-5.50,-4.58,-2.5,0,2.5,4.58,5.50],zs=[-2.61,-1.69,0,1.69,2.61];
+ for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
+  const a=xs[i-1],b=xs[i],c=zs[j-1],d=zs[j];
+  bed.quad(point(a,c),point(a,d),point(b,d),point(b,c));
+ }
+ engine.add('site-walk-martyrs-bedding',bed,M.identity(),'#857b68',[0,1117,0,0]);
+ // Access faces the broad end of the tall slab. Stop among the registered
+ // stones; the photographs do not resolve a complete plan of all five slabs.
+ const walk=[[-7.40,5.60],[-7.22,4.12],[-7.02,2.22],[-6.38,.90],[-5.06,-.11],[-3.85,-.24],[-1.40,-.42]];
+ const distance=[0],directions=[];
+ for(let i=1;i<walk.length;i++){
+  const a=walk[i-1],b=walk[i],dx=b[0]-a[0],dz=b[1]-a[1],n=Math.hypot(dx,dz);
+  distance.push(distance[i-1]+n);directions.push([dx/n,dz/n]);
+ }
+ const normals=walk.map((p,i)=>{const a=directions[Math.max(0,i-1)],b=directions[Math.min(i,directions.length-1)],n=Math.hypot(a[0]+b[0],a[1]+b[1]);return [-(a[1]+b[1])/n,(a[0]+b[0])/n];});
+ const length=distance.at(-1);
+ function ribbon(s,t){
+  const i=Math.min(walk.length-2,Math.max(0,distance.findIndex(d=>d>=s)-1)),k=(s-distance[i])/(distance[i+1]-distance[i]);
+  return [0,1].map(j=>walk[i][j]*(1-k)+walk[i+1][j]*k+t*(normals[i][j]*(1-k)+normals[i+1][j]*k));
+ }
+ const stations=[0,...distance.slice(1,-1),length];
+ for(let i=1;i<stations.length;i++){
+  const n=Math.ceil((stations[i]-stations[i-1])/.28);
+  for(let j=0;j<n;j++){
+   const a=stations[i-1]+(stations[i]-stations[i-1])*j/n,b=stations[i-1]+(stations[i]-stations[i-1])*(j+1)/n;
+   joint.quad(point(...ribbon(a,-.75),.009),point(...ribbon(a,.75),.009),point(...ribbon(b,.75),.009),point(...ribbon(b,-.75),.009));
+  }
+ }
+ engine.add('site-walk-martyrs-pebble-bed',joint,M.identity(),'#827d72',[22,1117,0,0]);
+ // The on-site close-up shows rounded, hand-sized cobbles with shallow mortar
+ // joints. Their visible crowns are separate from the continuous walking bed.
+ for(let row=0,s=.12;s<length-.13;row++,s+=.185)for(let i=0;i<7;i++){
+  const at=s+(i%2?.070:0)+(random()-.5)*.047,t=(i-3)*.203+(random()-.5)*.046;
+  const [u,v]=ribbon(at,t),a=random()*Math.PI,dx=Math.cos(a),dz=Math.sin(a);
+  const rx=.089+.052*random(),rz=.062+.036*random(),height=.012+.013*random();
+  const rim=[],crown=[],rock=stones[(row+i)%3],n=8;
+  for(let j=0;j<n;j++){
+   const angle=j*Math.PI*2/n,r=.91+.15*random(),x=Math.cos(angle)*rx*r,z=Math.sin(angle)*rz*r;
+   rim.push(point(u+x*dx-z*dz,v+x*dz+z*dx,.010));
+   crown.push(point(u+.63*(x*dx-z*dz),v+.63*(x*dz+z*dx),height+.01));
+  }
+  const top=point(u,v,height+.014);
+  for(let j=0;j<n;j++){const k=(j+1)%n;rock.quad(rim[k],rim[j],crown[j],crown[k]);rock.tri(top,crown[k],crown[j]);}
+ }
+ for(const [i,g] of stones.entries())engine.add('site-verge-martyrs-riverstone-'+i,g,M.identity(),['#9f9789','#938e85','#a8a295'][i],[22,1117,0,0]);
+ // Slender upright fans grow from long, low, outward-reaching sprays.
+ // Mesh each spray as overlapping tapered forks; the open ends retain the
+ // photographed bristled edge in winter as well as during the spring ceremony.
+ for(const g of foliage)g.plantSeasons=15;
+ function spray(g,p,angle,reach,rise,width){
+  const x=Math.cos(angle),z=Math.sin(angle),at=(t,l,h)=>[p[0]+x*t*reach-z*l,p[1]+rise*t+h,p[2]+z*t*reach+x*l];
+  const fold=at(.43,0,.035),tip=at(1,0,0),left=at(.43,width,0),right=at(.43,-width,.012);
+  g.tri(p,left,fold);g.tri(fold,left,tip);g.tri(p,fold,right);g.tri(fold,tip,right);
+ }
+ for(let i=0;i<13;i++){
+  const a=i*2.39996+.32*random(),reach=.23+.46*random(),h=.27+.28*random(),dx=Math.cos(a),dz=Math.sin(a);
+  for(let j=0;j<7;j++){
+   const t=(j+.25)/7,p=[dx*reach*t,h*(.22+t*.78),dz*reach*t],fan=j%2?.62:-.62;
+   const n=.18+.11*random(),high=.16+.19*random(),g=foliage[(i+j)%4===0?1:0];
+   spray(g,p,a+fan,n,high,.052);
+   for(const side of [-1,1])spray(g,[p[0]+n*.25*dx,p[1]+high*.19,p[2]+n*.25*dz],a+fan+side*.55,n*.82,high*.83,.038);
+  }
+ }
+ let group=0;
+ function shrub(u,v,wide,high){
+  const yaw=random()*Math.PI*2,m=M.transform(point(u,v,-.045),[wide,high,wide],yaw);
+  // Landscape owner zero seats each shrub on the local TIN rather than the
+  // stone's fixed anchor. Season selection retains the evergreen shoots.
+  engine.add('site-martyrs-evergreen-sprays',foliage[0],m,group%3?'#486653':'#516e59',[46,0,0,0],[0,-2,1,1]);
+  engine.add('site-martyrs-evergreen-tips',foliage[1],m,group%3?'#607b69':'#698573',[46,0,0,0],[0,-2,1,1]);group++;
+ }
+ for(let j=0;j<2;j++)for(let u=-5.66+j*.21;u<6.5;u+=.68+.11*random()){
+  const v=1.12+j*.60+.16*Math.sin(.51*u)+.14*random();
+  if(roadDistance(u,v)<2.03)continue;
+  const taper=.82+.18*Math.min(1,(6.6-u)/1.1);
+  shrub(u,v,(.91+.19*random())*taper,.86+.22*random());
+ }
+ for(const [u,v] of [[-5.46,.82],[-5.35,1.03],[-4.63,1.10],[5.66,.76],[5.79,.21],[5.40,-.31]])shrub(u,v,.83+.1*random(),.83+.13*random());
 }
 
 // The 2024 PKU visit, the 2025 People's Daily front view and the Resistance
@@ -1803,6 +1904,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
  emitEastGateTablet(engine);
  emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
  emitShaoyuanApron(engine);
+ Y.WenshiEave?.emit(engine);
  Y.YannanRoadside?.emit(engine);
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
@@ -1829,6 +1931,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
  Y.NewSunCourt?.emit(engine);
  Y.TeachingCourtModel?.emit(engine);
  emitCourtPlanting(engine);
+ emitJingyuanMemorialGarden(engine);
  emitSnowUnderstory(engine,trees);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
