@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=path.resolve(__dirname,'..'),ctx=vm.createContext({YY:{},Float32Array,Map,Set});
-for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','new-sun-north-court','new-sun-court','studentcenter195-side-stairs','campus-terrain','central-landmarks','hall-court-roof','site-fabric']){
+for(const file of ['data','math','geometry','models','footprints','visibility','architecture-adapter','architecture-v30','hall45-entry','south-studentcenter46','new-sun-north-court','new-sun-court','studentcenter195-side-stairs','campus-terrain','central-landmarks','hall-stage-roof','hall-court-roof','site-fabric']){
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),ctx,{filename:file});
 }
 const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-inscription.json')));
@@ -8,6 +8,42 @@ Y.NewSunEntranceSigns=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-ent
 const {frame,sourceFrame}=Y.Hall45Entry,root=Y.M.multiply(Y.M.transform([frame.centre[0],0,frame.centre[1]],[(frame.w-.15)/sourceFrame.w,1,(frame.d-.15)/sourceFrame.d],frame.r),Y.M.transform([0,0,-sourceFrame.centre[1]],[1,1,1],0));
 const rows=new Map();
 Y.CentralLandmarks.emit({add(key,g,m,c,meta){if(!rows.has(key))rows.set(key,[]);rows.get(key).push({g,m,meta});}},root);
+test('Centennial Hall exposes its metric hipped roof from both photographed plaza positions',()=>{
+ const bed=rows.get('centennial-stage-tile-beds')[0],hips=rows.get('centennial-stage-hip-caps')[0].g.v;
+ const vs=bed.g.v,verts=Array.from({length:vs.length/8},(_,i)=>vs.slice(8*i,8*i+3));
+ assert.equal(verts.length,12);assert.equal(Math.max(...verts.map(v=>v[0]))-Math.min(...verts.map(v=>v[0])),23.84);
+ assert.equal(Math.max(...verts.map(v=>v[2]))-Math.min(...verts.map(v=>v[2])),26.87);
+ const peak=verts.find(v=>v[1]===34.70),front=26.87/2;
+ assert.ok(Math.abs(front-peak[2]-10.8)<1e-6);
+ assert.ok(Math.abs(Math.max(...hips.filter((_,i)=>i%8===1))-34.8)<1e-6);
+ assert.equal(rows.get('centennial-stage-tile-ribs')[0].g.v.length/24,12*(2*Math.round(23.84/.30)+2*Math.round(26.87/.30)));
+ const at=q=>{const v=Y.M.apply(bed.m,[...q,1]);return [v[0],v[1]+4.42,v[2]];};
+ const target=[42.58069,28.26929,380.63831];
+ for(const [eye,observed]of [[[84.21766,6.73663,415.76244],.05556],[[77.57514,6.73487,408.66857],.03096]]){
+  const view=Y.M.lookAt(eye,target),proj=q=>{const p=Y.M.apply(view,[...at(q),1]);return [p[0]/-p[2],p[1]/-p[2]];};
+  const width=proj([11.92,28.01,front])[0]-proj([-11.92,28.01,front])[0];
+  const rise=(proj(peak)[1]-proj([0,28.01,front])[1])/width;
+  assert.ok(rise>0&&Math.abs(rise-observed)<.012);
+ }
+});
+test('the west stage return clears the roof light, and the entry landing stays level',()=>{
+ const ret=rows.get('centennial-stage-return-walls')[0],light=Y.HallCourtRoof.survey();
+ const m=Y.M.multiply(Y.M.inverse(light.matrix),ret.m);
+ for(let i=0;i<ret.g.v.length;i+=8){
+  if(ret.g.v[i]>=0)continue;
+  const q=Y.M.apply(m,[...ret.g.v.slice(i,i+3),1]);
+  assert.ok(q[0]>light.rimRadius+.17);
+ }
+ const entry=new Float32Array(28);entry.set(Y.M.transform([0,.6586,0],[2,8,1]));
+ assert.equal(Y.HallStageRoof.fitFrame('hall45-band151-stone',entry,0),true);
+ assert.ok(Math.abs(entry[13]-.6586)<1e-5&&entry[5]<8);
+ const wing=new Float32Array(28);wing.set(Y.M.transform([0,.3,0],[2,.6,1]));const original=wing.slice();
+ assert.equal(Y.HallStageRoof.fitFrame('hall45-entry-box',wing,0),false);assert.deepEqual(wing,original);
+ const fixture=rows.get('centennial-tower-window-reveal')[0],testRow=new Float32Array(28);
+ testRow.set(fixture.m);assert(Y.HallStageRoof.fitFrame('centennial-tower-window-reveal',testRow,0));
+ const xRatio=Math.hypot(testRow[0],testRow[2])/Math.hypot(fixture.m[0],fixture.m[2]);
+ assert.ok(Math.abs(xRatio-testRow[5]/fixture.m[5])<1e-6);
+});
 test('the two lower tablet windows meet the sill and sit behind the central brick pier',()=>{
  const geometry=part=>rows.get('new-sun-tablet-wing-'+part)[0].g.v;
  const values=(part,k)=>Array.from(geometry(part)).filter((_,i)=>i%8===k);

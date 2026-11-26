@@ -730,7 +730,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
   if(data[i+21]===45){
-   if(key==='v30-box'&&Y.HallStageRoof?.fitRidge(data,i))altered=true;
+   if(Y.HallStageRoof?.fitFrame(key,data,i))altered=true;
    if(Y.HallCourtRoof?.shared.has(key)&&Y.HallCourtRoof.fitRow(key,data,i))altered=true;
   }
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;

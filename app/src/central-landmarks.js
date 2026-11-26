@@ -53,7 +53,7 @@ function world(x,z){
 })(YY);
 (function(Y){'use strict';
 const M=Y.M,G=Y.Geo,plaque=Y.NewSunTablet;
-const hallKey='hall45-band151-stone';
+const hallKey='hall45-band151-stone',towerSlots=[9.45,14.29,19.17];
 // About 10–11 pixels of stone and 8 of open joint per 96-pixel bay in
 // the November university photograph. Coordinates use the Hall's own frame.
 const hallPiers={width:.84,offset:.77,front:30.45,back:29.40,sill:8.55,head:11.52};
@@ -866,7 +866,7 @@ function emitHall(engine,root){
  const at=(x,z)=>{const p=M.apply(frame,[x,0,z,1]);return [p[0],p[2]];};
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,45,0,0]);
  const box=(key,x,y,z,w,h,d,c,mat=24)=>add(key,cube,matrix(x,y,z,[w,h,d]),c,mat);
- Y.HallStageRoof?.emit(engine,frame);Y.HallCourtRoof?.emit(engine);
+ Y.HallStageRoof?.emit(engine);Y.HallCourtRoof?.emit(engine);
  emitHallReturns(engine,at);emitHallFascia(engine,frame);
  emitPierCourses(engine,frame);
  // In the upper arcade the dressed side faces run back to the glazing.
@@ -922,15 +922,15 @@ function emitHall(engine,root){
   }
  }
  for(const side of [-1,1]){
-  const outer=[5.45,18.7],axes=[7,12,17],half=.44,lo=14.38,hi=26.27;
+  const outer=[5.45,21.20],axes=towerSlots,half=.74,lo=14.38,hi=25.52;
   let left=outer[0];
   for(const x of axes){
    block(side*(left+x-half)/2,(lo+hi)/2,x-half-left,hi-lo);
-   box('centennial-tower-recess',side*x,(lo+hi)/2,14.55,2*half,hi-lo,.05,'#847c70',24);
+   box('centennial-tower-recess',side*x,(lo+hi)/2,14.55,2*half,hi-lo,.05,'#71685e',24);
    left=x+half;
   }
   block(side*(left+outer[1])/2,(lo+hi)/2,outer[1]-left,hi-lo);
-  for(const [y,h] of [[hi+.27,.54],[lo-.18,.36]])block(side*(outer[0]+outer[1])/2,y,outer[1]-outer[0],h);
+  for(const [y,h] of [[(26.81+hi)/2,26.81-hi],[lo-.18,.36]])block(side*(outer[0]+outer[1])/2,y,outer[1]-outer[0],h);
  }
  // The December elevation shows a continuous upper ashlar band, with four
  // small suspended fittings on each side of the centreline.
@@ -969,7 +969,7 @@ function emitHall(engine,root){
  const centreLight=new G.Geometry(),hw=towerLightHalf*aspect;
  centreLight.quad([-hw,cy-towerLightHalf,14.58],[hw,cy-towerLightHalf,14.58],
   [hw,cy+towerLightHalf,14.58],[-hw,cy+towerLightHalf,14.58],[0,0,1]);
- add('centennial-tower-window-centre',centreLight,frame,'#485553',28);
+ add('centennial-tower-window-centre',centreLight,frame,'#394947',28);
  // The plain stone allowance and the narrow moulding surround the complete
  // photographed field. The front is a separate lit face for the carved stone.
  const surround=new G.Geometry(),profile=[[4.18,1.675,30.801],[4.00,1.62,30.827],[3.94,1.59,30.872],[3.87,1.57,30.849]];
@@ -1187,5 +1187,5 @@ function fitWestWing(key,source,geometry,profile){
 function emit(engine,hallFrame){
  emitStudent(engine);emitHall(engine,hallFrame||engine.buckets?.get(hallKey)?.instances);
 }
-Y.CentralLandmarks={emit,fitHall,fitMainBridge,fitSunEntrance,fitTabletWing,tabletWingKeys,fitWestWing,hallKey,plaque};
+Y.CentralLandmarks={emit,fitHall,fitMainBridge,fitSunEntrance,fitTabletWing,tabletWingKeys,fitWestWing,hallKey,towerSlots,plaque};
 })(YY);

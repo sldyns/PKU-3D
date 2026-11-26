@@ -1229,7 +1229,10 @@ function fitCourtyard(key,source,geometry){
   const stage=Y.HallStageRoof.fitField(source,geometry);
   return Y.HallCourtRoof?Y.HallCourtRoof.fitSkin(source,stage.geometry):stage;
  }
- if(Y.HallCourtRoof?.wingSkins.has(key))return Y.HallCourtRoof.fitSkin(source,geometry);
+ if(Y.HallCourtRoof?.wingSkins.has(key)){
+  const mesh=key===Y.HallStageRoof?.fasciaKey?Y.HallStageRoof.fitFascia(source,geometry):geometry;
+  return Y.HallCourtRoof.fitSkin(source,mesh);
+ }
  if(Y.LuceCourt&&(Y.LuceCourt.plinthKeys.has(key)||key==='v30-footprint-base-144'))return Y.LuceCourt.fit(key,source);
  if(Y.BellPavilion?.sourceKeys.has(key))return Y.BellPavilion.fit(key,source,geometry);
  if(Y.TeachingCourtModel?.sections.has(key))return Y.TeachingCourtModel.fitWall(key,source,geometry);

@@ -16,7 +16,7 @@ function survey(){
  const centre=world(-39.25,5.75),yaw=Math.atan2(-az-bz,ax+bx);
  const matrix=M.transform([centre[0],0,centre[1]],[1,1,1],yaw);
  const local=(x,z)=>[((x-o[0])*bz-(z-o[1])*bx)/det,(ax*(z-o[1])-az*(x-o[0]))/det];
- frame={local,ax,az,matrix,ring:[[-clear,-clear],[clear,-clear],[clear,clear],[-clear,clear]].map(([x,z])=>{
+ frame={local,ax,az,matrix,rimRadius:radius,ring:[[-clear,-clear],[clear,-clear],[clear,clear],[-clear,clear]].map(([x,z])=>{
   const p=M.apply(matrix,[x,0,z,1]);return [p[0],p[2]];
  })};return frame;
 }
