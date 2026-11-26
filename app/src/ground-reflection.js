@@ -1,9 +1,9 @@
 /* Continuous opaque ground can hide a roof from the eye below a reflecting
    lake. Use only depth already written in this pass by the certified mesh. */
 (function(Y){'use strict';
-let loaded=null,cells=null,coverage=null;
+const grids=new WeakMap();
 function grid(spec){
- if(loaded===spec)return cells;
+ const cached=grids.get(spec);if(cached)return cached;
  const bytes=atob(spec.grid),out=new Uint16Array(spec.width*spec.height);
  let i=0,pos=0;
  function word(){
@@ -19,14 +19,46 @@ function grid(spec){
    holes[(y+1)*stride+x+1]=holes[y*stride+x+1]+count;
   }
  }
- loaded=spec;coverage=null;cells={codes:out,holes,stride};return cells;
+ const cells={codes:out,holes,stride,coverage:null};grids.set(spec,cells);return cells;
 }
-function witness(item,stream,ranges,eye,vp,level,target){
- const spec=Y.GroundReflectionCells,b=item.b,r=b.resource;
+// Only the two authenticated uploads may contribute the second depth surface.
+function publication(resource,kind){
+ const indexed=kind==='index',field=indexed?'landIndexProof':'landVertexProof';
+ const spec=Y.CampusLandReflectionCells;
+ if(!spec||resource.hash!==spec.source){if(resource[field])resource[field]=null;return null;}
+ const expected=indexed?spec.indexHash:spec.vertexHash;
+ if(!expected){resource[field]=null;return null;}
+ const stamp={spec,ready:false};resource[field]=stamp;
+ return data=>{
+  if(!globalThis.crypto?.subtle)return;
+  if(indexed){
+   const Type=resource.indexType==='uint16'?Uint16Array:resource.indexType==='uint32'?Uint32Array:null;
+   if(!Type||!(data instanceof Type)||data.length!==spec.count)return;
+  }else if(!(data instanceof Float32Array))return;
+  const buffer=indexed?resource.indexBuffer:resource.vertexBuffer;
+  if(!buffer)return;
+  stamp.offset=indexed?resource.indexByteOffset:resource.vertexByteOffset;
+  stamp.format=indexed?resource.indexType:resource.vertexByteStride;
+  let digest;
+  try{digest=globalThis.crypto.subtle.digest('SHA-256',data);}catch{return;}
+  return digest.then(hash=>{
+   if(resource[field]!==stamp)return;
+   stamp.buffer=buffer;
+   stamp.ready=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')===expected;
+  },()=>{});
+ };
+}
+function witness(item,stream,ranges,eye,vp,level,target,previous=null){
+ const b=item.b,r=b.resource,land=b.qualityKey==='campus-land-pond-ground-cut-2';
+ const spec=land?Y.CampusLandReflectionCells:Y.GroundReflectionCells;
+ if(land&&(!r.landVertexProof?.ready||!r.landIndexProof?.ready||r.landVertexProof.spec!==spec||r.landIndexProof.spec!==spec||
+    r.landVertexProof.buffer!==r.vertexBuffer||r.landIndexProof.buffer!==r.indexBuffer||
+    r.landVertexProof.offset!==r.vertexByteOffset||r.landIndexProof.offset!==r.indexByteOffset||
+    r.landVertexProof.format!==r.vertexByteStride||r.landIndexProof.format!==r.indexType))return null;
  if(!spec||r.hash!==spec.source||b.qualityKey!==spec.key||b.vertexCount!==spec.count||r.page208||b.count!==1||item.record.count!==1||
     item.combinedBuckets||item.pageRange208||eye[1]>level-18||Math.min(target.w,target.h)<128)return null;
  const a=stream?.data,at=item.record.offset;
- if(!a||!Number.isInteger(at)||at<0||at+28>stream.used||a[at+20]!==13||a[at+21]!==999999||a[at+22]!==0)return null;
+ if(!a||!Number.isInteger(at)||at<0||at+28>stream.used||a[at+20]!==(land?0:13)||a[at+21]!==(land?0:999999)||a[at+22]!==0)return null;
  for(let i=0;i<16;i++)if(a[at+i]!==+(i%5===0))return null;
  const available=new Uint8Array(Math.ceil(spec.count/spec.stride));
  if(ranges)for(const [start,length] of ranges){
@@ -35,8 +67,8 @@ function witness(item,stream,ranges,eye,vp,level,target){
  const ew=vp[3]*eye[0]+vp[7]*eye[1]+vp[11]*eye[2]+vp[15],ez=vp[2]*eye[0]+vp[6]*eye[1]+vp[10]*eye[2]+vp[14];
  if(!Number.isFinite(ew+ez)||Math.abs(ew)>.02||ez>=-.1)return null;
  const mesh=grid(spec);
- if(!coverage||!available.every((value,i)=>value===coverage.available[i]))coverage={available,checked:new Int8Array(spec.labels.length+1)};
- return {spec,mesh,...coverage,eye,vp,
+ if(!mesh.coverage||!available.every((value,i)=>value===mesh.coverage.available[i]))mesh.coverage={available,checked:new Int8Array(spec.labels.length+1)};
+ return {spec,mesh,...mesh.coverage,eye,vp,previous,
   eyeClipW:Math.abs(ew),eyeClipZ:ez,floor:level-.025+.035,pixels:Math.min(target.w,target.h)};
 }
 function insideDepth(p,bounds){
@@ -45,7 +77,10 @@ function insideDepth(p,bounds){
  return nx*(nx>0?x0:x1)+ny*(ny>0?y0:y1)+nz*(nz>0?z0:z1)+vp[14]+vp[15]>.5;
 }
 function hides(p,box){
- if(!box)return false;
+ if(box)for(let w=p;w;w=w.previous)if(hiddenBySurface(w,box))return true;
+ return false;
+}
+function hiddenBySurface(p,box){
  const {eye,spec,vp}=p,[x,y,z,rx,ry,rz]=box,dx=x-eye[0],dz=z-eye[2],dy=y-eye[1],bottom=y-ry-.06;
  const horizontal=Math.max(Math.abs(dx)+rx,Math.abs(dz)+rz),near=dy-ry;
  if(!(near>0&&horizontal<3*near&&bottom>p.floor+.6))return false;
@@ -157,5 +192,5 @@ function visibleInstances(proof,blocks,count,prior,vertices){
  }
  return {kept:runs,removed};
 }
-Y.GroundReflection={witness,hides,visibleRanges,visibleInstances};
+Y.GroundReflection={publication,witness,hides,visibleRanges,visibleInstances};
 })(YY);

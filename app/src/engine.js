@@ -2345,7 +2345,7 @@ class Engine{
  }
  preparedVertices(index,vertices,page=null,verifiedHash){
   pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');
-  const g=this.gl,m=this.meshResources[index];
+  const g=this.gl,m=this.meshResources[index],verify=Y.GroundReflection?.publication?.(m,'vertex');
   if(m.measureWaterBounds)this.measureWaterMesh(m,vertices,verifiedHash);
   if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
   const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32,oldMarker=m.uvMarkerOffset||0;
@@ -2355,16 +2355,18 @@ class Engine{
   if(dedicated&&(page||oldStride!==m.vertexByteStride||oldMarker!==m.uvMarkerOffset)){
    this.invalidateGeometryVAOs(m);if(page)g.deleteBuffer(dedicated);
   }
-  this.preparedVertexPublished?.(m);
+  this.preparedVertexPublished?.(m);verify?.(vertices);
  }
  preparedIndices(index,indices,page=null){
   pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');
-  const g=this.gl,m=this.meshResources[index];if(m.waterBounds)this.preparedWaterIndices(m,indices);
+  const g=this.gl,m=this.meshResources[index],verify=Y.GroundReflection?.publication?.(m,'index');
+  if(m.waterBounds)this.preparedWaterIndices(m,indices);
   if(m.roofSource){m.roofIndices=indices.slice();this.occluderPublished();}
   if(m.courtWall){m.wallIndices=indices.slice();this.occluderPublished();}
   this.replaceGeometryBinding(m,true);m.indexPage=page?.owner||null;m.indexByteOffset=page?indices.byteOffset-page.base:0;
   if(page){m.indexBuffer=page.owner.buffer;page.owner.users++;}
   else{m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
+  verify?.(indices);
  }
  preparedInstances(record,data,spatial,compiled,displayPrepared=false){pickR5Publication(this,'instance-republication');
   if(this.disposed)throw Error('Scene loading was interrupted');const b=this.buckets.get(record.key);
@@ -3379,8 +3381,10 @@ fenceInstancePool239(pass,cached=null){
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
-   if(groundProof&&!groundWitness&&!instanceRuns&&!blending&&b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'){
-    groundWitness=groundProof.witness(item,this.instanceStreams.get(pass),ranges,eye,vp,this.waterLevel,this.reflectTarget);
+   if(groundProof&&!instanceRuns&&!blending&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||
+      b.qualityKey==='campus-land-pond-ground-cut-2'&&this.state.reflectionCampusLand!==false)){
+    const witness=groundProof.witness(item,this.instanceStreams.get(pass),ranges,eye,vp,this.waterLevel,this.reflectTarget,groundWitness);
+    if(witness)groundWitness=witness;
    }
   }if(cached.drawClearStart===cached.drawItems.length&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
   }finally{if(depthMasked)g.colorMask(true,true,true,true);if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}

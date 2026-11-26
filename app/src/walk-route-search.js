@@ -42,6 +42,9 @@ function route(g,start,end,allowed){
  if(!s||!t)return null;
  // Doors must be explicitly attached to graph; reject accidental long "snaps".
  if(Math.hypot(s.p[0]-start[0],s.p[1]-start[1])>.1||Math.hypot(t.p[0]-end[0],t.p[1]-end[1])>.1)return null;
+ return routeNodes(g,s,t,allowed);
+}
+function routeNodes(g,s,t,allowed){
  const cost=new Float64Array(g.nodes.length).fill(Infinity);
  const prev=new Int32Array(g.nodes.length).fill(-1),queue=new RouteQueue(cost);
  cost[s.id]=0;queue.update(s.id);
@@ -59,7 +62,18 @@ function route(g,start,end,allowed){
  const ids=[];
  for(let u=t.id;u!==-1;u=prev[u])ids.push(u);
  ids.reverse();
- return{points:ids.map(i=>g.nodes[i].p.slice()),nodeIds:ids,length:cost[t.id],distanceNote:'公开路网平面长度，未核验实际通行'};
+ let points=ids.map(i=>g.nodes[i].p.slice());
+ if(g.gardenEdges){
+  const links=ids.slice(1).map((id,i)=>g.nodes[ids[i]].links.find(l=>l.to===id));
+  if(links.some(l=>g.gardenEdges.has(l.edge))){
+   points=[points[0]];
+   for(let i=0;i<links.length;i++){
+    const edge=g.edges[links[i].edge],line=edge.a===ids[i]?edge.points:edge.points.slice().reverse();
+    for(let j=1;j<line.length;j++)points.push(line[j].slice());
+   }
+  }
+ }
+ return{points,nodeIds:ids,length:cost[t.id],distanceNote:'公开路网平面长度，未核验实际通行'};
 }
-Y.Network.route=route;
+Y.Network.route=route;Y.Network.routeNodes=routeNodes;
 })(YY);

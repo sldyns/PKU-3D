@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'assets/runtime-v46/scene'),read=(name)=>fs.readFileSync(path.join(root,name),'utf8');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex'),base=JSON.parse(fs.readFileSync(path.join(dir,'canopy-effective.json')));
 const survey=read('data/site-survey.json'),finishes=read('data/facade-finishes.json'),shapes=read('data/crown-shapes.json'),c=vm.createContext({YY:{},Float32Array,Map,Set,atob});
-for(const file of ['data','math','geometry','network','models','footprints','architecture-adapter','architecture-v30','building008-v46','building026-v46','building050-v46','building080-v46','south-studentcenter46','studentcenter195-side-stairs','landscape-v42','fences-v35','yannan-perimeter319','yannan-roadside','trees-v46','visibility','hall45-entry','sackler-sundial','qianlong-poem-stele','hall-stage-roof','central-landmarks','hall-court-roof','new-sun-north-court','new-sun-court','teaching-courtyard','bell-pavilion','luce-court','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','wusi-crowns','stone-boat','west-lake-fish','linhu-court','jingyuan170-details','jingyuan-gate-garden','boya-windows','wenshi-eave','westgate-drums','snow-memorial','li-memorial-court','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingchun-road-shoulder','qiu-plaza-routes','campus-arrivals','site-fabric','campus-terrain'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});
+for(const file of ['data','math','geometry','network','models','footprints','architecture-adapter','architecture-v30','building008-v46','building026-v46','building050-v46','building080-v46','south-studentcenter46','studentcenter195-side-stairs','landscape-v42','fences-v35','yannan-perimeter319','yannan-roadside','trees-v46','visibility','hall45-entry','sackler-sundial','qianlong-poem-stele','hall-stage-roof','central-landmarks','hall-court-roof','new-sun-north-court','new-sun-court','teaching-courtyard','bell-pavilion','luce-court','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','wusi-crowns','stone-boat','west-lake-fish','linhu-court','jingyuan170-details','jingyuan-gate-garden','boya-windows','wenshi-eave','westgate-drums','snow-memorial','li-memorial-court','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','old-biology-entry','west-gate-road','jingchun-road-shoulder','qiu-plaza-routes','campus-arrivals','site-fabric','campus-terrain'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});
 const lettering=read('data/science3-east-lettering.json'),museumStrokes=read('data/museum-inscription-strokes.json');
 const studentInk=read('data/new-sun-inscription.json'),northInk=read('data/new-sun-north-inscription.json'),entranceSigns=read('data/new-sun-entrance-signs.json'),shoreStone=read('data/weiming-stone-face.json');
 const langrunStrokes=read('data/langrun-name-strokes.json'),cijiPlaque=read('data/ciji-plaque.json');
@@ -54,6 +54,38 @@ function mesh(g){
  if(compact)m.indices=append(bytes(ix));
  const i=base.meshes.length+meshes.length;meshes.push(m);meshIds.set(digest,i);return i;
 }
+// A small surface cut can share a multi-megabyte source vertex block with the
+// other roads. Retain that block and its index format, emitting only new indices.
+function meshSubset(source,fit){
+ if(!source.indices||!fit.removedTriangles)return mesh(fit.geometry);
+ const removed=fit.removedTriangles,n=source.vertexCount;
+ const expanded=new Float32Array(fit.geometry.v),digest=hash(bytes(expanded));
+ if(meshIds.has(digest))return meshIds.get(digest);
+ const buf=original(source.indices),Index=source.indexType==='uint16'?Uint16Array:Uint32Array;
+ const old=new Index(buf.buffer,buf.byteOffset,n),kept=new Index(n-removed.length*3);
+ const vertices=original(source.buffer),expected=new Uint32Array(expanded.buffer);
+ const words=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length);
+ let drop=0,write=0;
+ for(let j=0;j<n;j+=3){
+  if(j===removed[drop]*3){drop++;continue;}
+  for(let k=j;k<j+3;k++){
+   const index=old[k];kept[write]=index;
+   for(let u=0;u<8;u++)if(words[index*8+u]!==expected[write*8+u])throw Error('Source index subset changed a vertex');
+   write++;
+  }
+ }
+ if(drop!==removed.length||write!==kept.length||write*8!==expanded.length)throw Error('Invalid site triangle subset');
+ // Bounds may conservatively include a removed face. The offsets and counts
+ // still refer to the surviving contiguous span, in original drawing order.
+ const before=k=>removed.reduce((s,t)=>s+(3*t<k?3:0),0);
+ const ranges=source.ranges?.map(([start,count,...bounds])=>{
+  const first=start-before(start),end=start+count-before(start+count);
+  return [first,end-first,...bounds];
+ }).filter(r=>r[1]>0)||null;
+ const idx=base.meshes.length+meshes.length;
+ meshes.push({...source,hash:digest,vertexCount:write,indices:append(bytes(kept)),ranges});
+ meshIds.set(digest,idx);return idx;
+}
 const revisedTrees=[],revisedPosts=[],siteFits=[];
 const gateBoxes=base.buckets.find(b=>b.key==='v30-box'),gateRows=original(gateBoxes.data);
 const gateFit=S.fitSharedBoxes(gateRows,{v:original(base.meshes[gateBoxes.mesh].buffer)},original(gateBoxes.spatial));
@@ -61,14 +93,14 @@ if(!gateFit||gateFit.count!==gateBoxes.count-4)throw Error('Review the two centr
 S.registerGardenTrees(original(base.buckets.find(b=>b.key==='080-garden-trees-cyl7_0.58').data));
 for(let i=0;i<base.buckets.length;i++){
  const b=base.buckets[i];
- if((b.key!=='v30-box'&&Y.QiuNorthSteps?.handles(b.key))||b.key==='v30-v9-painted-diamond'||Y.WenshiEave.keys.has(b.key)||b.key==='gate40-cap'||Y.CijiGate.warped.has(b.key)||Y.WestLakeFish.accepts(b.key)||Y.LinhuCourt.sourceKeys.has(b.key)||b.key.startsWith('047-')||Y.CentralLandmarks.tabletWingKeys.has(b.key)||b.key==='plane'||b.key.startsWith('heritage31-stone-paving307-')||b.key==='heritage31-inscription-rock307'||Y.NewSunCourt.sourceKeys.has(b.key)||Y.HallCourtRoof.wingSkins.has(b.key)||Y.BellPavilion.sourceKeys.has(b.key)||Y.LuceCourt.plinthKeys.has(b.key)||b.key==='v30-footprint-base-144'||Y.TeachingCourtModel.sections.has(b.key)||b.key.startsWith('studentcenter46-west-')||b.key==='studentcenter46-east-front-upper-box'||b.key==='studentcenter46-east-front-lower-box'||b.key==='studentcenter46-stair-bridge-box'||b.key.startsWith('studentcenter195-rails145-steel-')||b.key==='hall45-entry-box'||b.key==='hall45-band151-stone'||b.key==='v30-flat-roof-45-hall-wings'||b.key==='hall45-band151-plaque'||b.key==='hall-octagon-proportion178-glass'||/^(?:history240-shell-|080-(?:court|garden)|008-court-grass-floor|studentcenter195-side-stairs-boundary-box|studentcenter46-main-door-box|studentcenter195-main-door-bottom-box)/.test(b.key)){
+ if(Y.WestGateRoad?.sourceKeys.has(b.key)||Y.OldBiologyEntry.sourceKeys.has(b.key)||(b.key!=='v30-box'&&Y.QiuNorthSteps?.handles(b.key))||b.key==='v30-v9-painted-diamond'||Y.WenshiEave.keys.has(b.key)||b.key==='gate40-cap'||Y.CijiGate.warped.has(b.key)||Y.WestLakeFish.accepts(b.key)||Y.LinhuCourt.sourceKeys.has(b.key)||b.key.startsWith('047-')||Y.CentralLandmarks.tabletWingKeys.has(b.key)||b.key==='plane'||b.key.startsWith('heritage31-stone-paving307-')||b.key==='heritage31-inscription-rock307'||Y.NewSunCourt.sourceKeys.has(b.key)||Y.HallCourtRoof.wingSkins.has(b.key)||Y.BellPavilion.sourceKeys.has(b.key)||Y.LuceCourt.plinthKeys.has(b.key)||b.key==='v30-footprint-base-144'||Y.TeachingCourtModel.sections.has(b.key)||b.key.startsWith('studentcenter46-west-')||b.key==='studentcenter46-east-front-upper-box'||b.key==='studentcenter46-east-front-lower-box'||b.key==='studentcenter46-stair-bridge-box'||b.key.startsWith('studentcenter195-rails145-steel-')||b.key==='hall45-entry-box'||b.key==='hall45-band151-stone'||b.key==='v30-flat-roof-45-hall-wings'||b.key==='hall45-band151-plaque'||b.key==='hall-octagon-proportion178-glass'||/^(?:history240-shell-|080-(?:court|garden)|008-court-grass-floor|studentcenter195-side-stairs-boundary-box|studentcenter46-main-door-box|studentcenter195-main-door-bottom-box)/.test(b.key)){
   const m=base.meshes[b.mesh],unique=original(m.buffer);let v=unique;
-  if((Y.CijiGate.warped.has(b.key)||b.key==='water-edge'||Y.WestLakeFish.bodyKeys.has(b.key)||Y.HallCourtRoof.wingSkins.has(b.key)||b.key==='studentcenter46-stair-bridge-box'||b.key==='v30-flat-roof-45-hall-wings'||b.key==='080-court-retaining-wall'||b.key.startsWith('080-garden-pool')||b.key.startsWith('studentcenter195-rails145-steel-'))&&m.indices){
+  if((Y.WestGateRoad?.sourceKeys.has(b.key)||Y.CijiGate.warped.has(b.key)||b.key==='water-edge'||Y.WestLakeFish.bodyKeys.has(b.key)||Y.HallCourtRoof.wingSkins.has(b.key)||b.key==='studentcenter46-stair-bridge-box'||b.key==='v30-flat-roof-45-hall-wings'||b.key==='080-court-retaining-wall'||b.key.startsWith('080-garden-pool')||b.key.startsWith('studentcenter195-rails145-steel-'))&&m.indices){
    const buf=original(m.indices),I=m.indexType==='uint16'?Uint16Array:Uint32Array,ix=new I(buf.buffer,buf.byteOffset,m.vertexCount);
    v=new Float32Array(ix.length*8);for(let j=0;j<ix.length;j++)v.set(unique.subarray(ix[j]*8,ix[j]*8+8),j*8);
   }
   const g={v},rows=original(b.data),fit=Y.CijiGate.fit(b.key,rows,g)||Y.WestLakeFish.fit(b.key,rows,g)||Y.LinhuCourt.fit(b.key,rows,g)||Y.StoneBoat.fit(b.key,rows)||S.fitMuseum(b.key,rows,g)||S.fitCourtyard(b.key,rows,g);
-  if(fit){const info={mesh:fit.geometry===g?b.mesh:mesh(fit.geometry)};
+  if(fit){const info={mesh:fit.geometry===g?b.mesh:meshSubset(m,fit)};
    if(fit.qualityLods){info.lods=fit.qualityLods.map(mesh);info.qualityRole=fit.qualityRole;}
    siteFits.push([i,b.key,fit,info]);
   }
@@ -111,7 +143,7 @@ for(const [i,key,f,m] of siteFits)updates.push([i,{key,...m,count:f.count,...ins
 for(const [i,key,f] of [...revisedTrees,...revisedPosts])updates.push([i,{key,count:f.count,...instanceRefs(f.data,f.spatial)}]);
 for(const b of buckets){const v=groups.get(b.key),d=new Float32Array(v.rows);Object.assign(b,instanceRefs(d,Y.Visibility.prepare(d,{v:new Float32Array(v.g.v)})));}
 flush();
-const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,westGatePaint,survey,finishes,shapes,lettering,museumStrokes,studentInk,northInk,entranceSigns,shoreStone,langrunStrokes,cijiPlaque,streetProfile,willowWaterOffset,read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingchun-road-shoulder.js'),read('src/qiu-north-plaza.js'),read('src/qiu-plaza-routes.js'),read('src/campus-arrivals.js'),read('src/boya-windows.js'),read('src/wenshi-eave.js'),read('src/westgate-drums.js'),read('src/snow-memorial.js'),read('src/li-memorial-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/hall-stage-roof.js'),read('src/hall-court-roof.js'),read('src/hall45-entry.js'),read('src/bell-pavilion.js'),read('src/luce-court.js'),read('src/central-landmarks.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/teaching-courtyard.js'),read('src/hall45-entry.js'),read('src/sackler-sundial.js'),read('src/qianlong-poem-stele.js'),read('src/wusi-crowns.js'),read('src/yannan-perimeter319.js'),read('src/yannan-roadside.js'),read('src/stone-boat.js'),read('src/west-lake-fish.js'),read('src/building050-v46.js'),read('src/linhu-court.js'),read('src/jingyuan170-details.js'),read('src/jingyuan-gate-garden.js'),read('src/site-fabric.js'),read('src/trees-v46.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
+const patch={parent:base.sourceHash,sourceHash:hash([base.sourceHash,westGatePaint,survey,finishes,shapes,lettering,museumStrokes,studentInk,northInk,entranceSigns,shoreStone,langrunStrokes,cijiPlaque,streetProfile,willowWaterOffset,read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/old-biology-entry.js'),read('src/west-gate-road.js'),read('src/jingchun-road-shoulder.js'),read('src/qiu-north-plaza.js'),read('src/qiu-plaza-routes.js'),read('src/campus-arrivals.js'),read('src/boya-windows.js'),read('src/wenshi-eave.js'),read('src/westgate-drums.js'),read('src/snow-memorial.js'),read('src/li-memorial-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/hall-stage-roof.js'),read('src/hall-court-roof.js'),read('src/hall45-entry.js'),read('src/bell-pavilion.js'),read('src/luce-court.js'),read('src/central-landmarks.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/teaching-courtyard.js'),read('src/hall45-entry.js'),read('src/sackler-sundial.js'),read('src/qianlong-poem-stele.js'),read('src/wusi-crowns.js'),read('src/yannan-perimeter319.js'),read('src/yannan-roadside.js'),read('src/stone-boat.js'),read('src/west-lake-fish.js'),read('src/building050-v46.js'),read('src/linhu-court.js'),read('src/jingyuan170-details.js'),read('src/jingyuan-gate-garden.js'),read('src/site-fabric.js'),read('src/trees-v46.js'),fs.readFileSync(__filename,'utf8'),...chunks.map(c=>c.sha256)].join('\n')),
  meshOffset:base.meshes.length,chunkOffset:base.chunks.length,meshes,buckets,updates,chunks,stats:{...base.stats}};
 // Bake contiguous material runs once. The two decode workers use a shared small
 // palette after verifying the original payload; no live colour matching on startup.

@@ -1,5 +1,41 @@
 /* The scene packer and the visitor use the same collision geometry. */
 (function(Y){'use strict';
+// Where modelled stems intersect a fitted paving ribbon, the route can use
+// the adjoining dry shoulder. Keep the survey, paving and map edge IDs intact.
+const gardenPassages=[
+ [243,[-248.3,-370],[[-247.5,-371.6],[-247,-369.2],[-247.3,-367.4]]],
+ [481,[-244.2,-393],[[-247.25,-392.05],[-246.25,-390.95],[-244.65,-390.9],[-243.65,-391.25],[-243.35,-391.75]]],
+ [481,[-241.6,-359],[[-242.65,-358.9],[-243.2,-357.4]]]
+];
+const walkingGraphs=new WeakMap();
+function walkingGraph(graph){
+ const fitted=Y.Water392Road316;
+ if(!fitted||!graph||graph.gardenEdges)return graph;
+ if(walkingGraphs.has(graph))return walkingGraphs.get(graph);
+ const edges=graph.edges.slice(),costs=new Map(),gardenEdges=new Set();
+ for(const edge of graph.edges){
+  if(edge.source!==fitted.source.get(243)&&edge.source!==fitted.source.get(481))continue;
+  gardenEdges.add(edge.id);
+  for(const [id,centre,pass] of gardenPassages){
+   if(fitted.source.get(id)!==edge.source)continue;
+   const k=edge.points.findIndex(p=>Math.hypot(p[0]-centre[0],p[1]-centre[1])<.00001);
+   if(k<1||k>=edge.points.length-1)continue;
+   const points=[...edge.points.slice(0,k),...pass,...edge.points.slice(k+1)];
+   const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+   edges[edge.id]={...edge,points,length};costs.set(edge.id,length);
+  }
+ }
+ if(!costs.size){walkingGraphs.set(graph,graph);return graph;}
+ const nodes=graph.nodes.map(n=>n.links.some(l=>costs.has(l.edge))?
+  {...n,links:n.links.map(l=>costs.has(l.edge)?{...l,cost:costs.get(l.edge)}:l)}:n);
+ // A shared physical fork has two logical graph nodes for the two routes.
+ const forks=new Map();
+ for(const p of [fitted.paths.branch481[0],fitted.paths.branch481.at(-1)]){
+  const same=nodes.filter(n=>Math.hypot(n.p[0]-p[0],n.p[1]-p[1])<.00001);
+  if(same.length>1)for(const n of same)forks.set(n.id,same);
+ }
+ const result={...graph,nodes,edges,gardenEdges,forks};walkingGraphs.set(graph,result);return result;
+}
 function createWalker(D,campus,options={}){
  const F=Y.Footprints;
  // Local queries retain the original footprint predicates. A bounded grid
@@ -42,6 +78,17 @@ function createWalker(D,campus,options={}){
   const nx=-dz*width/(2*length),nz=dx*width/(2*length);
   const ring=[[a[0]+nx,a[1]+nz],[c[0]+nx,c[1]+nz],[c[0]-nx,c[1]-nz],[a[0]-nx,a[1]-nz]];
   ring.push(ring[0]);solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},opaque?'wall':'open fence'));
+ }
+ // The solid core also keeps a procedural visitor or a graph snap out of
+ // these trunks when the prepared root and stem triangles are unavailable.
+ for(const tree of campus.trees||[]){
+  if(!terrain?.fittedPathTrunks?.has(tree.id))continue;
+  const [x,z]=tree.point,ring=[];
+  for(let i=0;i<10;i++){
+   const a=i*Math.PI/5;
+   ring.push([x+tree.trunkRadius*Math.cos(a),z+tree.trunkRadius*Math.sin(a)]);
+  }
+  ring.push(ring[0]);solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'trunk'));
  }
  if(Y.StudentCenterSouth46&&Y.NewSunTablet){
   for(const site of [Y.NewSunTablet,Y.NewSunTablet.north]){
@@ -106,7 +153,35 @@ function createWalker(D,campus,options={}){
  const ground=(x,z)=>(Y.Landscape42?.elevation(x,z)||0)+(sampleHeight?.(x,z)||0);
  // Match the maintained scene's road, lawn and sports surface heights so shoes
  // meet the ground after leaving a road. This adds no geometry to the scene.
- const surfaces=D.features.filter(f=>['road','landscape','sport'].includes(f.properties.kind)&&!f.properties.supersededBy43);
+ const surfaces=[],fitted=Y.Water392Road316;
+ function addPavedFace(ring){
+  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+  const bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+  surfaces.push({properties:{bounds},geometry:{type:'Polygon',coordinates:[[...ring,ring[0]]]},walkOffset:.12});
+ }
+ if(fitted&&terrain?.hasFittedPath?.(fitted.source.get(243))){
+  // Float32 cap edges on the shared 215/216/243 node miss the logical
+  // waypoint by a micrometre. Cover one coordinate ULP when stopping on it.
+  const [x,z]=fitted.paths.west243.at(-1),pad=Math.max(Math.abs(x),Math.abs(z))*2**-23;
+  addPavedFace([[x-pad,z-pad],[x+pad,z-pad],[x+pad,z+pad],[x-pad,z+pad]]);
+ }
+ for(const f of D.features){
+  const q=f.properties;
+  if(!['road','landscape','sport'].includes(q.kind)||q.supersededBy43||terrain?.hasFittedPath?.(q.id))continue;
+  if(fitted&&fitted.source.has(q.pickId)&&fitted.source.get(q.pickId)===q.id){
+   // Older walk packets and procedural scenes use the same fitted ribbons
+   // as the renderer. The west perimeter also passes the Red Lake ground cut.
+   let mesh=fitted.roadGeometry(f);
+   if(Y.Honghu242)mesh=Y.Honghu242.descriptor.clip(mesh);
+   for(let i=0;i<mesh.v.length;i+=24){
+    const ring=[0,8,16].map(j=>[mesh.v[i+j],mesh.v[i+j+2]]);
+    addPavedFace(ring);
+   }
+  }else{
+   const walkOffset=q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20;
+   surfaces.push({properties:q,geometry:f.geometry,walkOffset});
+  }
+ }
  const surfaceQuery=spatial(surfaces,f=>{const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;return[b[0]-w,b[1]-w,b[2]+w,b[3]+w];});
  const coverQuery=spatial(D.landcover||[],f=>[Math.min(...f.ring.map(p=>p[0])),Math.min(...f.ring.map(p=>p[1])),Math.max(...f.ring.map(p=>p[0])),Math.max(...f.ring.map(p=>p[1]))]);
  const surface=(x,z,ceiling=Infinity)=>{
@@ -122,7 +197,7 @@ function createWalker(D,campus,options={}){
   const soil=terrain?.sculptedFloor?.(x,z);
   if(soil!=null&&soil<=ceiling)return Math.max(soil,(sampleHeight?.(x,z)||0)+.02,floor??-Infinity,court??-Infinity);
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
-  const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20);}return ground(x,z)+y;};
+  const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,f.walkOffset);}return ground(x,z)+y;};
  const cameraGround=(x,z,y)=>{
   const c=courtAt(x,z);
   if(c&&terrain?.hasCourt?.(c.owner))return terrain.courtFloor(c.owner,x,z,y)??-Infinity;
@@ -141,7 +216,7 @@ function createWalker(D,campus,options={}){
   if(!terrain?.hasWalkWalls(...p))return true;
   const feet=surface(...p);return Number.isFinite(feet)&&!terrain.wallHits(p[0],p[1],feet+(Y.NewSunBridge?.inFlight(...p) ? .30 : .23),feet+1.68,.22);
  };
- return new Y.FirstPerson(campus.network,{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
+ return new Y.FirstPerson(walkingGraph(campus.network),{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
 }
 // Search from the original road junction, along its mapped links. A substitute
 // endpoint may move by at most one 24 m campus grid cell along that same graph.
@@ -163,9 +238,18 @@ function nearby(graph,node,position){
  });
 }
 function plan(campus,start,end){
- const g=campus.network,N=Y.Network,a=N.nearest(g,start),b=N.nearest(g,end);
+ const g=walkingGraph(campus.network),N=Y.Network,a=N.nearest(g,start),b=N.nearest(g,end);
  if(!a||!b)return null;
- const original=N.route(g,a.p,b.p);
+ const routeBetween=(s,t,allowed)=>{
+  if(!N.routeNodes||!g.forks?.has(s.id)&&!g.forks?.has(t.id))return N.route(g,s.p,t.p,allowed);
+  let best=null;
+  for(const from of g.forks.get(s.id)||[s])for(const to of g.forks.get(t.id)||[t]){
+   const r=N.routeNodes(g,from,to,allowed);
+   if(r&&(!best||r.length<best.length))best=r;
+  }
+  return best;
+ };
+ const original=routeBetween(a,b);
  if(!original||!original.length||!campus.walkAccess)return original;
  let flags=cachedFlags.get(campus.walkAccess);
  if(!flags){
@@ -182,7 +266,7 @@ function plan(campus,start,end){
  pairs.sort((a,b)=>a.gap-b.gap||a.s.along+a.t.along-b.s.along-b.t.along||a.s.n.id-b.s.n.id||a.t.n.id-b.t.n.id);
  for(const {s,t} of pairs){
   if(s.n===t.n)continue;
-  const route=N.route(g,s.n.p,t.n.p,allowed);
+  const route=routeBetween(s.n,t.n,allowed);
   if(route)return route;
  }
  // Keep the public map for inspection if none of its local alternatives can
@@ -190,5 +274,5 @@ function plan(campus,start,end){
  original.mapOnly=true;
  return original;
 }
-Y.WalkNetwork={createWalker,plan};
+Y.WalkNetwork={createWalker,plan,walkingGraph};
 })(YY);

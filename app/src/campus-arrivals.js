@@ -10,10 +10,12 @@ const sites=new Map([
  // 4 only the inner hall is registered; keep its arrival on the outer road.
  [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.8645,128.489],pitch:.25}],
  [166,{anchor:[-199.512,179.687],road:272360501,spur:1192032412,along:1.35,kind:'gate',camera:[-198.05,180.76],look:[-202.9625,180.7607],pitch:.17}],
- [167,{anchor:[-197.958,233.916],road:272360501,spur:1192032413,along:.85,kind:'gate',camera:[-196.38,232.48],look:[-200.442,232.422],pitch:.23}],
+ [167,{anchor:[-197.958,233.916],road:272360501,spur:1192032413,along:.85,kind:'gate',camera:[-196.38,232.48],look:[-200.442,232.422],pitch:.23,portrait:{camera:[-196.4,223],look:[-200.442,232.3],pitch:.105}}],
  [168,{anchor:[-129.669,231.94],road:272360502,spur:1192032414,along:0,kind:'junction',camera:[-131.12,231.94],look:[-124.94,231.88],pitch:.13}],
  [169,{anchor:[-130.958,178.899],road:272360502,spur:1192032415,along:3.4,kind:'gate',look:[-125.837,178.899],pitch:.23}],
  [170,{anchor:[-132.265,124.892],road:272360502,spur:1192032416,along:3.6,kind:'gate',camera:[-132.428,126.502],look:[-126.7305,126.4015],pitch:.16}],
+ // The south footway of the old Biology Building reaches its columned porch.
+ [188,{anchor:[144.802,107.359],road:272366717,spur:1159305383,spurEnd:[143.905,83.143],along:22.95,kind:'porch',camera:[144.519,99.715],look:[142.814,87.029],pitch:.24,portrait:{camera:[144.740,105.685],look:[142.814,87.029],pitch:.17}}],
  // These five centres snap to the municipal greenway outside the north wall.
  // Surveyed doors are unavailable, so finish at actual inside road nodes.
  [270,{anchor:[153.283,-663.198],road:1165052003,kind:'road',look:[135,-677],pitch:.15}],
@@ -62,17 +64,19 @@ function plan(campus,start,id){
  route.arrivalKind=a.site.kind;route.arrivalRoad=a.name;
  return route;
 }
-function approach(campus,id){
+function approach(campus,id,aspect=Infinity){
  const a=station(campus?.network,id);if(!a)return null;
- const p=(a.site.camera||(a.site.kind==='porch'?a.end:a.node.p)).slice(),q=a.site.look||a.site.spurEnd;
- return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:a.site.pitch};
+ const view=aspect<.8&&a.site.portrait||a.site;
+ const p=(view.camera||(a.site.kind==='porch'?a.end:a.node.p)).slice(),q=view.look||a.site.spurEnd;
+ return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:view.pitch};
 }
 function emit(engine,graph){
  if(!graph)return;
  for(const [id,site] of sites){
   if(!site.along)continue;
   const a=station(graph,id);if(a?.overlay==null)continue;
-  const ribbon=Y.Landscape42.warp(Y.Geo.ribbon([a.node.p,a.end],1.8,.32));
+  const surface=id===188&&Y.OldBiologyEntry?Y.OldBiologyEntry.routeRibbon(a.node.p,a.end):Y.Geo.ribbon([a.node.p,a.end],1.8,.32);
+  const ribbon=Y.Landscape42.warp(surface);
   engine.add('route-'+a.overlay,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+a.overlay,0,0]);
  }
 }

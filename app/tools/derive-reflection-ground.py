@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENE = ROOT / "assets/runtime-v46/scene"
 SNAPSHOT = ROOT / "data/ground-reflection-cells.json"
 GROUND = "ground-plate-0-top-pond-ground-cut-0"
+LAND = "campus-land-pond-ground-cut-2"
+LAND_SNAPSHOT = ROOT / "data/campus-land-reflection-cells.json"
 CELL = 12
 PAD = .03
 
@@ -39,12 +41,7 @@ def packed_field(scene, directory, field, cache):
     return memoryview(cache[index])[start:start+field["length"]*4]
 
 
-def ground_triangles(scene, directory, bucket, mesh):
-    cache = {}
-    instance = packed_field(scene, directory, bucket["data"], cache)
-    row = struct.unpack_from("<23f", instance)
-    if bucket["count"] != 1 or row[:16] != tuple(float(i % 5 == 0) for i in range(16)) or row[20:23] != (13, 999999, 0):
-        return None
+def ground_triangles(scene, directory, mesh, cache):
     vertices = packed_field(scene, directory, mesh["buffer"], cache)
     count = mesh["vertexCount"]
     if "indices" in mesh:
@@ -144,8 +141,8 @@ def certified_grid(triangles, stride):
                 grid=base64.b64encode(runs).decode("ascii"))
 
 
-def certificate(scene, directory, snapshot=None):
-    bucket = next((b for b in scene["buckets"] if b["key"] == GROUND), None)
+def certificate(scene, directory, snapshot=None, key=GROUND):
+    bucket = next((b for b in scene["buckets"] if b["key"] == key), None)
     if not bucket:
         return None
     mesh = scene["meshes"][bucket["mesh"]]
@@ -157,22 +154,41 @@ def certificate(scene, directory, snapshot=None):
         first != i*stride or n != min(stride, count-first) for i, (first, n, *_) in enumerate(ranges)
     ):
         return None
-    identity = dict(key=GROUND, source=mesh["hash"], count=count, stride=stride, cell=CELL)
+    cache = {}
+    row = struct.unpack_from("<23f", packed_field(scene, directory, bucket["data"], cache))
+    material, owner = (0, 0) if key == LAND else (13, 999999)
+    if (bucket["count"] != 1 or row[:16] != tuple(float(i % 5 == 0) for i in range(16))
+            or row[20:23] != (material, owner, 0)):
+        return None
+    identity = dict(key=key, source=mesh["hash"], count=count, stride=stride, cell=CELL)
+    if key == LAND:
+        # Bind the actual GPU upload representation as well as the ordered corners.
+        if mesh.get("indexType") not in ("uint16", "uint32") or "indices" not in mesh:
+            return None
+        vertices = packed_field(scene, directory, mesh["buffer"], cache)
+        indices = packed_field(scene, directory, mesh["indices"], cache)[:count*(2 if mesh["indexType"] == "uint16" else 4)]
+        identity.update(vertexHash=hashlib.sha256(vertices).hexdigest(), indexHash=hashlib.sha256(indices).hexdigest())
     if snapshot and all(snapshot.get(k) == v for k, v in identity.items()):
         return snapshot
-    triangles = ground_triangles(scene, directory, bucket, mesh)
+    triangles = ground_triangles(scene, directory, mesh, cache)
     grid = certified_grid(triangles, stride) if triangles is not None else None
     return {**identity, **grid} if grid and len(grid["labels"]) < 65536 else None
 
 
 if __name__ == "__main__":
-    building = sys.argv[1:] == ["--for-build"]
-    cached = json.loads(SNAPSHOT.read_bytes()) if building and SNAPSHOT.is_file() else None
-    spec = certificate(json.loads((SCENE / "relief-effective.json").read_bytes()), SCENE, cached)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--for-build", action="store_true")
+    parser.add_argument("--campus-land", action="store_true")
+    args = parser.parse_args()
+    key, output = (LAND, LAND_SNAPSHOT) if args.campus_land else (GROUND, SNAPSHOT)
+    building = args.for_build
+    cached = json.loads(output.read_bytes()) if building and output.is_file() else None
+    spec = certificate(json.loads((SCENE / "relief-effective.json").read_bytes()), SCENE, cached, key)
     data = json.dumps(spec, separators=(",", ":")) + "\n"
     if building:
         sys.stdout.write(data)
     elif spec is not None:
-        SNAPSHOT.write_text(data)
+        output.write_text(data)
     else:
         raise SystemExit("No certifiable ground draw in this scene")

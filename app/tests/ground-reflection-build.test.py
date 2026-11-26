@@ -23,7 +23,7 @@ def cell_codes(spec):
     return [code for i in range(0, len(words), 2) for code in [words[i+1]]*words[i]]
 
 
-def scene(directory, elevation, stride, hole=False):
+def scene(directory, elevation, stride, hole=False, land=False):
     chunks = []
 
     def pack(raw, shuffle):
@@ -33,8 +33,9 @@ def scene(directory, elevation, stride, hole=False):
         chunks.append(dict(file=name, sha256=sha, shuffle=shuffle))
         return dict(chunk=len(chunks)-1, offset=0, length=len(raw)//4)
 
-    row = [float(i%5 == 0) for i in range(16)] + [1, 1, 1, 1, 13, 999999, 0, 0, 0, 0, 1, 1]
-    bucket = dict(key=tool["GROUND"], count=1, mesh=0, data=pack(struct.pack("<28f", *row), 4))
+    material, owner = (0, 0) if land else (13, 999999)
+    row = [float(i%5 == 0) for i in range(16)] + [1, 1, 1, 1, material, owner, 0, 0, 0, 0, 1, 1]
+    bucket = dict(key=tool["LAND" if land else "GROUND"], count=1, mesh=0, data=pack(struct.pack("<28f", *row), 4))
     vertices = [struct.pack("<8f", x*12, elevation, z*12, 0, 1, 0, 0, 0) for z in range(8) for x in range(8)]
     indices = []
     for z in range(7):
@@ -74,6 +75,27 @@ class ReflectionGroundBuild(unittest.TestCase):
             sparse = scene(root, 1, 6)
             sparse["meshes"][0]["ranges"].pop()
             self.assertIsNone(tool["certificate"](sparse, root, first))
+
+
+    def test_land_cache_binds_both_uploaded_arrays_and_the_instance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make = tool["certificate"]
+            baked = scene(root, 2.5, 12, land=True)
+            spec = make(baked, root, key=tool["LAND"])
+            self.assertEqual(spec["key"], tool["LAND"])
+            self.assertEqual(len(spec["vertexHash"]), 64)
+            self.assertEqual(len(spec["indexHash"]), 64)
+            self.assertIs(make(baked, root, spec, tool["LAND"]), spec)
+            stale = {**spec, "indexHash": "old representation"}
+            self.assertEqual(make(baked, root, stale, tool["LAND"]), spec)
+            shore = make(scene(root, 2.5, 12, hole=True, land=True), root, spec, tool["LAND"])
+            self.assertNotEqual(shore["source"], spec["source"])
+            self.assertNotEqual(shore["indexHash"], spec["indexHash"])
+            self.assertFalse(cell_codes(shore)[24])
+            wrong = scene(root, 2.5, 12)
+            wrong["buckets"][0]["key"] = tool["LAND"]
+            self.assertIsNone(make(wrong, root, spec, tool["LAND"]))
 
 
 if __name__ == "__main__":

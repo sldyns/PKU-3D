@@ -188,7 +188,11 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
+// These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
+const fittedPathTrunks=new Set([850085,850113,850123]);
+let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
+ fittedPathSources=new Set(surfaceMesh?.fittedPathSources||[]);
  sculptedGround=(surfaceMesh?.sculpted||[]).map(source=>({...source,data:null}));
  fineWallBins.clear();wallBins.clear();wallRegions.clear();
  floorTiles=null;singleFloor=null;knownCourts=new Set();
@@ -713,6 +717,7 @@ function warp(key,g){
   const bank=Y.CijiWillowBank.waterCut();if(bank)src=excavate(src,bank);
  }
  if(Y.QiuNorthPlaza&&/^(?:roads-pond|footpaths-pond)/.test(key))src=excavate(src,Y.QiuNorthPlaza);
+ if(key.startsWith('footpaths-pond')&&Y.OldBiologyEntry)src=excavate(src,Y.OldBiologyEntry.apronCut);
  if(Y.TeachingCourtyard&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,Y.TeachingCourtyard);
  const court=Y.NewSunCourt;
  if(court){
@@ -918,7 +923,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,sculptedFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={fittedPathTrunks,hasFittedPath:source=>fittedPathSources.has(source),fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,sculptedFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

@@ -179,6 +179,8 @@ node_modules/
 !/app/tests/qiu-roof338.test.cjs
 !/app/tests/qiu-north-facade.test.cjs
 !/app/tests/jingyuan-three-entry.test.cjs
+!/app/tests/old-biology-entry.test.cjs
+!/app/tests/west-gate-road.test.cjs
 !/app/tests/union338.test.cjs
 !/app/tests/dorm45-basement-region338.test.cjs
 !/app/tests/eastfield338.test.cjs
@@ -263,6 +265,7 @@ node_modules/
 !/app/tests/campus-relief.test.cjs
 !/app/tests/sculpted-ground-walk.test.cjs
 !/app/tests/jingchun-road-shoulder.test.cjs
+!/app/tests/fitted-garden-paths.test.cjs
 !/app/tests/footprint-contact.test.cjs
 !/app/tests/roof-courses.test.cjs
 !/app/tests/stone-boat.test.cjs
@@ -305,3 +308,5 @@ node_modules/
 !/app/src/qianlong-poem-stele.js
 !/app/tests/qianlong-poem-stele.test.cjs
 !/app/tests/bell-pavilion.test.cjs
+
+!/app/data/campus-land-reflection-cells.json

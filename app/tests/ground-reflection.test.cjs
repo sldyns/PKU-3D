@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const c=vm.createContext({YY:{},Float32Array,atob}),src=path.join(__dirname,'../src');
+const c=vm.createContext({YY:{},Float32Array,Uint16Array,Uint32Array,atob}),src=path.join(__dirname,'../src');
 for(const name of ['math','ground-reflection'])vm.runInContext(fs.readFileSync(path.join(src,name+'.js'),'utf8'),c);
 const Y=c.YY,M=Y.M,proof=Y.GroundReflection,eye=[0,-120,10];
 const vp=M.multiply(M.perspective(.9,1,.2,1500),M.lookAt(eye,[0,16,0],[0,0,-1]));
@@ -69,4 +69,38 @@ test('fragmented occlusion retains the largest gaps without restoring earlier ma
  assert.ok(expected.filter(i=>!retained.includes(i)).every(i=>blocks[i].bounds===roof));
  assert.equal(result.removed,expected.length-retained.length);
  assert.ok([17,18,19,20,21].every(i=>!retained.includes(i)));
+});
+
+test('campus land needs both current uploads, its original instance and the actual submitted ranges', async()=>{
+ const {createHash,webcrypto}=require('node:crypto');
+ c.crypto=webcrypto;
+ const f=setup(),base=f.view(),vertices=new Float32Array([1,2,3]),indices=new Uint16Array(18);
+ const sha=data=>createHash('sha256').update(new Uint8Array(data.buffer,data.byteOffset,data.byteLength)).digest('hex');
+ const spec=Y.CampusLandReflectionCells={...Y.GroundReflectionCells,key:'campus-land-pond-ground-cut-2',
+  source:'land',vertexHash:sha(vertices),indexHash:sha(indices)};
+ const b=f.item.b,r=b.resource;
+ b.qualityKey=spec.key;r.hash=spec.source;r.vertexBuffer={};r.indexBuffer={};r.indexType='uint16';
+ f.stream.data[20]=f.stream.data[21]=0;
+ const view=(ranges=null,previous=null)=>proof.witness(f.item,f.stream,ranges,eye,vp,0,{w:512,h:512},previous);
+ assert.equal(view(),null);
+ await proof.publication(r,'vertex')(vertices);
+ assert.equal(view(),null);
+ r.indexType='uint32';await proof.publication(r,'index')(indices);assert.equal(view(),null);
+ r.indexType='uint16';
+ await proof.publication(r,'index')(indices);
+ assert.equal(proof.hides(view(),roof),true);
+ assert.equal(proof.hides(view([[0,9]]),roof),false);
+ assert.equal(proof.hides(view([[0,9]],base),roof),true);
+ f.stream.data[20]=40;assert.equal(view(),null);f.stream.data[20]=0;
+ r.indexByteOffset=2;assert.equal(view(),null);delete r.indexByteOffset;
+ r.vertexByteStride=24;assert.equal(view(),null);delete r.vertexByteStride;
+ const oldBuffer=r.vertexBuffer;r.vertexBuffer={};assert.equal(view(),null);r.vertexBuffer=oldBuffer;
+ assert.ok(view());
+ const first=proof.publication(r,'vertex')(vertices);
+ const altered=proof.publication(r,'vertex')(new Float32Array([1,2,0]));
+ await Promise.all([first,altered]);assert.equal(view(),null);
+ await proof.publication(r,'vertex')(vertices);assert.ok(view());
+ Y.CampusLandReflectionCells=null;assert.equal(proof.publication(r,'index'),null);
+ Y.CampusLandReflectionCells=spec;assert.equal(view(),null);
+ delete Y.CampusLandReflectionCells;
 });

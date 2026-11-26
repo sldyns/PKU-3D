@@ -55,10 +55,23 @@ test('Heren courtyard paths follow the door-facing half of each existing OSM way
  assert.equal(Y.CampusArrivals.kind(26),undefined);
 });
 
+test('old Biology visitors approach the south porch along the mapped Wenshi Road footway',()=>{
+ const route=Y.CampusArrivals.plan(campus,start,188),node=network.nodes[route.nodeIds.at(-1)];
+ const end=route.points.at(-1),door=[143.905,83.143];
+ assert.equal(route.arrivalRoad,'文史路');assert.equal(route.arrivalKind,'porch');
+ assert.ok(dist(node.p,[144.802,107.359])<.01);
+ assert.ok(Math.abs(dist(node.p,end)-22.95)<.001&&dist(end,door)>1.25&&dist(end,door)<1.29);
+ for(const aspect of [1.7,.46]){
+  const pose=Y.CampusArrivals.approach(campus,188,aspect);
+  assert.ok(Math.abs(dist(node.p,pose.p)+dist(pose.p,door)-dist(node.p,door))<.001);
+  assert.ok(dist(door,pose.p)>(aspect<.8?22:16));
+ }
+});
+
 test('baked overlays follow the same short public segments as the route points',()=>{
  const draws=[];Y.Geo={ribbon:(points,width,height)=>({points,width,height})};Y.Landscape42={warp:mesh=>mesh};Y.M={identity:()=>[]};
  Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,params})},network);
- assert.equal(draws.length,6);
+ assert.equal(draws.length,7);
  for(const draw of draws){
   const overlay=draw.params[1]-950000,id=overlay-9000,route=Y.CampusArrivals.plan(campus,start,id);
   assert.equal(route.arrivalOverlay,overlay);assert.equal(draw.key,'route-'+overlay);

@@ -10,7 +10,7 @@ env.window = env;
 env.self = env;
 for (const file of process.argv.slice(2)) vm.runInContext(fs.readFileSync(file, 'utf8'), env);
 vm.runInContext(fs.readFileSync(0, 'utf8'), env);
-const Y = env.YY, campus = Y.SCENE_PACKAGE46.campus, graph = campus.network;
+const Y = env.YY, campus = Y.SCENE_PACKAGE46.campus, graph = Y.WalkNetwork.walkingGraph(campus.network);
 const walker = Y.WalkNetwork.createWalker(Y.CAMPUS, campus);
 function canTraverse(points) {
   walker.position = points[0];

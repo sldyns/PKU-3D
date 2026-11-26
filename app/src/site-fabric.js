@@ -1365,6 +1365,8 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.WestGateRoad?.sourceKeys.has(key))return Y.WestGateRoad.fit(key,source,geometry);
+ if(Y.OldBiologyEntry?.sourceKeys.has(key))return Y.OldBiologyEntry.fit(key,source,geometry);
  if(key==='v30-v9-painted-diamond')return withoutRows(source,geometry,null,fieldRows(source,false));
  if(Y.WenshiEave?.keys.has(key))return Y.WenshiEave.fit(key,source,geometry);
  if(key==='v30-box')return fitSharedBoxes(source,geometry);
@@ -1994,6 +1996,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network)
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
  Y.JingyuanThreeEntry?.emit(engine);
+ Y.OldBiologyEntry?.emit(engine);
+ Y.WestGateRoad?.emit(engine);
  Y.JingchunRoadShoulder?.emit(engine);
  Y.LuceCourt?.emit(engine);
  Y.LangrunGarden?.emit(engine);
