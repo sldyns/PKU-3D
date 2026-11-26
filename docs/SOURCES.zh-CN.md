@@ -167,3 +167,11 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 岸边的毛石和灌木参照实地照片布置。2019 年树冠高度数据在西桥和经济桥附近的两处既有树位分别给出 16 米和 13 米。柳树形态、树干确切位置及各块岸石的位置按影像估计。[树冠高度数据](https://registry.opendata.aws/dataforgood-fb-forestsv2/)
 
 经济桥南侧是“断桥残雪”石坊。校方文物照片能看见石坊后的两级踏步，校友年刊 PDF 第 100 页的图 10 可见起拱桥面下的石墩。桥面石板、瓶形望柱头和两端卷云形栏板参照另一侧的近照。两桥沿用地图中心线，桥下净空、桥宽、隐蔽基础与桥头的岸坡高程按照片比例拟合。[北大文物档案](https://fdcb.pku.edu.cn/yyww/wwxx/36caeacd342c40ef88013cb9eec5de99.htm) · [北大校友年刊](https://www.pku.org.cn/__local/3/50/28/6C764C278C0AEBB51AA376D0D1A_F2509985_152FB3F.pdf?e=.pdf) · [三座桥的实地照片](https://www.sohu.com/a/140816586_176400)
+
+## 未名湖南岸慈济寺山门
+
+海淀博物馆记载门身面阔 4.3 米、进深 3 米、高 3.9 米，记录未给出高度的测量端点。北大文物档案和南北两侧实拍可辨认石券、红墙、灰瓦屋顶、踏步与外围护栏。南面拱口可望见湖水，湖侧门额从右至左题“重修慈濟寺”。门前铺石与临湖平台相接。屋脊和踏步高程、花纹起伏、门址配准及每块铺石的位置均按照片拟合。[海淀博物馆](https://www.haidianmuseum.com/p-1077.html) · [北大文物档案](https://fdcb.pku.edu.cn/yyww/wwxx/42c4eac34a2f4b54bd050beda6d8e9b6.htm) · [2026 年 11 月 16 日南侧照片](https://www.meipian.cn/5r2oek9x) · [2021 年 6 月 18 日湖侧照片](https://commons.wikimedia.org/wiki/File:%E5%8C%97%E4%BA%AC%E6%85%88%E6%B5%8E%E5%AF%BA%E9%81%97%E5%9D%80_2021-06-18.jpg)
+
+南侧通向山门的地图线标注为台阶。南侧步行入口落在这条线的铺装范围内，门前散石在路边和草地边分别接坡。踏步高差按当前地形拟合。[南侧台阶步道](https://www.openstreetmap.org/way/1098805616)
+
+五个蓝字取自湖侧原片，经分色、轮廓提取和三角化后置于门额上。重建脚本 `app/tools/bake-ciji-plaque.py` 记录原片摘要与取样窗口。[题字署名及许可](../DATA_LICENSE.md#ciji-temple-gate-inscription)

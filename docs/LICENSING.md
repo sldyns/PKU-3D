@@ -32,3 +32,7 @@ The public site uses external links for satellite and standard maps. Downloaded 
 ## Optional lossless scene decoder
 
 The optional `gzip-meshopt-attributes-v1` transport uses the unmodified meshoptimizer v1.3 decoder by Arseny Kapoulkine and contributors, under its MIT license. The local `meshopt_decoder.js` file retains the official ES-module contents and embedded WebAssembly from upstream commit `9e1f07b159d3cb777f1c67ed31fc11fd117986f4`; only the served filename suffix is adapted for JavaScript MIME handling. Its upstream license accompanies it as `meshoptimizer-LICENSE.md` in the scene asset directory and checksum-pinned asset archive. [Upstream source](https://github.com/zeux/meshoptimizer/tree/9e1f07b159d3cb777f1c67ed31fc11fd117986f4). The encoder is an offline build tool and is not shipped to the website. Geometry/database licensing is unchanged.
+
+## Ciji Temple gate inscription
+
+The traced lettering in `app/data/ciji-plaque.json` and its scene mesh carry the same CC BY-SA 4.0 license as StefanTsingtauer’s source photograph. The notice travels with the offline site. [Attribution and adaptations](../DATA_LICENSE.md#ciji-temple-gate-inscription) · [Original photograph](https://commons.wikimedia.org/wiki/File:%E5%8C%97%E4%BA%AC%E6%85%88%E6%B5%8E%E5%AF%BA%E9%81%97%E5%9D%80_2021-06-18.jpg)

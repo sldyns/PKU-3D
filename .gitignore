@@ -270,6 +270,10 @@ node_modules/
 !/app/data/new-sun-entrance-signs.json
 !/app/data/weiming-stone-face.json
 !/app/data/langrun-name-strokes.json
+!/app/data/ciji-plaque.json
+!/app/src/ciji-gate.js
+!/app/tools/bake-ciji-plaque.py
+!/app/tests/ciji-gate.test.cjs
 !/app/tools/bake-langrun-inscription.py
 !/app/tests/langrun-garden.test.cjs
 !/app/tests/langrun-crossings.test.cjs

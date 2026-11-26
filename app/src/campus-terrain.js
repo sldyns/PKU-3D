@@ -542,6 +542,7 @@ function dressWallStones(v){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(key.startsWith('site-walk-ciji-')&&Y.CijiGate)return Y.CijiGate.fitApron(key,g,height,objectHeight(1108,...Y.CijiGate.centre));
  const crossing=Y.LangrunCrossings?.fit(key,g,height);
  if(crossing)return crossing;
  const garden=Y.LangrunGarden;
@@ -677,6 +678,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  if(key==='v30-cyl8_1')Y.LuceCourt?.fitWindows(key,data);
  let altered=key==='island42-relief'&&!!islandGrade;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(data[i+21]===1108&&Y.CijiGate?.fitRow(key,data,i))altered=true;
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
   if(data[i+21]===45){
@@ -743,5 +745,7 @@ YY.CampusTerrain.apply=function(base,patch){
  const chunks=base.chunks.concat(patch.chunks),buckets=base.buckets.slice();
  for(const [i,c] of patch.replacements)chunks[i]=c;
  for(const [i,d] of patch.updates){if(buckets[i].key!==d.key)throw Error('Different terrain bucket order');buckets[i]={...buckets[i],...d};}
- return YY.CampusTerrain.liveMeshes({...base,sourceHash:patch.hash,meshes:base.meshes.concat(patch.meshes),chunks,buckets,stats:patch.stats,packedStats:patch.packedStats});
+ const live=YY.CampusTerrain.liveMeshes({...base,sourceHash:patch.hash,meshes:base.meshes.concat(patch.meshes),chunks,buckets,stats:patch.stats,packedStats:patch.packedStats});
+ for(const i of patch.halfUV||[])live.meshes[i]={...live.meshes[i],halfUV:true};
+ return live;
 };

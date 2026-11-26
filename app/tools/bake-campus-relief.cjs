@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','langrun-garden','langrun-crossings','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','langrun-garden','langrun-crossings','ciji-gate','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const groundContours=JSON.parse(flat),terrain=JSON.parse(grid);
 for(const [key,fit] of Object.entries(groundContours)){
@@ -13,7 +13,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -295,13 +295,13 @@ function collectWalkways(key,geometry,rows){
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307'||key==='site-walk-shaoyuan-bed-stone';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const lucePart=Y.LuceCourt.plinthKeys.get(key);
- const pavilionDeck=key==='bell-plinth-deck'||lucePart==='deck'||key==='luce-court-steps';
+ const pavilionDeck=key==='ciji-steps'||key==='bell-plinth-deck'||lucePart==='deck'||key==='luce-court-steps';
  const gardenWall=key==='yannan319-mortar'||key==='yannan319-cap';
  const gardenSeat=key.startsWith('site-walk-yannan-seat-');
  const boatWall=key==='047-cap'||key==='047-rim';
  const linhuStep=key===Y.LinhuCourt.stepKey,linhuBasin=key===Y.LinhuCourt.basinKey;
  const langrunWall=key.startsWith('langrun-bank-stone-')||/^langrun-crossing-(?:527|710)-rails$/.test(key)||key===Y.LangrunGarden.railKey||key==='langrun-name-rock'||key.startsWith('langrun-shoulder-ledge-');
- const pavilionWalls=langrunWall||lucePart==='wall'||key==='luce-court-gate'||key==='luce-court-bamboo'||/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
+ const pavilionWalls=key.startsWith('ciji-rail-')||key.startsWith('ciji-notice-')||langrunWall||lucePart==='wall'||key==='luce-court-gate'||key==='luce-court-bamboo'||/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court|bridge-paving)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
  if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin)return;
@@ -484,6 +484,33 @@ for(const [i,c] of manifest.chunks.entries()){
 }
 effective.stats.triangles=effective.buckets.reduce((s,b)=>s+b.count*effective.meshes[b.mesh].vertexCount/3,0);
 effective.packedStats.compressedBytes=effective.chunks.reduce((a,c)=>a+c.bytes,0);
+// Plan mixed-width uploads from the final live descriptors. Grouping by chunk
+// bounds the decoded working set and reads each compressed file once.
+const halfUV=[],smallByChunk=new Map();
+for(const [i,m] of effective.meshes.entries()){
+ const ref=m.buffer;
+ if(ref.length<1024||ref.length>131072||ref.length%8)continue;
+ if(!smallByChunk.has(ref.chunk))smallByChunk.set(ref.chunk,[]);
+ smallByChunk.get(ref.chunk).push([i,ref]);
+}
+for(const [part,records] of smallByChunk){
+ const c=effective.chunks[part],inflated=zlib.gunzipSync(fs.readFileSync(file(c.file)));
+ let decoded=inflated;
+ if(c.shuffle){
+  decoded=Buffer.allocUnsafe(inflated.length);let at=0;
+  for(let k=0;k<c.shuffle;k++)for(let j=k;j<decoded.length;j+=c.shuffle)decoded[j]=inflated[at++];
+ }
+ if(hash(decoded)!==c.sha256)throw Error('Incorrect geometry for vertex layout planning');
+ for(const [i,ref] of records){
+  const words=new Uint32Array(decoded.buffer,decoded.byteOffset+ref.offset,ref.length);
+  let valid=true;
+  for(let j=6;j<words.length&&valid;j+=8)for(let k=j;k<=j+1;k++){
+   const word=words[k],magnitude=word&0x7fffffff;
+   if(magnitude!==0&&(magnitude<0x38800000||magnitude>0x477fe000||(word&0x1fff)!==0)){valid=false;break;}
+  }
+  if(valid){effective.meshes[i]={...effective.meshes[i],halfUV:true};halfUV.push(i);}
+ }
+}
 fs.writeFileSync(file('relief-effective.json'),JSON.stringify(effective));
 const regions=[...wallRegions.values()].map(region=>{
  const bounds=[Infinity,Infinity,-Infinity,-Infinity],v=region.points;
@@ -495,7 +522,7 @@ const obstacles={version:2,regions,indexCount:regions.reduce((n,r)=>n+r.mesh.ind
 const walkIndex=JSON.stringify({...tileWalkways(walkways),obstacles});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
-const patch={parent:manifest.sourceHash,hash:inputHash,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
+const patch={parent:manifest.sourceHash,hash:inputHash,halfUV,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
 fs.writeFileSync(file('relief-layout.js'),init+'\nYY.CampusTerrain.footings='+footingIndex+';\nYY.BarkSupport='+rootIndex+';\nYY.SCENE_PACKAGE46=YY.CampusTerrain.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
 const summary={sourceHash:inputHash,walkwayHash:hash(walkIndex),rootHash:hash(rootIndex),footingHash:hash(footingIndex),pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
 fs.writeFileSync(previous,JSON.stringify(summary));process.stdout.write(JSON.stringify(summary));

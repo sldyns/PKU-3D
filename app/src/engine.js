@@ -1859,20 +1859,29 @@ function halfUVBits(word){
  return ((word>>>16)&0x8000)|(magnitude?(magnitude>>>13)-0x1c000:0);
 }
 class Engine{
- static packVertexUV(vertices){
-  // Small meshes already share bounded contiguous upload pages.
-  if(!(vertices.byteLength>524288)||vertices.BYTES_PER_ELEMENT!==4||vertices.length%8)return null;
+ static packVertexUV(vertices,storage=null,byteOffset=0){
+  if((!storage&&vertices.byteLength<=524288)||vertices.BYTES_PER_ELEMENT!==4||vertices.length%8)return null;
   const words=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length);
-  for(let i=6;i<words.length;i+=8)if(!exactHalfUV(words[i])||!exactHalfUV(words[i+1]))return null;
-  const packed=new Uint32Array(words.length/8*7),half=new Uint16Array(packed.buffer);
+  // For an uncertified large buffer, qualify before allocating a destination.
+  // Small certified slices can write directly into the bounded upload scratch.
+  if(!storage)for(let i=6;i<words.length;i+=8)if(!exactHalfUV(words[i])||!exactHalfUV(words[i+1]))return null;
+  const length=words.length/8*7,packed=storage?new Uint32Array(storage,byteOffset,length):new Uint32Array(length);
+  const half=new Uint16Array(packed.buffer,packed.byteOffset,length*2);
   for(let i=0,j=0;i<words.length;i+=8,j+=7){
+   if(storage&&(!exactHalfUV(words[i+6])||!exactHalfUV(words[i+7])))return null;
    for(let k=0;k<6;k++)packed[j+k]=words[i+k];
    half[(j+6)*2]=halfUVBits(words[i+6]);half[(j+6)*2+1]=halfUVBits(words[i+7]);
   }
   return packed;
  }
+ vertexUploadStorage(){
+  // WebGL consumes the supplied range in bufferData or bufferSubData before
+  // returning. The next publication can reuse these bytes, including on retry.
+  return this.vertexUploadScratch||(this.vertexUploadScratch=new ArrayBuffer(524288));
+ }
  uploadMeshVertices(resource,vertices){
-  const gl=this.gl,packed=Engine.packVertexUV(vertices);
+  const storage=resource.halfUV===true&&vertices.byteLength<=524288?this.vertexUploadStorage():null;
+  const gl=this.gl,packed=Engine.packVertexUV(vertices,storage);
   resource.vertexByteStride=packed?28:32;
   gl.bindBuffer(gl.ARRAY_BUFFER,resource.vertexBuffer);
   gl.bufferData(gl.ARRAY_BUFFER,packed||vertices,gl.STATIC_DRAW);
@@ -2070,7 +2079,7 @@ class Engine{
  g.invalidateFramebuffer(g.READ_FRAMEBUFFER,[g.COLOR_ATTACHMENT0,g.DEPTH_ATTACHMENT]);g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.canvas.width,this.canvas.height);g.disable(g.DEPTH_TEST);g.depthMask(false);g.useProgram(p.p);this.sampler(p,'uSceneColor',0,this.sceneTarget.tex);this.sampler(p,'uSceneDepth',1,this.sceneTarget.depth);this.uniform(p,'uResolution',[this.canvas.width,this.canvas.height]);this.uniform(p,'uProjectionDepth',[1/this.projection[0],1/this.projection[5],this.projection[14],this.projection[10]]);this.uniform(p,'uProjectionOffset',[this.projection[8],this.projection[9]]);this.uniform(p,'uHDR',this.hdr?1:0);this.uniform(p,'uContact',contact?1:0);g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);g.depthMask(true);g.enable(g.DEPTH_TEST);}
  disposeTarget(t){if(!t)return;let g=this.gl;g.deleteFramebuffer(t.f);g.deleteTexture(t.tex);if(t.msF){g.deleteFramebuffer(t.msF);g.deleteRenderbuffer(t.msColor);g.deleteRenderbuffer(t.msDepth)}if(t.depth){if(t.depthTexture)g.deleteTexture(t.depth);else g.deleteRenderbuffer(t.depth)}}
  dispose(){pickR5Publication(this,'dispose');
-  if(this.disposed)return;this.disposed=true;this.sceneLoading46?.();this.cancelHighVisibilityBatch?.();this.releaseProgramStages();const g=this.gl;this.people?.dispose();this.people=null;
+  if(this.disposed)return;this.disposed=true;this.vertexUploadScratch=null;this.sceneLoading46?.();this.cancelHighVisibilityBatch?.();this.releaseProgramStages();const g=this.gl;this.people?.dispose();this.people=null;
   for(const fence of this.frameFences||[])g.deleteSync(fence);this.frameFences=[];
   for(const b of this.buckets.values())for(const view of b.lodViews||[b])for(const p of view.passes?.values()||[])g.deleteVertexArray(p.vao);this.qualityHistory?.clear();this.qualityScratch=null;this.qualityLevels=null;
   this.releaseInstancePool239?.();
@@ -2135,19 +2144,21 @@ class Engine{
   const key=indexed?'indices':'buffer',binding=indexed?'indexBuffer':'vertexBuffer';
   const limit=Math.min(records.length,first+384),runs=new Map();let owner=null;
   for(let i=first;i<limit;){
-   const start=records[i].mesh[key].offset,base=start-start%4;let end=start,next=i;
+   const start=records[i].mesh[key].offset,base=start-start%4;let end=start,next=i,compactBytes=0,compact=false;
    while(next<limit&&next-i<96){
     const item=records[next],m=this.meshResources[item.index],ref=item.mesh[key],offset=ref.offset;
     const width=indexed?(m.indexType==='uint16'?2:4):4,size=indexed?m.vertexCount*width:ref.length*4;
     if(m.page208||m[binding]||!Number.isSafeInteger(offset)||offset<0||offset%width||offset<end||offset-end>16||
        !Number.isSafeInteger(size)||size<=0||offset+size>bytes.byteLength||offset+size-base>524288)break;
+    const half=!indexed&&m.halfUV===true&&ref.length%8===0;
+    compactBytes+=half?ref.length/8*28:size;compact||=half;
     end=offset+size;next++;
    }
    if(next-i<2){i++;continue;}
-   const length=end-base;
+   const length=compact?compactBytes:end-base;
    let dest=owner?Math.ceil(owner.bytes/4)*4:0;
    if(!owner||dest+length>2097152){owner={buffer:null,users:0,bytes:0};dest=0;}
-   runs.set(i,{next,base,dest,length,owner});owner.bytes=dest+length;i=next;
+   runs.set(i,{next,base,dest,length,owner,compact});owner.bytes=dest+length;i=next;
   }
   return {limit,runs};
  }
@@ -2160,7 +2171,24 @@ class Engine{
   const run=plan.runs.get(first);if(!run)return first;plan.runs.delete(first);
   const {next,base,dest,length,owner}=run,key=indexed?'indexBuffer':'vertexBuffer';
   for(let n=first;n<next;n++)if(this.meshResources[records[n].index][key])return first;
-  const g=this.gl,target=indexed?g.ELEMENT_ARRAY_BUFFER:g.ARRAY_BUFFER,source=new Uint8Array(bytes,base,length);
+  const g=this.gl,target=indexed?g.ELEMENT_ARRAY_BUFFER:g.ARRAY_BUFFER;
+  const scratch=run.compact?this.vertexUploadStorage():null;
+  const source=scratch?new Uint8Array(scratch,0,length):new Uint8Array(bytes,base,length);
+  if(run.compact){
+   let offset=0;
+   for(let n=first;n<next;n++){
+    const {mesh,index}=records[n],ref=mesh.buffer,vertices=new Float32Array(bytes,ref.offset,ref.length);
+    const half=this.meshResources[index].halfUV===true&&ref.length%8===0;
+    // Hints allow planning without touching future uploads. Validate each
+    // actual word before sharing the page, including after a republication.
+    if(half){
+     const packed=Engine.packVertexUV(vertices,scratch,offset);if(!packed)return first;
+     offset+=packed.byteLength;
+    }else{
+     source.set(new Uint8Array(bytes,ref.offset,ref.length*4),offset);offset+=ref.length*4;
+    }
+   }
+  }
   const fresh=!owner.buffer,single=owner.bytes===length;
   if(indexed)g.bindVertexArray(null);
   try{
@@ -2178,11 +2206,16 @@ class Engine{
   const stats=this.stats.geometryPages||(this.stats.geometryPages={buffers:0,records:0,bytes:0,largestUpload:0,largestAllocation:0});
   if(fresh){(this.geometryPages||(this.geometryPages=new Set())).add(owner);stats.buffers++;stats.largestAllocation=Math.max(stats.largestAllocation,owner.bytes);}
   stats.records+=next-first;stats.bytes+=length;stats.largestUpload=Math.max(stats.largestUpload,length);
-  const binding={owner,base:base-dest};
+  const binding={owner,base:base-dest};let cursor=dest;
   for(let n=first;n<next;n++){
    const {mesh,index}=records[n];
    if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;this.preparedIndices(index,new Type(bytes,mesh.indices.offset,mesh.vertexCount),binding);}
-   else this.preparedVertices(index,new Float32Array(bytes,mesh.buffer.offset,mesh.buffer.length),binding);
+   else{
+    const ref=mesh.buffer,vertices=new Float32Array(bytes,ref.offset,ref.length);
+    const stride=run.compact&&this.meshResources[index].halfUV===true&&ref.length%8===0?28:32;
+    this.preparedVertices(index,vertices,run.compact?{owner,offset:cursor,stride}:binding);
+    if(run.compact)cursor+=stride===28?ref.length/8*28:vertices.byteLength;
+   }
   }
   return next;
  }
@@ -2208,8 +2241,8 @@ class Engine{
   if(m.measureWaterBounds)this.measureWaterMesh(m,vertices);
   if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
   const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32;
-  this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?vertices.byteOffset-page.base:0;
-  if(page){m.vertexBuffer=page.owner.buffer;m.vertexByteStride=32;page.owner.users++;}
+  this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?(page.offset??(vertices.byteOffset-page.base)):0;
+  if(page){m.vertexBuffer=page.owner.buffer;m.vertexByteStride=page.stride||32;page.owner.users++;}
   else{m.vertexBuffer=dedicated||g.createBuffer();this.uploadMeshVertices(m,vertices);}
   if(dedicated&&(page||oldStride!==m.vertexByteStride)){
    this.invalidateGeometryVAOs(m);if(page)g.deleteBuffer(dedicated);
@@ -2277,7 +2310,7 @@ class Engine{
    if(Math.min(a,c,e)<=0||(d[i+19]!==7&&Math.max(a,c,e)-Math.min(a,c,e)>Math.max(a,c,e)*1e-6)||Math.max(Math.abs(d[i]*d[i+4]+d[i+1]*d[i+5]+d[i+2]*d[i+6]),Math.abs(d[i]*d[i+8]+d[i+1]*d[i+9]+d[i+2]*d[i+10]),Math.abs(d[i+4]*d[i+8]+d[i+5]*d[i+9]+d[i+6]*d[i+10]))>Math.max(a,c,e)*1e-6){b.foliageIsotropic=false;break;}
   }
  if((b.materials.has(44)||b.materials.has(47))&&(![44,47].includes(b.uniformMaterial)||b.count!==1))throw Error('Clear glass requires one pane per bucket');}
- async finishPrepared(yieldUI){let checkpoint=performance.now();for(const b of this.buckets.values()){
+ async finishPrepared(yieldUI){this.vertexUploadScratch=null;let checkpoint=performance.now();for(const b of this.buckets.values()){
   if(this.disposed)throw Error('Scene loading was interrupted');
   if(!b.resource.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)||!b.data||b.data.length!==b.count*28||b.spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
   if(!b.preparedCompiled){this.compileBucket(b);this.prepareRanges(b);b.preparedCompiled=true;}if(b.lodResources){if(b.lodResources.length!==2||b.lodResources.some(m=>!m?.vertexBuffer||(m.indexType&&!m.indexBuffer)))throw Error('Incomplete quality meshes');if(!b.lodViews)Y.QualityLOD.attach(b,b.lodResources);}if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
@@ -2289,7 +2322,7 @@ class Engine{
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   const fit=Y.WestLakeFish?.fit(key,b.data,b.geometry)||Y.LinhuCourt?.fit(key,b.data,b.geometry)||Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
+   const fit=Y.CijiGate?.fit(key,b.data,b.geometry)||Y.WestLakeFish?.fit(key,b.data,b.geometry)||Y.LinhuCourt?.fit(key,b.data,b.geometry)||Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
    if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    const originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}

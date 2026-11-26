@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const context=vm.createContext({YY:{},Float32Array,Uint32Array,Uint16Array,Uint8Array});
+const context=vm.createContext({YY:{},Float32Array,Uint32Array,Uint16Array,Uint8Array,performance});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/engine.js'),'utf8'),context);
 function fixture(meshes){
  const e=Object.create(context.YY.Engine.prototype),bound=new Map(),stored=new Map(),retired=[],vaos=[],ready=[];
@@ -94,4 +94,48 @@ test('inexact UVs, half subnormals, nonfinite values and arena-sized views keep 
   vertices[vertices.length-1]=value;assert.equal(context.YY.Engine.packVertexUV(vertices),null);
  }
  assert.equal(context.YY.Engine.packVertexUV(new Float32Array(16384*8)),null);
+});
+
+test('mixed vertex pages retain the full float slice between two exact half-UV slices',()=>{
+ const source=new Float32Array(4*8);
+ for(let i=0;i<4;i++)source.set([i+.1,-i,7,0,1,0,.5,-0],i*8);
+ source[14]=1/3;
+ const meshes=[{halfUV:true,buffer:{offset:0,length:8}},{buffer:{offset:32,length:16}},{halfUV:true,buffer:{offset:96,length:8}}];
+ const {e,records,ready,stored}=fixture(meshes);
+ assert.equal(e.publishGeometryPage(records,0,source.buffer,false),3);
+ const bytes=stored.get(meshes[0].vertexBuffer),original=new Uint8Array(source.buffer);
+ assert.deepEqual(ready,meshes);assert.deepEqual(meshes.map(m=>m.vertexByteOffset),[0,28,92]);
+ assert.deepEqual(meshes.map(m=>m.vertexByteStride),[28,32,28]);assert.equal(bytes.length,120);
+ assert.deepEqual(bytes.slice(28,92),original.slice(32,96));
+ for(const [m,index] of [[meshes[0],0],[meshes[2],3]]){
+  assert.deepEqual(bytes.slice(m.vertexByteOffset,m.vertexByteOffset+24),original.slice(index*32,index*32+24));
+  assert.deepEqual([...new Uint16Array(bytes.buffer,m.vertexByteOffset+24,2)],[0x3800,0x8000]);
+ }
+ const replacement=source.slice(24);replacement[7]=1/3;
+ e.preparedVertices(2,replacement);assert.equal(meshes[2].vertexByteStride,32);
+ assert.equal(meshes[2].vertexByteOffset,0);assert.equal(meshes[0].vertexPage.users,2);
+});
+
+test('a stale half-UV hint cannot publish an inexact vertex page or poison its fallback',()=>{
+ const source=new Float32Array(16);source[7]=2**-24;
+ const meshes=[{halfUV:true,buffer:{offset:0,length:8}},{buffer:{offset:32,length:8}}];
+ const {e,records,stored,ready}=fixture(meshes);
+ assert.equal(e.publishGeometryPage(records,0,source.buffer,false),0);assert.equal(stored.size,0);assert.equal(ready.length,0);
+ for(let i=0;i<2;i++)e.preparedVertices(i,source.subarray(i*8,(i+1)*8));
+ for(let i=0;i<2;i++)assert.deepEqual(stored.get(meshes[i].vertexBuffer),new Uint8Array(source.buffer,i*32,32));
+});
+
+test('successive mixed and dedicated uploads reuse one scratch and retain independent GPU bytes',async()=>{
+ const src=new Float32Array(4*8);
+ const meshes=Array.from({length:4},(_,i)=>({halfUV:true,buffer:{offset:i*32,length:8}}));
+ const {e,records,stored}=fixture(meshes);
+ assert.equal(e.publishGeometryPage(records.slice(0,2),0,src.buffer,false),2);
+ const first=meshes[0].vertexBuffer,copy=stored.get(first).slice(),scratch=e.vertexUploadScratch;
+ assert.equal(scratch.byteLength,524288);
+ src[16]=11;src[30]=.75;
+ assert.equal(e.publishGeometryPage(records.slice(2),0,src.buffer,false),2);
+ assert.equal(e.vertexUploadScratch,scratch);assert.deepEqual(stored.get(first),copy);
+ src[0]=19;e.preparedVertices(3,src.subarray(0,8));assert.equal(e.vertexUploadScratch,scratch);
+ assert.deepEqual(stored.get(first),copy);
+ await e.finishPrepared(()=>Promise.resolve());assert.equal(e.vertexUploadScratch,null);
 });

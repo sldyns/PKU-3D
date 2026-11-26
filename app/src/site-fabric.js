@@ -822,6 +822,7 @@ function emitNorthBankReeds(engine){
 }
 function emitLakeHeritage(engine){
  const court=data.court;
+ Y.CijiGate?.emit(engine);
  if(court){
   const ring=court.edge.concat(court.rear),top=new G.Geometry(),wall=new G.Geometry(),cap=new G.Geometry();
   const pt=(p,h)=>[p[0],h,p[1]],h=court.surface;
