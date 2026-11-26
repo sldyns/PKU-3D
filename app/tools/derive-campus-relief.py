@@ -576,6 +576,57 @@ def fit_courier_passage(spec, features, survey):
     return displace_surface(clipped,delta,west,north,spacing,tolerance=1)
 
 
+def fit_hospital_service_road(spec, features, survey):
+    """Register the narrow road margin between the hospital and the north rail."""
+    fit = next(record['points'] for visit in survey['passes'] for record in visit['observations']
+               if record['role']=='fit')
+    centre = np.median(np.array(fit)[:,:2],axis=0)
+    road = shape(features[197]['geometry'])
+    segment = min((LineString([a,b]) for a,b in zip(road.coords, list(road.coords)[1:])),
+                  key=lambda line:line.distance(Point(centre)))
+    direction = np.diff(np.asarray(segment.coords),axis=0)[0]
+    direction /= np.linalg.norm(direction)
+    normal = np.array([-direction[1],direction[0]])
+    # One ATL03 segment spans about 20 m. Only its middle 20 m along this
+    # continuous service road receives full weight, tapering to zero by 32 m.
+    west,north = np.floor(centre-38).astype(int)
+    xx,zz = np.meshgrid(np.arange(west,west+77),np.arange(north,north+77))
+    grid = shapely_points(xx,zz)
+    along = abs((xx-centre[0])*direction[0]+(zz-centre[1])*direction[1])
+    across = abs((xx-centre[0])*normal[0]+(zz-centre[1])*normal[1])
+    weight = (1-smooth((along-10)/22))*(1-smooth((across-3)/15))
+    soil = local_height_sampler(spec,(west,north,xx.max(),zz.max()))
+    residual = [100*(h-spec['datum']-survey['surfaces'][surface]['offset'])-soil(x,z)
+                for x,z,h,surface,*_ in fit]
+    rail = LineString(survey['fixedRail']['endpoints'])
+    fixed = unary_union([shape(features[i]['geometry']).buffer(0) for i in (17,286)]+[rail])
+    # Keep the actual north rail and both building aprons fixed. This cap
+    # accepts a residual rather than forming a short steep ramp at the fence.
+    clearance = np.maximum(0,polygon_distance(fixed,grid)-1.5)
+    # Leave the hospital-side margin beyond the 4 m carriageway and its
+    # adjacent 5 m shoulder on the original grade for lateral drainage.
+    road_centre = np.asarray(segment.interpolate(segment.project(Point(centre))).coords[0])
+    across_centre = (xx-road_centre[0])*normal[0]+(zz-road_centre[1])*normal[1]
+    clearance = np.minimum(clearance,np.maximum(0,features[197]['properties']['width']/2+5-across_centre))
+    measured_clearance = max(0,np.median([fixed.distance(Point(x,z)) for x,z,*_ in fit])-1.5)
+    shift = min(np.median(residual),5*measured_clearance)
+    # Translate the full carriageway together at each station. A nearer
+    # building or fence may limit either edge without tilting the pavement.
+    offset = features[197]['properties']['width']/2+1
+    cx,cz = xx-across_centre*normal[0],zz-across_centre*normal[1]
+    left = shapely_points(cx-offset*normal[0],cz-offset*normal[1])
+    right = shapely_points(cx+offset*normal[0],cz+offset*normal[1])
+    road_clearance = np.maximum(0,np.minimum(polygon_distance(fixed,left),polygon_distance(fixed,right))-1.5)
+    shift = np.minimum(shift,5*road_clearance)
+    delta = np.rint(np.minimum(shift*weight,5*clearance))
+    # The retained rail divides this public strip from the hotel parcel.
+    (ax,az),(bx,bz) = rail.coords
+    inside = (bx-ax)*(zz-az)-(bz-az)*(xx-ax)
+    delta[inside<=0] = 0
+    clipped = cut_survey_boundary(spec,delta,west,north,1)
+    return displace_surface(clipped,delta,west,north,1,tolerance=1)
+
+
 def fit_wusi_ground(spec, features, survey):
     """Fit the open ground track on Wusi Road west of Wenshi and Geosciences halls."""
 
@@ -889,6 +940,8 @@ def derive(campus, sources, output, receipt):
     metrics['wusiRoadMaxFitErrorCM']=wusi_error
     spec,courier_error=fit_courier_passage(spec,features,controls['courierPassage'])
     metrics['courierPassageMaxFitErrorCM']=courier_error
+    spec,hospital_error=fit_hospital_service_road(spec,features,controls['hospitalServiceRoad'])
+    metrics['hospitalServiceRoadMaxFitErrorCM']=hospital_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

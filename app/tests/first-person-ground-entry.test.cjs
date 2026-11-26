@@ -8,7 +8,7 @@ vm.runInContext(source.split('/* Campus viewer */')[0],nav);
 const factoryStart=source.indexOf('function makeWalker(){'),factoryEnd=source.indexOf('function enterFirstPerson(');
 assert(factoryStart>0&&factoryEnd>factoryStart,'maintained makeWalker boundary exists');
 function setup(roads,features=Y.CAMPUS.features,runtime=Y,fenceRuns=[]){
- const graph=nav.YY.Network.build(roads),ctx=vm.createContext({Y:{...runtime,FirstPerson:nav.YY.FirstPerson},D:{features},F:Y.Footprints,campus:{network:graph,fenceRuns},stoneCrossings:new Map()});
+ const graph=nav.YY.Network.build(roads),ctx=vm.createContext({Y:{...runtime,FirstPerson:nav.YY.FirstPerson},D:{features},by:new Map(features.map(f=>[f.properties.pickId,f])),F:Y.Footprints,campus:{network:graph,fenceRuns},stoneCrossings:new Map()});
  vm.runInContext(source.slice(factoryStart,factoryEnd),ctx);
  return {walk:ctx.makeWalker(),graph,approach:ctx.landmarkApproach};
 }
@@ -184,4 +184,24 @@ test('opaque perimeter sections block the visitor and sight lines, while a gap s
  assert.ok(walk.enterNearby([0,3],0));
  for(let i=0;i<60;i++)walk.move(1,0,.05);
  assert.ok(walk.position[1]<-3);
+});
+
+test('walkers enter the two Wusi courts through the gap in the drawn wire fence',()=>{
+ const z=x=>538.018+(x-321.93)*(535.375-538.018)/(363.795-321.93);
+ const runs=[[356,360.2],[363.2,363.795]].map(([x,y])=>({
+  source:'shared-basketball-football-v36',a:[x,z(x)],c:[y,z(y)],height:3.8,mesh:true
+ }));
+ const {walk,approach}=setup([],Y.CAMPUS.features.filter(f=>[288,289].includes(f.properties.pickId)),Y,runs);
+ for(const id of [288,289]){
+  const view=approach(id);assert.ok(walk.enterNearby(view.p,view.yaw));
+  assert.deepEqual(Array.from(walk.position),Array.from(view.p));
+  for(let i=0;i<50;i++)assert.ok(walk.move(1,0,.05));
+  assert.ok(Math.hypot(walk.position[0]-view.p[0],walk.position[1]-view.p[1])>5);
+  const side=walk.position[1]-z(walk.position[0]);assert.ok(id===288?side>2:side< -2);
+ }
+ const x=358,from=[x,z(x)-2],to=[x,z(x)+2];
+ assert.ok(walk.crosses(from,to));assert.ok(!walk.crosses(from,to,true));
+ assert.ok(walk.enterNearby(from,Math.PI));
+ for(let i=0;i<45;i++)walk.move(1,0,.05);
+ assert.ok(walk.position[1]<z(x)-.28&&walk.position[1]>from[1]+1);
 });

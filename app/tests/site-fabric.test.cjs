@@ -352,3 +352,40 @@ test('the exposed History Museum paving edges reach the sloping TIN and keep the
  assert.ok(Math.abs(lowerLength-71.344)<.002,'only the sixteen garden-facing edges have sidewalls');
  assert.ok(max-min>1,'ground under the perimeter varies by more than one metre');
 });
+
+test('the Li Dazhao forecourt has two broad stone shoulders seated between the path and the original plinth',()=>{
+ const ctx=vm.createContext({YY:{},Float32Array,atob});
+ for(const name of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','campus-terrain','li-memorial-court']){
+  vm.runInContext(read('src/'+name+'.js'),ctx);
+ }
+ const y=ctx.YY,terrain=y.CampusTerrain,feature=y.CAMPUS.features.find(f=>f.properties.pickId===1111);
+ terrain.configure(JSON.parse(read('data/campus-relief.json')),JSON.parse(read('data/terrain-ground-faces.json')));
+ const {centre:[cx,cz],rotation}=feature.properties,c=Math.cos(rotation),s=Math.sin(rotation);
+ const paving=[],spans=new Map();
+ y.LiMemorialCourt.emit({add(key,geometry){
+  if(!key.startsWith('site-walk-')&&!key.startsWith('site-steps-'))return;
+  const v=terrain.warp(key,geometry).v,u=[],z=[];
+  for(let i=0;i<v.length;i+=8){
+   const dx=v[i]-cx,dz=v[i+2]-cz;
+   u.push(c*dx-s*dz);z.push(s*dx+c*dz);
+  }
+  for(let i=0;i<v.length;i+=24){
+   const face=[0,8,16].map(k=>Array.from(v.subarray(i+k,i+k+3)));
+   const normal=y.M.cross(y.M.sub(face[1],face[0]),y.M.sub(face[2],face[0]));
+   if(normal[1]>.25*Math.hypot(...normal))paving.push(...face.flat());
+  }
+  spans.set(key,[Math.min(...u),Math.max(...u),Math.min(...z),Math.max(...z)]);
+ }});
+ for(const [name,width,depth] of [['outer',3.62,3.44],['inner',2.82,2.54]]){
+  const bounds=spans.get('site-steps-li1111-'+name);
+  [-width/2,width/2,-depth/2,depth/2].forEach((n,i)=>assert.ok(Math.abs(bounds[i]-n)<.01));
+ }
+ terrain.registerDecks(paving);
+ const world=v=>[cx+s*v,cz+c*v],floor=v=>terrain.walkFloor(...world(v));
+ const path=floor(3.1),outer=floor(1.58),inner=floor(1.12);
+ const aboveRoad=path-terrain.ground(...world(3.1))-.12;
+ assert.ok(aboveRoad>.003&&aboveRoad<.02,'paving covers the road crown without a ledge or coplanar faces');
+ assert.ok(outer-path>.07&&outer-path<.11&&inner-outer>.09&&inner-outer<.12);
+ const oldToe=terrain.objectHeight(1111,cx,cz)+.12+.20;
+ assert.ok(floor(0)>oldToe&&floor(0)<oldToe+.04,'upper shoulder covers the old bottom slab and leaves the plinth foot visible');
+});

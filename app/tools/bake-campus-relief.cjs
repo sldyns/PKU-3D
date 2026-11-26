@@ -339,7 +339,7 @@ function collectWalkways(key,geometry,rows){
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const lucePart=Y.LuceCourt.plinthKeys.get(key);
  const pavilionDeck=key==='ciji-steps'||key==='site-temple-court'||key==='bell-plinth-deck'||lucePart==='deck'||key==='luce-court-steps';
- const gardenWall=key==='yannan319-mortar'||key==='yannan319-cap';
+ const gardenWall=key==='site-verge-li1111-iron'||key==='yannan319-mortar'||key==='yannan319-cap';
  const gardenSeat=key.startsWith('site-walk-yannan-seat-');
  const boatWall=key==='047-cap'||key==='047-rim';
  const westGate=key==='jingyuan170-gate-box'||key==='jingyuan170-gate-plain-door';
@@ -355,6 +355,8 @@ function collectWalkways(key,geometry,rows){
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
   if(pavilionPosts&&owner!==1109)continue;
+  const liBase=key==='box'&&owner===1111;
+  const liUpright=liBase&&rows[i+13]>T.objectHeight(owner,rows[i+12],rows[i+14])+.6;
   const grave=key==='box'&&owner===1105,headstone=grave&&rows[i+5]>.30;
   // Sample the closed leaves, jambs, lower piers and both fitted stone treads
   // from the same published instances as the visible west gate.
@@ -367,7 +369,7 @@ function collectWalkways(key,geometry,rows){
   const kind=courtKey&&courtyardPart(key,owner,rows,i);
   // The broad, low court slabs share the cube bucket with posts and basketball hoops.
   const courtSlab=key==='box'&&isCourtSlab(rows,i);
-  if(courtKey&&!kind&&!courtSlab&&!grave&&!(key==='box'&&owner===1110&&Math.hypot(rows[i+8],rows[i+10])>=7))continue;
+  if(courtKey&&!kind&&!courtSlab&&!grave&&!liBase&&!(key==='box'&&owner===1110&&Math.hypot(rows[i+8],rows[i+10])>=7))continue;
   let target=bridge||owner===1110&&(slab||key==='box')?walkways.crossings:walkways.paving;
   if(kind&&kind!=='wall'){
    const id=kind==='water'?-owner:owner;
@@ -376,8 +378,8 @@ function collectWalkways(key,geometry,rows){
   }
   const basin=linhuBasin||linhuStep&&Y.LinhuCourt.local(rows[i+12],rows[i+14])[1]>9;
   const tiledObstacle=gardenWall||gardenSeat;
-  const floor=!headstone&&(!westGate||gateTread)&&!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const floor=!liUpright&&!headstone&&(!westGate||gateTread)&&!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=liUpright||headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   const localWalls=solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   // Fixed model water plane at 0.50 m plus a dry margin of 3.5 cm.

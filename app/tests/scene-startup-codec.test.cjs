@@ -12,13 +12,17 @@ function fixture(codec,rows=8192){
 for(const codec of Object.keys(producer.definitions)){
  test(codec+' independent producer inverse retains every bit including wraps, signed zero and NaN payloads',()=>{const raw=fixture(codec),planes=producer.encodeRaw(raw,codec),restored=producer.decodeRaw(planes,codec);assert.deepEqual(Buffer.from(restored),Buffer.from(raw));assert.equal(planes.length,raw.length);});
  for(const dataViewFallback of [false,true])test(codec+' actual worker '+(dataViewFallback?'DataView fallback':'native typed arrays')+' exactly restores all original words',async()=>{
-  const raw=fixture(codec),planes=producer.encodeRaw(raw,codec),packed=gzipSync(planes),posts=[],requests=[],scope={Blob,Response,DecompressionStream,ReadableStream,Uint8Array,Uint16Array,Uint32Array,Float32Array,Float64Array,DataView,ArrayBuffer,Map,Set,WebAssembly,crypto:webcrypto,atob,setTimeout,clearTimeout};scope.self=scope;scope.compileVisibility=()=>{};scope.fetch=async u=>{requests.push(u);throw Error('Unexpected fallback');};scope.postMessage=r=>posts.push(r);
+  const raw=fixture(codec,8193),planes=producer.encodeRaw(raw,codec),packed=gzipSync(planes),posts=[],requests=[],scope={Blob,Response,DecompressionStream,ReadableStream,Uint8Array,Uint16Array,Uint32Array,Float32Array,Float64Array,DataView,ArrayBuffer,Map,Set,WebAssembly,crypto:webcrypto,atob,setTimeout,clearTimeout};scope.self=scope;scope.compileVisibility=()=>{};scope.fetch=async u=>{requests.push(u);throw Error('Unexpected fallback');};scope.postMessage=r=>posts.push(r);
   let worker=outer.YY.__worker;if(dataViewFallback){const a='const little=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;';assert.equal(worker.split(a).length,2);worker=worker.replace(a,'const little=false;');}vm.runInNewContext(worker,scope);
   await scope.onmessage({data:{index:0,url:'https://scene.test/original.gz',rawBytes:raw.length,sha256:hash(raw),shuffle:0,buckets:[],transport:{codec,bytes:packed.length,buffer:Uint8Array.from(packed).buffer}}});assert.equal(posts.length,1);assert.equal(posts[0].codec,codec);assert.equal(posts[0].error,undefined);assert.deepEqual(Buffer.from(posts[0].buffer),Buffer.from(raw));assert.deepEqual(requests,[]);
  });
 }
-test('corrupted startup transport falls back once to original checked legacy and publishes once',async()=>{
- const codec='gzip-u32x8-zigzag-v1',raw=fixture(codec),packed=gzipSync(producer.encodeRaw(raw,codec)),original=gzipSync(raw),posts=[],requests=[];packed[packed.length-5]^=128;
+for(const codec of Object.keys(producer.definitions))test(codec+' corruption falls back once to original checked legacy and publishes once',async()=>{
+ const raw=fixture(codec),planes=producer.encodeRaw(raw,codec),original=gzipSync(raw),posts=[],requests=[];
+ const indices=producer.definitions[codec].lanes===1;
+ if(indices)planes[0]^=1; // Valid gzip, wrong reconstructed index words.
+ const packed=gzipSync(planes);
+ if(!indices)packed[packed.length-5]^=128;
  const scope={Blob,Response,DecompressionStream,ReadableStream,Uint8Array,Uint16Array,Uint32Array,Float32Array,Float64Array,DataView,ArrayBuffer,Map,Set,WebAssembly,crypto:webcrypto,atob,setTimeout,clearTimeout};scope.self=scope;scope.compileVisibility=()=>{};scope.fetch=async u=>{requests.push(u);return new Response(original);};scope.postMessage=r=>posts.push(r);vm.runInNewContext(outer.YY.__worker,scope);
  await scope.onmessage({data:{index:0,url:'https://scene.test/original.gz',rawBytes:raw.length,sha256:hash(raw),shuffle:0,buckets:[],transport:{codec,bytes:packed.length,buffer:Uint8Array.from(packed).buffer}}});assert.equal(posts.length,1);assert.equal(posts[0].codec,'legacy');assert.ok(posts[0].fallbackReason);assert.deepEqual(Buffer.from(posts[0].buffer),Buffer.from(raw));assert.deepEqual(requests,['https://scene.test/original.gz']);
 });

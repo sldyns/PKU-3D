@@ -169,6 +169,28 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   for(const b of m.buckets)if(b.count>1){restore(b.data,28,b.count);restore(b.spatial,5,b.count);}
   return prepare(buffer,m,true);
  }
+ // Single-lane index streams carry the previous decoded word. Combining the
+ // byte-plane gather and delta sum avoids rereading and rewriting the index buffer.
+ function restoreIndices(buffer,unit){
+  const src=new Uint8Array(buffer),n=src.length/unit;
+  let previous=0;
+  if(unit===2){
+   const out=new Uint16Array(n);
+   for(let i=0;i<n;i++){
+    const z=src[i]|src[n+i]<<8;
+    previous=(previous+((z>>>1)^-(z&1)))|0;
+    out[i]=previous;
+   }
+   return out.buffer;
+  }
+  const out=new Uint32Array(n);
+  for(let i=0;i<n;i++){
+   const z=src[i]|src[n+i]<<8|src[2*n+i]<<16|src[3*n+i]<<24;
+   previous=(previous+((z>>>1)^-(z&1)))|0;
+   out[i]=previous;
+  }
+  return out.buffer;
+ }
  async function decodeDelta(m){
   const [unit,lanes]=deltaCodecs[m.transport.codec],width=unit*lanes;
   if(!Number.isSafeInteger(m.rawBytes)||m.rawBytes<=0||m.rawBytes>maxCodecBytes||m.rawBytes%width||!Number.isSafeInteger(m.transport.bytes)||m.transport.bytes<=0||m.transport.bytes>maxCodecBytes||m.transport.buffer.byteLength!==m.transport.bytes)throw Error('Invalid startup codec descriptor');
@@ -176,10 +198,12 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   if(inflated.byteLength!==m.rawBytes)throw Error('Incomplete startup codec stream');
   if(typeof m.transport.buffer.transfer==='function')m.transport.buffer.transfer(0);
   const little=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
-  const fast=little&&unit===4&&lanes===8?unshuffle32SIMD(inflated,true):null,buffer=fast===null?unshuffle(inflated,width):fast;
+  let fast=null;
+  if(little)fast=lanes===1?restoreIndices(inflated,unit):unshuffle32SIMD(inflated,true);
+  const buffer=fast===null?unshuffle(inflated,width):fast;
   if(typeof inflated.transfer==='function')inflated.transfer(0);
   if(fast!==null)return prepare(buffer,m,true);
-  if(little&&unit===4&&lanes===8){
+  if(little){
    const w=new Uint32Array(buffer);
    for(let i=0;i<8;i++){const z=w[i];w[i]=(z>>>1)^-(z&1);}
    // Eight independent integer lanes preserve every bit and avoid a per-word
@@ -194,10 +218,6 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
     z=w[i+6];w[i+6]=((w[i-2]|0)+((z>>>1)^-(z&1)))|0;
     z=w[i+7];w[i+7]=((w[i-1]|0)+((z>>>1)^-(z&1)))|0;
    }
-  }else if(little){
-   const words=unit===2?new Uint16Array(buffer):new Uint32Array(buffer);
-   for(let i=0;i<lanes;i++){const z=words[i];words[i]=(z>>>1)^-(z&1);}
-   for(let i=lanes;i<words.length;i++){const z=words[i];words[i]=words[i-lanes]+((z>>>1)^-(z&1));}
   }else{
    const view=new DataView(buffer),previous=new Uint32Array(lanes);
    for(let i=0;i<m.rawBytes/unit;i++){const lane=i%lanes,z=unit===2?view.getUint16(i*unit,true):view.getUint32(i*unit,true),v=(previous[lane]+((z>>>1)^-(z&1)))>>>0;if(unit===2)view.setUint16(i*unit,v&65535,true);else view.setUint32(i*unit,v,true);previous[lane]=unit===2?v&65535:v;}

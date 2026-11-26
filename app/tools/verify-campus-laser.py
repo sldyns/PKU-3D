@@ -35,15 +35,46 @@ def verify_classified_product(filename, survey, frame):
     return count
 
 
+def verify_ground_rows(beam, visit, frame):
+    """Check per-photon coordinates, geoid, flags and zero-based ATL03 row numbers."""
+    lon,lat=frame['origin']
+    geo=beam['geolocation']
+    ids=np.asarray(geo['segment_id'])
+    count=0
+    for record in visit['observations']:
+        segment=record['extentSegment'];i=int(np.searchsorted(ids,segment))
+        if i>=len(ids) or int(ids[i])!=segment:
+            raise ValueError(f'Missing {visit["granule"]} segment {segment}')
+        start=int(geo['ph_index_beg'][i])-1
+        end=start+int(geo['segment_ph_cnt'][i])
+        points=np.asarray(record['points'])
+        rows=points[:,5].astype(np.int64)
+        if np.any(np.diff(rows)<=0) or rows[0]<start or rows[-1]>=end:
+            raise ValueError(f'Unexpected raw ground row in {segment}')
+        photons=beam['heights']
+        np.testing.assert_array_equal(photons['quality_ph'][rows],0)
+        np.testing.assert_array_equal(photons['signal_conf_ph'][rows,0],points[:,6])
+        observed=np.column_stack(((photons['lon_ph'][rows]-lon)*frame['metresPerLongitudeDegree'],
+                                  (lat-photons['lat_ph'][rows])*frame['metresPerLatitudeDegree'],
+                                  photons['h_ph'][rows]-beam['geophys_corr']['geoid'][i]))
+        np.testing.assert_allclose(observed,points[:,:3],rtol=0,atol=.00006)
+        count+=len(rows)
+    return count
+
+
 def verify(directory):
     data = Path(__file__).resolve().parents[1] / 'data'
     survey = json.loads((data / 'campus-laser-controls.json').read_text())
     frame = json.loads((data / 'campus.json').read_text())['frame']
     samples = survey['samples'] + json.loads((data / 'boya-road-survey.json').read_text())['laser']
     samples += survey['shaoyuanRoad']['observations']
+    contact = {v['granule']:v for v in survey['hospitalServiceRoad']['passes']}
     total = 0
-    for granule in sorted({s['granule'] for s in samples}):
+    for granule in sorted({s['granule'] for s in samples}|contact.keys()):
         with h5py.File(directory / granule, 'r') as source:
+            if granule in contact:
+                visit=contact[granule]
+                total+=verify_ground_rows(source[visit['beam']],visit,frame)
             for sample in (s for s in samples if s['granule'] == granule):
                 beam = source[sample['beam']]
                 geo = beam['geolocation']
@@ -74,7 +105,7 @@ def verify(directory):
                 np.testing.assert_allclose([np.median(x),np.median(z)],[sample['x'],sample['z']],rtol=0,atol=.00051)
                 np.testing.assert_allclose(np.hypot(np.ptp(x),np.ptp(z)),sample['span'],rtol=0,atol=.0051)
                 total += len(rows)
-    return len(samples), total
+    return len(samples)+sum(len(v['observations']) for v in contact.values()), total
 
 
 if __name__ == '__main__':
@@ -82,13 +113,14 @@ if __name__ == '__main__':
     parser.add_argument('directory', type=Path, nargs='?', help='directory containing the original named ATL03.007 files')
     parser.add_argument('--wusi-product', type=Path, help='the archived 2019 SlideRule classified-photon parquet')
     parser.add_argument('--courier-products', type=Path, help='directory containing the archived passage photon parquets')
+    parser.add_argument('--hospital-products', type=Path, help='directory containing the archived hospital service-road photon parquets')
     args = parser.parse_args()
-    if not args.directory and not args.wusi_product and not args.courier_products:
-        parser.error('provide an ATL03 directory, --wusi-product or --courier-products')
+    if not args.directory and not args.wusi_product and not args.courier_products and not args.hospital_products:
+        parser.error('provide an ATL03 directory, --wusi-product --courier-products or --hospital-products')
     if args.directory:
         count, photons = verify(args.directory)
         print(f'Verified {count} ATL03 segments and {photons} photons')
-    if args.wusi_product or args.courier_products:
+    if args.wusi_product or args.courier_products or args.hospital_products:
         data = Path(__file__).resolve().parents[1] / 'data'
         survey = json.loads((data/'campus-laser-controls.json').read_text())
         frame = json.loads((data/'campus.json').read_text())['frame']
@@ -99,3 +131,7 @@ if __name__ == '__main__':
         count = sum(verify_classified_product(args.courier_products/(visit['granule']+'.parquet'),visit,frame)
                     for visit in survey['courierPassage']['passes'])
         print(f'Verified {count} classified Residence 23 passage photons')
+    if args.hospital_products:
+        count=sum(verify_classified_product(args.hospital_products/(visit['granule']+'.parquet'),visit,frame)
+                  for visit in survey['hospitalServiceRoad']['passes'])
+        print(f'Verified {count} classified hospital service-road photons')

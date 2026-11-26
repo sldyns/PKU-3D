@@ -639,3 +639,27 @@ test('the passage west of Residence 23 fits one pass and retains the independent
  }
  approx(T.height(35,754),4.751583,.00005);
 });
+
+test('Hospital service road follows the ground returns between two fixed aprons and a retained fence',()=>{
+ const survey=JSON.parse(read('data/campus-laser-controls.json')).hospitalServiceRoad;
+ assert.deepEqual(survey.passes.map(v=>[v.granule.slice(6,14),v.beam,v.observations[0].role,v.observations[0].points.length]),
+                  [['20230705','gt1l','fit',7],['20251229','gt1l','date-check',10]]);
+ const expected=[.3881,.4312];
+ for(const [i,v] of survey.passes.entries()){
+  const record=v.observations[0];
+  assert.equal(record.extentSegment,779875);
+  const errors=record.points.map(([x,z,h,surface])=>h-grid.datum-T.height(x,z)-survey.surfaces[surface].offset).sort((a,b)=>a-b);
+  approx((errors[(errors.length-1)>>1]+errors[errors.length>>1])/2,expected[i],.012);
+ }
+ for(const [x,z,h] of [[313.06,-409.42,.8337167],[343.39,-418,.7661911],
+                        [317.36293,-428.97061,.7331474],[310,-438,.7134821],[342.17,-421.509,.7594281]]){
+  approx(T.height(x,z),h,.00005);
+ }
+ const road=Y.CAMPUS.features.find(f=>f.properties.pickId===197),[a,b]=road.geometry.coordinates.slice(7,9);
+ const length=Math.hypot(b[0]-a[0],b[1]-a[1]),tx=(b[0]-a[0])/length,tz=(b[1]-a[1])/length;
+ const foot=(s,n)=>T.height(a[0]+s*tx-n*tz,a[1]+s*tz+n*tx);
+ for(let s=.25;s<length;s+=.25)for(let n=-2;n<2;n+=.25){
+  assert(Math.abs(foot(s,n)-foot(s,n+.25))<.25*.031,'crossfall at '+[s,n]);
+  assert(Math.abs(foot(s,n)-foot(s-.25,n))<.25*.026,'longitudinal grade at '+[s,n]);
+ }
+});

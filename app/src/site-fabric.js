@@ -1938,6 +1938,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
  Y.TeachingCourtModel?.emit(engine);
  emitCourtPlanting(engine);
  emitJingyuanMemorialGarden(engine);
+ Y.LiMemorialCourt?.emit(engine);
  emitSnowUnderstory(engine,trees);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
