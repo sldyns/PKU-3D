@@ -111,8 +111,10 @@ function createWalker(D,campus,options={}){
  const waters=D.features.filter(f=>f.properties.kind==='water'&&!f.properties.supersededBy43&&f.geometry.type!=='Point');
  // The model cuts this channel through the mapped island and renders open water there.
  if(Y.Landscape42?.channel)waters.push(footprintObstacle(Y.Landscape42.channel,'water'));
+ const channel=Y.KangqiaoChannel;
+ if(channel)waters.push(footprintObstacle(channel.bedArea,'water'));
  const obstacles=[...solids,...waters,...cuts];
- const onBridge=(x,z)=>terrain?.walkFloor(x,z,true)!=null;
+ const onBridge=(x,z)=>terrain?.walkFloor(x,z,true)!=null||channel?.onDeck(x,z);
  const obstacleQuery=spatial(obstacles,f=>f.properties.bounds),world=D.displayScope45?.bounds;
  function clear(p,r=0){
   if(world&&!inBounds(...p,-r,world))return false;
@@ -185,6 +187,13 @@ function createWalker(D,campus,options={}){
  const surfaceQuery=spatial(surfaces,f=>{const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;return[b[0]-w,b[1]-w,b[2]+w,b[3]+w];});
  const coverQuery=spatial(D.landcover||[],f=>[Math.min(...f.ring.map(p=>p[0])),Math.min(...f.ring.map(p=>p[1])),Math.max(...f.ring.map(p=>p[0])),Math.max(...f.ring.map(p=>p[1]))]);
  const surface=(x,z,ceiling=Infinity)=>{
+  if(channel?.contains(x,z)){
+   const floor=terrain?.walkFloor(x,z,false,ceiling);
+   if(floor!=null)return floor;
+   if(channel.onDeck(x,z))return ground(x,z)+channel.deckOffset(x,z);
+   const bank=channel.sectionAt(x,z);
+   if(bank!=null)return bank<=ceiling?bank:-Infinity;
+  }
   const cut=courtAt(x,z,.55);
   if(cut&&terrain?.hasCourt?.(cut.owner)){
    const local=terrain.courtFloor(cut.owner,x,z,ceiling);
@@ -199,6 +208,7 @@ function createWalker(D,campus,options={}){
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
   const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,f.walkOffset);}return ground(x,z)+y;};
  const cameraGround=(x,z,y)=>{
+  if(channel?.contains(x,z))return surface(x,z,y);
   const c=courtAt(x,z);
   if(c&&terrain?.hasCourt?.(c.owner))return terrain.courtFloor(c.owner,x,z,y)??-Infinity;
   const soil=terrain?.sculptedFloor?.(x,z);

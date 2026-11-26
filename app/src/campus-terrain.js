@@ -5,6 +5,7 @@ let coordinates,indices,nodes=[],faces=[],limits,epoch=0,groundFaces={},floorTil
 let sculptedGround=[];
 let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null,islandFloor=null,islandGrade=null;
 function configure(spec,flat={},floor=Y.CanopySurvey?.survey?.islandFloor){
+ Y.KangqiaoChannel?.reset();
  sampleX=sampleZ=NaN;sampleFaces=fullCell=null;
  groundFaces=flat;islandFloor=floor;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
@@ -187,7 +188,10 @@ Y.ShaoyuanPortico={walkArea:{pickId:125,ring:porticoRing.map(porticoWorld)},worl
 function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
-function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
+function deckTop(key){
+ if(/^alumnibridge1131-(?:deck|slope-(?:-1|1))$/.test(key))return true;
+ if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
+ return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
 const fittedPathTrunks=new Set([850085,850113,850123]);
 let fittedPathSources=new Set();
@@ -468,7 +472,7 @@ const museumConnector='history240-shell-history240-road-connector';
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key==='water278-submerged-side'&&!!Y.KangqiaoChannel||key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals. Its
 // registered island-floor weight also depends only on position, so the
@@ -551,6 +555,54 @@ function outsideStrip(poly,ring){
  const area=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
  if(!core.some((v,i)=>i>1&&Math.abs(area(core[0],core[i-1],v))>1e-8))return [poly];
  return pieces.filter(p=>p.some((v,i)=>i>1&&Math.abs(area(p[0],p[i-1],v))>1e-8));
+}
+// The dry east-bank footway meets the level Xiaoping slab obliquely. Keep
+// its ribbon UVs and original plan edges, level the terminal metre, trim
+// the southern overlap, and close only the triangle between the northern tips.
+function fitXiaopingBank(src){
+ const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/876428133');
+ const bridge=Y.CAMPUS.features.find(f=>f.properties.id==='way/970687416');
+ if(!road||!bridge)return src;
+ const [a,b]=bridge.geometry.coordinates,from=road.geometry.coordinates.at(-2);
+ const length=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/length,dz=(b[1]-a[1])/length;
+ const point=(s,u)=>[a[0]+s*dx-u*dz,a[1]+s*dz+u*dx];
+ const along=p=>(p[0]-a[0])*dx+(p[2]-a[1])*dz;
+ const half=bridge.properties.width/2,board=[point(0,-half),point(length,-half),point(length,half),point(0,half)];
+ const section=[point(-1.50,-2.2),point(.55,-2.2),point(.55,2.2),point(-1.50,2.2)];
+ const left=point(-.53,2.2),right=point(-.53,-2.2),out=[];let start=0;
+ // The baked stone top has an identity instance with the owner datum at its world origin.
+ const top=objectHeight(298,0,0)+(Y.Water280?.H.deck??.12);
+ function append(poly,graded){
+  for(let j=2;j<poly.length;j++){
+   const t=[poly[0],poly[j-1],poly[j]].map(p=>p.slice());
+   if(graded){
+    for(const p of t){const w=Math.max(0,Math.min(1,(along(p)+1.50)/.97));p[1]+=(top-p[1])*w;}
+    const normal=Y.M.cross(Y.M.sub(t[1].slice(0,3),t[0].slice(0,3)),Y.M.sub(t[2].slice(0,3),t[0].slice(0,3)));
+    const n=Math.hypot(...normal);if(n<1e-9)continue;
+    for(const p of t)for(let k=0;k<3;k++)p[3+k]=normal[k]/n;
+   }
+   out.push(...t[0],...t[1],...t[2]);
+  }
+ }
+ for(let i=0;i<src.length;i+=24){
+  if(Math.max(src[i],src[i+8],src[i+16])<a[0]-3||Math.min(src[i],src[i+8],src[i+16])>a[0]+3||
+     Math.max(src[i+2],src[i+10],src[i+18])<a[1]-3||Math.min(src[i+2],src[i+10],src[i+18])>a[1]+3)continue;
+  const tri=[0,8,16].map(j=>Array.from(src.subarray(i+j,i+j+8))),rest=outsideStrip(tri,section);
+  if(rest.length===1&&rest[0]===tri)continue;
+  for(let k=start;k<i;k++)out.push(src[k]);start=i+24;
+  for(const poly of rest)append(poly,false);
+  let core=tri;for(let k=0;k<4&&core.length;k++)core=clipAgainst(core,section[k],section[(k+1)%4]);
+  if(!core.length)continue;
+  append(clipAgainst(core,right,left),true);
+  const end=clipAgainst(core,left,right);
+  if(end.length>=3)for(const poly of outsideStrip(end,board))append(poly,true);
+ }
+ if(!start)return src;
+ for(let k=start;k<src.length;k++)out.push(src[k]);
+ const roadLength=Math.hypot(a[0]-from[0],a[1]-from[1]),w=road.properties.width/(2*roadLength);
+ const tip=[a[0]-(a[1]-from[1])*w,a[1]+(a[0]-from[0])*w];
+ for(const [x,z] of [a,tip,point(0,half)])out.push(x,top,z,0,1,0,0,0);
+ return new Float32Array(out);
 }
 function excavate(src,court){
  const [x0,z0,x1,z1]=court.bounds,changed=[];
@@ -699,6 +751,11 @@ function warp(key,g){
  if(key.startsWith('site-steps-')&&Y.SiteFabric){const steps=Y.SiteFabric.gradedSteps(key,height);if(steps)return {v:new Float32Array(steps.v)};}
  const out=[];
  let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
+ const channel=Y.KangqiaoChannel,channelBank=key===channel?.bankKey;
+ if(channel?.oldShore(key)){
+  src=channel.trimShore(key,src);
+  if(key==='water278-submerged-side')return {v:src};
+ }
  const museumPath=key===museumConnector?museumPathGrade(src):null;
  if(museumPath)src=new Float32Array(museumPath.v);
  const flat=(Y.TerrainGroundFaces||groundFaces)[key];
@@ -713,6 +770,7 @@ function warp(key,g){
   }
   src=simplified;
  }
+ if(channel&&/^(?:water-edge$|ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key))src=excavate(src,channel.cuts);
  if(Y.CijiWillowBank&&/^(?:water-edge$|ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key)){
   const bank=Y.CijiWillowBank.waterCut();if(bank)src=excavate(src,bank);
  }
@@ -738,6 +796,10 @@ function warp(key,g){
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  function write(p,t){
+  if(channelBank){
+   const y=p[1]+p[7]*(t.dx*p[0]+t.dz*p[2]+t.constant);
+   out.push(p[0],y,p[2],p[3],p[4],p[5],p[6],p[7]);return;
+  }
   if(route&&garden?.ownsRoute(p[0],p[2])){
    out.push(p[0],garden.atDeck(p[0],p[2],height)+.20,p[2],0,1,0,p[6],p[7]);return;
   }
@@ -785,7 +847,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(channelBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }
@@ -806,7 +868,9 @@ function warp(key,g){
   }});
  }
  if(!out.length)throw Error('No terrain support for '+key);
- return {v:new Float32Array(out),detailWidth:g.detailWidth||0};
+ const v=new Float32Array(out);
+ if(channelBank)channel.finishBank(v,height);
+ return {v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
 }
 // A masonry wall spans its two posts. Each short coping stone sits on that
 // same straight bed, including where the terrain bends between the posts.
@@ -874,6 +938,10 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   }
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
+  if(key==='kangqiao-bank-ground-leaves'){
+   const soil=Y.KangqiaoChannel?.sectionAt(x,z);
+   if(Number.isFinite(soil)){data[i+13]=soil-.006;altered=true;continue;}
+  }
   let dy;
   if(id===1105&&key==='box'&&Math.abs(data[i+5]-.024)<.001){
    // Seat the two independent forecourt flags on the mapped path grade.

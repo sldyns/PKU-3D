@@ -682,3 +682,55 @@ test('Southeast Gate junction fits the southern track and preserves the Science 
   assert(road<verge&&verge<apron,'northward drainage from the facade at '+x);
  }
 });
+test('Xiaoping grants water clearance only on its original two-metre slab',()=>{
+ for(const file of ['pond-terrain-profile','water244-details','water280-details'])vm.runInContext(read('src/'+file+'.js'),c);
+ const W=Y.Water280,[a,b]=W.bridge.geometry.coordinates,length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ const dx=(b[0]-a[0])/length,dz=(b[1]-a[1])/length,point=(s,side)=>[a[0]+dx*s-dz*side,a[1]+dz*s+dx*side];
+ const rims=W.features.flatMap(f=>f.geometry.coordinates[0]),xs=rims.map(p=>p[0]),zs=rims.map(p=>p[1]);
+ const x0=Math.min(...xs)-1,x1=Math.max(...xs)+1,z0=Math.min(...zs)-1,z1=Math.max(...zs)+1;
+ W.descriptors[0].begin();
+ W.descriptors[0].observe(new Y.Geo.Geometry().quad([x0,0,z0],[x0,0,z1],[x1,0,z1],[x1,0,z0]));
+ W.render(W.features[0],()=>{});W.renderRoad(W.bridge);
+ const selected=[],crossing=[];
+ W.finish((key,g)=>{
+  if(!T.deckTop(key))return;
+  selected.push(key);
+  for(let k=0;k<g.v.length;k+=8)crossing.push(g.v[k],g.v[k+1],g.v[k+2]);
+ });
+ assert.deepEqual(selected,['water280-flat-bridge-top']);assert.equal(T.deckTop('water280-flat-bridge-under'),false);
+ // Two real mapped footways abut these same endpoints; their paving is dry
+ // support. Registering a path as a water crossing would permit standing off the slab.
+ const paths=Y.CAMPUS.features.filter(f=>[281,297].includes(f.properties.pickId)),mesh=crossing.slice();
+ mesh.crossingEnd=crossing.length/3;
+ for(const f of paths){const g=Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12);for(let i=0;i<g.v.length;i+=8)mesh.push(...g.v.slice(i,i+3));}
+ T.registerDecks(mesh);
+ try{
+  for(const side of [-.68,0,.68])for(let s=.01;s<length;s+=.21)approx(T.walkFloor(...point(s,side),true),W.H.deck);
+  for(const side of [-1.01,1.01])assert.equal(T.walkFloor(...point(length/2,side),true),null);
+  for(const s of [-.12,length+.12]){approx(T.walkFloor(...point(s,0)),.12);assert.equal(T.walkFloor(...point(s,0),true),null);}
+ }finally{T.registerDecks([]);}
+});
+test('Xiaoping east paving fills only its dry outside corner and meets its existing slab',()=>{
+ const road=Y.CAMPUS.features.find(f=>f.properties.pickId===281),bridge=Y.CAMPUS.features.find(f=>f.properties.pickId===298);
+ const lake=Y.CAMPUS.features.filter(f=>[35,280].includes(f.properties.pickId));
+ const [a,b]=bridge.geometry.coordinates,from=road.geometry.coordinates.at(-2);
+ const norm=(p,q)=>{const dx=q[0]-p[0],dz=q[1]-p[1],l=Math.hypot(dx,dz);return [-dz/l,dx/l];};
+ const roadNormal=norm(from,a),boardNormal=norm(a,b),deck=.12+T.objectHeight(298,0,0);
+ const roadTip=a.map((v,i)=>v+roadNormal[i]),boardTip=a.map((v,i)=>v+boardNormal[i]);
+ const g=T.warp('footpaths-pond-ground-cut-6',Y.Geo.ribbon(road.geometry.coordinates,road.properties.width,.12));
+ // The added triangle is bounded by the actual road tip and actual slab tip.
+ const vertices=[0,8,16].map(off=>[...g.v.slice(g.v.length-24+off,g.v.length-21+off)]);
+ for(const [i,p] of [a,roadTip,boardTip].entries()){
+  approx(vertices[i][0],p[0],.00003);approx(vertices[i][1],deck);approx(vertices[i][2],p[1],.00003);
+  assert.ok(lake.every(f=>!Y.Footprints.inside(p,f.geometry)));
+ }
+ const floors=[];for(let i=0;i<g.v.length;i+=8)floors.push(...g.v.slice(i,i+3));floors.crossingEnd=0;T.registerDecks(floors);
+ try{
+  for(let t=.01;t<1;t+=.005)for(const side of [.02,.35,.60,.75,.95]){
+   const p=a.map((v,i)=>v+side*(t*roadNormal[i]+(1-t)*boardNormal[i]));
+   approx(T.walkFloor(...p),deck);assert.equal(T.walkFloor(...p,true),null);
+  }
+  // Paving covering the stone from the inside of the bend would flicker.
+  assert.equal(T.walkFloor(a[0]+.1*boardNormal[1]-.7*boardNormal[0],a[1]-.1*boardNormal[0]-.7*boardNormal[1]),null);
+ }finally{T.registerDecks([]);}
+});

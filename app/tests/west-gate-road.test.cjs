@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'..'),context=vm.createContext({YY:{},Float32Array,atob});
-for(const name of ['data','math','geometry','models','footprints','architecture-adapter','architecture-v30','landscape-v42','visibility','west-gate-road'])vm.runInContext(fs.readFileSync(path.join(root,'src',name+'.js'),'utf8'),context);
+for(const name of ['data','math','geometry','models','footprints','architecture-adapter','architecture-v30','landscape-v42','visibility','west-gate-road','kangqiao-bank-plants','kangqiao-channel'])vm.runInContext(fs.readFileSync(path.join(root,'src',name+'.js'),'utf8'),context);
 const Y=context.YY,site=Y.WestGateRoad,feature=id=>Y.CAMPUS.features.find(f=>f.properties.pickId===id);
 const old=id=>{const f=feature(id);return Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v;};
 const surfaces=[];site.emit({add:(key,g,m,colour,meta)=>surfaces.push({key,g,colour,meta})});
@@ -50,4 +50,31 @@ test('Kang Bridge carries a dressed deck and paired stepped stone parapets under
   assert(Math.max(...rail.filter(p=>p[0]<.06).map(p=>p[1]))<.35);
   assert(Math.max(...rail.map(p=>p[1]))>1);
  }
+});
+
+test('the east-bank trunk leans away from the stone path into its retained crown',()=>{
+ const plants=Y.KangqiaoBankPlants,tree={id:850298,point:[-437,-65],height:18,crownRadius:7};
+ const described=plants.describe(tree),row=new Float32Array(28);
+ row.set(Y.M.transform([tree.point[0],0,tree.point[1]],[18,18,18],.63));row[21]=tree.id;
+ const leaves=row.slice();leaves[22]=1;
+ plants.fitRow('tree46-broad-4-wood',row,0);plants.fitRow('tree46-broad-4-light',leaves,0);
+ assert.deepEqual(row.slice(0,16),leaves.slice(0,16));assert.equal(row[21],tree.id);
+ assert.equal(row[22],6);assert.equal(leaves[22],1);
+ assert(Math.hypot(row[12]-described.point[0],row[14]-described.point[1])<.001);
+ assert(Math.hypot(row[12]+row[4]-tree.point[0],row[14]+row[6]-tree.point[1])<.001);
+ const [west,east]=feature(741).geometry.coordinates,dx=east[0]-west[0],dz=east[1]-west[1],n=Math.hypot(dx,dz);
+ const local=(x,z)=>[((x-west[0])*dx+(z-west[1])*dz)/n,((z-west[1])*dx-(x-west[0])*dz)/n];
+ const [station,side]=local(row[12],row[14]);assert(station>n&&side< -1.9&&side> -2.4);
+ const kit={twigs:{},bankLeaves:{}},shoulders=new Set();let slopeTufts=0;
+ plants.emit({add(key,g,m,colour,meta){
+  assert.equal(meta[1],0);
+  const [s,t]=local(m[12],m[14]);assert(Math.abs(t)>1.38);
+  const soil=Y.KangqiaoChannel.sectionAt(m[12],m[14]);
+  if(Number.isFinite(soil)){
+   assert.equal(key,'kangqiao-bank-ground-leaves');assert(Math.abs(m[13]-soil+.006)<.0001);
+   assert(!Y.Footprints.inside([m[12],m[14]],Y.KangqiaoChannel.bedArea));slopeTufts++;
+  }else assert(s<.1||s>n);
+  shoulders.add((s<n?'west':'east')+(t<0?'North':'South'));
+ }},kit);
+ assert.equal(shoulders.size,4);assert(slopeTufts>=32&&slopeTufts<=60);
 });

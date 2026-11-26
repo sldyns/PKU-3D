@@ -125,7 +125,7 @@ function bevelBox(r){
 function fitCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
  const indices=[];
- for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId)indices.push(i);
+ for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId||rows[i+21]===Y.KangqiaoBankPlants?.treeId)indices.push(i);
  if(!indices.length)return null;
  const out=rows.slice(),bounds=spatial.slice(),changed=new Float32Array(indices.length*28);
  for(const [n,i] of indices.entries()){
@@ -146,6 +146,7 @@ function fitCrowns(key,rows,spatial,geometry){
   if(rows[i+21]===Y.LinhuCourt?.pineId){
    const [x,z]=Y.LinhuCourt.pinePoint();out[i+12]=x;out[i+13]=Y.Landscape42.elevation(x,z);out[i+14]=z;
   }
+  if(rows[i+21]===Y.KangqiaoBankPlants?.treeId)Y.KangqiaoBankPlants.fitRow(key,out,i);
   if(shape||rows[i+21]===islandBankTree.id)out[i+19]=7;
   changed.set(out.subarray(i,i+28),n*28);
  }
@@ -1365,6 +1366,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.AlumniBridgeSite?.body(key))return Y.AlumniBridgeSite.fitBody(key,source,geometry);
  if(Y.WestGateRoad?.sourceKeys.has(key))return Y.WestGateRoad.fit(key,source,geometry);
  if(Y.OldBiologyEntry?.sourceKeys.has(key))return Y.OldBiologyEntry.fit(key,source,geometry);
  if(key==='v30-v9-painted-diamond')return withoutRows(source,geometry,null,fieldRows(source,false));
@@ -1560,20 +1562,13 @@ function emitJingyuanMemorialGarden(engine){
  for(const [u,v] of [[-5.46,.82],[-5.35,1.03],[-4.63,1.10],[5.66,.76],[5.79,.21],[5.40,-.31]])shrub(u,v,.83+.1*random(),.83+.13*random());
 }
 
-// The 2024 PKU visit, the 2025 People's Daily front view and the Resistance
-// War Museum field photograph show broad basal leaves, exposed soil and a
-// taller, broken shrub layer behind the stone. Species and roots are fitted.
-function emitSnowUnderstory(engine,trees){
- const tomb=Y.CAMPUS.features.find(f=>f.properties.pickId===1105);
- const approaches=Y.CAMPUS.features.filter(f=>f.properties.pickId===438||f.properties.pickId===439);
- if(!tomb||approaches.length!==2)return;
- const [cx,cz]=tomb.properties.centre,random=M.rng(813420),ground=Y.Landscape42.elevation;
- // This mapped crown overhangs the rear bank. Its trunk stays at its original
- // tree point. None of the photographed forks can be assigned a surveyed root.
- const rearTree=trees.find(t=>t.id===800412);
- const herbs=new G.Geometry(),twigs=new G.Geometry(),leaves=new G.Geometry(),soil=new G.Geometry();
+function understoryGeometry(random){
+ const herbs=new G.Geometry(),twigs=new G.Geometry(),leaves=new G.Geometry();
+ const bankLeaves=Y.KangqiaoBankPlants&&new G.Geometry();
+ if(bankLeaves)bankLeaves.plantSeasons=7;
  herbs.plantSeasons=leaves.plantSeasons=7;twigs.plantSeasons=15;
  function leaf(g,p,a,length,width,rise){
+  if(g===leaves&&bankLeaves)Y.KangqiaoBankPlants.shrubLeaf(bankLeaves,p,a,length,width,rise);
   const dx=Math.cos(a),dz=Math.sin(a);
   const at=(t,w,h)=>[p[0]+dx*length*t-dz*w,p[1]+rise*t+h,p[2]+dz*length*t+dx*w];
   const left=at(.44,width,.037),right=at(.44,-width,.020),fold=at(.44,0,.052),tip=at(1,0,0);
@@ -1604,6 +1599,21 @@ function emitSnowUnderstory(engine,trees){
    for(let k=0;k<5;k++)leaf(leaves,M.lerp(p,q,.22+.18*k),a+(k%2?.87:-.87),.115+.073*random(),.025+.022*random(),.065-.14*random());
   }
  }
+ return {herbs,twigs,leaves,bankLeaves};
+}
+
+// The 2024 PKU visit, the 2025 People's Daily front view and the Resistance
+// War Museum field photograph show broad basal leaves, exposed soil and a
+// taller, broken shrub layer behind the stone. Species and roots are fitted.
+function emitSnowUnderstory(engine,trees,{herbs,twigs,leaves},random){
+ const tomb=Y.CAMPUS.features.find(f=>f.properties.pickId===1105);
+ const approaches=Y.CAMPUS.features.filter(f=>f.properties.pickId===438||f.properties.pickId===439);
+ if(!tomb||approaches.length!==2)return;
+ const [cx,cz]=tomb.properties.centre,ground=Y.Landscape42.elevation;
+ // This mapped crown overhangs the rear bank. Its trunk stays at its original
+ // tree point. None of the photographed forks can be assigned a surveyed root.
+ const rearTree=trees.find(t=>t.id===800412);
+ const soil=new G.Geometry();
  function clear(dx,dz,r){
   // World +z is behind the north-facing stone. Keep the entire plant and
   // its soil outside both the fitted apron and the two mapped road widths.
@@ -1998,6 +2008,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network)
  Y.JingyuanThreeEntry?.emit(engine);
  Y.OldBiologyEntry?.emit(engine);
  Y.WestGateRoad?.emit(engine);
+ Y.AlumniBridgeSite?.emit(engine);
+ Y.KangqiaoChannel?.emit(engine);
  Y.JingchunRoadShoulder?.emit(engine);
  Y.LuceCourt?.emit(engine);
  Y.LangrunGarden?.emit(engine);
@@ -2024,7 +2036,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network)
  emitCourtPlanting(engine);
  emitJingyuanMemorialGarden(engine);
  Y.LiMemorialCourt?.emit(engine);
- emitSnowUnderstory(engine,trees);
+ const understoryRandom=M.rng(813420),understory=understoryGeometry(understoryRandom);
+ emitSnowUnderstory(engine,trees,understory,understoryRandom);
+ Y.KangqiaoBankPlants?.emit(engine,understory);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
   const surface=new G.Geometry();
@@ -2062,6 +2076,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network)
 }
 function treesWithForms(trees){
  return trees.map(t=>{
+  if(t.id===Y.KangqiaoBankPlants?.treeId)return Y.KangqiaoBankPlants.describe(t);
   if(t.id===islandBankTree.id)return {...t,point:islandBankTree.point.slice(),crownRadius:(t.crownRadius??t.height*.5)+t.height*Math.sin(islandBankTree.lean),
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
   const shore=Y.CijiWillowBank?.profiles.get(t.id);

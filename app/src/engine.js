@@ -1319,7 +1319,7 @@ void main(){
  if(mat==0.){
   // Feather the island path verge and the west bank into mapped grass. Use the
   // original grass colour at its outside edge and the same seasonal lighting.
-  if((vId==849.||vId==252.||vId==842.)&&vUV.y< -14.){
+  if(vUV.y< -14.&&(vId==849.||vId==252.||vId==842.||(vId==0.&&vUV.y< -16000.))){
    float fleck=filteredNoise(vWorld.xz*3.3),mottle=noise(vWorld.xz*.63);
    float cover=smoothstep(.05,.95,vUV.x+(mottle-.5)*.38);
    vec3 soil=mix(vec3(.37,.33,.23),vec3(.53,.47,.32),.56*fleck+.44*mottle);
@@ -2434,6 +2434,8 @@ class Engine{
    b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
    const fit=Y.CijiGate?.fit(key,b.data,b.geometry)||Y.WestLakeFish?.fit(key,b.data,b.geometry)||Y.LinhuCourt?.fit(key,b.data,b.geometry)||Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
    if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
+   const bridgeFit=Y.AlumniBridgeSite?.fitShared(key,b.data,b.spatial,b.geometry);
+   if(bridgeFit){this.stats.instances+=bridgeFit.count-b.count;Object.assign(b,bridgeFit);}
    const originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
    const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);

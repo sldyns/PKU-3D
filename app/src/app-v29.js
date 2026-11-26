@@ -309,6 +309,11 @@ if(kangqiao){
  kangqiao.aliases=[...kangqiao.aliases||[],'西门路石桥'];
  kangqiao.summary='由西门路的青石引道上桥。两侧石栏向桥头逐级降低，往东可到西南联大纪念碑。';
 }
+const flatBridge=bySource.get('way/970687416')?.properties;
+if(flatBridge){
+ flatBridge.label='小平桥';flatBridge.landmarkCrossing=true;flatBridge.category='园林';
+ flatBridge.summary='校友桥南侧的小平桥没有栏杆，两头接草地间的石板路。';
+}
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function say(s,ms=3000){$('status').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('status').textContent='',ms)}
@@ -584,6 +589,8 @@ function syncLandmarkWalks(id){
   stone.setAttribute('aria-label','从西门路沿青石引道走到康桥');
  }
  if(id===741)primary.textContent='从西门路走上康桥';
+ if(id===298)primary.textContent='沿石板路过桥';
+ if(id===1131)primary.textContent='从西门走上校友桥';
  if(id===392)primary.textContent='沿池岸园路走';
  const arrivalKind=Y.CampusArrivals?.kind(id);
  if(arrivalKind)primary.textContent={gate:'从静园草坪看院门',junction:'从静园东路看四院',road:'从校内道路走近',porch:'走到门廊前'}[arrivalKind];
@@ -622,6 +629,13 @@ function courtGateApproach(id){
  return null;
 }
 function landmarkApproach(id,stone=false,south=false){
+ if(id===1131||id===298){
+  const alumni=id===1131,road=by.get(alumni?300:297).geometry.coordinates;
+  const a=alumni?road.at(-1):road[0],b=alumni?road.at(-2):road[1];
+  const distance=Math.hypot(b[0]-a[0],b[1]-a[1]),back=alumni?3:1.7;
+  const p=a.map((v,i)=>v+back*(b[i]-v)/distance),q=by.get(alumni?251:298).properties.centre;
+  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.07};
+ }
  if((id===1121||id===741)&&Y.WestGateRoad)return Y.WestGateRoad.approach(id===741||stone);
  if(id===392){
   const p=[-243.8,-380],q=[-239.5,-376.5];
@@ -947,7 +961,7 @@ async function init(recover=false){finishPanelOffset();
     }
     else if(id===195&&walk==='north-inscription')enterFirstPerson(null,landmarkApproach(id,walk));
     else if(id===195&&walk==='lightwell')enterFirstPerson(null,Y.NewSunNorthCourt.wellApproach());
-    else if((id===1121&&walk==='lane')||((id===1121||id===741)&&walk==='bridge'))enterFirstPerson(null,landmarkApproach(id,walk==='bridge'));
+    else if((id===1121&&walk==='lane')||([1121,741,298,1131].includes(id)&&walk==='bridge'))enterFirstPerson(null,landmarkApproach(id,walk==='bridge'));
     else if(walk==='nearby')enterFirstPerson(null,landmarkApproach(id));
     else if(walk&&(visits[id]?.includes(walk)||walk===Y.CampusArrivals?.kind(id)))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='junction'||id===390&&walk==='road'||walk==='paintings'||walk==='lane'||walk==='windows'||walk==='plaque'||walk==='bell'||walk==='inscription'||walk==='carving'||walk==='rock'||walk==='bank'||(id===143&&walk==='shore'),walk==='south-stairs'||walk==='willows'||walk==='willow'));
     else if(!walk&&params.get('angle')==='roof'&&by.get(id).properties.kind==='building')architectureView(true);

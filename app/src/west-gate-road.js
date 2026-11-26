@@ -93,6 +93,8 @@ function emitBridge(engine){
   deck.quad(P(s,l,1),P(e,r,1),P(e,r,-1),P(s,l,-1));
   bed.quad(P(s,-.07,1),P(e,-.07,1),P(e,r,1),P(s,l,1));
   bed.quad(P(e,-.07,-1),P(s,-.07,-1),P(s,l,-1),P(e,r,-1));
+  // Close the lintel at the exposed lower edges above the channel.
+  bed.quad(P(s,-.07,-1),P(e,-.07,-1),P(e,-.07,1),P(s,-.07,1));
  }
  const end=.97,panel=(len-2*end)/3,base=.225;
  for(const side of [-1,1]){

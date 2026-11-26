@@ -181,6 +181,9 @@ node_modules/
 !/app/tests/jingyuan-three-entry.test.cjs
 !/app/tests/old-biology-entry.test.cjs
 !/app/tests/west-gate-road.test.cjs
+!/app/tests/alumni-bridge-walk.test.cjs
+!/app/tests/alumni-bridge-site.test.cjs
+!/app/tests/kangqiao-channel.test.cjs
 !/app/tests/union338.test.cjs
 !/app/tests/dorm45-basement-region338.test.cjs
 !/app/tests/eastfield338.test.cjs
