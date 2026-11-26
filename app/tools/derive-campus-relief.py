@@ -327,6 +327,35 @@ def fit_langrun_entrance(spec, features):
     return displace_surface(cut, field, west, north, spacing, tolerance=3)
 
 
+def fit_langrun_crossing_banks(spec, features):
+    """Fit the dry approaches beside the two photographed stone footbridges."""
+    worst = 0
+    channel = shape(features[3]['geometry'])
+    for feature_id, x0, z0, x1, z1 in [(710, -184, -507, -134, -464),
+                                         (527, -55, -481, -13, -419)]:
+        ends = np.asarray(features[feature_id]['geometry']['coordinates'])
+        if ends.shape != (2, 2) or features[feature_id]['properties']['tags'].get('bridge') != 'yes':
+            raise ValueError('Langrun stone crossing registration changed')
+        x, z = np.meshgrid(np.arange(x0, x1 + 1), np.arange(z0, z1 + 1))
+        sites = shapely_points(x, z)
+        # The sloping shoulders reach the existing paths. The narrow beds and
+        # the water stage retain their own level; masonry supports the wet span.
+        distance = np.minimum(*(np.hypot(x - p[0], z - p[1]) for p in ends))
+        dry = smooth((polygon_distance(channel, sites) - .8) / 2.1)
+        buildings = [shape(f['geometry']) for f in features.values()
+                     if f['properties']['kind'] == 'building'
+                     and shape(f['geometry']).intersects(box(x0-4, z0-4, x1+4, z1+4))]
+        protected = smooth((polygon_distance(unary_union(buildings), sites) - .8) / 3.2) if buildings else 1
+        shift = np.rint(91 * (1 - smooth((distance - 2.3) / 11.5)) * dry * protected)
+        cut = cut_survey_boundary(spec, shift, x0, z0, 1)
+        spec, error = displace_surface(cut, shift, x0, z0, 1, tolerance=3)
+        worst = max(worst, error)
+    # The two stone jambs stand on a common dressed landing at the south end.
+    anchors = dict(spec['anchors'])
+    anchors[1120] = 144
+    return dict(spec, anchors=sorted(anchors.items())), worst
+
+
 def dry_ground_shift(spec, observations, X, Z, structures, lawn):
     """Calibrate the visible dry surfaces along two classified photon tracks."""
     vertices=np.asarray(spec['vertices']).reshape(-1,3)
@@ -588,6 +617,8 @@ def derive(campus, sources, output, receipt):
     spec['anchors']=[[i,h] for i,h in sorted(anchors.items())]
     spec,island_error=fit_island_terrace(spec,features)
     spec,langrun_error=fit_langrun_entrance(spec,features)
+    spec,crossing_error=fit_langrun_crossing_banks(spec,features)
+    metrics['langrunCrossingBanksMaxFitErrorCM']=crossing_error
     metrics['langrunEntranceMaxFitErrorCM']=langrun_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},

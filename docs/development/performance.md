@@ -4,6 +4,8 @@
 
 The scene decoder publishes vertices and indices in their original order. The renderer plans at most 384 descriptors at a time, groups up to 96 adjacent records into each upload of at most 512 KiB, and stores several runs in a checked GPU allocation of at most 2 MiB. The vertex and element offsets stay local to each logical mesh. Existing manifest-certified draw pages and larger individual meshes keep their established layouts. Publication still drives water coverage, picking and the original upload time budget. A failed allocation returns to individual uploads. The architecture shelter baker uses the same offsets as the renderer.
 
+Dedicated meshes larger than 512 KiB use a 28-byte GPU vertex when both texture coordinates of every vertex have an exact normal binary16 representation or are signed zero. WebGL expands those two attributes when fetching a vertex. Positions and normals retain all six original binary32 words. A single inexact coordinate selects the original 32-byte layout for the entire mesh. The decoder and CPU geometry queries consume the original byte stream.
+
 For fixed, uniformly ceramic geometry, the world-space extent bounds the distance from the camera to every original vertex and triangle. When that entire extent clears the clay detail fade endpoint by a metre, a specialized fragment shader evaluates the original material at the end of its fade. Fog, rain, snow, incident light and shadows still use their original inputs. The vertex shader and topology are identical in both paths. The post-process resolves multisample depth only when the contact effect reads it.
 
 ## 1.5.6 default policy

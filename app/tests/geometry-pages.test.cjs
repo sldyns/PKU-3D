@@ -61,3 +61,37 @@ test('allocation caps split large runs while the loader can resume after every b
  const bytes=raw(part*n),{e,records}=fixture(meshes);for(let i=0;i<n;i+=2)assert.equal(e.publishGeometryPage(records,i,bytes.buffer,false),i+2);
  assert.equal(e.geometryPages.size,2);assert.equal(e.stats.geometryPages.largestUpload,524288);assert.equal(e.stats.geometryPages.largestAllocation,2097152);
 });
+
+test('dedicated uploads preserve every normal binary16 UV and every position and normal bit',()=>{
+ const encodings=[0,0x8000];
+ for(let i=0x0400;i<0x7c00;i++)encodings.push(i,i|0x8000);
+ const count=Math.ceil(encodings.length/2),vertices=new Float32Array(count*8),words=new Uint32Array(vertices.buffer);
+ function numeric(h){
+  const sign=h&0x8000?-1:1;
+  return h&0x7fff?sign*(1+(h&1023)/1024)*2**(((h>>>10)&31)-15):sign*0;
+ }
+ for(let i=0;i<count;i++){
+  for(let k=0;k<6;k++)words[i*8+k]=[0x80000000,0x7fc01111,0x7f800000,0x3f800000,0xff800000,i][k];
+  vertices[i*8+6]=numeric(encodings[2*i]);vertices[i*8+7]=numeric(encodings[2*i+1]);
+ }
+ const resource={},q=fixture([resource]);
+ q.e.preparedVertices(0,vertices);
+ const gpu=q.stored.get(resource.vertexBuffer),full=new Uint32Array(gpu.buffer),uv=new Uint16Array(gpu.buffer);
+ assert.equal(resource.vertexByteStride,28);assert.equal(gpu.byteLength,28*count);
+ for(let i=0;i<count;i++){
+  for(let k=0;k<6;k++)assert.equal(full[7*i+k],words[8*i+k]);
+  assert.equal(uv[14*i+12],encodings[2*i]);assert.equal(uv[14*i+13],encodings[2*i+1]);
+ }
+ const old=resource.vertexBuffer,used={passes:new Map([['main',{vao:'held'}]]),resource};q.e.buckets.set('mesh',used);
+ vertices[vertices.length-1]=1+2**-23;
+ q.e.preparedVertices(0,vertices);
+ assert.equal(resource.vertexByteStride,32);assert.deepEqual(q.stored.get(resource.vertexBuffer),new Uint8Array(vertices.buffer));
+ assert.equal(resource.vertexBuffer,old);assert.deepEqual(q.retired,[]);assert.deepEqual(q.vaos,['held']);assert.equal(used.passes.size,0);
+});
+test('inexact UVs, half subnormals, nonfinite values and arena-sized views keep the float layout',()=>{
+ const vertices=new Float32Array(16385*8);
+ for(const value of [1/3,1+2**-23,2**-24,65536,Infinity,NaN]){
+  vertices[vertices.length-1]=value;assert.equal(context.YY.Engine.packVertexUV(vertices),null);
+ }
+ assert.equal(context.YY.Engine.packVertexUV(new Float32Array(16384*8)),null);
+});

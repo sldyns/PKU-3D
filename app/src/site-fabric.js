@@ -661,6 +661,7 @@ function emitIslandVerge(engine,vertex,total,half){
  }
  const clusters=[shrub(0),shrub(1),shrub(2)];
  Y.LangrunGarden?.plantShoulder(engine,clusters,rocks);
+ Y.LangrunCrossings?.dressBanks(engine,clusters);
  for(let s=.45;s<total-.4;s+=.27+random()*.34){
   for(const side of [-1,1]){
    const variant=Math.floor(random()*3),g=clusters[variant],yaw=random()*Math.PI*2;
@@ -1468,6 +1469,7 @@ function emit(engine,trees,fences,hallFrame){
  Y.LinhuCourt?.emit(engine);
  Y.LuceCourt?.emit(engine);
  Y.LangrunGarden?.emit(engine);
+ Y.LangrunCrossings?.emit(engine);
  emitLakeHeritage(engine);
  if(Y.WeimingStoneFace){
   const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;

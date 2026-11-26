@@ -369,7 +369,7 @@ function wallHits(x,z,low,high,radius){
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals. Its
 // registered island-floor weight also depends only on position, so the
@@ -542,6 +542,8 @@ function dressWallStones(v){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ const crossing=Y.LangrunCrossings?.fit(key,g,height);
+ if(crossing)return crossing;
  const garden=Y.LangrunGarden;
  if(garden){
   const bridge=garden.surface(key,height)||garden.bridgeDetail(key,g,height);
@@ -579,6 +581,7 @@ function warp(key,g){
   return {v,detailWidth:g.detailWidth||0};
  }
  const linhu=key.startsWith('site-walk-linhu-'),route=key.startsWith('route-');
+ const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  function write(p,t){
   if(route&&garden?.ownsRoute(p[0],p[2])){
    out.push(p[0],garden.atDeck(p[0],p[2],height)+.20,p[2],0,1,0,p[6],p[7]);return;
@@ -600,7 +603,8 @@ function warp(key,g){
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
   }
   const ny=p[4],nx=p[3]-t.dx*ny,nz=p[5]-t.dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
-  out.push(p[0],p[1]+t.dx*p[0]+t.dz*p[2]+t.constant,p[2],nx*n,ny*n,nz*n,p[6],p[7]);
+  const base=p[1]+t.dx*p[0]+t.dz*p[2]+t.constant;
+  out.push(p[0],bankMargin?base-bankMargin(p[0],p[2]):base,p[2],nx*n,ny*n,nz*n,p[6],p[7]);
  }
  function triangle(a,b,c,t){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
@@ -657,7 +661,13 @@ function copingHeight(beds,x,z,ax,az){
 }
 function place(key,data,spatial,geom,changedMesh,fenceRuns){
  if(!limits)return;
- if(changedMesh){spatial.set(Y.Visibility.prepare(data,geom));return;}
+ if(changedMesh){
+  // Material changes belong to the baked instance record. Surface-colour runs
+  // carry RGBA only and visibility is compiled from the actual material field.
+  if(/^water3-bridge309-(?:(?:top|shell)-(?:527|528|529|710)|joint-(?:528|529)-)/.test(key))
+   for(let i=20;i<data.length;i+=28)data[i]=24;
+  spatial.set(Y.Visibility.prepare(data,geom));return;
+ }
  // These three shared meshes span 2.4 local metres, while a box spans one.
  const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel)$/.test(key);
  const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
@@ -676,6 +686,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
   let dy;
+  if(key.startsWith('langrun-bank-stone-'))dy=height(x,z);
   if(id===842&&key.startsWith('site-island-litter-')){
    // Fallen leaves rest on the inclined soil directly below each twig group.
    const dx=(height(x+.10,z)-height(x-.10,z))/.20,dz=(height(x,z+.10)-height(x,z-.10))/.20;

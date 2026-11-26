@@ -1260,10 +1260,21 @@ void main(){
   base*=1.-(1.-joint)*.34*fade;rough=.93;if(dist<65.)n=bump(n,joint*.0015*fade);
  }
  if(mat==23.){base*=.92+.08*noise(vWorld.xz*4.);rough=.94;if(uSeason>2.5)base=mix(base,vec3(.84,.87,.84),smoothstep(.4,.95,gn.y)*.50);}
- if(mat==22.){base*=.89+.12*filteredNoise(st*31.);rough=.94;
+ if(mat==22.){
+  bool crossingStone=(vId==527.||vId==710.)&&vUV.y< -20.;
+  float grain=crossingStone?.5+(leafNoise(st*31.)-.5)*(1.-smoothstep(4.,20.,dist)):filteredNoise(st*31.);
+  base*=.89+.12*grain;rough=.94;
   if(vId==1102.){
    float damp=1.-smoothstep(.014,.19,vUV.y+.022*filteredNoise(st*5.));
    base*=mix(vec3(1.),vec3(.64,.68,.64),damp);rough=mix(rough,.72,damp);
+  }else if(crossingStone){
+   // A stable world-space grain keeps the damp band continuous on the small
+   // facets at the waterline, including partially covered MSAA pixels.
+   vec2 face=vWorld.xz+vec2(.31,-.49)*vWorld.y;
+   float mineral=.5+(leafNoise(face*3.8)-.5)*(1.-smoothstep(14.,60.,dist));
+   float wet=1.-smoothstep(.025,.24,vWorld.y-uWaterLevel+.055*(mineral-.5));
+   base*=(.80+.31*mineral+.08*(grain-.5))*mix(vec3(1.),vec3(.53,.60,.57),wet);
+   rough=mix(.91,.62,wet);
   }else if(vId==252.&&vUV.y< -20.){
    vec2 rock=vWorld.xz+vec2(.31,-.49)*vWorld.y;
    float mineral=filteredNoise(rock*3.8),wet=1.-smoothstep(.025,.24,vWorld.y-uWaterLevel+.055*(mineral-.5));
@@ -1837,7 +1848,35 @@ const qualityProfiles=Object.freeze({
  low:Object.freeze({renderScale:.70,shadowSize:1024,reflectionCap:448,reflectionRatio:.48})
 });
 function qualityProfile(name){if(typeof name!=='string'||!Object.hasOwn(qualityProfiles,name))throw RangeError('Unknown quality preset: '+String(name));return qualityProfiles[name];}
+// WebGL promotes normal binary16 vertex attributes to binary32 exactly.
+// Keep exceptional values and binary16 subnormals on the original layout.
+function exactHalfUV(word){
+ const magnitude=word&0x7fffffff;
+ return magnitude===0||magnitude>=0x38800000&&magnitude<=0x477fe000&&(word&0x1fff)===0;
+}
+function halfUVBits(word){
+ const magnitude=word&0x7fffffff;
+ return ((word>>>16)&0x8000)|(magnitude?(magnitude>>>13)-0x1c000:0);
+}
 class Engine{
+ static packVertexUV(vertices){
+  // Small meshes already share bounded contiguous upload pages.
+  if(!(vertices.byteLength>524288)||vertices.BYTES_PER_ELEMENT!==4||vertices.length%8)return null;
+  const words=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length);
+  for(let i=6;i<words.length;i+=8)if(!exactHalfUV(words[i])||!exactHalfUV(words[i+1]))return null;
+  const packed=new Uint32Array(words.length/8*7),half=new Uint16Array(packed.buffer);
+  for(let i=0,j=0;i<words.length;i+=8,j+=7){
+   for(let k=0;k<6;k++)packed[j+k]=words[i+k];
+   half[(j+6)*2]=halfUVBits(words[i+6]);half[(j+6)*2+1]=halfUVBits(words[i+7]);
+  }
+  return packed;
+ }
+ uploadMeshVertices(resource,vertices){
+  const gl=this.gl,packed=Engine.packVertexUV(vertices);
+  resource.vertexByteStride=packed?28:32;
+  gl.bindBuffer(gl.ARRAY_BUFFER,resource.vertexBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER,packed||vertices,gl.STATIC_DRAW);
+ }
  // Compile surface programs before scene loading; specialized leaf draws retain
  // the shared lighting equations, geometry, order and transparency boundary.
  constructor(canvas,{deferPrograms=false,qualityPreset='high'}={}){const profile=qualityProfile(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;
@@ -2147,10 +2186,7 @@ class Engine{
   }
   return next;
  }
- replaceGeometryBinding(m,indexed){
-  const owner=indexed?m.indexPage:m.vertexPage;
-  if(!owner)return;
-  const old=owner.buffer;
+ invalidateGeometryVAOs(m){
   // A re-publication may occur after a view acquired its VAO. Each instance
   // stream keeps its logical offset; the next draw binds the new geometry.
   for(const b of this.buckets.values())for(const view of b.lodViews||[b]){
@@ -2159,16 +2195,25 @@ class Engine{
    view.passes.clear();
   }
   this.visibilityCaches.clear();this.cancelInitialVisibility?.(true);
-  if(--owner.users===0){this.gl.deleteBuffer(old);owner.buffer=null;this.geometryPages.delete(owner);}
+ }
+ replaceGeometryBinding(m,indexed){
+  const owner=indexed?m.indexPage:m.vertexPage;
+  if(!owner)return;
+  this.invalidateGeometryVAOs(m);
+  if(--owner.users===0){this.gl.deleteBuffer(owner.buffer);owner.buffer=null;this.geometryPages.delete(owner);}
  }
  preparedVertices(index,vertices,page=null){
   pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');
   const g=this.gl,m=this.meshResources[index];
   if(m.measureWaterBounds)this.measureWaterMesh(m,vertices);
   if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
+  const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32;
   this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?vertices.byteOffset-page.base:0;
-  if(page){m.vertexBuffer=page.owner.buffer;page.owner.users++;}
-  else{m.vertexBuffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,vertices,g.STATIC_DRAW);}
+  if(page){m.vertexBuffer=page.owner.buffer;m.vertexByteStride=32;page.owner.users++;}
+  else{m.vertexBuffer=dedicated||g.createBuffer();this.uploadMeshVertices(m,vertices);}
+  if(dedicated&&(page||oldStride!==m.vertexByteStride)){
+   this.invalidateGeometryVAOs(m);if(page)g.deleteBuffer(dedicated);
+  }
   this.preparedVertexPublished?.(m);
  }
  preparedIndices(index,indices,page=null){
@@ -2275,7 +2320,7 @@ class Engine{
    const vertices=tile?tile.vertices:b.geometry.v;
    const resource={vertexCount:b.geometry.v.length/8,indexType:tile?.indexType||null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    if(courtWalls.has(key))resource.courtWall=true;
-   this.meshResources.push(resource);g.bindBuffer(g.ARRAY_BUFFER,resource.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,vertices,g.STATIC_DRAW);
+   this.meshResources.push(resource);this.uploadMeshVertices(resource,vertices);
    if(tile?.indices){
     resource.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,resource.indexBuffer);
     g.bufferData(g.ELEMENT_ARRAY_BUFFER,tile.indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
@@ -2283,7 +2328,7 @@ class Engine{
    b.resource=resource;b.vertexCount=resource.vertexCount;Y.RoofCourses?.tag(b,key);markLandmarkWall(b,key);
    if(resource.measureWaterBounds||b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,vertices);
    if(tile?.indices&&resource.roofSource)resource.roofIndices=tile.indices;
-   if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);g.bindBuffer(g.ARRAY_BUFFER,m.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(geometry.v),g.STATIC_DRAW);return m;});b.lodResources=alternatives;}
+   if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);this.uploadMeshVertices(m,new Float32Array(geometry.v));return m;});b.lodResources=alternatives;}
    b.geometry=null;b.passes=new Map();this.compileBucket(b);this.stats.triangles+=b.vertexCount/3*b.count;if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.qualityLods=null;
   }
   g.bindVertexArray(null);this.visibilityCaches.clear();
@@ -2351,7 +2396,10 @@ class Engine{
   const g=this.gl,source=this.staticInstanceBindingSource(bucket,count,stream,offset),buffer=source?source.buffer:stream.buffer,attributeOffset=source?source.offset:offset;let c=bucket.passes.get(pass);
   if(!c){
    c={vao:g.createVertexArray(),offset:-1};bucket.passes.set(pass,c);g.bindVertexArray(c.vao);g.bindBuffer(g.ARRAY_BUFFER,bucket.resource.vertexBuffer);
-   for(const[a,n,offset]of[[0,3,0],[1,3,12],[2,2,24]]){g.enableVertexAttribArray(a);g.vertexAttribPointer(a,n,g.FLOAT,false,32,(bucket.resource.vertexByteOffset||0)+offset);}
+   const stride=bucket.resource.vertexByteStride||32,base=bucket.resource.vertexByteOffset||0;
+   for(const [a,n,start] of [[0,3,0],[1,3,12],[2,2,24]]){
+    g.enableVertexAttribArray(a);g.vertexAttribPointer(a,n,a===2&&stride===28?g.HALF_FLOAT:g.FLOAT,false,stride,base+start);
+   }
    if(bucket.resource.indexBuffer)g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,bucket.resource.indexBuffer);
    for(let a=3;a<=9;a++){g.enableVertexAttribArray(a);g.vertexAttribDivisor(a,1);}
   }

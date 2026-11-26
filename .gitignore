@@ -272,6 +272,7 @@ node_modules/
 !/app/data/langrun-name-strokes.json
 !/app/tools/bake-langrun-inscription.py
 !/app/tests/langrun-garden.test.cjs
+!/app/tests/langrun-crossings.test.cjs
 !/app/data/new-sun-west-profile.json
 !/app/tests/central-landmarks.test.cjs
 
