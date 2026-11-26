@@ -49,3 +49,10 @@ The two small carved hinge stones beside the middle passage derive from two full
 ## Ciji Temple gate inscription
 
 The five blue glyph outlines in `app/data/ciji-plaque.json` and their rendered mesh are an adaptation of StefanTsingtauer’s “北京慈济寺遗址 2021-06-18”. The blue strokes were isolated, traced, triangulated, and placed on the lake-facing stone tablet. These outlines and their adapted mesh are licensed under CC BY-SA 4.0. [Photograph and attribution](https://commons.wikimedia.org/wiki/File:%E5%8C%97%E4%BA%AC%E6%85%88%E6%B5%8E%E5%AF%BA%E9%81%97%E5%9D%80_2021-06-18.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+## Painted landscape panels on the West Gate
+
+The two landscape fields in `app/data/west-gate-painted-scenes.json` and the corresponding coloured areas of their baked meshes adapt two separately licensed photographs. The adaptations crop and rectify the photographed panels and simplify visible colour regions into geometry.
+
+- The panel above the passage to the right of the central sign, viewed from outside the gate, adapts *PekingUniversityPic6.jpg* by galaygobi. The panel data and its rendered adaptation are provided under CC BY 2.0. [Photograph and attribution](https://commons.wikimedia.org/wiki/File:PekingUniversityPic6.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+- The panel farther right, above the lattice window, adapts *Peking University West Gate.jpg* by Harryswordsman. The panel data and its rendered adaptation are provided under CC BY-SA 4.0. [Photograph and attribution](https://commons.wikimedia.org/wiki/File:Peking_University_West_Gate.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)

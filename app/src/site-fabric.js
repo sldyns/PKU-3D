@@ -1257,24 +1257,94 @@ function centralGateStones(source){
  hinges.sort((i,j)=>along(i)-along(j));
  return [hinges[2],hinges[3]];
 }
-function fitWestGateStones(source,geometry,spatial){
- const centers=centralGateStones(source);
- if(!centers.length)return null;
- const count=source.length/28-2,data=new Float32Array(count*28),bounds=new Float32Array(count*5);
- // Copy contiguous slices of both streams in their original order.
- const sorted=centers.slice().sort((a,b)=>a-b);
+// Looking east at the public entrance, the two photographed landscape fields
+// sit over the right side passage and its adjoining lattice bay. These are
+// the centres of the old decorative stamps in the frozen instance streams.
+const westGateFields=[
+ {name:'passage',x:-464.66,z:-138.51,along:-.34,width:1.05},
+ {name:'lattice',x:-464.61,z:-134.88,along:-.75,width:.99}
+];
+const westGateFieldKey='west-gate-landscape-reserve';
+function westGateFieldSlot(source,i,box){
+ if(source[i+21]!==54||source[i+20]!==20||source[i+8]>=0)return null;
+ const part=source[i+23];
+ if(box?Math.abs(part-1.50)>.0001:Math.min(Math.abs(part-1.48),Math.abs(part-1.49))>.0001)return null;
+ return westGateFields.find(p=>Math.abs(source[i+12]-p.x)<.025&&Math.abs(source[i+14]-p.z)<.025);
+}
+function fieldRows(source,box){
+ const rows=[];
+ for(let i=0;i<source.length;i+=28)if(westGateFieldSlot(source,i,box))rows.push(i);
+ return rows;
+}
+function withoutRows(source,geometry,spatial,removed){
+ if(!removed.length)return null;
+ const count=source.length/28-removed.length,data=new Float32Array(count*28),bounds=new Float32Array(count*5);
  spatial=spatial||Y.Visibility.prepare(source,geometry);
  let start=0,to=0;
- for(const end of [...sorted,source.length]){
+ for(const end of [...removed.sort((a,b)=>a-b),source.length]){
   data.set(source.subarray(start,end),to);
   bounds.set(spatial.subarray(start/28*5,end/28*5),to/28*5);
   to+=end-start;start=end+28;
  }
  return {geometry,data,count,spatial:bounds};
 }
+function fitWestGateStones(source,geometry,spatial){
+ return withoutRows(source,geometry,spatial,centralGateStones(source));
+}
 function fitSharedBoxes(source,geometry,spatial){
- const gate=Y.WestGateDrums?fitWestGateStones(source,geometry,spatial):null;
+ const removed=fieldRows(source,true);
+ if(Y.WestGateDrums)removed.push(...centralGateStones(source));
+ const gate=withoutRows(source,geometry,spatial,removed);
  return Y.BoyaWindows?Y.BoyaWindows.fit(source,geometry,spatial,gate):gate;
+}
+// The ink is planar. Its local normal only uses the third (unit length)
+// matrix column, and its actual three corners follow the first two columns.
+// This lets all colours on both panels share one triangle and one draw bucket.
+function emitWestGatePainting(engine,triangle,frame,painting,part){
+ if(!painting)return;
+ for(const [layerIndex,layer] of painting.layers.entries()){
+  const depth=.002+layerIndex*.0005;
+  for(const [x0,y0,x1,y1,x2,y2] of layer.triangles){
+   const a=x1-x0,b=y1-y0,c=x2-x0,d=y2-y0,det=a*d-b*c;
+   if(Math.abs(det)<1e-9)continue;
+   const m=frame.slice();
+   for(let k=0;k<3;k++){
+    const right=frame[k],up=frame[k+4],u=right*a+up*b,v=right*c+up*d;
+    m[k]=det>0?u:v;m[k+4]=det>0?v:u;
+    m[k+12]+=right*(x0-.5)+up*(y0-.5)+frame[k+8]*depth;
+   }
+   engine.add('west-gate-painted-scenes',triangle,m,layer.color,[20,54,0,part]);
+  }
+ }
+}
+function emitWestGateFields(engine,source){
+ if(!source)return;
+ const rows=fieldRows(source,true);if(!rows.length)return;
+ const g=new G.Geometry(),triangle=new G.Geometry().tri([0,0,0],[1,0,0],[0,1,0]);
+ // Fractions of the half-width by height. Two ground photographs show
+ // quarter-height widths of 94–97% of the middle; the old diamond gives 50%.
+ const profile=[[-.50,.431],[-.43,.453],[-.33,.460],[-.25,.475],[-.13,.495],[0,.50],
+  [.13,.495],[.25,.475],[.33,.460],[.43,.453],[.50,.431]];
+ for(let i=1;i<profile.length;i++){
+  const [y,w]=profile[i-1],[top,half]=profile[i];
+  g.quad([-w,y,0],[w,y,0],[half,top,0],[-half,top,0]);
+ }
+ for(const i of rows){
+  const field=westGateFieldSlot(source,i,true);
+  const m=M.identity();
+  for(const j of [0,4,8]){
+   const size=Math.hypot(source[i+j],source[i+j+1],source[i+j+2]);
+   for(let k=0;k<3;k++)m[j+k]=source[i+j+k]/size;
+  }
+  for(let k=0;k<3;k++)m[12+k]=source[i+12+k]+m[k]*field.along-m[8+k]*.009;
+  const painting=Y.WestGatePaintedScenes?.fields[field.name];
+  for(const [inset,depth,tint] of [[0,0,'#ad9666'],[.012,.002,painting?.background||'#929389']]){
+   const layer=m.slice(),width=field.width-2*inset,height=field.width/5-2*inset;
+   for(let k=0;k<3;k++){layer[k]*=width;layer[4+k]*=height;layer[12+k]+=m[8+k]*depth;}
+   engine.add(westGateFieldKey,g,layer,tint,[20,54,0,source[i+23]]);
+   if(inset)emitWestGatePainting(engine,triangle,layer,painting,source[i+23]);
+  }
+ }
 }
 function emitWestGateStones(engine,source){
  const drum=Y.WestGateDrums;
@@ -1294,6 +1364,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry){
+ if(key==='v30-v9-painted-diamond')return withoutRows(source,geometry,null,fieldRows(source,false));
  if(Y.WenshiEave?.keys.has(key))return Y.WenshiEave.fit(key,source,geometry);
  if(key==='v30-box')return fitSharedBoxes(source,geometry);
  if(key==='gate40-cap'){
@@ -1906,6 +1977,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
  if(!data)return;
  const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
  emitWestGateStones(engine,boxes);
+ emitWestGateFields(engine,boxes);
  Y.BoyaWindows?.emit(engine,boxes);
  emitEastGateTablet(engine);
  emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
@@ -1997,7 +2069,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
+Y.SiteFabric={libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

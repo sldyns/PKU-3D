@@ -255,7 +255,8 @@ for file in scripts:
                                ('NewSunEntranceSigns', 'new-sun-entrance-signs.json'),
                                ('WeimingStoneFace', 'weiming-stone-face.json'),
                                ('LangrunNameStrokes', 'langrun-name-strokes.json'),
-                               ('CijiPlaque', 'ciji-plaque.json')]:
+                               ('CijiPlaque', 'ciji-plaque.json'),
+                               ('WestGatePaintedScenes', 'west-gate-painted-scenes.json')]:
             letters = 'YY.' + key + '=' + (R / 'data' / file_name).read_text().strip() + ';'
             name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
             (destination / name).write_text(letters)

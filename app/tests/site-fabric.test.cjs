@@ -19,6 +19,84 @@ test('the middle West Gate hinge stones alone leave the shared box stream',()=>{
  assert.deepEqual(Array.from({length:4},(_,i)=>fit.data[i*28+12]),[7,4,-7,-4]);
  assert.deepEqual(Array.from({length:4},(_,i)=>fit.spatial[i*5]),[0,2,3,5]);
 });
+test('only the two photographed west-facing fields replace their diamonds and centre marks',()=>{
+ const mesh=c.YY.Geo.box(),row=(x,z,part,id=54)=>{
+  const m=record(id,20,'888888');
+  m[0]=.013;m[2]=1;m[8]=-1;m[10]=.013;m[12]=x;m[13]=3.9246;m[14]=z;m[23]=part;
+  return m;
+ };
+ const passage=[-464.66,-138.51],window=[-464.61,-134.88],back=[-457.82,-138.60],next=[-464.64,-136.70];
+ const pack=rows=>Float32Array.from(rows.flatMap(r=>Array.from(r)));
+ const kept=[row(...back,1.48),row(...next,1.49),row(...passage,1.48,55)];
+ const diamonds=pack([kept[0],row(...passage,1.48),row(...passage,1.49),kept[1],row(...window,1.48),row(...window,1.49),kept[2]]);
+ const fit=S.fitCourtyard('v30-v9-painted-diamond',diamonds,mesh);
+ assert.deepEqual(fit.data,pack(kept));assert.equal(fit.count,3);
+ const gold=[row(...passage,1.50),row(...window,1.50)],other=[row(...back,1.50),row(...next,1.50),row(...passage,1.46)];
+ const source=pack([other[0],gold[0],other[1],gold[1],other[2]]);
+ const bounds=Float32Array.from({length:25},(_,i)=>i);
+ const boxes=S.fitSharedBoxes(source,mesh,bounds);
+ assert.deepEqual(boxes.data,pack(other));assert.deepEqual([...boxes.spatial],[...bounds.slice(0,5),...bounds.slice(10,15),...bounds.slice(20)]);
+ function fields(rows){
+  const out=[];S.emitWestGateFields({add(key,g,m,colour,meta){out.push({key,g,m,colour,meta});}},rows);return out;
+ }
+ const out=fields(source);
+ assert.equal(out.length,4);assert.equal(new Set(out.map(r=>r.key)).size,1);assert.equal(new Set(out.map(r=>r.g)).size,1);
+ assert.deepEqual(out.map(r=>Array.from(r.m)),fields(Array.from(source)).map(r=>Array.from(r.m)));
+ assert.ok(out.every(r=>r.meta[1]===54&&r.m[8]<-.99));assert.equal(fields(pack(other)).length,0);
+ for(const [rim,face] of [[out[0],out[1]],[out[2],out[3]]]){
+  assert.ok(face.m[12]<rim.m[12]);assert.ok(Math.abs(face.m[13]-3.9246)<1e-5);
+  const v=face.g.v;assert.equal(v.length/24,20);
+  const rowWidth=y=>{const xs=[];for(let i=0;i<v.length;i+=8){assert.equal(v[i+2],0);assert.ok(v[i+5]>.999);if(v[i+1]===y)xs.push(v[i]);}return Math.max(...xs)-Math.min(...xs);};
+  assert.ok(Math.abs(rowWidth(.25)/rowWidth(0)-.95)<1e-6);
+  assert.ok(Math.abs(rowWidth(-.25)/rowWidth(0)-.95)<1e-6);
+ }
+});
+test('separate West Gate paintings keep their left-right order, normal and colours in one shared bucket',()=>{
+ const passage=record(54,20,'888888'),lattice=passage.slice();
+ for(const [r,x,z] of [[passage,-464.66,-138.51],[lattice,-464.61,-134.88]]){
+  r[0]=0;r[2]=1;r[8]=-1;r[10]=0;r[12]=x;r[13]=3.9246;r[14]=z;r[23]=1.5;
+ }
+ const out=[],data=Float32Array.from([...passage,...lattice]);
+ const fields={passage:{background:'#727a70',layers:[{color:'#183535',triangles:[[.1,.2,.6,.22,.4,.5]]}]},
+  lattice:{background:'#948366',layers:[{color:'#796440',triangles:[[.7,.2,.6,.6,.8,.45]]}]}};
+ c.YY.WestGatePaintedScenes={fields};
+ try{S.emitWestGateFields({add(key,g,m,colour){out.push({key,g,m,colour});}},data);}
+ finally{delete c.YY.WestGatePaintedScenes;}
+ const art=out.filter(r=>r.key==='west-gate-painted-scenes');
+ assert.deepEqual(art.map(r=>r.colour),['#183535','#796440']);assert.equal(art[0].g,art[1].g);
+ assert.equal(art[0].g.v.length,24);
+ for(const [i,field] of Object.values(fields).entries()){
+  const face=out.find(r=>r.colour===field.background).m,m=art[i].m,t=field.layers[0].triangles[0];
+  const at=(x,y)=>[0,1,2].map(k=>face[k+12]+face[k]*(x-.5)+face[k+4]*(y-.5)+.002*face[k+8]);
+  const expected=[at(t[0],t[1]),at(t[2],t[3]),at(t[4],t[5])];
+  for(const [x,y] of [[0,0],[1,0],[0,1]]){
+   const p=[0,1,2].map(k=>m[k+12]+x*m[k]+y*m[k+4]);
+   assert.ok(expected.some(q=>q.every((v,k)=>Math.abs(v-p[k])<4e-5)));
+  }
+  const normal=[m[1]*m[6]-m[2]*m[5],m[2]*m[4]-m[0]*m[6],m[0]*m[5]-m[1]*m[4]];
+  assert.ok(normal[0]<0&&m[8]===-1);
+ }
+});
+test('both photographed paint fields stay inside their own gilt rims',()=>{
+ const fields=JSON.parse(read('data/west-gate-painted-scenes.json')).fields;
+ const edge=[[0,.431],[.07,.453],[.17,.460],[.25,.475],[.37,.495],[.50,.50]];
+ assert.deepEqual(Object.keys(fields).sort(),['lattice','passage']);
+ assert.notEqual(fields.lattice.source,fields.passage.source);
+ for(const field of Object.values(fields)){
+  assert.match(field.background,/^#[a-f0-9]{6}$/i);assert.ok(field.layers.length);
+  for(const layer of field.layers){
+   assert.match(layer.color,/^#[a-f0-9]{6}$/i);assert.ok(layer.triangles.length);
+   for(const t of layer.triangles){
+    assert.equal(t.length,6);
+    for(let i=0;i<6;i+=2){
+     const x=t[i],y=t[i+1],h=Math.min(y,1-y);assert.ok(Number.isFinite(x)&&h>=0);
+     const j=edge.findIndex(([height])=>height>=h),[a,w]=edge[Math.max(0,j-1)],[b,W]=edge[j];
+     assert.ok(Math.abs(x-.5)<=w+(W-w)*(b===a?0:(h-a)/(b-a)),'paint must remain inside the field');
+    }
+   }
+  }
+ }
+});
 test('the six East Gate piers share a stone cap with a raised corner and recessed collar',()=>{
  const piers=new Float32Array(6*28);
  for(let i=0;i<6;i++)piers.set(record(764,10,'d0d1c6'),i*28);
