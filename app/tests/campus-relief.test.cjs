@@ -21,6 +21,17 @@ test('the History Museum approach meets the level forecourt and the pond footpat
   }
   return h;
  }
+ // Check the complete joint with the 28.5 x 4.3 m apron, including points
+ // behind the rectangular ribbon's original end. The two corners below
+ // are the transformed vertices of the apron's outer face.
+ const eastOfApronEdge=(x,z)=>x>=-351.260884+(z+22.603260)*(.27280742/28.498693);
+ for(let lane=-1.099;lane<=1.10;lane+=.025){
+  for(let along=-2;along<=1.01;along+=.015){
+   const x=start[0]+(along*dx-lane*dz)/length,z=start[1]+(along*dz+lane*dx)/length;
+   const apron=eastOfApronEdge(x,z)?T.objectHeight(57,x,z)+.12:-Infinity;
+   approx(Math.max(apron,top(x,z)),T.objectHeight(57,x,z)+.122,.0021);
+  }
+ }
  for(const across of [-1.08,0,1.08]){
   let prev=null;
   for(let i=0;i<=52;i++){

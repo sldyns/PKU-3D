@@ -318,3 +318,37 @@ test('the Wusi approach keeps each surveyed stem, its root flares and both dista
  for(const seen of parts.values())assert.equal(seen.size,3);
  assert.deepEqual(Array.from(W.point(trees.find(t=>t.id===W.entrancePit.id))),[65.32,16.5]);
 });
+test('the exposed History Museum paving edges reach the sloping TIN and keep the apron join open',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map,Math,atob});
+ for(const n of ['data','math','geometry','models','footprints','architecture-adapter','architecture-v30','landscape-v42','site-fabric','campus-terrain'])vm.runInContext(read('src/'+n+'.js'),scope);
+ const y=scope.YY,terrain=y.CampusTerrain;
+ terrain.configure(JSON.parse(read('data/campus-relief.json')));
+ y.CAMPUS={features:y.CAMPUS.features.filter(f=>f.properties.pickId===57)};
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const cap='site-walk-museum-plaza',side='museum-plaza-bedding',out=new Map();
+ y.SiteFabric.emit({add(key,g){if(key===cap||key===side)out.set(key,terrain.warp(key,g).v);}},[],[]);
+ const top=out.get(cap),wall=out.get(side),capEdges=new Set();
+ function point(v,i){return [v[i],v[i+1],v[i+2]];}
+ function edge(a,b){return [a.join(','),b.join(',')].sort().join('|');}
+ for(let i=0;i<top.length;i+=24)for(let k=0;k<3;k++){
+  capEdges.add(edge(point(top,i+8*k),point(top,i+8*((k+1)%3))));
+ }
+ let upperLength=0,lowerLength=0,min=Infinity,max=-Infinity;
+ for(let i=0;i<wall.length;i+=24)for(let k=0;k<3;k++){
+  const j=i+8*k,next=i+8*((k+1)%3),a=point(wall,j),b=point(wall,next);
+  assert.equal(wall[j+4],0,'vertical surface normal');
+  const length=Math.hypot(b[0]-a[0],b[2]-a[2]);
+  if(capEdges.has(edge(a,b)))upperLength+=length;
+  const buried=p=>Math.abs(p[1]-terrain.height(p[0],p[2])+.01)<.00002;
+  if(!buried(a)||!buried(b))continue;
+  lowerLength+=length;
+  for(const t of [0,.25,.5,.75,1]){
+   const x=a[0]+(b[0]-a[0])*t,h=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t;
+   assert.ok(Math.abs(h-terrain.height(x,z)+.01)<.00002);
+   min=Math.min(min,h);max=Math.max(max,h);
+  }
+ }
+ assert.ok(Math.abs(upperLength-71.344)<.002,'the complete exposed upper edge follows existing rendered cap edges');
+ assert.ok(Math.abs(lowerLength-71.344)<.002,'only the sixteen garden-facing edges have sidewalls');
+ assert.ok(max-min>1,'ground under the perimeter varies by more than one metre');
+});

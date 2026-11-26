@@ -1724,6 +1724,23 @@ function emitMuseumGarden(engine){
   }
  }
  engine.add('site-walk-museum-plaza',paving,M.identity(),'#bfb9a8',[55,57,0,0]);
+ // The first edge joins the entrance platform. Close the other edges to the
+ // soil using the paving's actual boundary vertices and grade breakpoints.
+ const bedding=new G.Geometry();
+ for(let i=1;i<plaza.length;i++){
+  const a=plaza[i],b=plaza[(i+1)%plaza.length],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  const along=(u,v)=>((u-a[0])*dx+(v-a[1])*dz)/length;
+  const onEdge=(u,v)=>Math.abs((u-a[0])*dz-(v-a[1])*dx)<1e-7*length&&along(u,v)>=-1e-7&&along(u,v)<=length+1e-7;
+  for(let j=0;j<paving.v.length;j+=24)for(let k=0;k<3;k++){
+   const from=j+8*k,to=j+8*((k+1)%3),v=paving.v;
+   if(!onEdge(v[from+6],v[from+7])||!onEdge(v[to+6],v[to+7]))continue;
+   const a=[v[to],v[to+1],v[to+2]],b=[v[from],v[from+1],v[from+2]];
+   if(Math.hypot(a[0]-b[0],a[2]-b[2])<.00001)continue;
+   const lowA=[a[0],0,a[2]],lowB=[b[0],0,b[2]],ua=[v[to+6],v[to+7]],ub=[v[from+6],v[from+7]];
+   bedding.tri(a,b,lowB,[ua,ub,ub]);bedding.tri(a,lowB,lowA,[ua,ub,ua]);
+  }
+ }
+ engine.add('museum-plaza-bedding',bedding,M.identity(),'#bfb9a8',[10,57,0,0]);
  // Dark interior between small overlapping sprays preserves the irregular
  // evergreen silhouette seen beyond the pale stone parapet in the November walk.
  const core=new G.Geometry(),tips=new G.Geometry(),r=M.rng(571126);

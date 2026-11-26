@@ -405,7 +405,7 @@ const museumConnector='history240-shell-history240-road-connector';
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key===museumConnector||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals. Its
 // registered island-floor weight also depends only on position, so the
@@ -598,6 +598,24 @@ function museumPathGrade(src){
  function append(poly){
   for(let i=1;i+1<poly.length;i++)v.push(...poly[0],...poly[i],...poly[i+1]);
  }
+ // The ribbon end is square to the path, but the stone apron crosses it
+ // obliquely. Fill only the triangle between the exposed corner and the
+ // apron edge. Keep the authored ribbon triangles and their UVs intact.
+ const a=[x,src[1],z],b=Array.from(src.subarray(40,43));
+ // Outer edge of the 28.5 by 4.3 m apron in historymuseum240.js, in world XZ.
+ const nx=-.99995419,nz=.00957219;
+ const beyond=p=>(p[0]+350.988077)*nx+(p[2]-5.895433)*nz+.002;
+ const da=beyond(a),db=beyond(b);
+ if(da>0&&db<0){
+  const t=da/(da-db),back=da/(dx*nx+dz*nz);
+  const seam=Y.M.lerp(a,b,t),tip=[x-back*dx,a[1],z-back*dz];
+  const low=p=>[p[0],0,p[2]],joint=new Y.Geo.Geometry();
+  joint.tri(tip,a,seam,[[-back/length,0],[0,0],[0,t]]);
+  joint.tri(low(seam),low(a),low(tip));
+  joint.quad(a,tip,low(tip),low(a));
+  joint.quad(tip,seam,low(seam),low(tip));
+  v.push(...joint.v);
+ }
  return {v,weight:(px,pz)=>Math.max(0,Math.min(1,(distance(px,pz)-1)/3))};
 }
 // Split ground, road and bank triangles on the same edges. Interpolate source UVs,
@@ -668,6 +686,12 @@ function warp(key,g){
    const d=Math.min(Math.hypot(Math.max(0,u-8.35,-u),v-27.6),Math.hypot(u-14.6,Math.max(0,11.82-v,v-17.32)));
    const blend=Math.max(0,Math.min(1,(d-.20)/3.5)),pad=objectHeight(92,p[0],p[2]);
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
+  }
+  if(key==='museum-plaza-bedding'){
+   const soil=t.dx*p[0]+t.dz*p[2]+t.constant,base=soil-.01;
+   const pad=objectHeight(57,p[0],p[2]),blend=Math.max(0,Math.min(1,(p[7]-9)/6));
+   const cap=.12+pad+blend*(soil-pad);
+   out.push(p[0],base+(cap-base)*(p[1]/.12),p[2],p[3],0,p[5],p[6],p[7]);return;
   }
   if(key==='site-walk-museum-plaza'||museumPath){
    const blend=museumPath?museumPath.weight(p[0],p[2]):Math.max(0,Math.min(1,(p[7]-9)/6));

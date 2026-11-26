@@ -157,7 +157,7 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 11 月 16 日的地面照片拍到了浅色小方砖、倾斜的石栏墙和柱廊前修剪成团的低木。校史馆位置的影像元数据记录了 2026 年 1 月 11 日的 WorldView-2 影像，原始分辨率 0.5 米，报告的水平精度为 8.47 米。影像上可以辨认浅色铺地和沿荷花池斜行的步道。模型按可辨的铺地边界接到原有入口平台，靠池一端顺应地形。树种、单株位置、砖块尺寸和台阶附近阴影遮挡处的轮廓仍为拟合。[现场照片第 86 项](https://www.meipian.cn/5r2oek9x) · [Esri 世界影像](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [馆址影像元数据](https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/10/query?geometry=116.30007590158708%2C39.99198699987852&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json)
 
-门前平台侧面有一条约 13.1 米长的铺装小径，斜接荷花池旁的步道。模型按底图和影像放置小径，在平台接缝处保留一段平地，再随局部地形下坡。纵坡和平台过渡段的长度均为拟合值。[校史馆外观](https://www.xsg.pku.edu.cn/about.html) · [Esri 世界影像](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9)
+门前平台侧面有一条约 13.1 米长的铺装小径，斜接荷花池旁的步道。模型按底图和影像放置小径。小径在与平台斜接处全宽齐平，向池畔逐渐下坡。纵坡与邻近广场铺装露出地面的厚度按模型地形拟合。现场照片中的灌木遮住了铺地边缘的具体做法。[校史馆外观](https://www.xsg.pku.edu.cn/about.html) · [Esri 世界影像](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9)
 
 ## 勺园 7 号楼东门廊
 

@@ -631,7 +631,8 @@ function landmarkApproach(id,stone=false,south=false){
  }else if(id===1){
   p=[70,152.75];q=[38,152.5];pitch=.105;
  }else if(id===57){
-  p=[-362.65,7.1];q=[-348,-1.95];pitch=.08;
+  // Face up the centre of the paved link from its junction with the pond path.
+  p=[-360.57706,9.33080];q=[-350.94073,.39473];pitch=.08;
  }else if(id===125&&Y.ShaoyuanPortico){
   p=Y.ShaoyuanPortico.world([8.9,10.4]);q=Y.ShaoyuanPortico.world([5.8,2.1]);pitch=.02;
  }else if(id===1102){
