@@ -57,3 +57,16 @@ test('instance occlusion intersects submitted runs and keeps partial or unproven
  const hidden=proof.visibleInstances(witness,blocks.map(b=>({...b,bounds:roof})),48,null,3000);
  assert.equal(hidden.removed,48);assert.equal(hidden.kept.length,0);
 });
+
+test('fragmented occlusion retains the largest gaps without restoring earlier masked instances',()=>{
+ const witness=setup().view(),outside=[350,18,0,1,1,1],count=31;
+ const blocks=Array.from({length:count},(_,i)=>({first:i,count:1,bounds:i%2||i>=18&&i<=21?roof:outside}));
+ const input=[[0,11],[14,17]],result=proof.visibleInstances(witness,blocks,count,input,6000);
+ assert.ok(result&&result.kept.length<=input.length+2);
+ const retained=Array.from(result.kept,([first,n])=>Array.from({length:n},(_,i)=>first+i)).flat();
+ const expected=Array.from({length:count},(_,i)=>i).filter(i=>i<=10||i>=14);
+ assert.ok(retained.every(i=>expected.includes(i)));
+ assert.ok(expected.filter(i=>!retained.includes(i)).every(i=>blocks[i].bounds===roof));
+ assert.equal(result.removed,expected.length-retained.length);
+ assert.ok([17,18,19,20,21].every(i=>!retained.includes(i)));
+});

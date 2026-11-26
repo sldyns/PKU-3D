@@ -713,13 +713,18 @@ const ReflectionCoverage=(()=>{
   const a=[(xmin+xmax)*.5,(ymin+ymax)*.5,(zmin+zmax)*.5,(xmax-xmin)*.5,(ymax-ymin)*.5,(zmax-zmin)*.5];
   return a.every(Number.isFinite)?a:null;
  }
- function boundsFromRows(m,offset,count,resource,s,range,groupSize){
+ function boundsFromRows(m,offset,count,resource,s,range,groupSize,includeWind=false){
   const local=resource?.waterLocalBox;
   const all=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],block=all.slice(),blocks=[];
   const box=a=>[(a[0]+a[3])*.5,(a[1]+a[4])*.5,(a[2]+a[5])*.5,(a[3]-a[0])*.5+.10,(a[4]-a[1])*.5+.10,(a[5]-a[2])*.5+.10];
   for(let n=0;n<count;n++){
    const i=offset+n*28,j=n*5,staticBark=m[i+20]===6&&m[i+22]===6;
-   if((m[i+22]!==0&&!staticBark)||m[i+3]!==0||m[i+7]!==0||m[i+11]!==0||m[i+15]!==1)return null;
+   // VERT adds wind in world space after transforming the leaf vertex. Its
+   // complete orbit fits this envelope for every time and instance scale.
+   const crown=includeWind&&local&&m[i+22]===1&&(m[i+20]===45||m[i+20]===46);
+   const tip=crown?Math.max(0,local[1]+local[4]+.5):0;
+   if(crown)range=null;
+   if((m[i+22]!==0&&!staticBark&&!crown)||m[i+3]!==0||m[i+7]!==0||m[i+11]!==0||m[i+15]!==1)return null;
    let rootReach=0;
    if(local&&m[i+20]===6&&m[i+19]<-32){
     const w=m[i+27],packed=w>4095;
@@ -731,7 +736,7 @@ const ReflectionCoverage=(()=>{
    }
    for(let k=0;k<3;k++){
     const c=local?m[i+k]*local[0]+m[i+4+k]*local[1]+m[i+8+k]*local[2]+m[i+12+k]:s[j+k];
-    const r=local?Math.abs(m[i+k])*local[3]+Math.abs(m[i+4+k])*local[4]+Math.abs(m[i+8+k])*local[5]+(k===1?rootReach*(1+32*epsilon):0):s[j+3];
+    const r=local?Math.abs(m[i+k])*local[3]+Math.abs(m[i+4+k])*local[4]+Math.abs(m[i+8+k])*local[5]+(k===1?rootReach:tip*(k===0?.4:.25))*(1+32*epsilon):s[j+3];
     const safety=local?32*epsilon*(Math.abs(m[i+k])*(Math.abs(local[0])+local[3])+Math.abs(m[i+4+k])*(Math.abs(local[1])+local[4])+Math.abs(m[i+8+k])*(Math.abs(local[2])+local[5])+Math.abs(m[i+12+k])+1):.05;
     const lo=c-r-safety,hi=c+r+safety;
     all[k]=Math.min(all[k],lo);all[k+3]=Math.max(all[k+3],hi);
@@ -755,21 +760,27 @@ const ReflectionCoverage=(()=>{
   b.waterBoundSource=local;b.waterDrawBlocks=measured?.blocks||null;
   return b.waterDrawBounds=measured?.bounds||null;
  }
- function submittedRuns(mask,vp,item,stream,rect){
+ function submittedBounds(item,stream,ground=false){
   const local=item.b.resource.waterLocalBox,{offset,count}=item.record;
   if(!local||!stream||!Number.isInteger(count)||count<2||offset<0||!Number.isInteger(offset)||
      offset+count*28>Math.min(stream.used,stream.data.length))return null;
   // The compact stream contains the exact matrices bound for this draw, even
   // after frustum selection or merging adjacent buckets sharing the same mesh.
   // Each visibility plan owns its draw items; a new plan has new offsets.
-  let saved=item.waterSubmission;
+  const key=ground?'groundSubmission':'waterSubmission';
+  let saved=item[key];
   if(!saved||saved.local!==local||saved.data!==stream.data||saved.offset!==offset||saved.count!==count){
-   const measured=boundsFromRows(stream.data,offset,count,item.b.resource,null,null,1);
-   saved=item.waterSubmission={local,data:stream.data,offset,count,measured};
+   const group=ground&&count>256?8:1;
+   const measured=boundsFromRows(stream.data,offset,count,item.b.resource,null,null,group,ground);
+   saved=item[key]={local,data:stream.data,offset,count,measured};
   }
-  if(!saved.measured)return null;
-  if(misses(mask,vp,saved.measured.bounds,rect))return {kept:[],removed:count};
-  return runs(mask,vp,saved.measured.blocks,rect);
+  return saved.measured;
+ }
+ function submittedRuns(mask,vp,item,stream,rect){
+  const measured=submittedBounds(item,stream);
+  if(!measured)return null;
+  if(misses(mask,vp,measured.bounds,rect))return {kept:[],removed:item.record.count};
+  return runs(mask,vp,measured.blocks,rect);
  }
  function misses(mask,m,bounds,rect){
   if(!bounds||!project(m,bounds,rect))return false;
@@ -811,7 +822,7 @@ const ReflectionCoverage=(()=>{
   }
   return covered===expected&&removed>=3072&&result.length<=(original?.length||1)+10?{kept:result,removed}:null;
  }
- return {build,misses,runs,submittedRuns,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,gardenWindow,columns,rows};
+ return {build,misses,runs,submittedBounds,submittedRuns,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,gardenWindow,columns,rows};
 })();
 
 const horizonGLSL=`
@@ -3069,6 +3080,14 @@ fenceInstancePool239(pass,cached=null){
      const visible=groundProof.visibleRanges(groundWitness,b,ranges);
      if(visible){groundTriangles+=visible.removed/3;ranges=visible.kept;if(!ranges.length){groundDraws++;index++;continue;}}
     }
+   }
+   if(groundWitness&&index<cached.drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&
+      (!ranges||item.roofIndices)&&record.count>=2&&record.count<=4096&&b.vertexCount*record.count>=85000&&
+      (b.uniformMaterial===45||b.uniformMaterial===46||b.primaryOpaque&&!b.ceramicExtent&&record.count!==b.count)){
+    const measured=ReflectionCoverage.submittedBounds(item,this.instanceStreams.get(pass),true);
+    const vertices=item.roofIndices||b.vertexCount;
+    const visible=groundProof.visibleInstances(groundWitness,measured?.blocks,record.count,instanceRuns,vertices);
+    if(visible){instanceRuns=visible.kept;groundTriangles+=visible.removed*vertices/3;if(!instanceRuns.length){groundDraws++;index++;continue;}}
    }
    if(index===cached.drawClearStart&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
    if(index++===cached.drawClearStart&&(pass===0||pass===3)){

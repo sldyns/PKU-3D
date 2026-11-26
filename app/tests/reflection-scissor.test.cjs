@@ -274,3 +274,23 @@ test('landmark occlusion requires a drawn opaque face between the eye and the en
  for(const options of [{x:15.5},{owner:196},{material:44},{changedMesh:true},{wallRange:[[0,12]]},
   {enabled:false},{skip:true},{slot:2},{explode:1}])assert.deepEqual(run(options),[true,0]);
 });
+
+test('submitted crown bounds enclose the full wind orbit in world space for every instance',()=>{
+ const data=new Float32Array(3*28),local=[0,1,-2,2,3,1],stream={data,used:data.length};
+ for(let i=0;i<3;i++){
+  data.set([0,0,-2,0,0,.5,0,0,3,0,0,0,30+i,5,-20,1],i*28);
+  data[i*28+20]=45+i%2;data[i*28+22]=1;
+ }
+ const item={b:{resource:{waterLocalBox:local}},record:{offset:28,count:2}};
+ assert.equal(coverage.submittedBounds(item,stream),null);
+ const measured=coverage.submittedBounds(item,stream,true);
+ for(const [i,part] of measured.blocks.entries()){
+  const box=part.bounds;
+  for(const x of [-2,2])for(const y of [-2,4])for(const z of [-3,-1])for(const phase of [-1,1]){
+   const tip=Math.max(0,y+.5),p=[31+i+3*z+phase*.4*tip,5+.5*y,-20-2*x-phase*.25*tip];
+   assert.ok(p.every((v,k)=>v>=box[k]-box[k+3]&&v<=box[k]+box[k+3]));
+  }
+ }
+ stream.data=data.slice();stream.data[2*28+22]=5;
+ assert.equal(coverage.submittedBounds(item,stream,true),null);
+});

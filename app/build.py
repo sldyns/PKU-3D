@@ -130,6 +130,8 @@ canopy = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-canopy-
 site = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-site-fabric.cjs')], text=True))
 relief = json.loads(subprocess.check_output(['node', '--max-old-space-size=6144', str(R / 'tools/bake-campus-relief.cjs')], text=True))
 scene_manifest = json.loads((scene_dir / 'relief-effective.json').read_text())
+ground_reflection = subprocess.check_output([sys.executable, str(R / 'tools/derive-reflection-ground.py'),
+                                            '--for-build'], text=True).strip()
 
 # Audit existing range bytes at build time; no browser or scene regeneration.
 pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R), str(R / 'data/pick-cull-profile.json'), str(scene_dir / 'relief-effective.json')],
@@ -255,7 +257,7 @@ for file in scripts:
         builder_data.append({'key': 'TerrainGroundFaces', 'file': name})
         source = 'YY.CampusTerrain.registerDecks(' + (scene_dir / 'relief-walkways.json').read_text() + ');YY.CampusTerrain.configure(' + (R / 'data/campus-relief.json').read_text().strip() + ');' + 'YY.CanopyBranches.configure(YY.SCENE_PACKAGE46?.campus?.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));'
     if file == 'src/ground-reflection.js':
-        source = 'YY.GroundReflectionCells=' + (R / 'data/ground-reflection-cells.json').read_text().strip() + ';\n' + source
+        source = 'YY.GroundReflectionCells=' + ground_reflection + ';\n' + source
     if file == 'src/scene-package46.js':
         effective = 'YY.SCENE_PACKAGE46=' + json.dumps({'base': 'assets/runtime-v46/scene/', **scene_manifest}, ensure_ascii=False, separators=(',', ':')) + ';'
         projected = runtime_scene_package(effective, scene_transport)

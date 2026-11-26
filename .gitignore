@@ -250,6 +250,7 @@ node_modules/
 !/app/tools/derive-reflection-ground.py
 !/app/data/ground-reflection-cells.json
 !/app/tests/ground-reflection.test.cjs
+!/app/tests/ground-reflection-build.test.py
 !/app/tests/linhu-court.test.cjs
 !/app/tests/campus-relief.test.cjs
 !/app/tests/roof-courses.test.cjs

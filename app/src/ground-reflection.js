@@ -132,8 +132,30 @@ function visibleInstances(proof,blocks,count,prior,vertices){
    if(last&&last[0]+last[1]===start)last[1]+=length;else kept.push([start,length]);
   }
  }
- if(position!==count||covered!==input.reduce((n,r)=>n+r[1],0)||removed*vertices<12000||kept.length>input.length+2)return null;
- return {kept,removed};
+ if(position!==count||covered!==input.reduce((n,r)=>n+r[1],0)||removed*vertices<12000)return null;
+ if(kept.length<=input.length+2)return {kept,removed};
+ // Fragmented crowns can straddle the shoreline many times. Redraw the
+ // smallest hidden gaps until the survivors fit the existing draw-call limit.
+ // A gap in an earlier visibility pass is outside the input and stays open.
+ const gaps=[];
+ for(let i=1,j=0;i<kept.length;i++){
+  const end=kept[i-1][0]+kept[i-1][1],start=kept[i][0];
+  while(j<input.length&&end>=input[j][0]+input[j][1])j++;
+  if(j<input.length&&end>=input[j][0]&&start<input[j][0]+input[j][1])gaps.push({i,length:start-end});
+ }
+ const fill=kept.length-input.length-2;
+ if(gaps.length<fill)return null;
+ gaps.sort((a,b)=>a.length-b.length);
+ const join=new Set();
+ for(let j=0;j<fill;j++){removed-=gaps[j].length;join.add(gaps[j].i);}
+ if(removed*vertices<12000)return null;
+ const runs=[];
+ for(let i=0;i<kept.length;i++){
+  const r=kept[i];
+  if(join.has(i))runs[runs.length-1][1]=r[0]+r[1]-runs[runs.length-1][0];
+  else runs.push(r);
+ }
+ return {kept:runs,removed};
 }
 Y.GroundReflection={witness,hides,visibleRanges,visibleInstances};
 })(YY);

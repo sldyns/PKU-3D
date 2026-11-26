@@ -104,6 +104,7 @@
     "high-cpu-preference.test.cjs"
   ],
   "packagingTests": [
+    "ground-reflection-build.test.py",
     "runtime-scene-package284.test.py",
     "assets-roundtrip.test.py",
     "test_scene_codec_assets.py",
