@@ -149,9 +149,10 @@ def run(args):
     # at each new position has a 10 m 85th percentile.
     willow_roots=[[800200,11,-95,10],[800422,34.6,-96.3,10]]
     # A lakeside crown overhangs the Stone Boat. On Langrun Island an existing
-    # tree is reassigned to the willow beside the bridge, fitting the photograph
-    # and the 2019 canopy height. The trunk coordinates are estimates.
-    willow_roots.extend([[800011,-17.84,-188.16,11.8],[800504,43.836,-495.109,9]])
+    # tree represents the willow left of the southeast bridge. The fitted dry
+    # island shoulder clears road 34 and sits under a 9 m CHMv2 crown pixel.
+    # The bridge photograph shows the foliage but does not fix the root.
+    willow_roots.extend([[800011,-17.84,-188.16,11.8],[800504,43.707,-501.152,9]])
     # The west-bank willow by the stone and the two Langrun bridge willows
     # were fitted after the original canopy pass. Preserve their source IDs
     # and the published tree order when regenerating the site fabric.

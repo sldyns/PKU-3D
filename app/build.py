@@ -238,6 +238,15 @@ for file in scripts:
         (destination / name).write_text(payload)
         builder_data.append({'key': key, 'file': name})
     if file == 'src/app-v29.js':
+        navigation, boundary, viewer = source.partition('/* Campus viewer */')
+        if not boundary:
+            raise ValueError('Missing viewer entry point')
+        prepared = subprocess.run(
+            ['node', str(R / 'tools/bake-walk-access.cjs'),
+             *(str(destination / item['file']) for item in runtime_data)],
+            input='\n;\n'.join([*code, navigation]), text=True, check=True, stdout=subprocess.PIPE)
+        blocked = json.loads(prepared.stdout)
+        source = navigation + 'YY.SCENE_PACKAGE46.campus.walkAccess=' + json.dumps(blocked, separators=(',', ':')) + ';\n' + boundary + viewer
         source = 'YY.BUILDER_DATA318=' + json.dumps(builder_data, separators=(',', ':')) + ';\n' + (R / 'src/builder-data318-loader.js').read_text() + '\n' + source
     if file == 'src/assets.js':
         source = 'YY.ASSETS=' + json.dumps({'externalMaps': True, 'periphery': {}, 'mapLinks': {mode: link[1] for mode, link in MAP_LINKS.items()}}, separators=(',', ':')) + ';'

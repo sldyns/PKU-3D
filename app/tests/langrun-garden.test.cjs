@@ -63,7 +63,21 @@ test('ink follows each exposed rock facet and retains the photographed area of t
 test('the willow sits on the island side to the left of the bridge, facing the mound',()=>{
  const s=JSON.parse(read('data/site-survey.json')),root=s.willowRoots.find(r=>r[0]===800504);
  assert.equal(s.willows.filter(n=>n===800504).length,1);
- const p=world(25,-8.5);assert.ok(T.height(...p)>.62);assert.ok(Math.hypot(root[1]-p[0],root[2]-p[1])<.001);assert.equal(root[3],9);
+ const [,x,z,h]=root,dx0=x-a[0],dz0=z-a[1],along=dx0*u[0]+dz0*u[1],across=-dx0*u[1]+dz0*u[0];
+ assert.ok(along>L&&along<L+10&&across< -3&&across> -10);assert.equal(h,9);
+
+ const feature=id=>Y.CAMPUS.features.find(f=>f.properties.pickId===id);
+ const water=feature(3).geometry,roads=[feature(34),feature(472)];
+ assert.equal(h,9);
+ for(let i=0;i<16;i++){
+  // Bound all five buttresses of the retained willow, including their far side.
+  const a=i*Math.PI/8,p=[x+.075*h*Math.cos(a),z+.075*h*Math.sin(a)];
+  assert.ok(!Y.Footprints.inside(p,water)&&T.ground(...p)>.50,'land above the adjacent pond surface');
+  for(const road of roads){
+   const line=road.geometry.coordinates;
+   assert.ok(line.slice(1).every((q,k)=>Y.Footprints.distSegment(p,line[k],q)>road.properties.width/2));
+  }
+ }
  const g=garden.approach(false),cent=rows.get('langrun-name-rock').m,dx=cent[12]-g.p[0],dz=cent[14]-g.p[1];
  assert.ok(Math.abs(Math.sin(g.yaw)*dz+Math.cos(g.yaw)*dx)<.0001);
  assert.ok(Math.hypot(dx,dz)>26);assert.ok(Math.hypot(cent[12]-garden.approach(true).p[0],cent[14]-garden.approach(true).p[1])<5.5);

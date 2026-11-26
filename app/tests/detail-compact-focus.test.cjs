@@ -2,7 +2,8 @@
 const test=require('node:test'),path=require('node:path'),fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const src=fs.readFileSync(path.join(root,'app/src/app-v29.js'),'utf8');
-const feature=JSON.parse(fs.readFileSync(root+'/app/data/campus.json')).features.find(f=>f.properties.pickId===195);
+const features=JSON.parse(fs.readFileSync(root+'/app/data/campus.json')).features.filter(f=>[96,195].includes(f.properties.pickId));
+const feature=features.find(f=>f.properties.pickId===195);
 const M=require(root+'/app/src/math.js');
 function line(s,n){const q=s.split('\n').find(x=>x.startsWith('function '+n+'('));assert(q,n);return q;}
 function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true}={}){
@@ -14,7 +15,7 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  // is still required for CSS/layout visibility beyond this CPU fixture.
  function visible(node){for(let n=node;n;n=parents[n.id]?el(parents[n.id]):null){if(n.hidden)return false;if(n.id==='map-controls'&&(c.state.firstPerson||(c.innerWidth<=650&&(!el('detail').hidden||!c.root.classList.contains('catalog-hidden')))))return false}return true}
  const state={firstPerson:false,isolate:0,routeEdges:new Set(),labels:true};
- c={YY:{},Math,Number,Array,performance:{now:()=>now},innerWidth:width,innerHeight:height,selected:195,by:new Map([[195,structuredClone(feature)]]),bySource:new Map(),state,orbit:{target:[20,0,30],distance:2250,yaw:0,elevation:1.05},planView:{},mode:'3d',root:el('app'),canvas:el('scene'),svg:el('plan'),$:el,document:{activeElement:null,querySelector:()=>({getBoundingClientRect:()=>({bottom:123})}),querySelectorAll:()=>[]},drawPlan(){},renderCatalog(){},renderReferenceGallery(){},credit(){},say(){},developmentReferences:false,esc:x=>String(x),bounds:f=>f.properties.bounds,point:f=>f.properties.centre,engine:{shadowDirty:false,resize(){}},window:{open(){}},routePlaying:false,isolationBackup:null,ready:true,campus:{network:{}},walker:{enter:()=>true,enterNearby:()=>true,placeApproach:()=>null},walkBackup:null,walkDetached:false,stopWalkInput(){},syncWalkPosition(){},syncWalkUI(){},presets:{campus:[0,0,100,100]},D:{features:[feature]},mapFrame45:()=>({w:width,h:height})};
+ c={YY:{},Math,Number,Array,performance:{now:()=>now},innerWidth:width,innerHeight:height,selected:195,by:new Map(features.map(f=>[f.properties.pickId,structuredClone(f)])),bySource:new Map(),state,orbit:{target:[20,0,30],distance:2250,yaw:0,elevation:1.05},planView:{},mode:'3d',root:el('app'),canvas:el('scene'),svg:el('plan'),$:el,document:{activeElement:null,querySelector:()=>({getBoundingClientRect:()=>({bottom:123})}),querySelectorAll:()=>[]},drawPlan(){},renderCatalog(){},renderReferenceGallery(){},credit(){},say(){},developmentReferences:false,esc:x=>String(x),bounds:f=>f.properties.bounds,point:f=>f.properties.centre,engine:{shadowDirty:false,resize(){}},window:{open(){}},route:null,routeDistance:0,routePlaying:false,keys:new Set(),lastInput:null,isolationBackup:null,ready:true,campus:{network:{}},walker:{enter:()=>true,enterNearby:()=>true,placeApproach:()=>null},walkBackup:null,walkDetached:false,syncWalkPosition(){},presets:{campus:[0,0,100,100]},D:{features},mapFrame45:()=>({w:width,h:height})};
  c.Y=c.YY;c.Y.M=M;c.Y.ASSETS={externalMaps:false};c.root.classList.add('catalog-hidden');el('detail-expand').hidden=true;el('detail-expand').attrs['aria-expanded']='true';vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('/* Time-based orbit transitions.'),source.indexOf('/* Campus viewer */')),c);
  const descriptions=source.indexOf('const landmarkDescriptions=');
@@ -28,6 +29,11 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  vm.runInContext(source.slice(source.indexOf('function camera(){'),source.indexOf('function el(tag)')),c);
  vm.runInContext(source.slice(source.indexOf('function courtyardEntry('),source.indexOf('function syncWalkPosition(')),c);
  vm.runInContext(source.slice(source.indexOf('function fitRegion('),source.indexOf('function renderReferenceGallery(')),c);
+ vm.runInContext(source.slice(source.indexOf('function setRouteDestination('),source.indexOf('function planRoute(')),c);
+ vm.runInContext(line(source,'clearRoute'),c);
+ vm.runInContext(source.slice(source.indexOf('function syncWalkUI('),source.indexOf('function toggleTravel(')),c);
+ const routeChange=source.split('\n').find(s=>s.startsWith("for(const id of ['route-from','route-to'])"));
+ assert(routeChange,'route endpoint listeners');vm.runInContext(routeChange,c);
  vm.runInContext(line(source,'resize').split("window.addEventListener")[0],c);
  return {c,el,reads,visible,settle(){for(let i=0;c.browseCamera.goal&&i<240;i++){now+=16;c.browseCamera.step(now)}assert.equal(c.browseCamera.goal,null)}};
 }
@@ -54,3 +60,78 @@ test('first-person exit retains visible walk-start and uses canvas only when the
 test('short landscape view actions compact and reset scroll while keeping side-panel projection',()=>{for(const [roof,offset]of[[false,0],[false,Math.PI/2],[false,Math.PI],[true,0]]){const h=fixture({width:844,height:390});h.el('detail').scrollTop=212;h.c.architectureView(roof,offset);compact(h);assert.equal(h.el('detail').scrollTop,0);assert.equal(h.c.camera().offsetX,.22);assert.equal(h.c.camera().offsetY,0);assert(h.reads.every(r=>r.compact));}});
 test('compact eligibility includes narrow and bounded short landscape viewports',()=>{for(const [width,height,wanted]of[[650,900,true],[651,560,true],[844,390,true],[1050,560,true],[1051,560,false],[1024,768,false],[1440,1000,false],[1440,390,false]]){const h=fixture({width,height});h.c.architectureView();assert.equal(h.el('detail').classList.contains('detail-compact'),wanted,width+'x'+height);}});
 test('resize retains compact disclosure between supported layouts and restores it outside them',()=>{const h=fixture();h.c.architectureView();h.c.innerWidth=844;h.c.innerHeight=390;h.c.resize();compact(h);h.c.innerWidth=390;h.c.innerHeight=844;h.c.resize();compact(h);h.c.innerWidth=1024;h.c.innerHeight=768;h.c.resize();expanded(h);});
+
+function activeRoute(h,destination){
+ const {c,el}=h;
+ const route={length:100,points:[[0,0],[100,0]],nodeIds:[4,5]};
+ c.route=route;c.routePlaying=true;c.routeDistance=43;c.state.routeEdges=new Set([8]);
+ el('route-panel').hidden=false;el('route-to').value=String(destination);
+ el('route-progress').disabled=false;el('route-play').disabled=false;
+ c.syncWalkUI();assert.equal(el('route-progress').value,'430');
+ return route;
+}
+for(const fromWalk of [false,true])test('selecting a different place clears the old route '+(fromWalk?'during a walk':'from the route panel'),()=>{
+ const h=fixture(),{c,el}=h;
+ c.select(195);activeRoute(h,195);
+ if(fromWalk)assert.equal(c.enterFirstPerson(),true);
+ c.select(96);
+ assert.equal(c.state.firstPerson,false);
+ assert.equal(c.selected,96);assert.equal(el('detail-title').textContent,c.by.get(96).properties.label);
+ assert.equal(el('detail').hidden,false);assert.equal(el('route-panel').hidden,true);
+ assert.equal(el('route-to').value,'96');
+ assert.equal(c.route,null);assert.equal(c.routeDistance,0);assert.equal(c.routePlaying,false);
+ assert.equal(c.state.routeEdges.size,0);assert.equal(el('route-progress').value,'0');
+ assert.equal(el('route-progress').disabled,true);assert.equal(el('route-play').disabled,true);
+ el('route-progress').value='430';c.syncWalkUI();
+ assert.equal(el('route-progress').value,'0');assert.equal(el('walk-pause').hidden,true);
+});
+test('exiting a walk restores the detail while keeping the planned destination and progress',()=>{
+ const h=fixture(),{c,el}=h;
+ c.select(195);
+ // The route panel and its destination are independent of the open detail.
+ const route=activeRoute(h,96),edges=c.state.routeEdges;
+ assert.equal(c.enterFirstPerson(),true);assert.equal(el('route-panel').hidden,true);
+ c.exitFirstPerson();
+ assert.equal(c.state.firstPerson,false);assert.equal(c.selected,195);
+ assert.equal(el('detail').hidden,false);assert.equal(el('route-panel').hidden,false);
+ assert.equal(el('route-to').value,'96');assert.equal(c.route,route);assert.equal(c.state.routeEdges,edges);
+ assert.equal(c.routeDistance,43);assert.equal(el('route-progress').value,'430');
+ assert.equal(c.routePlaying,false);assert.equal(el('route-play').disabled,false);
+});
+test('changing either route dropdown clears stale route and slider immediately',()=>{
+ for(const endpoint of ['route-from','route-to']){
+  const h=fixture(),{c,el}=h;activeRoute(h,96);
+  el(endpoint).value='195';el(endpoint).onchange();
+  assert.equal(c.route,null);assert.equal(c.routeDistance,0);assert.equal(c.state.routeEdges.size,0);
+  assert.equal(el('route-play').disabled,true);assert.equal(el('route-progress').value,'0');
+  assert.equal(el('route-panel').hidden,false);
+ }
+});
+
+test('390px catalog hides restored route and environment panels while retaining the trip until selection',()=>{
+ const {c,el}=fixture({width:390,height:844});
+ c.drawLabels=()=>{};
+ vm.runInContext(src.slice(src.indexOf('const syncDisclosure='),src.indexOf('const disclosureObserver=')),c);
+ vm.runInContext(src.slice(src.indexOf("$('catalog-toggle').onclick="),src.indexOf("$('detail-close').onclick=")),c);
+ vm.runInContext(src.slice(src.indexOf("$('environment-open').onclick="),src.indexOf("document.querySelectorAll('[data-close]')")),c);
+ c.select(195);
+ const route=activeRoute({c,el},195),edges=c.state.routeEdges;
+ assert.equal(c.enterFirstPerson(),true);c.exitFirstPerson();
+ assert.equal(el('route-panel').hidden,false);
+ function checkOpenCatalog(){
+  assert.equal(c.root.classList.contains('catalog-hidden'),false);
+  assert.equal(el('catalog-toggle').attrs['aria-expanded'],'true');
+  assert.equal(el('route-panel').hidden,true);assert.equal(el('environment').hidden,true);
+  assert.equal(el('detail').hidden,true);assert.equal(c.route,route);assert.equal(c.state.routeEdges,edges);
+  assert.equal(el('route-to').value,'195');assert.equal(c.routeDistance,43);assert.equal(el('route-progress').value,'430');
+ }
+ el('catalog-restore').onclick();checkOpenCatalog();
+ el('catalog-collapse').onclick();el('environment-open').onclick();
+ assert.equal(el('environment').hidden,false);
+ el('catalog-toggle').onclick();checkOpenCatalog();
+ c.select(96);
+ assert.equal(el('detail').hidden,false);assert.equal(el('detail-title').textContent,c.by.get(96).properties.label);
+ assert.equal(el('route-to').value,'96');assert.equal(el('route-panel').hidden,true);
+ assert.equal(c.route,null);assert.equal(c.routeDistance,0);assert.equal(c.state.routeEdges.size,0);
+ assert.equal(el('route-progress').value,'0');
+});

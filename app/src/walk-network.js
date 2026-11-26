@@ -1,0 +1,192 @@
+/* The scene packer and the visitor use the same collision geometry. */
+(function(Y){'use strict';
+function createWalker(D,campus,options={}){
+ const F=Y.Footprints;
+ // Local queries retain the original footprint predicates. A bounded grid
+ // avoids rescanning the whole campus at every movement/boom substep.
+ const spatial=(items,bounds)=>{
+  const cells=new Map(),wide=[];let lx,ly,rx,ry,last=[];
+  for(const f of items){const b=bounds(f),x0=Math.floor(b[0]/24),z0=Math.floor(b[1]/24),x1=Math.floor(b[2]/24),z1=Math.floor(b[3]/24);
+   if((x1-x0+1)*(z1-z0+1)>4096){wide.push(f);continue;}
+   for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(f);}
+  }
+  return(x0,z0,x1=x0,z1=z0)=>{
+   x0=Math.floor(x0/24);z0=Math.floor(z0/24);x1=Math.floor(x1/24);z1=Math.floor(z1/24);
+   if((x1-x0+1)*(z1-z0+1)>64)return items;
+   if(x0===lx&&z0===ly&&x1===rx&&z1===ry)return last;
+   lx=x0;ly=z0;rx=x1;ry=z1;
+   if(x0===x1&&z0===z1){const group=cells.get(x0+','+z0);return last=group?(wide.length?wide.concat(group):group):wide;}
+   const set=new Set(wide);for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)for(const f of cells.get(x+','+z)||[])set.add(f);
+   return last=[...set];
+  };
+ };
+ const solids=D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43&&!f.properties.precinct32&&f.geometry.type!=='Point');
+ // Same excavations that scene-v29.js cuts from its ground plates and ribbons.
+ // They include elevated decks; Landscape42.elevation alone is not their floor.
+ const terrain=Y.CampusTerrain;
+ const footprintObstacle=(geometry,kind)=>{
+  const points=F.polygons(geometry).flat(2),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
+  return {geometry,properties:{kind,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}};
+ };
+ // The physical wall/rail ends come from the same clipped runs as the draw.
+ // Open metalwork blocks feet and the camera boom, but admits a sight line.
+ const wallWidths={rubble:.42,masonry:.40,'tiled-wall':.36,screen:.09};
+ const fenceRuns=campus.fenceRuns||[];
+ const returns=fenceRuns.some(run=>run.campus)&&Y.Perimeter335?.planConnections?Y.Perimeter335.planConnections(D,fenceRuns):[];
+ for(const run of [...fenceRuns,...returns]){
+  const {a,c,style}=run,opaque=wallWidths[style];
+  const width=opaque||(style==='north-rail' ? .26 : run.campus ? .34 : .09);
+  const dx=c[0]-a[0],dz=c[1]-a[1],length=Math.hypot(dx,dz);if(!length)continue;
+  const nx=-dz*width/(2*length),nz=dx*width/(2*length);
+  const ring=[[a[0]+nx,a[1]+nz],[c[0]+nx,c[1]+nz],[c[0]-nx,c[1]-nz],[a[0]-nx,a[1]-nz]];
+  ring.push(ring[0]);solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},opaque?'wall':'open fence'));
+ }
+ if(Y.StudentCenterSouth46&&Y.NewSunTablet){
+  for(const site of [Y.NewSunTablet,Y.NewSunTablet.north]){
+   solids.push(footprintObstacle({type:'Polygon',coordinates:[Y.NewSunTablet.bedRing(site)]},'planter'));
+  }
+ }
+ const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46,Y.TeachingCourtyard,Y.CentennialPorch,Y.ShaoyuanPortico,Y.LibraryEastEntry].map(q=>q?.walkArea||q?.groundCut).filter(Boolean).map(c=>{
+  const cut=footprintObstacle({type:'Polygon',coordinates:[c.excavationRing||c.ring]},'excavation');
+  cut.owner=c.pickId;return cut;
+ });
+ const cutByOwner=new Map(cuts.map(c=>[c.owner,c])),cutsNear=spatial(cuts,c=>c.properties.bounds);
+ const near=(p,r,g)=>F.inside(p,g)||F.polygons(g).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));
+ const inBounds=(x,z,r,b)=>x>=b[0]-r&&z>=b[1]-r&&x<=b[2]+r&&z<=b[3]+r;
+ const courtAt=(x,z,r=0)=>cutsNear(x-r,z-r,x+r,z+r).find(c=>inBounds(x,z,r,c.properties.bounds)&&near([x,z],r,c.geometry));
+ const supported=(c,x,z)=>terrain?.courtFloor?.(c.owner,x,z)!=null;
+ const footprintSamples=(p,r,check)=>check(...p)&&(!r||check(p[0]+r,p[1])&&check(p[0]-r,p[1])&&check(p[0],p[1]+r)&&check(p[0],p[1]-r));
+ const cutClear=(c,p,r)=>!!terrain?.hasCourt?.(c.owner)&&footprintSamples(p,r,(x,z)=>!F.inside([x,z],c.geometry)||supported(c,x,z));
+ const groundClear=(p,r=0)=>{const c=courtAt(...p,r);return !c||cutClear(c,p,r);};
+ const entryRadius=p=>Math.max(12,...cuts.filter(c=>near(p,1.2,c.geometry)).map(c=>Math.max(...c.geometry.coordinates[0].map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])))+12));
+ const waters=D.features.filter(f=>f.properties.kind==='water'&&!f.properties.supersededBy43&&f.geometry.type!=='Point');
+ // The model cuts this channel through the mapped island and renders open water there.
+ if(Y.Landscape42?.channel)waters.push(footprintObstacle(Y.Landscape42.channel,'water'));
+ const obstacles=[...solids,...waters,...cuts];
+ const onBridge=(x,z)=>terrain?.walkFloor(x,z,true)!=null;
+ const obstacleQuery=spatial(obstacles,f=>f.properties.bounds),world=D.displayScope45?.bounds;
+ function clear(p,r=0){
+  if(world&&!inBounds(...p,-r,world))return false;
+  return !obstacleQuery(p[0]-r,p[1]-r,p[0]+r,p[1]+r).some(f=>{
+   if(!inBounds(...p,r,f.properties.bounds)||!near(p,r,f.geometry))return false;
+   if(f.properties.kind==='excavation')return !cutClear(f,p,r);
+   if(f.properties.kind==='water')return !onBridge(...p)||!footprintSamples(p,r,(x,z)=>!F.inside([x,z],f.geometry)||onBridge(x,z));
+   // Only the building that owns a registered open court can admit its own
+   // undercroft. All other building envelopes retain their original clearance.
+   const c=cutByOwner.get(f.properties.pickId);
+   return !c||!terrain?.hasCourt?.(c.owner)||!near(p,r,c.geometry)||!footprintSamples(p,r,(x,z)=>
+    !F.inside([x,z],f.geometry)||supported(c,x,z));
+  });
+ }
+ function crosses(a,b,sight=false){
+  const dx=b[0]-a[0],dz=b[1]-a[1],x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),z0=Math.min(a[1],b[1]),z1=Math.max(a[1],b[1]);
+  return obstacleQuery(x0,z0,x1,z1).some(f=>{
+   if(sight&&f.properties.kind==='open fence')return false;
+   const box=f.properties.bounds;if(x1<box[0]||x0>box[2]||z1<box[1]||z0>box[3])return false;
+   return F.polygons(f.geometry).some(poly=>poly.some(ring=>ring.some((c,i)=>{
+    const d=ring[(i+1)%ring.length],ex=d[0]-c[0],ez=d[1]-c[1],den=dx*ez-dz*ex;if(Math.abs(den)<1e-10)return false;
+    const qx=c[0]-a[0],qz=c[1]-a[1],t=(qx*ez-qz*ex)/den,u=(qx*dz-qz*dx)/den;
+    if(t<=1e-7||t>1||u<0||u>1)return false;
+    const x=a[0]+t*dx,z=a[1]+t*dz;if(f.properties.kind==='water')return !onBridge(x,z);
+    const cut=f.properties.kind==='excavation'?f:cutByOwner.get(f.properties.pickId);
+    if(!cut||!terrain?.hasCourt?.(cut.owner)||!near([x,z],.025,cut.geometry))return true;
+    // Packed float vertices may miss the exact geographic rim by micrometres.
+    const pad=.02/(Math.hypot(dx,dz)||1);
+    return !supported(cut,x,z)&&!supported(cut,x+dx*pad,z+dz*pad)&&!supported(cut,x-dx*pad,z-dz*pad);
+   })));
+  });
+ }
+ const solidSet=new Set(solids),snapBlocked=p=>obstacleQuery(...p).some(f=>{
+  if(!solidSet.has(f)||!inBounds(...p,0,f.properties.bounds)||!F.inside(p,f.geometry))return false;
+  const c=cutByOwner.get(f.properties.pickId);return !c||!F.inside(p,c.geometry)||!supported(c,...p);
+ });
+ const sampleHeight=terrain?.walkHeight||terrain?.height;
+ const ground=(x,z)=>(Y.Landscape42?.elevation(x,z)||0)+(sampleHeight?.(x,z)||0);
+ // Match the maintained scene's road, lawn and sports surface heights so shoes
+ // meet the ground after leaving a road. This adds no geometry to the scene.
+ const surfaces=D.features.filter(f=>['road','landscape','sport'].includes(f.properties.kind)&&!f.properties.supersededBy43);
+ const surfaceQuery=spatial(surfaces,f=>{const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;return[b[0]-w,b[1]-w,b[2]+w,b[3]+w];});
+ const coverQuery=spatial(D.landcover||[],f=>[Math.min(...f.ring.map(p=>p[0])),Math.min(...f.ring.map(p=>p[1])),Math.max(...f.ring.map(p=>p[0])),Math.max(...f.ring.map(p=>p[1]))]);
+ const surface=(x,z,ceiling=Infinity)=>{
+  const cut=courtAt(x,z,.55);
+  if(cut&&terrain?.hasCourt?.(cut.owner)){
+   const local=terrain.courtFloor(cut.owner,x,z,ceiling);
+   if(F.inside([x,z],cut.geometry))return local??-Infinity;
+   if(local!=null)return Math.max(local,ground(x,z)+.02);
+  }
+  const floor=terrain?.walkFloor(x,z,false,ceiling),court=Y.SiteFabric?.courtHeight?.(x,z);
+  // At the two hand-sculpted hills the draw surface has its own triangulation
+  // and datum. Keep the registered treads and the low campus base underneath.
+  const soil=terrain?.sculptedFloor?.(x,z);
+  if(soil!=null&&soil<=ceiling)return Math.max(soil,(sampleHeight?.(x,z)||0)+.02,floor??-Infinity,court??-Infinity);
+  if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
+  const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20);}return ground(x,z)+y;};
+ const cameraGround=(x,z,y)=>{
+  const c=courtAt(x,z);
+  if(c&&terrain?.hasCourt?.(c.owner))return terrain.courtFloor(c.owner,x,z,y)??-Infinity;
+  const soil=terrain?.sculptedFloor?.(x,z);
+  return soil==null?ground(x,z):Math.max(soil,(sampleHeight?.(x,z)||0)+.02);
+ };
+ const stepFloor=(walker,q)=>{
+  if(!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
+  if(!terrain)return;
+  const from=walker.supportHeight(),flight=Y.NewSunBridge?.inFlight(...q),next=surface(...q,from+(flight ? .32 : .26));
+  if(!Number.isFinite(next)||Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+(flight ? .30 : .23),next+1.68,.22))return null;
+  return next;
+ };
+ const cameraBlocked=(q,y)=>terrain?.wallHits(q[0],q[1],y-.10,y+.10,.14);
+ const canStand=p=>{
+  if(!terrain?.hasWalkWalls(...p))return true;
+  const feet=surface(...p);return Number.isFinite(feet)&&!terrain.wallHits(p[0],p[1],feet+(Y.NewSunBridge?.inFlight(...p) ? .30 : .23),feet+1.68,.22);
+ };
+ return new Y.FirstPerson(campus.network,{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
+}
+// Search from the original road junction, along its mapped links. A substitute
+// endpoint may move by at most one 24 m campus grid cell along that same graph.
+const endpointReach=24, cachedFlags=new WeakMap();
+function nearby(graph,node,position){
+ const distances=new Map([[node.id,0]]),pending=[node.id];
+ while(pending.length){
+  const id=pending.pop(),d=distances.get(id);
+  for(const link of graph.nodes[id].links){
+   const next=d+link.cost;
+   if(next<=endpointReach&&next<(distances.get(link.to)??Infinity)){
+    distances.set(link.to,next);pending.push(link.to);
+   }
+  }
+ }
+ return Array.from(distances,([id,along])=>{
+  const n=graph.nodes[id];
+  return {n,along,gap:Math.hypot(n.p[0]-position[0],n.p[1]-position[1])};
+ });
+}
+function plan(campus,start,end){
+ const g=campus.network,N=Y.Network,a=N.nearest(g,start),b=N.nearest(g,end);
+ if(!a||!b)return null;
+ const original=N.route(g,a.p,b.p);
+ if(!original||!original.length||!campus.walkAccess)return original;
+ let flags=cachedFlags.get(campus.walkAccess);
+ if(!flags){
+  flags=new Uint8Array(g.edges.length);
+  for(const code of campus.walkAccess)flags[code>>>2]=code&3;
+  cachedFlags.set(campus.walkAccess,flags);
+ }
+ const allowed=(edge,from)=>(flags[edge]&(g.edges[edge].a===from?1:2))===0;
+ if(N.routeEdges(g,original).every((edge,i)=>allowed(edge,original.nodeIds[i])))return original;
+ const starts=nearby(g,a,start).filter(({n})=>n.links.some(l=>allowed(l.edge,n.id)));
+ const ends=nearby(g,b,end).filter(({n})=>n.links.some(l=>allowed(l.edge,l.to)));
+ const pairs=[];
+ for(const s of starts)for(const t of ends)pairs.push({s,t,gap:s.gap+t.gap});
+ pairs.sort((a,b)=>a.gap-b.gap||a.s.along+a.t.along-b.s.along-b.t.along||a.s.n.id-b.s.n.id||a.t.n.id-b.t.n.id);
+ for(const {s,t} of pairs){
+  if(s.n===t.n)continue;
+  const route=N.route(g,s.n.p,t.n.p,allowed);
+  if(route)return route;
+ }
+ // Keep the public map for inspection if none of its local alternatives can
+ // carry a pedestrian. The viewer keeps playback disabled for this route.
+ original.mapOnly=true;
+ return original;
+}
+Y.WalkNetwork={createWalker,plan};
+})(YY);

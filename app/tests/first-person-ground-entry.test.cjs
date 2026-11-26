@@ -4,11 +4,14 @@ const {Y}=load(),source=fs.readFileSync(path.join(APP,'src/app-v29.js'),'utf8');
 // Run the maintained navigation and walker factory, without starting the UI.
 const nav=vm.createContext({YY:{Footprints:Y.Footprints}});
 vm.runInContext(fs.readFileSync(path.join(APP,'src/network.js'),'utf8'),nav);
+vm.runInContext(fs.readFileSync(path.join(APP,'src/walk-route-search.js'),'utf8'),nav);
 vm.runInContext(source.split('/* Campus viewer */')[0],nav);
 const factoryStart=source.indexOf('function makeWalker(){'),factoryEnd=source.indexOf('function enterFirstPerson(');
 assert(factoryStart>0&&factoryEnd>factoryStart,'maintained makeWalker boundary exists');
 function setup(roads,features=Y.CAMPUS.features,runtime=Y,fenceRuns=[]){
  const graph=nav.YY.Network.build(roads),ctx=vm.createContext({Y:{...runtime,FirstPerson:nav.YY.FirstPerson},D:{features},by:new Map(features.map(f=>[f.properties.pickId,f])),F:Y.Footprints,campus:{network:graph,fenceRuns},stoneCrossings:new Map()});
+ ctx.YY=ctx.Y;
+ vm.runInContext(fs.readFileSync(path.join(APP,'src/walk-network.js'),'utf8'),ctx);
  vm.runInContext(source.slice(factoryStart,factoryEnd),ctx);
  return {walk:ctx.makeWalker(),graph,approach:ctx.landmarkApproach};
 }

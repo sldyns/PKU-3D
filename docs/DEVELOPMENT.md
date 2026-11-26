@@ -39,6 +39,8 @@ The renderer retains some numbered internal module names to preserve cache compa
 
 For interface and documentation changes, use `npm run build`. After changing buildings, vegetation or other scene inputs, use `npm run build:scene` to regenerate the cache. Check affected buildings and interactions in the browser.
 
+The website build runs the ground-level walker over every road edge in both directions at intervals of up to 0.16 m. The resulting access flags apply to the packaged geometry and travel in the offline bundle. When the mapped route crosses an obstacle, the planner tries other connected road segments within 24 m along the graph of each endpoint. A route with no walkable alternative remains available in the overhead map.
+
 `npm test` runs the explicit portable suite in `app/tests/suite.json`, covering decoding, instance transfer, visibility, draw reuse and selected model repairs. See [test scope and historical checks](development/testing.md). Visual review and performance comparisons remain separate checks; see [Performance](development/performance.md).
 
 Walking uses a bounded spatial index only as a broad phase; exact footprint and crossing predicates still decide collision. Oversized obstacles and long queries retain full-list fallbacks. Camera height follows the rendered walk surface, with short settling for paving offsets; collision limits apply immediately before follow-distance easing. Nearby walls raise the view over the complete player model. Reduced motion and entry/view changes settle directly. Unsupported excavations remain excluded until their modeled walk surfaces are explicitly supported.

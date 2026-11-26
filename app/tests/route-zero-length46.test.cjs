@@ -1,8 +1,26 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const src=path.resolve(__dirname,'../src'),appSource=fs.readFileSync(path.join(src,'app-v29.js'),'utf8'),networkSource=fs.readFileSync(path.join(src,'network.js'),'utf8');
-function appFunction(name){const code=appSource.split('\n').find(line=>line.startsWith(`function ${name}(`));assert(code,`Actual app function missing: ${name}`);return code;}
+const src=path.resolve(__dirname,'../src'),appSource=fs.readFileSync(path.join(src,'app-v29.js'),'utf8');
+const index=fs.readFileSync(path.join(src,'../index.html'),'utf8');
+const networkScripts=[...index.matchAll(/<script (?:data-runtime-only )?src="src\/(network|walk-route-search)\.js"><\/script>/g)].map(m=>m[1]+'.js');
+assert.deepEqual(networkScripts,['network.js','walk-route-search.js']);
+assert(index.includes('<script data-runtime-only src="src/walk-route-search.js"></script>'));
+function loadNetwork(ctx){
+ let baseRoute;
+ for(const file of networkScripts){
+  vm.runInContext(fs.readFileSync(path.join(src,file),'utf8'),ctx,{filename:file});
+  if(file==='network.js')baseRoute=ctx.YY.Network.route;
+ }
+ vm.runInContext(fs.readFileSync(path.join(src,'walk-network.js'),'utf8'),ctx);
+ return baseRoute;
+}
+function appFunction(name){
+ const start=appSource.indexOf('function '+name+'('),firstEnd=appSource.indexOf('\n',start);
+ const end=appSource.slice(start,firstEnd).endsWith('}')?firstEnd:appSource.indexOf('\n}',firstEnd)+2;
+ assert(start>=0&&end>start);
+ return appSource.slice(start,end);
+}
 function setup(){
- const ctx=vm.createContext({YY:{}});vm.runInContext(networkSource,ctx,{filename:'network.js'});const Y=ctx.YY;
+ const ctx=vm.createContext({YY:{}});loadNetwork(ctx);const Y=ctx.YY;
  // Actual Network.build computes intersections, node identities and shortest paths.
  const network=Y.Network.build([{points:[[0,0],[10,0],[20,0]],w:3},{points:[[10,-10],[10,10]],w:3},{points:[[100,100],[110,100]],w:3}]);
  const feature=(id,centre)=>({properties:{pickId:id,centre}}),features=[feature(1,[.02,.01]),feature(2,[.04,-.03]),feature(3,[19.9,0]),feature(4,[100,100])],by=new Map(features.map(f=>[f.properties.pickId,f]));
@@ -23,3 +41,88 @@ test('switching positive to same-point clears playback and edges, and switching 
 test('disconnected target clears old playback and edges and never creates a synthetic connector',()=>{const h=setup();h.plan(3);h.ctx.routePlaying=true;h.ctx.routeDistance=7;h.move();h.plan(4);assert.equal(h.ctx.route,null);assert.equal(h.ctx.routePlaying,false);assert.equal(h.ctx.routeDistance,0);assert.equal(h.ctx.state.routeEdges.size,0);assert.equal(h.elements['route-play'].disabled,true);assert.equal(h.elements['route-progress'].disabled,true);const value=h.elements['route-progress'].value;h.move();assert.equal(h.elements['route-progress'].value,value);assert(Number.isFinite(Number(value)));assert.match(h.elements['route-status'].textContent,/未连通/);h.plan(3);assert.equal(Number(h.elements['route-progress'].value),0);assert.equal(h.elements['route-play'].disabled,false);});
 
 test('route movement cancels a real pending browse transition before applying route pose',()=>{const h=setup();h.ctx.browseCamera.zoom(.5);assert(h.ctx.browseCamera.goal);h.plan(3);h.ctx.routeDistance=7;h.move();assert.equal(h.ctx.browseCamera.goal,null);const pose=JSON.stringify(h.orbit);assert.equal(h.ctx.browseCamera.step(5000),false);assert.equal(JSON.stringify(h.orbit),pose);assert.deepEqual(Array.from(h.orbit.target),[7,1,0]);});
+
+test('route ties follow node order and an allowed direction can differ on the return trip',()=>{
+ const ctx=vm.createContext({YY:{}}),baseRoute=loadNetwork(ctx);
+ const net=ctx.YY.Network,nodes=Array.from({length:6},(_,id)=>({id,p:[id,0],links:[]}));
+ const edges=[];
+ function join(a,b,cost){
+  const edge=edges.length;edges.push({id:edge,a,b,length:cost});
+  nodes[a].links.push({to:b,edge,cost});nodes[b].links.push({to:a,edge,cost});
+  return edge;
+ }
+ join(0,2,1);join(0,1,1); // Larger ID enters the equal-distance queue first.
+ const restricted=join(1,3,1);join(2,3,1);join(1,2,0);
+ join(0,4,9);join(1,4,2); // Improve a node which is already in the queue.
+ const g={nodes,edges},unchanged=JSON.stringify(g);
+ const route=(a,b,allowed)=>net.route(g,nodes[a].p,nodes[b].p,allowed);
+ for(const a of nodes)for(const b of nodes)assert.deepEqual(route(a.id,b.id),baseRoute(g,a.p,b.p));
+ const ids=r=>Array.from(r.nodeIds),allowed=(edge,from)=>edge!==restricted||from!==1;
+ assert.deepEqual(ids(route(0,3)),[0,1,3]);
+ assert.deepEqual(ids(route(0,3,allowed)),[0,2,3]);
+ assert.deepEqual(ids(route(3,0,allowed)),[3,1,0]);
+ const shorter=route(0,4);assert.deepEqual(ids(shorter),[0,1,4]);assert.equal(shorter.length,3);
+ assert.equal(route(1,2).length,0);assert.deepEqual(ids(route(1,2)),[1,2]);
+ assert.equal(route(0,5),null);assert.equal(route(0,3,()=>false),null);
+ const isolated=route(5,5,()=>false);assert.deepEqual(ids(isolated),[5]);assert.equal(isolated.length,0);
+ assert.equal(net.route(g,[-.101,0],nodes[1].p),null);
+ assert.deepEqual(ids(route(0,3)),[0,1,3]);assert.equal(JSON.stringify(g),unchanged);
+});
+
+function walkPlanFixture(lines){
+ const ctx=vm.createContext({YY:{}});loadNetwork(ctx);
+ const network=ctx.YY.Network.build(lines.map(points=>({points,w:3})));
+ return {network,plan:(start,end,walkAccess)=>ctx.YY.WalkNetwork.plan({network,walkAccess},start,end)};
+}
+
+test('packed directional bits reroute only the prohibited trip',()=>{
+ const a=[0,0],b=[60,0],upperLeft=[0,30],upperRight=[60,30];
+ const {network,plan}=walkPlanFixture([[a,upperLeft,upperRight,b],[a,b]]);
+ const direct=network.edges.find(e=>e.points[0][0]===0&&e.points[0][1]===0&&e.points[1][0]===60&&e.points[1][1]===0);
+ assert(direct.id>0,'exercise both the edge index and the two low direction bits');
+ const forward=[direct.id*4+1],reverse=[direct.id*4+2];
+ const samePoints=(r,expected)=>{assert.equal(r.mapOnly,undefined);assert.deepEqual(Array.from(r.points,p=>Array.from(p)),expected);};
+ samePoints(plan(a,b,forward),[a,upperLeft,upperRight,b]);
+ samePoints(plan(b,a,forward),[b,a]);
+ samePoints(plan(a,b,reverse),[a,b]);
+ samePoints(plan(b,a,reverse),[b,upperRight,upperLeft,a]);
+ samePoints(plan(a,b,[]),[a,b]);
+});
+
+test('endpoint substitution includes 24 metres along the road and excludes a longer bend',()=>{
+ for(const leg of [12,12.25]){
+  const start=[0,0],corner=[0,12],nearby=[leg,12],end=[80,12];
+  const {plan}=walkPlanFixture([[start,corner,nearby,end]]);
+  // Two closed links reach the first usable node on this same road.
+  const packed=[3,7],forward=plan(start,end,packed),reverse=plan(end,start,packed);
+  assert(Math.hypot(...nearby)<24,'both bends fit within the same Euclidean radius');
+  if(leg===12){
+   assert.equal(forward.mapOnly,undefined);assert.equal(reverse.mapOnly,undefined);
+   assert.deepEqual(Array.from(forward.points,p=>Array.from(p)),[nearby,end]);
+   assert.deepEqual(Array.from(reverse.points,p=>Array.from(p)),[end,nearby]);
+  }else{
+   assert.equal(forward.mapOnly,true);assert.equal(reverse.mapOnly,true);
+   assert.deepEqual(Array.from(forward.points,p=>Array.from(p)),[start,corner,nearby,end]);
+   assert.deepEqual(Array.from(reverse.points,p=>Array.from(p)),[end,nearby,corner,start]);
+  }
+ }
+});
+
+test('a wall across a mapped road yields mapOnly without jumping to the adjacent clear road',()=>{
+ const a=[0,0],b=[66,0],c=[0,2],d=[66,2];
+ const {network,plan}=walkPlanFixture([[a,b],[c,d]]);
+ // Bake the direction bytes through the same walker, wall geometry and sampler as the site.
+ const campus={network,fenceRuns:[{a:[33,-.6],c:[33,.6],style:'masonry'}]};
+ const source=['globalThis.YY={};',fs.readFileSync(path.join(src,'footprints.js'),'utf8'),
+  fs.readFileSync(path.join(src,'walk-network.js'),'utf8'),appSource.split('/* Campus viewer */')[0],
+  'YY.CAMPUS={features:[]};YY.SCENE_PACKAGE46='+JSON.stringify({campus})+';'].join('\n;\n');
+ const packed=JSON.parse(require('node:child_process').execFileSync(process.execPath,[path.join(src,'../tools/bake-walk-access.cjs')],{input:source,encoding:'utf8'}));
+ assert.deepEqual(packed,[3],'both directions across the masonry wall fail, the parallel road stays open');
+ const blocked=plan(a,b,packed);assert.equal(blocked.mapOnly,true);assert.equal(blocked.length,66);
+ assert.deepEqual(Array.from(blocked.points,p=>Array.from(p)),[a,b]);
+ assert.equal(plan(c,d,packed).mapOnly,undefined);
+ assert.equal(plan(a,d,packed),null,'originally disconnected roads stay disconnected');
+ const zero=plan([.08,0],[.02,0],packed);
+ assert.equal(zero.length,0);assert.equal(zero.mapOnly,undefined);
+ assert.deepEqual(Array.from(zero.points,p=>Array.from(p)),[a]);
+});

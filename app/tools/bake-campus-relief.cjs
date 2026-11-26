@@ -82,10 +82,10 @@ function addMesh(g){
 }
 const walkways={points:[],crossings:[],paving:[],vertices:new Map(),courts:new Map()};
 const wallRegions=new Map();
-function obstacleRegion(owner,x,z){
+function obstacleRegion(owner,x,z,size=32){
  // A garden perimeter surrounds many empty walk cells. Decode its short
  // stretches on approach, independently of the rest of the enclosure.
- const key=x===undefined?owner:owner+'/'+Math.floor(x/32)+'/'+Math.floor(z/32);
+ const key=x===undefined?owner:[owner,size,Math.floor(x/size),Math.floor(z/size)].join('/');
  let region=wallRegions.get(key);
  if(!region){
   region={owner,points:[],crossings:[],paving:[],vertices:new Map()};
@@ -331,7 +331,8 @@ function collectWalkways(key,geometry,rows){
  const bridge=T.deckTop(key)&&!key.startsWith('site-walk-');
  const slab=key.startsWith('landscape42-stone-slab-');
  const dryBank=key==='west-fish-bank-earth'||key==='site-verge-west-fish-soil';
- const paving=key!=='site-walk-willow-rock'&&(key==='poem-stele-paving'||key==='poem-stele-steps'||key.startsWith('heritage31-stone-paving307-')||/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key.startsWith('site-island-outcrop-')||/^(?:west-fish-bank-(?:earth|ledges|cobbles)|site-verge-west-fish-(?:soil|stones))$/.test(key));
+ const islandOutcrop=key.startsWith('site-island-outcrop-');
+ const paving=key!=='site-walk-willow-rock'&&(key==='poem-stele-paving'||key==='poem-stele-steps'||key.startsWith('heritage31-stone-paving307-')||/^site-(?:walk|steps)-/.test(key)||key==='site-flat-bridge-banks'||key==='site-verge-island-soil'||islandOutcrop||/^(?:west-fish-bank-(?:earth|ledges|cobbles)|site-verge-west-fish-(?:soil|stones))$/.test(key));
  const path=/^(?:roads-pond|footpaths-pond|road-plazas)/.test(key);
  const field=/^sport-(?:49|50|177|198|248|287|288|289|488|759|768)$/.test(key)||key==='track40-infield';
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
@@ -379,8 +380,9 @@ function collectWalkways(key,geometry,rows){
   const basin=linhuBasin||linhuStep&&Y.LinhuCourt.local(rows[i+12],rows[i+14])[1]>9;
   const tiledObstacle=gardenWall||gardenSeat;
   const floor=!liUpright&&!headstone&&(!westGate||gateTread)&&!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=liUpright||headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
-  const localWalls=solid&&!tiledObstacle?obstacleRegion(owner):null;
+  const solid=islandOutcrop||liUpright||headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  // Each rock has a walkable crown and steep sides beside the narrow island path.
+  const localWalls=islandOutcrop?obstacleRegion(owner,rows[i+12],rows[i+14],4):solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   // Fixed model water plane at 0.50 m plus a dry margin of 3.5 cm.
   const bankLevel=dryBank ? .535+T.objectHeight(252,rows[i+12],rows[i+14]) : 0;

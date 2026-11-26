@@ -42,3 +42,16 @@ test('prepared contacts meet the published Xiaojing west shoulder and the easter
  assert.equal(T.sculptedFloor(-80.775,-194.4),null,'water under the island bridge');
  assert(T.walkFloor(-80.775,-194.4,true)!=null,'the deck still supplies the crossing');
 });
+
+test('Stone Boat path rejects the uphill rock face and follows the open soil shoulder',{skip:!fs.existsSync(prepared)},()=>{
+ T.registerDecks(JSON.parse(fs.readFileSync(prepared)));
+ const bodyHits=(x,z)=>T.wallHits(x,z,-.293+.23,-.293+1.68,.22);
+ assert(bodyHits(-21.229,-161.214),'first steep ledge above path 175');
+ assert(bodyHits(-21.799,-159.694),'second steep face at the same walking height');
+ assert.equal(bodyHits(-19.45,-161.214),false,'path centre next to the ledge');
+ assert.equal(bodyHits(-14.5,-166.313),false,'landing to the deck');
+ const soil=T.walkFloor(-22.939,-178.694);
+ assert(Number.isFinite(soil)&&Math.abs(soil-.86989)<.001,'visible verge triangle');
+ assert.equal(T.walkFloor(-22.939,-178.694,true),null,'soil stays ordinary dry land');
+ assert(Number.isFinite(T.walkFloor(-14.5,-166.313,true)),'landing still supports crossing');
+});

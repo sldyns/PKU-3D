@@ -243,6 +243,7 @@ node_modules/
 !/app/data/campus-relief.json
 !/app/data/terrain-ground-faces.json
 !/app/tools/bake-campus-relief.cjs
+!/app/tools/bake-walk-access.cjs
 !/app/tools/tree-root-support.cjs
 !/app/tools/ground-footings.cjs
 !/app/tools/footprint-contact.cjs
