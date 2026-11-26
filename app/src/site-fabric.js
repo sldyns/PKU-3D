@@ -1272,6 +1272,10 @@ function fitWestGateStones(source,geometry,spatial){
  }
  return {geometry,data,count,spatial:bounds};
 }
+function fitSharedBoxes(source,geometry,spatial){
+ const gate=Y.WestGateDrums?fitWestGateStones(source,geometry,spatial):null;
+ return Y.BoyaWindows?Y.BoyaWindows.fit(source,geometry,spatial,gate):gate;
+}
 function emitWestGateStones(engine,source){
  const drum=Y.WestGateDrums;
  if(!drum||!source)return;
@@ -1291,7 +1295,7 @@ function emitWestGateStones(engine,source){
 }
 function fitCourtyard(key,source,geometry){
  if(Y.WenshiEave?.keys.has(key))return Y.WenshiEave.fit(key,source,geometry);
- if(key==='v30-box'&&Y.WestGateDrums)return fitWestGateStones(source,geometry);
+ if(key==='v30-box')return fitSharedBoxes(source,geometry);
  if(key==='gate40-cap'){
   if(source.length!==6*28||!Array.from({length:6},(_,i)=>source[i*28+21]===764).every(Boolean))
    throw Error('Review the east gate pier caps');
@@ -1900,7 +1904,9 @@ function emitWusiFrontage(engine,trees){
 }
 function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
  if(!data)return;
- emitWestGateStones(engine,westGateBoxes||engine.buckets?.get('v30-box')?.instances);
+ const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
+ emitWestGateStones(engine,boxes);
+ Y.BoyaWindows?.emit(engine,boxes);
  emitEastGateTablet(engine);
  emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
  emitShaoyuanApron(engine);
@@ -1990,7 +1996,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
+Y.SiteFabric={libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

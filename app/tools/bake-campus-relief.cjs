@@ -16,7 +16,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,meshBounds.toString(),grid,flat,read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,meshBounds.toString(),grid,flat,read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -420,8 +420,13 @@ function collectWalkways(key,geometry,rows){
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
 // Adjacent eave columns can use the same authored mesh as the main roof.
 const tileColumns=new Map(),sharedColumns=Y.RoofCourses.sharedColumnKeys(new Map(manifest.buckets.map(b=>[b.key,b])));
+const sampleSculptedGround=require('./sculpted-ground-contact.cjs'),sculpted=[];
 const rootSupport=require('./tree-root-support.cjs')(),rootBuckets=[],willowNormals={};
 const footings=require('./ground-footings.cjs')(rootSupport.probe,Y.ShaoyuanPortico.tread),footingBuckets=[];
+const outlineIndex=manifest.buckets.findIndex(b=>b.key==='unverified37-footprint');
+const outlineBucket=manifest.buckets[outlineIndex],outlineRow=view(outlineBucket.data);
+const outline=require('./footprint-contact.cjs').create(sourceMesh(outlineBucket.mesh),outlineRow);
+let outlineDelta;
 for(const b of manifest.buckets){
  footings.register(b.key,view(b.data),()=>sourceMesh(b.mesh));
  if(B.keyForm(b.key)?.part!=='wood')continue;
@@ -483,6 +488,9 @@ for(let i=0;i<manifest.buckets.length;i++){
  const ramp=b.key==='shaoyuan125-entry164-north-ramp'&&Y.ShaoyuanPortico.fitRamp(b.key,sourceMesh(b.mesh),d);
  if(ramp){geom=ramp;delta.mesh=addMesh(geom);}
  B.appearance(b.key,d);T.place(b.key,d,sp,geom,surface,manifest.campus.fenceRuns);if(infield||ramp||tree?.part==='wood')sp.set(Y.Visibility.prepare(d,geom));
+ if(surface)outline.sample(geom.v,d,sp);
+ if(i===outlineIndex)outlineDelta=delta;
+ if(T.metricGround(b.key,d))sculpted.push(sampleSculptedGround(geom.v,d));
  if(rootSupport.isSoil(b.key))rootSupport.sample(d,surface||infield||T.metricGround(b.key,d)?geom:sourceMesh(b.mesh));
  if(b.key==='box')for(let j=0;j<d.length;j+=28){
   if(isCourtSlab(d,j))rootSupport.sample(d.subarray(j,j+28),sourceMesh(b.mesh));
@@ -495,6 +503,10 @@ for(let i=0;i<manifest.buckets.length;i++){
  if(dh!==b.dataHash||sh!==b.spatialHash){touched.add(b.data.chunk);touched.add(b.spatial.chunk);delta.dataHash=dh;delta.spatialHash=sh;rowsMoved+=b.count;}
  if(Object.keys(delta).length>1)updates.push([i,delta]);
 }
+const outlineMesh=outline.finish(outlineRow),outlineSpatial=view(outlineBucket.spatial);
+if(Object.keys(outlineDelta).length===1)updates.push([outlineIndex,outlineDelta]);
+outlineDelta.mesh=addMesh(outlineMesh);outlineSpatial.set(Y.Visibility.prepare(outlineRow,outlineMesh));
+outlineDelta.spatialHash=hash(bytes(outlineSpatial));touched.add(outlineBucket.spatial.chunk);
 const fits=footings.corrections(),footingIndex=JSON.stringify(fits);
 fs.writeFileSync(file('relief-footings.json'),footingIndex);
 for(const {i,b,delta,geom} of footingBuckets){
@@ -592,7 +604,7 @@ const regions=[...wallRegions.values()].map(region=>{
  return {owner:region.owner,bounds,mesh:packWalkways(region)};
 });
 const obstacles={version:2,regions,indexCount:regions.reduce((n,r)=>n+r.mesh.indexCount,0)};
-const walkIndex=JSON.stringify({...tileWalkways(walkways),obstacles});
+const walkIndex=JSON.stringify({...tileWalkways(walkways),obstacles,sculpted});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
 const patch={parent:manifest.sourceHash,hash:inputHash,halfUV,projectedUV,waterBounds,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};

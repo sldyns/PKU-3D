@@ -2,6 +2,7 @@
 (function(Y){'use strict';
 const fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
 let coordinates,indices,nodes=[],faces=[],limits,epoch=0,groundFaces={},floorTiles=null,walkTileSize=0,singleFloor=null,knownCourts=new Set(),legacyWalls=null;
+let sculptedGround=[];
 let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null,islandFloor=null,islandGrade=null;
 function configure(spec,flat={},floor=Y.CanopySurvey?.survey?.islandFloor){
  sampleX=sampleZ=NaN;sampleFaces=fullCell=null;
@@ -188,6 +189,7 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 function registerDecks(surfaceMesh){
+ sculptedGround=(surfaceMesh?.sculpted||[]).map(source=>({...source,data:null}));
  fineWallBins.clear();wallBins.clear();wallRegions.clear();
  floorTiles=null;singleFloor=null;knownCourts=new Set();
  if(surfaceMesh?.version===2){
@@ -319,6 +321,63 @@ function floorInRange(mesh,x,z,start,end,ceiling){
 function walkFloor(x,z,crossingOnly=false,ceiling=Infinity){
  const mesh=floorRegion(x,z);
  return mesh?floorInRange(mesh,x,z,0,crossingOnly?mesh.crossingEnd:mesh.pavingEnd,ceiling):null;
+}
+function unpackGround([count,encoded],Type){
+ const bytes=atob(encoded),out=new Type(count);let off=0,previous=0;
+ function word(){
+  let result=0;
+  for(let shift=0;shift<=28&&off<bytes.length;shift+=7){
+   const b=bytes.charCodeAt(off++);result|=(b&127)<<shift;if(b<128)return result>>>0;
+  }
+  throw Error('Invalid sculpted ground word');
+ }
+ for(let i=0;i<count;){
+  const n=word();
+  if(n){previous+=(n>>>1)^-(n&1);out[i++]=previous;}
+  else{
+   const run=word();if(!run||i+run>count)throw Error('Invalid sculpted ground run');
+   out.fill(previous,i,i+run);i+=run;
+  }
+ }
+ if(off!==bytes.length)throw Error('Unexpected sculpted ground data');
+ return out;
+}
+function sculptedFloor(x,z){
+ for(const grid of sculptedGround){
+  const gx=(x-grid.ox)/grid.step,gz=(z-grid.oz)/grid.step;
+  if(gx<0||gz<0||gx>=grid.cols||gz>=grid.rows)continue;
+  if(!grid.data){
+   const edges=unpackGround(grid.boundary,Int32Array),boundary=new Map();
+   for(let i=0;i<edges.length;){
+    const cell=edges[i++],n=edges[i++],rings=[];
+    for(let j=0;j<n;j++){const len=edges[i++];rings.push(edges.subarray(i,i+len));i+=len;}
+    boundary.set(cell,rings);
+   }
+   const fine=unpackGround(grid.fine,Int32Array),refined=new Map();
+   for(let i=0;i<fine.length;i+=26)refined.set(fine[i],fine.subarray(i+1,i+26));
+   grid.data={heights:unpackGround(grid.heights,Int16Array),mask:atob(grid.mask),boundary,refined};
+  }
+  const ix=Math.floor(gx),iz=Math.floor(gz),cell=iz*grid.cols+ix;
+  let u=gx-ix,v=gz-iz,width=grid.cols+1,offset=iz*width+ix,heights=grid.data.heights;
+  const {mask,boundary,refined}=grid.data;
+  if(!(mask.charCodeAt(cell>>>3)&(1<<(cell&7)))){
+   const rings=boundary.get(cell);
+   if(!rings||!rings.some(ring=>{
+    for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
+     if((ring[i+1]-ring[j+1])*(4096*u-ring[j])-(ring[i]-ring[j])*(4096*v-ring[j+1])<0)return false;
+    }
+    return true;
+   }))continue;
+  }
+  const fine=refined.get(cell);
+  if(fine){
+   u*=4;v*=4;const i=Math.floor(u),j=Math.floor(v);
+   heights=fine;width=5;offset=j*width+i;u-=i;v-=j;
+  }
+  const a=heights[offset],b=heights[offset+1],c=heights[offset+width],d=heights[offset+width+1];
+  return (a+(u>=v?u*(b-a)+v*(d-b):v*(c-a)+u*(d-c)))/1000;
+ }
+ return null;
 }
 function hasCourt(id){return knownCourts.has(id);}
 function courtFloor(id,x,z,ceiling=Infinity){
@@ -858,7 +917,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,sculptedFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

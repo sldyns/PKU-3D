@@ -2,13 +2,13 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {APP,load}=require('./campus338-model-helper.cjs');
 const {Y}=load(),source=fs.readFileSync(path.join(APP,'src/app-v29.js'),'utf8');
 // Run the maintained navigation and walker factory, without starting the UI.
-const nav=vm.createContext({YY:{}});
+const nav=vm.createContext({YY:{Footprints:Y.Footprints}});
 vm.runInContext(fs.readFileSync(path.join(APP,'src/network.js'),'utf8'),nav);
 vm.runInContext(source.split('/* Campus viewer */')[0],nav);
 const factoryStart=source.indexOf('function makeWalker(){'),factoryEnd=source.indexOf('function enterFirstPerson(');
 assert(factoryStart>0&&factoryEnd>factoryStart,'maintained makeWalker boundary exists');
-function setup(roads,features=Y.CAMPUS.features,runtime=Y){
- const graph=nav.YY.Network.build(roads),ctx=vm.createContext({Y:{...runtime,FirstPerson:nav.YY.FirstPerson},D:{features},F:Y.Footprints,campus:{network:graph},stoneCrossings:new Map()});
+function setup(roads,features=Y.CAMPUS.features,runtime=Y,fenceRuns=[]){
+ const graph=nav.YY.Network.build(roads),ctx=vm.createContext({Y:{...runtime,FirstPerson:nav.YY.FirstPerson},D:{features},F:Y.Footprints,campus:{network:graph,fenceRuns},stoneCrossings:new Map()});
  vm.runInContext(source.slice(factoryStart,factoryEnd),ctx);
  return {walk:ctx.makeWalker(),graph,approach:ctx.landmarkApproach};
 }
@@ -152,4 +152,36 @@ test('the Jingyuan memorial has a four-metre main stone, the original rear peak 
   }
   assert.ok(Math.hypot(walk.position[0]-x,walk.position[1]-z)<.001);
  }
+});
+
+test('a generic building visit faces the selected footprint from an open road or an open courtyard',()=>{
+ for(const [id,roads] of [
+  [48,[{points:[[4,73.5],[55,73.5]],w:3}]],
+  [376,[]]
+ ]){
+  const feature=Y.CAMPUS.features.find(f=>f.properties.pickId===id);
+  const {walk}=setup(roads),view=walk.placeApproach(feature,0);
+  assert.ok(view&&walk.clear(view.p,1.2)&&walk.canStand(view.p));
+  if(roads.length)assert.ok(Math.abs(view.p[1]-73.5)<1e-8);
+  assert.ok(walk.enterNearby(view.p,view.yaw));
+  const [x,z]=feature.properties.centre,dx=x-view.p[0],dz=z-view.p[1];
+  assert.ok((Math.sin(view.yaw)*dx-Math.cos(view.yaw)*dz)/Math.hypot(dx,dz)>.8);
+  for(let i=0;i<20;i++)walk.move(1,0,.05);
+  assert.ok(Math.hypot(walk.position[0]-view.p[0],walk.position[1]-view.p[1])>2);
+ }
+});
+
+test('opaque perimeter sections block the visitor and sight lines, while a gap stays open',()=>{
+ const fenceRuns=[{style:'rubble',a:[-10,0],c:[-2,0]},{style:'rubble',a:[2,0],c:[10,0]}];
+ const {walk}=setup([],[],Y,fenceRuns);
+ assert.ok(walk.crosses([-5,-3],[-5,3]));
+ assert.ok(!walk.crosses([0,-3],[0,3]));
+ assert.ok(!walk.clear([-5,.3],.28));
+ assert.ok(walk.clear([0,0],1.2));
+ assert.ok(walk.enterNearby([-5,3],0));
+ for(let i=0;i<60;i++)walk.move(1,0,.05);
+ assert.ok(walk.position[1]>.45&&walk.position[1]<.65);
+ assert.ok(walk.enterNearby([0,3],0));
+ for(let i=0;i<60;i++)walk.move(1,0,.05);
+ assert.ok(walk.position[1]<-3);
 });

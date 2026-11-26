@@ -245,6 +245,8 @@ node_modules/
 !/app/tools/bake-campus-relief.cjs
 !/app/tools/tree-root-support.cjs
 !/app/tools/ground-footings.cjs
+!/app/tools/footprint-contact.cjs
+!/app/tools/sculpted-ground-contact.cjs
 !/app/tools/derive-campus-relief.py
 !/app/tools/derive-ground-faces.py
 !/app/tools/derive-reflection-ground.py
@@ -253,6 +255,8 @@ node_modules/
 !/app/tests/ground-reflection-build.test.py
 !/app/tests/linhu-court.test.cjs
 !/app/tests/campus-relief.test.cjs
+!/app/tests/sculpted-ground-walk.test.cjs
+!/app/tests/footprint-contact.test.cjs
 !/app/tests/roof-courses.test.cjs
 !/app/tests/stone-boat.test.cjs
 !/app/tests/west-lake-fish.test.cjs
@@ -282,6 +286,7 @@ node_modules/
 !/app/tools/bake-langrun-inscription.py
 !/app/tests/langrun-garden.test.cjs
 !/app/tests/wenshi-eave.test.cjs
+!/app/tests/boya-windows.test.cjs
 !/app/tests/langrun-crossings.test.cjs
 !/app/data/new-sun-west-profile.json
 !/app/tests/central-landmarks.test.cjs
