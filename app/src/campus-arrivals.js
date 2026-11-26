@@ -1,0 +1,80 @@
+/* Public road arrivals on the campus side of the perimeter. The Jingyuan
+   spur lengths stop outside the gates on their existing OSM centre lines. */
+(function(Y){'use strict';
+const sites=new Map([
+ // Two court-facing porches share the courtyard junction. At No.19 both
+ // halves of the through footway have the same OSM way ID.
+ [9,{anchor:[81.9713,598.8548],road:1153752222,spur:1153752223,along:19,kind:'porch',spurEnd:[82.748,623.7365],pitch:.34}],
+ [10,{anchor:[81.9713,598.8548],road:1153752222,spur:1153752222,along:19,kind:'porch',spurEnd:[81.202,574.209],pitch:.34}],
+ // The east door of Courtyard 1 already touches the lawn road. In Courtyard
+ // 4 only the inner hall is registered; keep its arrival on the outer road.
+ [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.8645,128.489],pitch:.25}],
+ [166,{anchor:[-199.512,179.687],road:272360501,spur:1192032412,along:1.35,kind:'gate',camera:[-198.05,180.76],look:[-202.9625,180.7607],pitch:.17}],
+ [167,{anchor:[-197.958,233.916],road:272360501,spur:1192032413,along:.85,kind:'gate',camera:[-196.38,232.48],look:[-200.442,232.422],pitch:.23}],
+ [168,{anchor:[-129.669,231.94],road:272360502,spur:1192032414,along:0,kind:'junction',camera:[-131.12,231.94],look:[-124.94,231.88],pitch:.13}],
+ [169,{anchor:[-130.958,178.899],road:272360502,spur:1192032415,along:3.4,kind:'gate',look:[-125.837,178.899],pitch:.23}],
+ [170,{anchor:[-132.265,124.892],road:272360502,spur:1192032416,along:3.6,kind:'gate',camera:[-132.428,126.502],look:[-126.7305,126.4015],pitch:.16}],
+ // These five centres snap to the municipal greenway outside the north wall.
+ // Surveyed doors are unavailable, so finish at actual inside road nodes.
+ [270,{anchor:[153.283,-663.198],road:1165052003,kind:'road',look:[135,-677],pitch:.15}],
+ [283,{anchor:[71.645,-640.525],road:1101010418,kind:'road',look:[64,-653],pitch:.14}],
+ [393,{anchor:[-166.537,-488.807],road:1101010417,kind:'road',look:[-185.089,-503.535],pitch:.035}],
+ [394,{anchor:[-113.92,-596.055],road:1075644743,kind:'road',look:[-103,-609],pitch:.10}],
+ [404,{anchor:[-195.199,-457.018],road:1101010417,kind:'road',look:[-209,-471],pitch:.12}]
+]);
+const cached=new WeakMap();
+function station(graph,id){
+ const site=sites.get(id);if(!site||!graph)return null;
+ let group=cached.get(graph);if(!group){group=new Map();cached.set(graph,group);}
+ if(group.has(id))return group.get(id);
+ const n=Y.Network.nearest(graph,site.anchor);
+ if(!n||Math.hypot(n.p[0]-site.anchor[0],n.p[1]-site.anchor[1])>.2)return null;
+ const linkFor=(source,tip)=>n.links.find(link=>{
+  if(graph.edges[link.edge].source!=='way/'+source)return false;
+  const p=graph.nodes[link.to].p;
+  return !tip||Math.hypot(p[0]-tip[0],p[1]-tip[1])<.2;
+ });
+ const road=linkFor(site.road),spur=site.spur&&linkFor(site.spur,site.spurEnd);
+ if(!road||(site.spur&&!spur))return null;
+ const edge=graph.edges[road.edge],name=edge.name&&edge.name!=='校园道路'?edge.name:'校内步道';
+ let end=n.p;
+ if(site.along){
+  const toward=graph.nodes[spur.to].p,dx=toward[0]-n.p[0],dz=toward[1]-n.p[1],length=Math.hypot(dx,dz);
+  if(length<=site.along)return null;
+  end=[n.p[0]+dx*site.along/length,n.p[1]+dz*site.along/length];
+ }
+ const overlay=site.along&&graph.edges.length<=9000+id?9000+id:null;
+ const result={site,node:n,end,name,overlay};group.set(id,result);return result;
+}
+function plan(campus,start,id){
+ const a=station(campus?.network,id);if(!a)return null;
+ const route=Y.WalkNetwork.plan(campus,start,a.node.p);
+ if(!route||!route.length||route.mapOnly)return route;
+ // A changed access mask can make the ordinary planner select a different
+ // endpoint. Never append a partial footway from that substituted location.
+ if(route.nodeIds[route.nodeIds.length-1]!==a.node.id)return route;
+ if(a.site.along){
+  // nodeIds still describe complete graph edges. points additionally carries
+  // the short paved approach for map drawing, sampling, and both walk modes.
+  route.points.push(a.end.slice());route.length+=a.site.along;
+  if(a.overlay!=null)route.arrivalOverlay=a.overlay;
+ }
+ route.arrivalKind=a.site.kind;route.arrivalRoad=a.name;
+ return route;
+}
+function approach(campus,id){
+ const a=station(campus?.network,id);if(!a)return null;
+ const p=(a.site.camera||(a.site.kind==='porch'?a.end:a.node.p)).slice(),q=a.site.look||a.site.spurEnd;
+ return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:a.site.pitch};
+}
+function emit(engine,graph){
+ if(!graph)return;
+ for(const [id,site] of sites){
+  if(!site.along)continue;
+  const a=station(graph,id);if(a?.overlay==null)continue;
+  const ribbon=Y.Landscape42.warp(Y.Geo.ribbon([a.node.p,a.end],1.8,.32));
+  engine.add('route-'+a.overlay,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+a.overlay,0,0]);
+ }
+}
+Y.CampusArrivals={has:id=>sites.has(id),kind:id=>sites.get(id)?.kind,plan,approach,emit};
+})(YY);

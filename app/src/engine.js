@@ -1888,6 +1888,8 @@ function halfUVBits(word){
  const magnitude=word&0x7fffffff;
  return ((word>>>16)&0x8000)|(magnitude?(magnitude>>>13)-0x1c000:0);
 }
+const littleEndianUV=new Uint8Array(new Uint16Array([1]).buffer)[0]===1;
+function cornerUVPair(u,v){return (u===0||u===0x3f800000)&&(v===0||v===0x3f800000);}
 function vertexStride(resource,length){
  if(length%8)return 32;
  if(Y.VertexUV&&(resource.projectedUV===1||resource.projectedUV===2))return 24;
@@ -1898,12 +1900,30 @@ class Engine{
  static packVertexUV(vertices,storage=null,byteOffset=0){
   if((!storage&&vertices.byteLength<=524288)||vertices.BYTES_PER_ELEMENT!==4||vertices.length%8)return null;
   const words=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length);
-  // For an uncertified large buffer, qualify before allocating a destination.
-  // Small certified slices can write directly into the bounded upload scratch.
-  if(!storage)for(let i=6;i<words.length;i+=8)if(!exactHalfUV(words[i])||!exactHalfUV(words[i+1]))return null;
+  // Qualify large buffers before allocating. Every positive zero or one
+  // is already exact; the remaining words still need the general check.
+  let allCorners=false;
+  if(!storage){
+   let k=6;
+   for(;k<words.length;k+=8)if(!cornerUVPair(words[k],words[k+1]))break;
+   allCorners=k>=words.length;
+   for(;k<words.length;k+=8)if(!exactHalfUV(words[k])||!exactHalfUV(words[k+1]))return null;
+  }
   const length=words.length/8*7,packed=storage?new Uint32Array(storage,byteOffset,length):new Uint32Array(length);
+  let i=0,j=0;
+  // Shared buffers can alias through another wrapper after structured cloning.
+  if(littleEndianUV&&words.buffer instanceof ArrayBuffer&&storage!==words.buffer)for(;i<words.length;i+=8,j+=7){
+   const u=words[i+6],v=words[i+7];
+   if(!allCorners&&!cornerUVPair(u,v))break;
+   packed[j]=words[i];packed[j+1]=words[i+1];packed[j+2]=words[i+2];
+   packed[j+3]=words[i+3];packed[j+4]=words[i+4];packed[j+5]=words[i+5];
+   // For these two binary32 words the masks yield binary16 zero or 0x3c00.
+   packed[j+6]=((u>>>16)&0x3c00)|(v&0x3c000000);
+  }
+  if(i===words.length)return packed;
+  // Native halfword writes also preserve the original order for aliased storage.
   const half=new Uint16Array(packed.buffer,packed.byteOffset,length*2);
-  for(let i=0,j=0;i<words.length;i+=8,j+=7){
+  for(;i<words.length;i+=8,j+=7){
    if(storage&&(!exactHalfUV(words[i+6])||!exactHalfUV(words[i+7])))return null;
    // Copy the fixed position and normal lanes as raw words, in source order.
    packed[j]=words[i];packed[j+1]=words[i+1];packed[j+2]=words[i+2];
@@ -2708,6 +2728,21 @@ fenceInstancePool239(pass,cached=null){
 
  async loadAppearance(){
   const g=this.gl;
+  // Decode the original texture bytes off the main thread and upload an
+  // unpremultiplied bitmap. These data textures use the stored channels as-is.
+  async function decodeImage(source){
+   if(globalThis.location?.protocol!=='file:'&&typeof createImageBitmap==='function'&&typeof fetch==='function'){
+    try{
+     const response=await fetch(source);
+     if(response.ok)return await createImageBitmap(await response.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+    }catch{/* Some browsers can display an image but cannot decode its bitmap. */}
+   }
+   const img=new Image();
+   img.decoding='async';
+   if(typeof img.decode==='function'){img.src=source;await img.decode();}
+   else await new Promise((done,fail)=>{img.onload=done;img.onerror=fail;img.src=source;});
+   return img;
+  }
   const load=async(key,filename,repeatT,neutral=[128,128,128,255])=>{
    const tex=g.createTexture();
    if(!tex)throw Error('Surface texture allocation failed');
@@ -2718,18 +2753,11 @@ fenceInstancePool239(pass,cached=null){
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,key==='campusShelter'||key==='centennialCarving'||key==='springStone'?g.CLAMP_TO_EDGE:g.REPEAT);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,repeatT?g.REPEAT:g.CLAMP_TO_EDGE);
-   const url='assets/appearance/'+filename;
+   const url='assets/appearance/'+filename;let img;
    try{
     const source=Y.SceneCache46?await Y.SceneCache46.textureSource(key,url):url;
     if(!source)throw Error('Missing texture');
-    const img=new Image();
-    img.decoding='async';
-    if(typeof img.decode==='function'){
-     img.src=source;
-     await img.decode();
-    }else{
-     await new Promise((done,fail)=>{img.onload=done;img.onerror=fail;img.src=source;});
-    }
+    img=await decodeImage(source);
     if(this.disposed)return;
     const conversion=g.getParameter(g.UNPACK_COLORSPACE_CONVERSION_WEBGL),flip=g.getParameter(g.UNPACK_FLIP_Y_WEBGL),premultiply=g.getParameter(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
     try{
@@ -2753,6 +2781,7 @@ fenceInstancePool239(pass,cached=null){
     if(key==='cloudField')this.hasCloudField=true;
     this.appearanceStatus[key]='ready';
    }catch(error){if(!this.disposed)this.appearanceStatus[key]='fallback';}
+   finally{img?.close?.();}
   };
   this.appearanceStatus={};
   const results=await Promise.allSettled([load('cloudField','cloud-field.webp',false),load('surfaceRelief','surface-relief.webp',true),
@@ -3227,9 +3256,23 @@ fenceInstancePool239(pass,cached=null){
     (cached.landDepthItem??=cached.drawItems.find(({b,record,ranges,pageRange208,combinedBuckets})=>
      b.qualityKey==='campus-land-pond-ground-cut-2'&&b.primaryOpaque&&b.groundMaterial&&!b.animated&&
      record.count===1&&ranges?.length&&!pageRange208&&!combinedBuckets)||false);
-  let depthMasked=false;
-  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=landDepth?-1:0,active=ceramic?this.ceramic:p;try{for(let at=index;at<cached.drawItems.length;at++){
-   const item=at<0?landDepth:cached.drawItems[at];
+  // Roofs and paving cover the most earlier colour samples in a steep overview.
+  // At walking height, keep the original land-only pre-fill.
+  const overviewDepth=landDepth&&this.state.primarySurfaceDepth!==false&&eye[1]>65&&vp[7]<-Math.SQRT1_2;
+  const depthItems=overviewDepth&&(cached.surfaceDepthItems??=cached.drawItems.filter((item,index)=>{
+   if(index>=cached.drawClearStart||item===landDepth||item.pageRange208||item.combinedBuckets)return false;
+   const {b,record}=item;
+   if(b.animated||!b.primaryOpaque||record.count!==1)return false;
+   const key=b.qualityKey||'';
+   const paved=/^(roads-pond-ground|footpaths-pond-ground|mapped-green-pond-ground)/.test(key);
+   const simpleRoof=b.vertexCount<=4200&&(key.startsWith('v30-flat-roof-')||key.startsWith('v30-roof-ends-'));
+   return paved||simpleRoof;
+  }));
+  const depthCount=landDepth?1+(depthItems?.length||0):0;
+  let depthMasked=false,depthTriangles=0,depthInstances=0;
+  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=-depthCount,active=ceramic?this.ceramic:p;try{for(let at=index;at<cached.drawItems.length;at++){
+   if(at===0&&depthMasked){g.colorMask(true,true,true,true);depthMasked=false;}
+   const item=at<0?(at===-depthCount?landDepth:depthItems[at+depthCount-1]):cached.drawItems[at];
    const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
    if(waterMask&&index<cached.drawClearStart&&!pageRange208&&!combinedBuckets&&b.vertexCount*record.count>=900){
     const bounds=ReflectionCoverage.staticBounds(b);
@@ -3310,7 +3353,10 @@ fenceInstancePool239(pass,cached=null){
     }
    }
    if(winter45&&b.uniformMaterial===45&&canSkip45(this,p,pass,b,record,ranges,pageRange208,blending)){skipped45Instances+=record.count;skipped45Triangles+=b.vertexCount/3*record.count;continue;}
-   if(at<0){g.colorMask(false,false,false,false);depthMasked=true;}
+   if(at<0){
+    if(!depthMasked){g.colorMask(false,false,false,false);depthMasked=true;}
+    depthInstances+=record.count;depthTriangles+=(ranges?ranges.reduce((n,r)=>n+r[1],0):b.vertexCount)*record.count/3;
+   }
    g.bindVertexArray(record.vao);
    if(instanceRuns){
     const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
@@ -3333,14 +3379,13 @@ fenceInstancePool239(pass,cached=null){
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
-   if(depthMasked){g.colorMask(true,true,true,true);depthMasked=false;}
    if(groundProof&&!groundWitness&&!instanceRuns&&!blending&&b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'){
     groundWitness=groundProof.witness(item,this.instanceStreams.get(pass),ranges,eye,vp,this.waterLevel,this.reflectTarget);
    }
   }if(cached.drawClearStart===cached.drawItems.length&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
   }finally{if(depthMasked)g.colorMask(true,true,true,true);if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}
   if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,groundDraws,groundTriangles,occupied:waterMask?waterMask.occupied:null,total:ReflectionCoverage.columns*ReflectionCoverage.rows};
-  if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;Object.assign(this.stats,{drawnInstances:cached.submitted+(landDepth?1:0)-skipped45Instances+(people?.instances||0),drawnTriangles:cached.triangles+(landDepth?landDepth.ranges.reduce((n,r)=>n+r[1]/3,0):0)-skipped45Triangles+(people?.triangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0),people});}
+  if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;Object.assign(this.stats,{drawnInstances:cached.submitted+depthInstances-skipped45Instances+(people?.instances||0),drawnTriangles:cached.triangles+depthTriangles-skipped45Triangles+(people?.triangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0),people});}
  }
 
  // Draw far-depth sky after opaque geometry so covered samples reject it,

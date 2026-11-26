@@ -101,3 +101,38 @@ test('sampler calls outside a draw remain unconditional after a rendered pass',(
  const f=fixture();f.draw();f.gl.calls=[];f.e.sampler(f.e.main,'uAtlas',2,f.e.atlas);f.e.sampler(f.e.main,'uAtlas',2,f.e.atlas);
  assert.equal(binds(f.gl).length,2);assert.equal(f.gl.active,f.gl.TEXTURE0+2);
 });
+
+test('appearance bitmaps keep their source channels and release decoded memory on upload or disposal',async()=>{
+ const engineSource=fs.readFileSync(engineFile,'utf8');
+ async function load(mode){
+  const closed=[],images=[],uploads=[],sources=[];
+  let e;
+  const scope=vm.createContext({YY:{},location:{protocol:mode==='offline'?'file:':'http:'},
+   fetch:async source=>{sources.push(source);return {ok:true,blob:async()=>source};},
+   createImageBitmap:async(source,options)=>{
+    assert.equal(options.premultiplyAlpha,'none');assert.equal(options.colorSpaceConversion,'none');
+    if(mode==='unsupported')throw Error('Unavailable for this decoder');
+    if(mode==='dispose')e.disposed=true;
+    return {source,close(){closed.push(source);}};
+   },
+   Image:class{async decode(){images.push(this.src);}}
+  });
+  vm.runInContext(engineSource,scope);
+  const gl={createTexture:()=>({}),bindTexture(){},getParameter(){},pixelStorei(){},texParameteri(){},generateMipmap(){},
+   texImage2D(...args){if(args.length===6)uploads.push(args[5]);}};
+  e={gl,applyTextureAnisotropy(){}};
+  await scope.YY.Engine.prototype.loadAppearance.call(e);
+  return {closed,uploads,images,sources,states:Object.values(e.appearanceStatus)};
+ }
+ const online=await load('online');
+ assert.equal(online.closed.length,11);assert.equal(online.images.length,0);
+ assert.deepEqual(online.closed.slice().sort(),online.uploads.map(v=>v.source).sort());
+ assert.ok(online.states.every(s=>s==='ready'));
+ const cancelled=await load('dispose');assert.equal(cancelled.closed.length,11);assert.equal(cancelled.uploads.length,0);
+ for(const mode of ['offline','unsupported']){
+  const fallback=await load(mode);assert.equal(fallback.closed.length,0);
+  assert.equal(fallback.images.length,11);assert.equal(fallback.uploads.length,11);
+  if(mode==='offline')assert.equal(fallback.sources.length,0);
+  assert.ok(fallback.states.every(s=>s==='ready'));
+ }
+});

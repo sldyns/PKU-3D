@@ -79,6 +79,7 @@ node_modules/
 # Portable maintained regression suite; historical model experiments stay local.
 /app/tests/*
 !/app/tests/campus-land-depth.test.cjs
+!/app/tests/campus-surface-depth.test.cjs
 !/app/tests/suite.json
 !/app/tests/player-third-person.test.cjs
 !/app/tests/wusi-matches340.test.cjs
@@ -113,6 +114,7 @@ node_modules/
 !/app/tests/render-startup46.test.cjs
 !/app/tests/resolve-discard.test.cjs
 !/app/tests/route-zero-length46.test.cjs
+!/app/tests/campus-arrivals.test.cjs
 !/app/tests/scene-format194.test.cjs
 !/app/tests/scene-simd237.test.cjs
 !/app/tests/scene-unshuffle46.test.cjs
@@ -176,6 +178,7 @@ node_modules/
 !/app/tests/resource-hotel338.test.cjs
 !/app/tests/qiu-roof338.test.cjs
 !/app/tests/qiu-north-facade.test.cjs
+!/app/tests/jingyuan-three-entry.test.cjs
 !/app/tests/union338.test.cjs
 !/app/tests/dorm45-basement-region338.test.cjs
 !/app/tests/eastfield338.test.cjs
@@ -259,6 +262,7 @@ node_modules/
 !/app/tests/linhu-court.test.cjs
 !/app/tests/campus-relief.test.cjs
 !/app/tests/sculpted-ground-walk.test.cjs
+!/app/tests/jingchun-road-shoulder.test.cjs
 !/app/tests/footprint-contact.test.cjs
 !/app/tests/roof-courses.test.cjs
 !/app/tests/stone-boat.test.cjs

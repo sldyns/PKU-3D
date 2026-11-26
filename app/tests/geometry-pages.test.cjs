@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const context=vm.createContext({YY:{},Float32Array,Uint32Array,Uint16Array,Uint8Array,performance});
+const context=vm.createContext({YY:{},ArrayBuffer,Float32Array,Uint32Array,Uint16Array,Uint8Array,performance});
 for(const name of ['vertex-uv','engine'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/'+name+'.js'),'utf8'),context);
 function fixture(meshes){
  const e=Object.create(context.YY.Engine.prototype),bound=new Map(),stored=new Map(),retired=[],vaos=[],ready=[];
@@ -221,4 +221,35 @@ test('verified page publications forward the chunk identity and a direct replace
  assert.equal(e.publishGeometryPage(records,0,vertices.buffer,false,digest),2);assert.deepEqual(ready,meshes);
  const shifted=vertices.slice(8);shifted[0]=19;e.preparedVertices(1,shifted);
  assert.deepEqual(digests,[digest,digest,undefined]);assert.equal(meshes[0].waterLocalBox[0],3);assert.equal(meshes[1].waterLocalBox[0],19);
+});
+test('corner UV runs preserve raw lanes and scratch boundaries across the first general pair',()=>{
+ const input=new Uint32Array(new ArrayBuffer(6*32+8),8,6*8);
+ const one=0x3f800000;
+ const pairs=[[one,0],[0,one],[one,one],[0,0],[0x80000000,0x3f000000],[one,0]];
+ const half=[[0x3c00,0],[0,0x3c00],[0x3c00,0x3c00],[0,0],[0x8000,0x3800],[0x3c00,0]];
+ for(let i=0;i<pairs.length;i++)input.set([0x7f800001,0xffc01111,0x80000000,i,0x7f800000,0xffffffff,...pairs[i]],i*8);
+ const scratch=new Uint8Array(12+6*28+8).fill(0xa5),original=input.slice();
+ const pack=context.YY.Engine.packVertexUV;
+ const output=pack(input,scratch.buffer,12);
+ assert.equal(output.byteOffset,12);
+ const uvs=new Uint16Array(scratch.buffer,12);
+ for(let i=0;i<pairs.length;i++){
+  assert.deepEqual(output.slice(i*7,i*7+6),input.slice(i*8,i*8+6));
+  assert.deepEqual(Array.from(uvs.slice(i*14+12,i*14+14)),half[i]);
+ }
+ assert.deepEqual(input,original);
+ assert.ok(scratch.slice(0,12).every(x=>x===0xa5)&&scratch.slice(-8).every(x=>x===0xa5));
+ input[4*8+7]=0x3f800001;scratch.fill(0xa5);
+ assert.equal(pack(input,scratch.buffer,12),null);
+ assert.ok(scratch.subarray(12+4*28).every(x=>x===0xa5));
+});
+
+test('cloned shared storage retains the native write order for overlapping views',()=>{
+ function pack(clone){
+  const buffer=new SharedArrayBuffer(288),words=new Uint32Array(buffer,8,48);
+  for(let i=0;i<words.length;i+=8)words.set([0x7f800001,0xff800005,0x80000000,1,0x7fffffff,0x12345678,0x3f800000,0],i);
+  assert.ok(context.YY.Engine.packVertexUV(words,clone?structuredClone(buffer):buffer,24));
+  return new Uint8Array(buffer);
+ }
+ assert.deepEqual(pack(true),pack(false));
 });

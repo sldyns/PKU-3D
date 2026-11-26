@@ -1,0 +1,68 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const src=path.resolve(__dirname,'../src'),context=vm.createContext({YY:{}});
+for(const file of ['network','walk-route-search','walk-network','campus-arrivals']){
+ vm.runInContext(fs.readFileSync(path.join(src,file+'.js'),'utf8'),context,{filename:file+'.js'});
+}
+const Y=context.YY,data=require('../data/campus.json');
+const roads=data.features.filter(f=>f.properties.kind==='road'&&f.geometry.type==='LineString');
+const network=Y.Network.build(roads.map(f=>({points:f.geometry.coordinates,w:f.properties.width,name:f.properties.label,kind:f.properties.tags.highway,source:f.properties.id})));
+const campus={network},f=id=>data.features.find(f=>f.properties.pickId===id).properties;
+const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+const lawn=[165,166,167,168,169,170],north=[270,283,393,394,404],start=f(760).centre;
+
+test('each courtyard ends on its own lawn-side approach outside the threshold',()=>{
+ const nodes=network.nodes.length,edges=network.edges.length;
+ for(const id of lawn){
+  const route=Y.CampusArrivals.plan(campus,start,id),n=network.nodes[route.nodeIds.at(-1)];
+  const spur=n.links.map(l=>network.edges[l.edge]).find(e=>e.source==='way/'+(1192032411+id-165));assert(spur);
+  const lawnSide=id<=167?'静园西路':'静园东路';assert.equal(route.arrivalRoad,lawnSide);
+  assert.equal(route.arrivalKind,id===168?'junction':'gate');
+  const end=route.points.at(-1),inner=network.nodes[spur.a===n.id?spur.b:spur.a].p;
+  assert(dist(end,n.p)<4&&dist(end,inner)>23);
+  assert(Math.abs(dist(n.p,end)+dist(end,inner)-dist(n.p,inner))<1e-8);
+  const calculated=route.points.slice(1).reduce((l,p,i)=>l+dist(route.points[i],p),0);assert(Math.abs(route.length-calculated)<1e-6);
+  assert(!Y.Network.routeEdges(network,route).includes(spur.id),'the indoor remainder must stay unhighlighted');
+  assert.equal(route.arrivalOverlay,dist(end,n.p)>.01?9000+id:undefined);
+  const zero=Y.CampusArrivals.plan(campus,n.p,id);assert.equal(zero.length,0);assert.equal(zero.arrivalOverlay,undefined);
+ }
+ assert.equal(network.nodes.length,nodes);assert.equal(network.edges.length,edges);
+});
+
+test('north-campus destinations use inside road nodes, leaving the outside greenway disconnected',()=>{
+ for(const id of north){
+  const route=Y.CampusArrivals.plan(campus,start,id),end=network.nodes[route.nodeIds.at(-1)];
+  assert.equal(route.arrivalKind,'road');assert.equal(route.arrivalOverlay,undefined);
+  assert(!end.links.some(l=>network.edges[l.edge].source==='way/1340498779'));
+  assert.deepEqual(Array.from(route.points.at(-1)),Array.from(end.p));
+  const pose=Y.CampusArrivals.approach(campus,id);assert(dist(pose.p,end.p)<.01);
+ }
+ for(const id of [22,26,399]){assert(!Y.CampusArrivals.has(id));assert.equal(Y.CampusArrivals.plan(campus,start,id),null);}
+ const outside=Y.Network.nearest(network,f(22).centre);assert.equal(Y.CampusArrivals.plan(campus,outside.p,283),null);
+});
+
+test('Heren courtyard paths follow the door-facing half of each existing OSM way',()=>{
+ const centre=[81.9713,598.8548];
+ for(const [id,door] of [[9,[82.748,623.7365]],[10,[81.202,574.209]]]){
+  const route=Y.CampusArrivals.plan(campus,start,id),pose=Y.CampusArrivals.approach(campus,id);
+  const end=route.points.at(-1),n=network.nodes[route.nodeIds.at(-1)];
+  assert.equal(Y.CampusArrivals.kind(id),'porch');assert.equal(route.arrivalKind,'porch');
+  assert.ok(dist(n.p,centre)<.01);assert.ok(Math.abs(dist(n.p,end)-19)<.001);
+  assert.ok(Math.abs(dist(n.p,end)+dist(end,door)-dist(n.p,door))<.001);
+  assert.ok(dist(end,door)>5.5&&dist(end,door)<6);
+  assert.deepEqual(Array.from(pose.p),Array.from(end));
+  assert.ok(Math.abs(pose.yaw-Math.atan2(door[0]-end[0],end[1]-door[1]))<.001);
+ }
+ assert.equal(Y.CampusArrivals.kind(26),undefined);
+});
+
+test('baked overlays follow the same short public segments as the route points',()=>{
+ const draws=[];Y.Geo={ribbon:(points,width,height)=>({points,width,height})};Y.Landscape42={warp:mesh=>mesh};Y.M={identity:()=>[]};
+ Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,params})},network);
+ assert.equal(draws.length,6);
+ for(const draw of draws){
+  const overlay=draw.params[1]-950000,id=overlay-9000,route=Y.CampusArrivals.plan(campus,start,id);
+  assert.equal(route.arrivalOverlay,overlay);assert.equal(draw.key,'route-'+overlay);
+  assert.equal(draw.params[0],17);assert.equal(draw.mesh.height,.32);assert.equal(draw.mesh.width,1.8);
+  const points=route.points.slice(-2);assert.deepEqual(Array.from(draw.mesh.points,p=>Array.from(p)),Array.from(points,p=>Array.from(p)));
+ }
+});

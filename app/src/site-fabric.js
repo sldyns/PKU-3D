@@ -1990,8 +1990,11 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network)
  Y.QiuNorthSteps?.emit(engine);
  Y.QiuWestRamp?.emit(engine);
  Y.QiuPlazaRoutes?.emit(engine,network);
+ Y.CampusArrivals?.emit(engine,network);
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
+ Y.JingyuanThreeEntry?.emit(engine);
+ Y.JingchunRoadShoulder?.emit(engine);
  Y.LuceCourt?.emit(engine);
  Y.LangrunGarden?.emit(engine);
  Y.LangrunCrossings?.emit(engine);
