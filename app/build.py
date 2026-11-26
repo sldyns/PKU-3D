@@ -238,7 +238,8 @@ for file in scripts:
                                ('MuseumInscriptionStrokes', 'museum-inscription-strokes.json'),
                                ('NewSunInscription', 'new-sun-inscription.json'),
                                ('NewSunEntranceSigns', 'new-sun-entrance-signs.json'),
-                               ('WeimingStoneFace', 'weiming-stone-face.json')]:
+                               ('WeimingStoneFace', 'weiming-stone-face.json'),
+                               ('LangrunNameStrokes', 'langrun-name-strokes.json')]:
             letters = 'YY.' + key + '=' + (R / 'data' / file_name).read_text().strip() + ';'
             name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'
             (destination / name).write_text(letters)

@@ -292,6 +292,41 @@ def fit_island_terrace(spec, features):
     fitted['islandGrade']={'bounds':[west,north,int(xs[-1]),int(zs[-1])],'baseCM':anchors[849]}
     return fitted,error
 
+def fit_langrun_entrance(spec, features):
+    """Fit the photographed island shoulder between the two roads beyond Langrun Bridge."""
+    west, north, spacing = 17, -538, 1
+    x, z = np.meshgrid(np.arange(west, 86), np.arange(north, -451))
+    sites = shapely_points(x, z)
+    channel = shape(features[3]['geometry'])
+    bridge = np.array(features[472]['geometry']['coordinates'])
+    if bridge.shape != (2, 2) or features[472]['properties']['tags'].get('bridge') != 'yes':
+        raise ValueError('Langrun entrance bridge registration changed')
+    axis = (bridge[1] - bridge[0]) / np.linalg.norm(bridge[1] - bridge[0])
+    side = np.array([-axis[1], axis[0]])
+    crest = bridge[1] + 13.4 * axis - 3.8 * side
+    dx, dz = x - crest[0], z - crest[1]
+    forward, across = dx*axis[0] + dz*axis[1], dx*side[0] + dz*side[1]
+    # The rocky face overlooks the bridge. The earthen back and its western
+    # shoulder extend inland, clear of the two mapped paths and nearby houses.
+    radius = np.hypot(forward / np.where(forward < 0, 11.5, 15.0),
+                      across / np.where(across < 0, 18.0, 12.5))
+    roads = unary_union([shape(features[i]['geometry']) for i in (34, 456, 472)])
+    edge = smooth((polygon_distance(roads, sites)-3.1)/4.6)
+    shoulder = 1.92 * (1-smooth((radius-.12)/.88)) * edge
+    # Low approaches carry the deck onto each bank. The water surface and its
+    # immediate bed stay at their independent level. No absolute survey mark
+    # was available on this wooded site.
+    abutment = np.minimum(*(np.hypot(x-p[0], z-p[1]) for p in bridge))
+    approach = .89 * (1-smooth((abutment-2.4)/16))
+    dry = smooth((polygon_distance(channel, sites)-1.5)/3.0)
+    houses = unary_union([shape(f['geometry']) for f in features.values()
+                          if f['properties']['kind'] == 'building' and
+                          shape(f['geometry']).intersects(box(west-10, north-10, 96, -441))])
+    field = np.rint(100*(shoulder+approach)*dry*smooth((polygon_distance(houses, sites)-2)/5))
+    cut = cut_survey_boundary(spec, field, west, north, spacing)
+    return displace_surface(cut, field, west, north, spacing, tolerance=3)
+
+
 def dry_ground_shift(spec, observations, X, Z, structures, lawn):
     """Calibrate the visible dry surfaces along two classified photon tracks."""
     vertices=np.asarray(spec['vertices']).reshape(-1,3)
@@ -552,6 +587,8 @@ def derive(campus, sources, output, receipt):
     anchors.update((i,h) for i,h in surveyed_anchors.items() if h!=base_anchors[i])
     spec['anchors']=[[i,h] for i,h in sorted(anchors.items())]
     spec,island_error=fit_island_terrace(spec,features)
+    spec,langrun_error=fit_langrun_entrance(spec,features)
+    metrics['langrunEntranceMaxFitErrorCM']=langrun_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

@@ -206,6 +206,8 @@ Opaque main-view shaders keep the full lighting equations and use material value
 
 The north perimeter has 149 instances of the same painted iron panel. The paint shader projects from position and normal. The prebuilt and procedural paths share vertices across unused UV seams for these panels, taking the shared mesh from 4,740 to 3,752 vertices with the same 2,308 triangles. The source corner attributes remain recoverable.
 
+The three static Huaixin Building ceramic roofs share vertices that differ only in unused corner UVs. The indexed draw retains the original triangle order, winding and normals. The baked recovery record reconstructs the authored corners.
+
 The trunk meshes use metric bark coordinates. The bake keeps shared position and normal records across unused UV seams and retains the original corner UVs for exact reconstruction. Root and collar vertices carry their ring identifiers. Static per-tree offsets come from intersections with the rendered soil. The main, picking, shadow and reflection passes use the same vertex deformation. The procedural builder restores the same Float32 rings and their source normal bits across quality settings.
 
 Only the mixed-material and mapped-wood vertex programs evaluate the fitted bark roots. Foliage, masonry, ground and ceramic programs fold the bark condition at compile time. The mapped depth and reflection paths use the same root positions as picking and shadows.

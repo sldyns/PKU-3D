@@ -58,6 +58,7 @@ function paint(key,rows){
  const namedRoof=/roof|tile|eave|ridge|gable|coping/i.test(key)&&!/light|glass|door|window|pane|joint|shadow|solar/i.test(key);
  let lastId=-1,palette,factor;
  for(let i=0;i<rows.length;i+=28){
+  if((key==='water3-bridge309-top-472'||key==='water3-bridge309-shell-472')&&rows[i+21]===472)rows.set(M.color('#bdb8aa'),i+16);
   if(yannanColour)rows.set(yannanColour,i+16);
   if(key==='site-walk-yannan-guide')rows[i+19]=15;
   if(wallFinish)rows[i+19]=wallFinish;
@@ -659,6 +660,7 @@ function emitIslandVerge(engine,vertex,total,half){
   return {wood,leaves,grass,litter};
  }
  const clusters=[shrub(0),shrub(1),shrub(2)];
+ Y.LangrunGarden?.plantShoulder(engine,clusters,rocks);
  for(let s=.45;s<total-.4;s+=.27+random()*.34){
   for(const side of [-1,1]){
    const variant=Math.floor(random()*3),g=clusters[variant],yaw=random()*Math.PI*2;
@@ -1465,6 +1467,7 @@ function emit(engine,trees,fences,hallFrame){
  Y.YannanRoadside?.emit(engine);
  Y.LinhuCourt?.emit(engine);
  Y.LuceCourt?.emit(engine);
+ Y.LangrunGarden?.emit(engine);
  emitLakeHeritage(engine);
  if(Y.WeimingStoneFace){
   const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;
@@ -1519,7 +1522,7 @@ function treesWithForms(trees){
  return trees.map(t=>{
   if(t.id===islandBankTree.id)return {...t,point:islandBankTree.point.slice(),crownRadius:(t.crownRadius??t.height*.5)+t.height*Math.sin(islandBankTree.lean),
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
-  if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*(t.id===boatWillow?.78:.56),basis:t.id===boatWillow?'11 月校方照片可见石舫北侧向水面伸展的柳冠。树位、树高和岸侧枝条按卫星冠幅及照片估计。':'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
+  if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*(t.id===boatWillow?.78:.56),basis:t.id===800504?'桥头照片可辨岛侧垂柳，树位和树高按冠层影像与桥头距离估计。':t.id===boatWillow?'11 月校方照片可见石舫北侧向水面伸展的柳冠。树位、树高和岸侧枝条按卫星冠幅及照片估计。':'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
   const shape=crownShapes.get(t.id);
   const profile=Y.WusiCrowns?.profiles.get(t.id);
   if(profile){

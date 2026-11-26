@@ -369,7 +369,7 @@ function wallHits(x,z,low,high,radius){
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals. Its
 // registered island-floor weight also depends only on position, so the
@@ -385,8 +385,14 @@ function metricRail(key,rows){
  for(let i=0;i<rows.length;i+=28)if(rows[i+20]!==29||rows[i+21]!==0||rows[i+22]!==0)return false;
  return true;
 }
+// These three clipped Huaixin Building roofs contain default per-triangle UV
+// seams. Ceramic material 25 shades the original position/normal projection.
+const huaixinRoofs=new Set(['huaixin46-second-through-hall-roof','huaixin46-west-covered-gallery-roof','huaixin46-internal-low-links-roof']);
+function metricRoof(key,rows){
+ return huaixinRoofs.has(key)&&rows.length===28&&rows[20]===25&&rows[21]===23&&rows[22]===0;
+}
 function usesMetricCorners(key,rows){
- return metricGround(key,rows)||metricRail(key,rows);
+ return metricGround(key,rows)||metricRail(key,rows)||metricRoof(key,rows);
 }
 // The old island mesh has its own sculpted banks and a single lake datum.
  // Apply only the registered local change. Roads and other surfaces already
@@ -536,6 +542,11 @@ function dressWallStones(v){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ const garden=Y.LangrunGarden;
+ if(garden){
+  const bridge=garden.surface(key,height)||garden.bridgeDetail(key,g,height);
+  if(bridge)return bridge;
+ }
  if(key.startsWith('site-steps-')&&Y.SiteFabric){const steps=Y.SiteFabric.gradedSteps(key,height);if(steps)return {v:new Float32Array(steps.v)};}
  const out=[];
  let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
@@ -567,8 +578,11 @@ function warp(key,g){
   if(key.startsWith('yannan319-stone-'))dressWallStones(v);
   return {v,detailWidth:g.detailWidth||0};
  }
- const linhu=key.startsWith('site-walk-linhu-');
+ const linhu=key.startsWith('site-walk-linhu-'),route=key.startsWith('route-');
  function write(p,t){
+  if(route&&garden?.ownsRoute(p[0],p[2])){
+   out.push(p[0],garden.atDeck(p[0],p[2],height)+.20,p[2],0,1,0,p[6],p[7]);return;
+  }
   if(linhu){
    const terrain=t.dx*p[0]+t.dz*p[2]+t.constant+(Y.Landscape42?.elevation(p[0],p[2])||0);
    const y=Y.LinhuCourt.floorHeight(p[0],p[2],terrain,objectHeight(154,p[0],p[2]));
@@ -662,6 +676,11 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
   let dy;
+  if(id===842&&key.startsWith('site-island-litter-')){
+   // Fallen leaves rest on the inclined soil directly below each twig group.
+   const dx=(height(x+.10,z)-height(x-.10,z))/.20,dz=(height(x,z+.10)-height(x,z-.10))/.20;
+   data[i+1]=dx*data[i]+dz*data[i+2];data[i+9]=dx*data[i+8]+dz*data[i+10];altered=true;
+  }
   // Long rails, sills and kerbs follow their two supports while upright posts stay plumb.
   if((site||id===0&&key==='box')&&!anchors.has(id)){
    const ax=data[i],az=data[i+2],bx=data[i+8],bz=data[i+10],lx=Math.hypot(ax,az),lz=Math.hypot(bx,bz);
@@ -696,7 +715,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

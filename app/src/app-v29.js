@@ -558,17 +558,18 @@ function courtyardEntry(id){
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1])};
 }
 function syncLandmarkWalks(id){
- const stone=$('walk-stone'),spring=id===Y.AlumniSpring?.feature.properties.pickId;
- stone.hidden=id!==195&&id!==45&&!spring;
- stone.textContent=spring?'看冬季砚池':id===45?'看门楣石刻':'看语录碑';
- stone.setAttribute('aria-label',spring?'步行查看校友泉冬季砚池':id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
+ const stone=$('walk-stone'),spring=id===Y.AlumniSpring?.feature.properties.pickId,garden=id===842||id===472;
+ stone.hidden=id!==195&&id!==45&&!spring&&!garden;
+ stone.textContent=garden?'近看题字':spring?'看冬季砚池':id===45?'看门楣石刻':'看语录碑';
+ stone.setAttribute('aria-label',garden?'近看朗润园题字山石':spring?'步行查看校友泉冬季砚池':id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
  $('walk-south').hidden=id!==195;
  const primary=$('walk-here');
- primary.textContent=id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===144?'到鲁斯亭前':id===154?'沿竹径走近':id===838?'沿燕南路看园墙':id===1102?'到西岸看石鱼':id===1103?'到湖石前':id===1109?'到钟亭台边':id===1110?'过桥登岛':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ primary.textContent=garden?'从朗润桥进园':id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===144?'到鲁斯亭前':id===154?'沿竹径走近':id===838?'沿燕南路看园墙':id===1102?'到西岸看石鱼':id===1103?'到湖石前':id===1109?'到钟亭台边':id===1110?'过桥登岛':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
  primary.setAttribute('aria-label',id===195?'从新太阳北侧台阶下行':primary.textContent);
 }
 function landmarkApproach(id,stone=false,south=false){
  let p,q,pitch;
+ if((id===842||id===472)&&Y.LangrunGarden)return Y.LangrunGarden.approach(stone);
  if(id===154&&Y.LinhuCourt)return Y.LinhuCourt.approach();
  if(id===144&&Y.LuceCourt)return Y.LuceCourt.approach(innerWidth/innerHeight);
  if(id===143&&Y.StoneBoat)return Y.StoneBoat.approach();
@@ -799,7 +800,7 @@ async function init(recover=false){finishPanelOffset();
    }else if(params.has('place')&&by.has(Number(params.get('place')))){
     const id=Number(params.get('place')),walk=params.get('walk');
     select(id,true);finishPanelOffset();
-    const visits={195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],144:['porch'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island']};
+    const visits={842:['bridge','rock'],472:['bridge','rock'],195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],144:['porch'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island']};
     if(id===Y.AlumniSpring?.feature.properties.pickId&&walk==='basin')visitLandmarkStone(id);
     else if(id===195&&walk==='bridge'){
      const world=Y.StudentCenterSouth46.world,v=Y.NewSunBridge.centre;
@@ -807,7 +808,7 @@ async function init(recover=false){finishPanelOffset();
      enterFirstPerson(null,{p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.04});
     }
     else if(id===195&&walk==='lightwell')enterFirstPerson(null,Y.NewSunNorthCourt.wellApproach());
-    else if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='inscription'||walk==='carving',walk==='south-stairs'));
+    else if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='inscription'||walk==='carving'||walk==='rock',walk==='south-stairs'));
     else if(!walk&&params.get('angle')==='roof'&&by.get(id).properties.kind==='building')architectureView(true);
    }
   }

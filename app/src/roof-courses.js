@@ -170,8 +170,10 @@ function tileNormals(geometry){
 // The packed scene performs the corresponding indexing once during the build.
 function indexColumn(geometry){
  const normalised=tileNormals(geometry);
- if(!normalised)return null;
- const source=normalised.v,words=new Uint32Array(source.buffer),indices=[],first=new Map(),vertices=[];
+ return normalised?indexDrawCorners(normalised.v):null;
+}
+function indexDrawCorners(source){
+ const words=new Uint32Array(source.buffer,source.byteOffset,source.length),indices=[],first=new Map(),vertices=[];
  for(let j=0;j<words.length;j+=8){
   const key=words.subarray(j,j+8).join(','),previous=first.get(key);
   if(previous!==undefined){indices.push(previous);continue;}
@@ -181,5 +183,5 @@ function indexColumn(geometry){
  if(vertices.length*4+indices.length*Type.BYTES_PER_ELEMENT>=source.byteLength*.95)return {vertices:source,indices:null,indexType:null};
  return {vertices:new Float32Array(vertices),indices:new Type(indices),indexType:Type===Uint16Array?'uint16':'uint32'};
 }
-Y.RoofCourses={roles,tag,apply,sharedColumnKeys,ceramicColumn,tileNormals,indexColumn,closedCube:resource=>readMesh(resource,'slab')};
+Y.RoofCourses={roles,tag,apply,sharedColumnKeys,ceramicColumn,tileNormals,indexColumn,indexDrawCorners,closedCube:resource=>readMesh(resource,'slab')};
 })(YY);

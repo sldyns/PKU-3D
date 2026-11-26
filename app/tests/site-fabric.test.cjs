@@ -42,7 +42,7 @@ test('the two adjoining mapped roads, outdoor stair segments, selected crowns an
  assert.deepEqual([...new Set(fit.pavements.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
  assert.deepEqual([...new Set(fit.curbs.map(s=>s[0]))].sort((a,b)=>a-b),[36,88]);
  assert.equal(new Set(fit.stepRuns.map(a=>a[0])).size,34);
- assert.deepEqual(fit.willows,[800011,800153,800200,800249,800366,800422,850209,850210,850240,850243,850247,850248,850252,850260,850292]);
+ assert.deepEqual(fit.willows,[800011,800153,800200,800249,800366,800422,800504,850209,850210,850240,850243,850247,850248,850252,850260,850292]);
  assert.equal(new Set(fit.roofFactors.map(a=>a[0])).size,127);
  for(const row of fit.roofFactors)assert(row.slice(1).every(n=>Number.isInteger(n)&&n>=890&&n<=1160));
 });

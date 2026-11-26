@@ -1269,6 +1269,13 @@ void main(){
    float mineral=filteredNoise(rock*3.8),wet=1.-smoothstep(.025,.24,vWorld.y-uWaterLevel+.055*(mineral-.5));
    base*=(.76+.31*mineral+.08*filteredNoise(rock*37.))*mix(vec3(1.),vec3(.53,.60,.57),wet);
    rough=mix(.91,.62,wet);
+  }else if(vId==842.){
+   // This dry porous hillside uses distance-filtered pigment. Keep derivative
+   // operations outside the material-specific control flow at silhouette pixels.
+   vec2 face=vec2(dot(vWorld.xz-vec2(47.,-505.),vec2(.89,-.45)),vWorld.y+.18*(vWorld.x-47.));
+   float vein=(leafNoise(face*3.8)-.5)*(1.-smoothstep(22.,72.,dist));
+   float grain=(leafNoise(face*31.)-.5)*(1.-smoothstep(4.,20.,dist));
+   base*=vec3(.96,.96,.93)+vec3(.21,.18,.14)*vein+.12*grain;
   }}
  if(mat==34.){vec2 q=st/1.15,cell=floor(q);float first=100.,second=100.,tone=.5;for(int ix=-1;ix<=1;ix++){for(int iz=-1;iz<=1;iz++){vec2 c=cell+vec2(float(ix),float(iz)),site=c+vec2(.20)+.60*vec2(hash(c),hash(c+vec2(17.7)));float dd=length(q-site);if(dd<first){second=first;first=dd;tone=hash(c+vec2(9.1));}else second=min(second,dd);}}float aa=max(.008,length(fwidth(q))),edge=smoothstep(.025-aa,.025+aa,second-first);base*=mix(.69,.94+tone*.09,edge);rough=.96;}
  if(mat==21.){float footprint=max(length(dFdx(st)),length(dFdy(st)));float fine=1.-smoothstep(.006,.035,footprint);float grain=mix(.5,filteredNoise(st*55.),fine),big=mix(.5,noise(st*1.7),1.-smoothstep(.25,.8,footprint));base*=.88+.12*grain+.05*big;rough=.98;vec3 roofDx=dFdx(vWorld),roofDy=dFdy(vWorld);float roofHeight=grain*.0012;vec2 roofGradient=vec2(dFdx(roofHeight),dFdy(roofHeight));if(dist<65.&&fine>.01)n=bumpWithDerivatives(n,roofDx,roofDy,roofGradient);}
@@ -1278,14 +1285,14 @@ void main(){
  if(mat==0.){
   // Feather the island path verge and the west bank into mapped grass. Use the
   // original grass colour at its outside edge and the same seasonal lighting.
-  if((vId==849.||vId==252.)&&vUV.y< -14.){
+  if((vId==849.||vId==252.||vId==842.)&&vUV.y< -14.){
    float fleck=filteredNoise(vWorld.xz*3.3),mottle=noise(vWorld.xz*.63);
    float cover=smoothstep(.05,.95,vUV.x+(mottle-.5)*.38);
    vec3 soil=mix(vec3(.37,.33,.23),vec3(.53,.47,.32),.56*fleck+.44*mottle);
    base=mix(base,soil,cover);
   }
   vec2 groundA=mat2(.8,-.6,.6,.8)*vWorld.xz,groundB=mat2(.9238795,.3826834,-.3826834,.9238795)*vWorld.xz;base*=.76+.09*noise(groundA*.035)+.045*noise(groundB*.21);if(uSeason>2.5)base=vec3(.86,.89,.88);if(uSeason>1.5&&uSeason<2.5)base*=vec3(1.05,1.,.92);}
- if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(mat==3.&&vId==849.&&vUV.y< -2.){
+ if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(mat==3.&&(vId==849.||vId==842.)&&vUV.y< -2.){
    float dry=filteredNoise(vWorld.xz*4.1);
    if(vUV.y< -6.)base=mix(vec3(.37,.31,.19),vec3(.72,.56,.26),dry)*(uSeason==2.?1.:.82);
    else if(uSeason>1.5)base=mix(vec3(.43,.40,.27),vec3(.67,.61,.41),dry);
@@ -2262,7 +2269,9 @@ class Engine{
     if(wood||infield||ramp)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
     if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');
    }
-   const tile=Y.RoofCourses?.ceramicColumn?.(key,b.qualityRole,b.data,sharedColumns)&&Y.RoofCourses.indexColumn(b.geometry);
+   const tile=Y.CampusTerrain?.ready&&Y.CampusTerrain.metricRoof(key,b.data)?
+    Y.RoofCourses.indexDrawCorners(b.geometry.v):
+    Y.RoofCourses?.ceramicColumn?.(key,b.qualityRole,b.data,sharedColumns)&&Y.RoofCourses.indexColumn(b.geometry);
    const vertices=tile?tile.vertices:b.geometry.v;
    const resource={vertexCount:b.geometry.v.length/8,indexType:tile?.indexType||null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    if(courtWalls.has(key))resource.courtWall=true;

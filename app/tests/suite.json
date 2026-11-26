@@ -2,6 +2,7 @@
   "runtimeAndModelTests": [
     "canopy-survey.test.cjs",
     "site-fabric.test.cjs",
+    "langrun-garden.test.cjs",
     "stone-boat.test.cjs",
     "ground-reflection.test.cjs",
     "linhu-court.test.cjs",

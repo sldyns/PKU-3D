@@ -269,6 +269,9 @@ node_modules/
 !/app/data/new-sun-inscription.json
 !/app/data/new-sun-entrance-signs.json
 !/app/data/weiming-stone-face.json
+!/app/data/langrun-name-strokes.json
+!/app/tools/bake-langrun-inscription.py
+!/app/tests/langrun-garden.test.cjs
 !/app/data/new-sun-west-profile.json
 !/app/tests/central-landmarks.test.cjs
 

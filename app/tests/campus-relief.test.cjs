@@ -484,3 +484,14 @@ test('the hotel stair meets its sloping rim and the two garden overflows keep co
  for(let i=0;i<water.length;i+=24){if(Math.abs(water[i+4])>.995)levels.add(water[i+1].toFixed(2));else films++;}
  assert.deepEqual([...levels].sort(),['-2.54','-2.81','-3.11']);assert.ok(films>=12);
 });
+test('only the three static Huaixin ceramic roofs share unused corner UVs',()=>{
+ const rows=new Float32Array(28);rows[20]=25;rows[21]=23;
+ for(const key of ['huaixin46-second-through-hall-roof','huaixin46-west-covered-gallery-roof','huaixin46-internal-low-links-roof']){
+  assert.equal(T.metricRoof(key,rows),true);
+  for(const [at,value] of [[20,22],[21,24],[22,1]]){
+   const changed=rows.slice();changed[at]=value;assert.equal(T.metricRoof(key,changed),false);
+  }
+  assert.equal(T.metricRoof(key,new Float32Array(56)),false);
+ }
+ assert.equal(T.metricRoof('huaixin46-second-through-hall-wall',rows),false);
+});
