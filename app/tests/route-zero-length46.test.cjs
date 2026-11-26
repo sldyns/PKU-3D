@@ -126,3 +126,34 @@ test('a wall across a mapped road yields mapOnly without jumping to the adjacent
  assert.equal(zero.length,0);assert.equal(zero.mapOnly,undefined);
  assert.deepEqual(Array.from(zero.points,p=>Array.from(p)),[a]);
 });
+
+test('Qiu plaza connects the two mapped inner approaches without renumbering roads',()=>{
+ const ctx=vm.createContext({YY:{}});loadNetwork(ctx);
+ vm.runInContext(fs.readFileSync(path.join(src,'qiu-plaza-routes.js'),'utf8'),ctx);
+ const {Network,QiuPlazaRoutes}=ctx.YY,gate=[470.028,452.521],inside=[462.633,452.943],bend=[441.102,435.966],street=[437.515,357.131];
+ const base=Network.build([
+  {points:[inside,gate,[493.378,451.2]],w:4,source:'way/1175104563'},
+  {points:[street,bend,[426.601,436.388]],w:2,source:'way/1160812195'}
+ ]);
+ const original=JSON.stringify(base);assert.equal(Network.route(base,gate,street),null);
+ const graph=QiuPlazaRoutes.extend(base),route=Network.route(graph,gate,street);
+ assert.equal(JSON.stringify(base),original);assert.equal(QiuPlazaRoutes.extend(graph),graph);
+ assert.deepEqual(Array.from(graph.edges.slice(0,base.edges.length)),Array.from(base.edges));
+ assert.deepEqual(Array.from(route.points[1]),inside);
+ assert.deepEqual(Array.from(route.points.at(-2)),bend);
+ const link=graph.edges.filter(e=>e.source===QiuPlazaRoutes.source);
+ assert.equal(link.length,4);
+ assert.equal(link[0].id,base.edges.length);
+ assert(link.every(e=>e.points.every(p=>p[0]<gate[0])));
+ assert.deepEqual(Array.from(Network.route(graph,street,gate).nodeIds).reverse(),Array.from(route.nodeIds));
+ const calls=[];
+ ctx.YY.Geo={ribbon:(points,w,height)=>({points,w,height})};
+ ctx.YY.Landscape42={warp:g=>g};ctx.YY.M={identity:()=>[]};
+ QiuPlazaRoutes.emit({add:(...a)=>calls.push(a)},graph);
+ assert.deepEqual(calls.map(args=>args[4][1]),Array.from(link,e=>950000+e.id));
+ assert.equal(QiuPlazaRoutes.gateFootprint(),null);
+ ctx.YY.Perimeter337Qiu={fit:{south:[471.4224,460.4978],north:[471.771,444.715]}};
+ const ring=QiuPlazaRoutes.gateFootprint().coordinates[0];
+ assert.deepEqual(Array.from(ring[0]),Array.from(ring.at(-1)));
+ assert(ring.every(p=>p[0]>gate[0]&&p[0]<473));
+});

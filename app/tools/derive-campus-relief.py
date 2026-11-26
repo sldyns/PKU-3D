@@ -627,6 +627,41 @@ def fit_hospital_service_road(spec, features, survey):
     return displace_surface(clipped,delta,west,north,1,tolerance=1)
 
 
+def fit_southeast_junction(spec, features, survey):
+    """Adjust the public junction west of the Southeast Gate along its measured ground track."""
+    fit = next(row['points'] for row in survey['observations'] if row['role']=='fit')
+    junction = np.asarray(features[511]['geometry']['coordinates'][0])
+    road = shape(features[37]['geometry'])
+    along = np.asarray(road.interpolate(road.project(Point(junction))+1).coords[0])-junction
+    along /= np.linalg.norm(along)
+    west,north = np.floor(junction-37).astype(int)
+    xx,zz = np.meshgrid(np.arange(west,west+75),np.arange(north,north+75))
+    bounds = (west,north,xx.max(),zz.max())
+    soil = local_height_sampler(spec,bounds)
+    errors = [100*(h-spec['datum']-survey['surfaces'][surface]['offset'])-soil(x,z)
+              for x,z,h,surface,*_ in fit]
+    along_road = abs((xx-junction[0])*along[0]+(zz-junction[1])*along[1])
+    across = abs((xx-junction[0])*along[1]-(zz-junction[1])*along[0])
+    # The single track gives no along-street slope. Translate the junction,
+    # fading into the unmeasured street and keeping the gate and aprons fixed.
+    weight = (1-smooth((along_road-3)/26))*(1-smooth((across-10)/22))
+    buildings = unary_union([shape(f['geometry']).buffer(0) for f in features.values()
+                             if f['properties']['kind']=='building' and shape(f['geometry']).intersects(box(*bounds))])
+    clearance = np.maximum(0,polygon_distance(buildings,shapely_points(xx,zz))-3)
+    fit_clear = np.median([buildings.distance(Point(x,z))-3 for x,z,*_ in fit])
+    shift = min(np.median(errors),3*max(0,fit_clear))
+    delta = np.minimum(shift*weight,3*clearance)
+    # The existing apron drains north. Retain at least one quarter of each
+    # downhill metre's fall; a higher junction must not dam the fixed apron.
+    base = np.array([[soil(x,z) for x in xx[0]] for z in zz[:,0]])
+    for i in range(len(delta)-2,-1,-1):
+        rise = .75*np.maximum(0,base[i+1]-base[i])
+        delta[i] = np.minimum(delta[i],delta[i+1]+rise)
+    delta = np.rint(delta)
+    clipped = cut_survey_boundary(spec,delta,west,north,1)
+    return displace_surface(clipped,delta,west,north,1,tolerance=1)
+
+
 def fit_wusi_ground(spec, features, survey):
     """Fit the open ground track on Wusi Road west of Wenshi and Geosciences halls."""
 
@@ -942,6 +977,8 @@ def derive(campus, sources, output, receipt):
     metrics['courierPassageMaxFitErrorCM']=courier_error
     spec,hospital_error=fit_hospital_service_road(spec,features,controls['hospitalServiceRoad'])
     metrics['hospitalServiceRoadMaxFitErrorCM']=hospital_error
+    spec,southeast_error=fit_southeast_junction(spec,features,controls['southeastJunction'])
+    metrics['southeastJunctionMaxFitErrorCM']=southeast_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

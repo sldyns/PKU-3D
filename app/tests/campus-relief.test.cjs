@@ -663,3 +663,22 @@ test('Hospital service road follows the ground returns between two fixed aprons 
   assert(Math.abs(foot(s,n)-foot(s-.25,n))<.25*.026,'longitudinal grade at '+[s,n]);
  }
 });
+
+test('Southeast Gate junction fits the southern track and preserves the Science 5 apron',()=>{
+ const survey=JSON.parse(read('data/campus-laser-controls.json')).southeastJunction;
+ assert.deepEqual(survey.observations.map(v=>[v.role,v.extentSegment,v.points.length]),
+                  [['fit',221887,5],['along-track-check',221888,5]]);
+ for(const [i,v] of survey.observations.entries()){
+  const errors=v.points.map(([x,z,h,layer])=>h-grid.datum-T.height(x,z)-survey.surfaces[layer].offset);
+  approx(errors.sort((a,b)=>a-b)[2],[.62072,.48015][i],.002);
+ }
+ for(const [x,z,h] of [[411.24,373.657,4.40438],[418.658,380.937,4.4198433],
+                        [405.1,391.11,4.46],[464.315,355.599,4.1670065]]){
+  approx(T.height(x,z),h,.00005);
+ }
+ // The north facade and its fixed apron drain towards the junction.
+ for(const x of [414,416,418,420,422,424]){
+  const road=T.height(x,356),verge=T.height(x,368),apron=T.height(x,375);
+  assert(road<verge&&verge<apron,'northward drainage from the facade at '+x);
+ }
+});

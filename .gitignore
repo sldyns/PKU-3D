@@ -78,6 +78,7 @@ node_modules/
 
 # Portable maintained regression suite; historical model experiments stay local.
 /app/tests/*
+!/app/tests/campus-land-depth.test.cjs
 !/app/tests/suite.json
 !/app/tests/player-third-person.test.cjs
 !/app/tests/wusi-matches340.test.cjs
@@ -174,6 +175,7 @@ node_modules/
 !/app/tests/dorm45-canopy338.test.cjs
 !/app/tests/resource-hotel338.test.cjs
 !/app/tests/qiu-roof338.test.cjs
+!/app/tests/qiu-north-facade.test.cjs
 !/app/tests/union338.test.cjs
 !/app/tests/dorm45-basement-region338.test.cjs
 !/app/tests/eastfield338.test.cjs

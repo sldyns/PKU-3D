@@ -60,3 +60,25 @@ test('merged silver mesh and wheels keep finite unit normals, 761 picks and cach
 test('failed emission restores caller transforms and IDs',()=>{
  const b=new current.Y.Builder({add(){throw Error('capture failed')}});b.origin=[3,7,11];b.rotation=.9;b.id=71;b.anim=4;const old=[b.origin,b.rotation,b.id,b.anim];assert.throws(()=>current.Y.Gates33.render(b,now.f),/capture failed/);assert.deepEqual([b.origin,b.rotation,b.id,b.anim],old);
 });
+test('visitor search distinguishes the two map-named Qiu gates and colours only the southern boom cabinets',()=>{
+ const {Y}=setup(true),get=id=>Y.CAMPUS.features.find(f=>f.properties.pickId===id);
+ const north=get(761),south=get(767),positions=[north,south].map(f=>plain(f.geometry));
+ const script='src/qiu-places.js';
+ assert(fs.readFileSync(APP+'/index.html','utf8').includes('<script data-runtime-only src="'+script+'"></script>'));
+ vm.runInNewContext(fs.readFileSync(APP+'/'+script,'utf8'),{YY:Y});
+ assert.equal(north.properties.label,'邱门（邱德拔北广场东侧）');assert.equal(south.properties.label,'燕园大厦门');
+ for(const gate of [north,south])assert(gate.properties.aliases.includes('邱门'));
+ assert.deepEqual([north,south].map(f=>plain(f.geometry)),positions);
+ const from='#c1c7bf',to='#46525e',southBoxes=capture(Y,767).records.filter(r=>r.key==='box'&&r.col===from&&r.meta[0]===29);
+ assert.equal(southBoxes.length,2);
+ vm.runInNewContext(fs.readFileSync(APP+'/src/site-fabric.js','utf8'),{YY:Y});
+ Y.SiteFabric.configure(JSON.parse(fs.readFileSync(APP+'/data/site-survey.json')),JSON.parse(fs.readFileSync(APP+'/data/facade-finishes.json')));
+ const rows=new Float32Array(28*3);
+ for(const [i,owner] of [767,761,767].entries()){
+  const j=i*28;rows.set(Y.M.color(from),j+16);rows[j+20]=i===2?24:29;rows[j+21]=owner;
+ }
+ Y.SiteFabric.paint('box',rows);
+ const colourAt=i=>Array.from(rows.slice(i*28+16,i*28+19),v=>Math.round(v*255));
+ const rgb=h=>Array.from(Y.M.color(h),v=>Math.round(v*255)).slice(0,3);
+ assert.deepEqual(colourAt(0),rgb(to));assert.deepEqual(colourAt(1),rgb(from));assert.deepEqual(colourAt(2),rgb(from));
+});

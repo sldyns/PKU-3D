@@ -226,5 +226,53 @@
         ]
       }
     ]
+  },
+  "southeastJunction": {
+    "granule": "ATL03_20200112095536_02550602_007_01.h5",
+    "atl08Granule": "ATL08_20200112095536_02550602_007_01.h5",
+    "beam": "gt1l",
+    "parquetSHA256": "cb90846a92e249bfa4562f5e2ab66cc44009e6380ecf59d215fccc4d08071bdf",
+    "pointColumns": [
+      "x",
+      "z",
+      "egm2008",
+      "surfaceIndex",
+      "classifiedParquetRow0"
+    ],
+    "surfaces": [
+      {
+        "bucket": "campus-land-pond-ground-cut-2",
+        "offset": 0.02
+      },
+      {
+        "bucket": "footpaths-pond-ground-cut-6",
+        "offset": 0.12
+      }
+    ],
+    "screen": "ATL08 ground; ATL03 medium/high land confidence, quality zero; ≥11 m from building outlines, ≥10 m from water, <6% canopy over 3 m within 7.5 m. The complete adjacent measured segment is withheld. Zero-based rows identify the SHA-256-pinned classified product. The northern points lie outside the modeled 37 carriageway; imagery shows junction and pedestrian paving. The observations cannot resolve separate kerb or gate threshold heights.",
+    "observations": [
+      {
+        "role": "fit",
+        "extentSegment": 221887,
+        "points": [
+          [423.379274,370.150403,49.66396,1,232],
+          [423.174897,368.021179,49.321945,1,233],
+          [422.967636,365.893341,49.62184,1,234],
+          [422.902229,365.182452,48.928516,0,235],
+          [422.762241,363.764899,49.53741,0,236]
+        ]
+      },
+      {
+        "role": "along-track-check",
+        "extentSegment": 221888,
+        "points": [
+          [421.865024,354.53969,49.35015,0,237],
+          [421.390848,349.578413,49.452465,0,238],
+          [421.392172,349.577796,49.16522,0,239],
+          [421.32396,348.86934,49.289963,0,240],
+          [421.120918,346.7434,49.3303,0,241]
+        ]
+      }
+    ]
   }
 }

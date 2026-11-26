@@ -31,6 +31,7 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  vm.runInContext(source.slice(source.indexOf('function fitRegion('),source.indexOf('function renderReferenceGallery(')),c);
  vm.runInContext(source.slice(source.indexOf('function setRouteDestination('),source.indexOf('function planRoute(')),c);
  vm.runInContext(line(source,'clearRoute'),c);
+ c.drawLabels=()=>{};
  vm.runInContext(source.slice(source.indexOf('function syncWalkUI('),source.indexOf('function toggleTravel(')),c);
  const routeChange=source.split('\n').find(s=>s.startsWith("for(const id of ['route-from','route-to'])"));
  assert(routeChange,'route endpoint listeners');vm.runInContext(routeChange,c);

@@ -712,6 +712,7 @@ function warp(key,g){
  if(Y.CijiWillowBank&&/^(?:water-edge$|ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key)){
   const bank=Y.CijiWillowBank.waterCut();if(bank)src=excavate(src,bank);
  }
+ if(Y.QiuNorthPlaza&&/^(?:roads-pond|footpaths-pond)/.test(key))src=excavate(src,Y.QiuNorthPlaza);
  if(Y.TeachingCourtyard&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,Y.TeachingCourtyard);
  const court=Y.NewSunCourt;
  if(court){

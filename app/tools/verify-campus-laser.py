@@ -114,13 +114,14 @@ if __name__ == '__main__':
     parser.add_argument('--wusi-product', type=Path, help='the archived 2019 SlideRule classified-photon parquet')
     parser.add_argument('--courier-products', type=Path, help='directory containing the archived passage photon parquets')
     parser.add_argument('--hospital-products', type=Path, help='directory containing the archived hospital service-road photon parquets')
+    parser.add_argument('--southeast-product', type=Path, help='the archived Southeast Gate junction photon parquet')
     args = parser.parse_args()
-    if not args.directory and not args.wusi_product and not args.courier_products and not args.hospital_products:
-        parser.error('provide an ATL03 directory, --wusi-product --courier-products or --hospital-products')
+    if not args.directory and not args.wusi_product and not args.courier_products and not args.hospital_products and not args.southeast_product:
+        parser.error('provide an ATL03 directory, --wusi-product, --courier-products, --hospital-products or --southeast-product')
     if args.directory:
         count, photons = verify(args.directory)
         print(f'Verified {count} ATL03 segments and {photons} photons')
-    if args.wusi_product or args.courier_products or args.hospital_products:
+    if args.wusi_product or args.courier_products or args.hospital_products or args.southeast_product:
         data = Path(__file__).resolve().parents[1] / 'data'
         survey = json.loads((data/'campus-laser-controls.json').read_text())
         frame = json.loads((data/'campus.json').read_text())['frame']
@@ -135,3 +136,6 @@ if __name__ == '__main__':
         count=sum(verify_classified_product(args.hospital_products/(visit['granule']+'.parquet'),visit,frame)
                   for visit in survey['hospitalServiceRoad']['passes'])
         print(f'Verified {count} classified hospital service-road photons')
+    if args.southeast_product:
+        count=verify_classified_product(args.southeast_product,survey['southeastJunction'],frame)
+        print(f'Verified {count} classified Southeast Gate junction photons')

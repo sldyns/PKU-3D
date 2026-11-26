@@ -31,6 +31,8 @@ function createWalker(D,campus,options={}){
  // The physical wall/rail ends come from the same clipped runs as the draw.
  // Open metalwork blocks feet and the camera boom, but admits a sight line.
  const wallWidths={rubble:.42,masonry:.40,'tiled-wall':.36,screen:.09};
+ const qiuGate=Y.QiuPlazaRoutes?.gateFootprint();
+ if(qiuGate)solids.push(footprintObstacle(qiuGate,'open fence'));
  const fenceRuns=campus.fenceRuns||[];
  const returns=fenceRuns.some(run=>run.campus)&&Y.Perimeter335?.planConnections?Y.Perimeter335.planConnections(D,fenceRuns):[];
  for(const run of [...fenceRuns,...returns]){

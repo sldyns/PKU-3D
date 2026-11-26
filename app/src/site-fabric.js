@@ -1295,7 +1295,8 @@ function fitSharedBoxes(source,geometry,spatial){
  const removed=fieldRows(source,true);
  if(Y.WestGateDrums)removed.push(...centralGateStones(source));
  const gate=withoutRows(source,geometry,spatial,removed);
- return Y.BoyaWindows?Y.BoyaWindows.fit(source,geometry,spatial,gate):gate;
+ const prior=Y.BoyaWindows?Y.BoyaWindows.fit(source,geometry,spatial,gate):gate;
+ return Y.QiuNorthSteps?.fit('v30-box',source,geometry,prior)||prior;
 }
 // The ink is planar. Its local normal only uses the third (unit length)
 // matrix column, and its actual three corners follow the first two columns.
@@ -1367,6 +1368,7 @@ function fitCourtyard(key,source,geometry){
  if(key==='v30-v9-painted-diamond')return withoutRows(source,geometry,null,fieldRows(source,false));
  if(Y.WenshiEave?.keys.has(key))return Y.WenshiEave.fit(key,source,geometry);
  if(key==='v30-box')return fitSharedBoxes(source,geometry);
+ if(Y.QiuNorthSteps?.handles(key))return Y.QiuNorthSteps.fit(key,source,geometry);
  if(key==='gate40-cap'){
   if(source.length!==6*28||!Array.from({length:6},(_,i)=>source[i*28+21]===764).every(Boolean))
    throw Error('Review the east gate pier caps');
@@ -1973,7 +1975,7 @@ function emitWusiFrontage(engine,trees){
  engine.add('site-walk-wusi-frontage',pavement,M.identity(),'#b5aea0',[55,31,0,0]);
  engine.add('site-walk-wusi-edging',edge,M.identity(),'#a6a095',[24,31,0,0]);
 }
-function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
+function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network){
  if(!data)return;
  const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
  emitWestGateStones(engine,boxes);
@@ -1984,6 +1986,10 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy){
  emitShaoyuanApron(engine);
  Y.WenshiEave?.emit(engine);
  Y.YannanRoadside?.emit(engine);
+ Y.QiuNorthPlaza?.emit(engine);
+ Y.QiuNorthSteps?.emit(engine);
+ Y.QiuWestRamp?.emit(engine);
+ Y.QiuPlazaRoutes?.emit(engine,network);
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
  Y.LuceCourt?.emit(engine);
@@ -2080,5 +2086,5 @@ YY.SiteFabric.apply=function(base,patch){
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
-  campus:{...base.campus,registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+  campus:{...base.campus,network:YY.QiuPlazaRoutes?.extend(base.campus.network)??base.campus.network,registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
 };

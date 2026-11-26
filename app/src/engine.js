@@ -3220,7 +3220,16 @@ fenceInstancePool239(pass,cached=null){
   let groundWitness=null,groundDraws=0,groundTriangles=0;
   const plantSeason=1<<Math.min(3,Math.max(0,Math.round(this.state.season??1)));
   // stateUniforms binds its program; ceramic setup was the last binding above.
-  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=0,active=ceramic?this.ceramic:p;try{for(const item of cached.drawItems){
+  // The campus land mesh covers the map and plate below it. Prime the original
+  // multisample depth using its own linked program, VAO and visible ranges.
+  // The normal colour pass retains every draw and every LEQUAL tie in order.
+  const landDepth=primary&&ground&&this.qualityPreset==='high'&&!this.state.explode&&this.state.landDepth!==false&&
+    (cached.landDepthItem??=cached.drawItems.find(({b,record,ranges,pageRange208,combinedBuckets})=>
+     b.qualityKey==='campus-land-pond-ground-cut-2'&&b.primaryOpaque&&b.groundMaterial&&!b.animated&&
+     record.count===1&&ranges?.length&&!pageRange208&&!combinedBuckets)||false);
+  let depthMasked=false;
+  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=landDepth?-1:0,active=ceramic?this.ceramic:p;try{for(let at=index;at<cached.drawItems.length;at++){
+   const item=at<0?landDepth:cached.drawItems[at];
    const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
    if(waterMask&&index<cached.drawClearStart&&!pageRange208&&!combinedBuckets&&b.vertexCount*record.count>=900){
     const bounds=ReflectionCoverage.staticBounds(b);
@@ -3301,6 +3310,7 @@ fenceInstancePool239(pass,cached=null){
     }
    }
    if(winter45&&b.uniformMaterial===45&&canSkip45(this,p,pass,b,record,ranges,pageRange208,blending)){skipped45Instances+=record.count;skipped45Triangles+=b.vertexCount/3*record.count;continue;}
+   if(at<0){g.colorMask(false,false,false,false);depthMasked=true;}
    g.bindVertexArray(record.vao);
    if(instanceRuns){
     const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
@@ -3323,13 +3333,14 @@ fenceInstancePool239(pass,cached=null){
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
+   if(depthMasked){g.colorMask(true,true,true,true);depthMasked=false;}
    if(groundProof&&!groundWitness&&!instanceRuns&&!blending&&b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'){
     groundWitness=groundProof.witness(item,this.instanceStreams.get(pass),ranges,eye,vp,this.waterLevel,this.reflectTarget);
    }
   }if(cached.drawClearStart===cached.drawItems.length&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
-  }finally{if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}
+  }finally{if(depthMasked)g.colorMask(true,true,true,true);if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}
   if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,groundDraws,groundTriangles,occupied:waterMask?waterMask.occupied:null,total:ReflectionCoverage.columns*ReflectionCoverage.rows};
-  if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;Object.assign(this.stats,{drawnInstances:cached.submitted-skipped45Instances+(people?.instances||0),drawnTriangles:cached.triangles-skipped45Triangles+(people?.triangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0),people});}
+  if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;Object.assign(this.stats,{drawnInstances:cached.submitted+(landDepth?1:0)-skipped45Instances+(people?.instances||0),drawnTriangles:cached.triangles+(landDepth?landDepth.ranges.reduce((n,r)=>n+r[1]/3,0):0)-skipped45Triangles+(people?.triangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0),people});}
  }
 
  // Draw far-depth sky after opaque geometry so covered samples reject it,

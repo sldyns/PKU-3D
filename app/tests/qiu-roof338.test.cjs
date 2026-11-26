@@ -60,3 +60,61 @@ test('roof parameter change preserves non-roof model records and integrated dome
  assert.equal(JSON.stringify(ra.f.geometry),JSON.stringify(rb.f.geometry));
  for(const r of rb.out){assert.ok(r.v.every(Number.isFinite));assert.ok(r.m.every(Number.isFinite));}
 });
+test('all forty north treads face the plaza and meet the exterior landing before the closed glass',()=>{
+ const state=load(),{Y}=state,{APP}=require('./campus338-model-helper.cjs');
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const file='src/qiu-north-steps.js';
+ assert.ok(state.scripts.includes(file));
+ vm.runInNewContext(fs.readFileSync(path.join(APP,file),'utf8'),{YY:Y});
+ const q=Y.QiuNorthSteps,levels=new Map();let door,landing;
+ for(const r of capture(state,40).out){
+  if(!/qiu36-(?:front-stair|entry-glazing|top-landing)$|clipped-40-qiu-#beb9ad/.test(r.k))continue;
+  const row=new Float32Array(28);row.set(r.m);row.set(r.p,20);
+  const fit=q.fit(r.k,row,{v:r.v}),v=fit.geometry.v,m=fit.data;
+  if(r.k.endsWith('entry-glazing')){
+   assert.equal(q.collisionPart(r.k,m,0),'wall');door=[m[12],m[14]];continue;
+  }
+  assert.equal(q.collisionPart(r.k,m,0),'stair');
+  if(r.k.endsWith('top-landing')){
+   landing=[m[12],m[14]];continue;
+  }
+  for(let i=0;i<v.length;i+=24){
+   const p=[0,8,16].map(k=>Y.M.apply(m,[...v.slice(i+k,i+k+3),1]));
+   const n=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
+   if(n[1]<=.99*Math.hypot(...n))continue;
+   const h=+p[0][1].toFixed(3),points=levels.get(h)||[];points.push(...p);levels.set(h,points);
+  }
+ }
+ const sorted=[...levels].sort((a,b)=>a[0]-b[0]);assert.equal(sorted.length,40);
+ const centre=points=>[0,2].map(axis=>points.reduce((sum,p)=>sum+p[axis],0)/points.length);
+ const near=(p,expected,tol)=>Math.hypot(p[0]-expected[0],p[1]-expected[1])<tol;
+ assert.ok(near(centre(sorted[0][1]),[436.39,440.53],.10));
+ assert.ok(near(centre(sorted.at(-1)[1]),[437.16,457.46],.10));
+ assert.ok(sorted.slice(1).every(([y],i)=>Math.abs(y-sorted[i][0]-.16)<.001));
+ assert.ok(near(door,[437.57,466.65],.10));
+ assert.ok(landing[1]>457.5&&landing[1]<door[1]);
+});
+test('each granite riser presents a staggered front and a light-catching edge to the north plaza',()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const {APP}=require('./campus338-model-helper.cjs'),ctx=vm.createContext({YY:{}});
+ for(const name of ['math','geometry','qiu-north-facade','qiu-north-steps'])vm.runInContext(fs.readFileSync(path.join(APP,'src',name+'.js'),'utf8'),ctx);
+ const rows=new Map(),colours=new Set();
+ ctx.YY.QiuNorthSteps.emit({add(key,g,m,col,meta){
+  if(!key.startsWith('qiu-north-granite-front-'))return;
+  assert.equal(meta[0],10);assert.equal(meta[1],40);colours.add(col);
+  for(let i=0;i<g.v.length;i+=24){
+   const v=g.v,ny=v[i+4],nz=v[i+5];
+   if(ny<.5||nz>-.3)continue;
+   const top=Math.max(v[i+1],v[i+9],v[i+17]),n=Math.round(top/.16);
+   assert.ok(Math.abs(top-n*.16)<.0001);
+   const span=Math.max(v[i],v[i+8],v[i+16])-Math.min(v[i],v[i+8],v[i+16]);
+   assert.ok(span>.3&&span<2.3,'a dressed stone face, bounded by its joints');
+   const joints=rows.get(n)||new Set();joints.add(Math.min(v[i],v[i+8],v[i+16]).toFixed(3));rows.set(n,joints);
+  }
+ }});
+ assert.ok(colours.size>=3);assert.equal(rows.size,40);
+ for(let n=1;n<=40;n++){
+  assert.ok(rows.get(n).size>20);
+  if(n>1)assert.ok([...rows.get(n)].some(x=>!rows.get(n-1).has(x)),'adjacent courses stagger their joints');
+ }
+});
