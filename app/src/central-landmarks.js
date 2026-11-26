@@ -375,7 +375,7 @@ function emitStudent(engine){
  add('new-sun-stair-edges',g,sunMatrix(0,0,0),'#acb1aa',24);
  // In the 2025 east-entry photograph the two tapering posts stand at the
  // street ends of the rails. Their faceted shoes and caps catch the sunlight.
- const bollard=new G.Geometry();
+ const bollard=new G.Geometry(),hardware=new G.Geometry();
  const shoe=(u,v,h,shift=0)=>{
   const cut=Math.min(u,v)*.34;
   return [[-u+cut,-v],[u-cut,-v],[u,-v+cut],[u,v-cut],[u-cut,v],[-u+cut,v],[-u,v-cut],[-u,-v+cut]]
@@ -384,13 +384,38 @@ function emitStudent(engine){
  const profiles=[shoe(.31,.36,0),shoe(.31,.36,.039),shoe(.279,.327,.091),shoe(.25,.279,.105),
   shoe(.172,.215,1.06,-.04),shoe(.152,.192,1.06,-.04),shoe(.148,.183,1.115,-.04),
   shoe(.184,.219,1.13,-.04),shoe(.177,.21,1.16,-.04)];
+ // The street footage shows a light metal shoe above a dark bottom edge.
  for(let j=1;j<profiles.length;j++)for(let i=0;i<8;i++){
-  const k=(i+1)%8,a=profiles[j-1],b=profiles[j];bollard.quad(a[i],b[i],b[k],a[k]);
+  const k=(i+1)%8,a=profiles[j-1],b=profiles[j];
+  (j===2||j===3?hardware:bollard).quad(a[i],b[i],b[k],a[k]);
  }
- const rim=profiles.at(-1);
- for(let i=0;i<8;i++)bollard.tri(rim[i],[-.04,1.215,0],rim[(i+1)%8]);
- for(const [u,v] of [[64.81,34.72],[63.89,22.28]])
-  add('new-sun-entrance-bollards',bollard,sunMatrix(u,.16,v),'#42413c',29);
+ const rim=profiles.at(-1),foot=profiles[0];
+ for(let i=0;i<8;i++){
+  bollard.tri(rim[i],[-.04,1.215,0],rim[(i+1)%8]);
+  // The underside closes the metal shoe and shares the body's support polygon.
+  hardware.tri(foot[i],foot[(i+1)%8],[0,0,0]);
+ }
+ // The side eye hangs from a peg. Keep the daylight opening on the east face.
+ const eye=G.torus(32,10).v;
+ for(let i=0;i<eye.length;i+=8){
+  const [x,y,z]=eye.slice(i,i+3),bend=1-1/Math.hypot(x,y);
+  const width=.048*(1-.12*y),normalX=z/.045,normalZ=-x*bend/width;
+  // The inverse-transposed taper keeps highlights continuous on the round wire.
+  const normalY=(y*bend+.012*normalX-.00576*x*normalZ)/.060;
+  hardware.vertex([.155+.012*(1-y)+.045*z,.924+.060*y,-width*x],
+   M.norm([normalX,normalY,normalZ]),eye.slice(i+6,i+8));
+ }
+ const peg=G.cylinder(12,1).v;
+ for(let i=0;i<peg.length;i+=8){
+  const [x,y,z,nx,ny,nz]=peg.slice(i,i+6);
+  hardware.vertex([.137+.038*y,.976+.012*x,-.012*z],
+   [ny,nx,-nz],peg.slice(i+6,i+8));
+ }
+ for(const [u,v] of [[64.81,34.72],[63.89,22.28]]){
+  const frame=sunMatrix(u,.16,v);
+  add('new-sun-entrance-bollards',bollard,frame,'#46463f',29);
+  add('new-sun-bollard-hardware',hardware,frame,'#a9aaa3',9);
+ }
  // The photograph places a low planted strip by the plinth. Individual stems
  // and the breaks in the brick edging are landscape fits.
  const leaves=new G.Geometry(),rng=M.rng(19557);
@@ -690,14 +715,27 @@ function planterFurniture(){
  const x=-width/2+.68,z=depth/2-.72;
  box('lamp-metal',x,.884,z,.17,.51,.17);
  box('lamp-glass',x,1.179,z,.198,.235,.198);
- for(let j=0;j<5;j++)box('lamp-metal',x,1.075+.052*j,z,.255,.019,.255);
- box('lamp-metal',x,1.311,z,.241,.034,.241);
+ // Five folded aluminium vanes surround the diffuser. In the registered
+ // Rodin study the return to the glass takes about 2 mm at each edge.
+ const metal=parts['lamp-metal'];
+ function louvre(level,courses){
+  const corner=(i,r,h)=>[x+(i===0||i===3?-r:r),level+h,z+(i<2?-r:r)];
+  for(let j=1;j<courses.length;j++)for(let i=0;i<4;i++){
+   const n=(i+1)%4,[r,y]=courses[j-1],[R,Y]=courses[j];
+   metal.quad(corner(i,r,y),corner(i,R,Y),corner(n,R,Y),corner(n,r,y));
+  }
+ }
+ const vane=[[.0984,-.0115],[.116,-.0100],[.1298,-.0081],[.1298,.0081],[.1288,.0096],[.0984,.0117]];
+ for(let j=0;j<5;j++)louvre(1.075+.052*j,vane);
+ louvre(1.311,[[.0984,-.0175],[.1205,-.0175],[.1219,-.0153],[.1219,.0128],[.1198,.0168],[.104,.0168],[.102,.0194]]);
+ const top=1.3304,r=.102;
+ metal.quad([x-r,top,z-r],[x-r,top,z+r],[x+r,top,z+r],[x+r,top,z-r],[0,1,0]);
  return parts;
 }
 function emitHallPlantings(engine,at,yaw){
  const furniture=planterFurniture(),tree=clippedEvergreen();
  const finishes={base:['#72695f',24],stone:['#ad9381',24],soil:['#59513f',38],back:['#92745d',24],
-  'back-cap':['#a48d73',24],seat:['#ac9989',24],'lamp-metal':['#646c69',9],'lamp-glass':['#e1ce96',12]};
+  'back-cap':['#a48d73',24],seat:['#ac9989',24],'lamp-metal':['#909997',9],'lamp-glass':['#e1ce96',12]};
  const green=new G.Geometry(),petals=new G.Geometry(),rng=M.rng(4501343);
  for(let i=0;i<125;i++){
   const x=(rng()-.5)*2.95,z=(rng()-.5)*4.85,head=.726+.12*rng();

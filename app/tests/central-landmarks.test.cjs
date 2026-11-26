@@ -85,6 +85,24 @@ test('the two tapered street posts leave the centre of the main stair open',()=>
   if(y>1.2)caps.add(x+','+z);
  }
  assert.equal(foot.size,8);assert.equal(caps.size,1);
+ const metal=rows.get('new-sun-bollard-hardware');assert.equal(metal.length,posts.length);
+ assert.equal(metal[0].g,metal[1].g);
+ metal.forEach((part,i)=>assert.deepEqual(part.m,posts[i].m));
+ const points=metal[0].g.v,contact=new Set();
+ for(let i=0;i<points.length;i+=8){
+  const [x,y,z]=points.slice(i,i+3);
+  if(y===0&&(x||z))contact.add(x+','+z);
+ }
+ assert.deepEqual(contact,foot);
+ // The centre of the hanging eye has daylight in a street-facing projection.
+ let opening=true;
+ for(let i=0;i<points.length;i+=24){
+  const tri=[0,8,16].map(offset=>points.slice(i+offset,i+offset+3));
+  if(tri.some(v=>v[1]<.83||v[1]>1.01))continue;
+  const edges=tri.map((a,k)=>{const b=tri[(k+1)%3];return (b[1]-a[1])*(-a[2])-(b[2]-a[2])*(.924-a[1]);});
+  if(edges.every(n=>n>1e-10)||edges.every(n=>n< -1e-10))opening=false;
+ }
+ assert.equal(opening,true);
 });
 test('both angled galleries meet the mapped front and their stone pavement faces up',()=>{
  const glass=rows.get('centennial-return-glazing');assert.equal(glass.length,12);

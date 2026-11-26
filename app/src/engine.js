@@ -2718,7 +2718,8 @@ fenceInstancePool239(pass,cached=null){
      g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
      g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
      g.bindTexture(g.TEXTURE_2D,tex);
-     const monochrome=key==='springStone';
+     // Both lookups sample only the red channel of a grayscale image.
+     const monochrome=key==='springStone'||key==='canopyMask';
      g.texImage2D(g.TEXTURE_2D,0,monochrome?g.R8:g.RGBA8,monochrome?g.RED:g.RGBA,g.UNSIGNED_BYTE,img);
      // Facade rows are independent discrete building IDs and the program
      // explicitly samples level zero. Their lower mip levels have no consumers.

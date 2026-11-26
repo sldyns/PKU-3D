@@ -6,7 +6,7 @@ module.exports=function groundFootings(probe,porticoTread){
  const records=new Map(),plinthHeights=new Map([[260,.20],[340,.26],[420,2.02],[440,.28],[520,.28]]);
  const sports=new Set([49,50,51,198,287,288,289]);
  function register(key,rows,geometry){
-  const box=key==='box',fixture=key==='new-sun-entrance-bollards';
+  const box=key==='box',fixture=key==='new-sun-entrance-bollards'||key==='new-sun-bollard-hardware';
   if(!box&&!fixture&&!['new-sun-stele-stone','centennial-return-stone'].includes(key))return;
   const parts=[],rim=[];
   if(fixture){
