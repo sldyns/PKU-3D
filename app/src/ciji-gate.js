@@ -328,6 +328,12 @@ function emit(engine){
 const roadFeature=Y.CAMPUS.features.find(f=>f.properties.pickId===438);
 const mappedApproach=roadFeature?.geometry,roadHalfWidth=(roadFeature?.properties.width||2)/2;
 const approachRoad=mappedApproach?.type==='LineString'?mappedApproach.coordinates.map(p=>local(...p)):[];
+function tombApproach(){
+ // Start on the dry path outside the gate rail and before the first riser.
+ const [foot,crest]=mappedApproach.coordinates,dx=crest[0]-foot[0],dz=crest[1]-foot[1];
+ const t=5.6/Math.hypot(dx,dz);
+ return {p:[foot[0]+t*dx,foot[1]+t*dz],yaw:Math.atan2(dx,-dz),pitch:.09};
+}
 function roadCentreAt(v){
  for(let i=1;i<approachRoad.length;i++){
   const a=approachRoad[i-1],b=approachRoad[i];
@@ -357,5 +363,5 @@ Object.assign(feature.properties,{centre:centre.slice(),rotation:angle,height:5.
  aliases:['慈济寺','花神庙','慈济寺山门','花神庙山门'],
  summary:'从南面石券门望向未名湖，宝相花纹绕着拱口。湖侧的蓝字门额从右向左题作“重修慈濟寺”。',
  scopeNote:'门身面阔 4.3 米、进深 3 米采用馆藏记录。屋脊、阶高和护栏位置按两侧照片拟合。'});
-Y.CijiGate={id,centre,angle,plan,local,level,warped,fitApron,fit,fitRow,emit,approach};
+Y.CijiGate={id,centre,angle,plan,local,level,warped,fitApron,fit,fitRow,emit,approach,tombApproach};
 })(YY);

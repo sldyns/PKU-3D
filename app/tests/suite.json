@@ -15,6 +15,7 @@
     "central-landmarks.test.cjs",
     "roof-courses.test.cjs",
     "campus-relief.test.cjs",
+    "snow-mound.test.cjs",
     "teaching-courtyard.test.cjs",
     "first-person.test.cjs",
     "first-person-ground-entry.test.cjs",

@@ -356,6 +356,35 @@ def fit_langrun_crossing_banks(spec, features):
     return dict(spec, anchors=sorted(anchors.items())), worst
 
 
+def fit_snow_mound(spec, features, survey):
+    """Fit the stair behind Ciji Gate and the dry crest in front of Snow's tomb."""
+    steps = next(run for run in survey['stepRuns'] if run[0] == 438)
+    start, end = np.array(steps[2])
+    axis = (end - start) / np.linalg.norm(end - start)
+    across = np.array([-axis[1], axis[0]])
+    tomb = np.array(features[1105]['properties']['centre'])
+    length = float(np.linalg.norm(end - start))
+    crest = float((tomb - start) @ axis)
+    west, north = 8, -85
+    x, z = np.meshgrid(np.arange(west, 43), np.arange(north, -50))
+    along = (x-start[0])*axis[0] + (z-start[1])*axis[1]
+    side = (x-start[0])*across[0] + (z-start[1])*across[1]
+    # The ground photograph resolves a continuous flight through the arch and
+    # a level white tablet above it. Its absolute elevation is unmeasured.
+    # The existing TIN gains 15 cm along the 9 m flight. The 1.95 m local
+    # addition fits a total rise of about 2.1 m over fifteen modeled treads.
+    climb = np.clip(along/length, 0, 1)
+    rear = 1-smooth((along-crest-2.4)/10)
+    shoulder = 1-smooth((np.abs(side)-2.3)/8)
+    field = np.rint(195*climb*rear*shoulder)
+    cut = cut_survey_boundary(spec, field, west, north, 1)
+    fitted, error = displace_surface(cut, field, west, north, 1, tolerance=2)
+    anchors = dict(fitted['anchors'])
+    anchors[1105] += 195
+    fitted['anchors'] = sorted(anchors.items())
+    return fitted, error
+
+
 def fit_boya_road(spec, features, survey):
     """Fit the east lakeside road to ground photons and the exposed aerial paving."""
     west, north, spacing = 91, -172, 2
@@ -406,6 +435,98 @@ def fit_boya_road(spec, features, survey):
     bounds = (west,north,x.max(),z.max())
     return displace_surface(cut,np.zeros_like(weight),west,north,spacing,
                             tolerance=3,passage=(bounds,fit_ground))
+
+
+def fit_shaoyuan_road(spec, features, observations):
+    """Tie the east frontage to the ground track, keeping each foundation rigid."""
+    from scipy.ndimage import label
+    from scipy.sparse import coo_matrix, diags
+    from scipy.sparse.linalg import spsolve
+    from shapely import STRtree, polygons
+
+    # The street, its west verge and the entrance form one surface. Tennis
+    # courts to the east have independent laser levels. The outer collar
+    # returns to the inherited terrain beyond the seven/eight building pair.
+    west, north, spacing = -462, 210, 2
+    xx, zz = np.meshgrid(np.arange(west, -246, spacing), np.arange(north, 432, spacing))
+    grid = shapely_points(xx, zz)
+    extent = box(xx.min(), zz.min(), xx.max(), zz.max())
+    shapes_by_id = {i:shape(f['geometry']).buffer(0) for i,f in features.items()
+                    if f['geometry']['type'] in ('Polygon','MultiPolygon')
+                    and f['properties']['kind'] in ('building','sport','water')
+                    and shape(f['geometry']).intersects(extent)}
+    buildings = [g.buffer(2) for i,g in shapes_by_id.items() if features[i]['properties']['kind']=='building']
+    rigid, _ = label(covers(unary_union(buildings), grid))
+    # Collapse all cells under touching foundations into a single unknown.
+    node = np.arange(rigid.size).reshape(rigid.shape)
+    node = np.where(rigid, rigid.size + rigid, node)
+    _, node = np.unique(node, return_inverse=True)
+    node = node.reshape(rigid.shape)
+    size = int(node.max()+1)
+    fixed = np.full(size, np.nan)
+    protected = [g.buffer(1) for i,g in shapes_by_id.items() if features[i]['properties']['kind'] in ('water','sport')]
+    allowed = covers(extent.buffer(-8), grid) & ~covers(unary_union(protected), grid)
+    fixed[node[~allowed]] = 0
+
+    vertices = np.asarray(spec['vertices']).reshape(-1,3)
+    faces = vertices[np.asarray(spec['triangles']).reshape(-1,3)]
+    local = ((faces[:,:,0].max(1)>=west)&(faces[:,:,0].min(1)<=xx.max())&
+             (faces[:,:,1].max(1)>=north)&(faces[:,:,1].min(1)<=zz.max()))
+    faces = faces[local]
+    lookup = STRtree(polygons(faces[:,:,:2]))
+    def soil(x,z):
+        pt = Point(x,z)
+        face = faces[lookup.query(pt, predicate='intersects')[0]]
+        uv = np.linalg.solve((face[1:,:2]-face[0,:2]).T, [x-face[0,0],z-face[0,1]])
+        return face[0,2] + uv @ (face[1:,2]-face[0,2])
+
+    ends = sorted((p for p in observations if p['role']=='fit'),key=lambda p:p['z'])
+    segment = LineString([(p['x'],p['z']) for p in ends])
+    levels = [100*(p['egm2008']-spec['datum']-p['surfaceOffset']) for p in ends]
+    def target(z):
+        return np.interp(z,[p['z'] for p in ends],levels)
+    road = shape(features[62]['geometry'])
+    strip = segment.buffer(4).union(road.buffer(features[62]['properties']['width']/2))
+    strip = strip.intersection(box(west,ends[0]['z']-4,xx.max(),ends[-1]['z']+4))
+    for row,col in zip(*np.nonzero(covers(strip,grid)&allowed&(rigid==0))):
+        x,z = xx[row,col],zz[row,col]
+        fixed[node[row,col]] = target(z)-soil(x,z)
+    # Preserve the existing height of the four treads relative to the approach
+    # at the road. Both connected buildings move by one vertical translation.
+    door_z = 324
+    cross = road.intersection(LineString([(west,door_z),(xx.max(),door_z)]))
+    arrival = features[125]['properties']['centre']
+    room = node[round((arrival[1]-north)/spacing), round((arrival[0]-west)/spacing)]
+    if not np.isnan(fixed[room]) or cross.geom_type != 'Point':
+        raise ValueError('Review the registered Shaoyuan Road entrance')
+    fixed[room] = target(door_z)-soil(cross.x,door_z)
+
+    # Minimum-change interpolation between the measured strip and fixed pads.
+    # The weak restoring term (35 m length scale) localises the correction.
+    a = np.r_[node[:,:-1].ravel(),node[:-1,:].ravel()]
+    b = np.r_[node[:,1:].ravel(),node[1:,:].ravel()]
+    weights = np.ones(len(a))
+    lap = coo_matrix((np.r_[weights,weights,-weights,-weights],
+                      (np.r_[a,b,a,b],np.r_[a,b,b,a])),shape=(size,size)).tocsr()
+    lap += diags(np.bincount(node.ravel(),minlength=size)*(spacing/35)**2)
+    unknown = np.isnan(fixed)
+    fixed[unknown] = spsolve(lap[unknown][:,unknown],-lap[unknown][:,~unknown]@fixed[~unknown])
+    delta = np.rint(fixed[node])
+    clipped = cut_survey_boundary(spec,delta,west,north,spacing)
+    revised,error = displace_surface(clipped,delta,west,north,spacing,tolerance=2)
+    anchors = dict(revised['anchors'])
+    for i in anchors:
+        feature = features.get(i)
+        if not feature:continue
+        x,z = feature['properties']['centre']
+        if i in shapes_by_id and feature['properties']['kind']=='building':
+            pt = shapes_by_id[i].representative_point()
+            x,z = pt.x,pt.y
+        change = map_coordinates(delta,[[(z-north)/spacing],[(x-west)/spacing]],
+                                 order=1,mode='constant',cval=0)
+        anchors[i] += int(round(change[0]))
+    revised['anchors'] = [[i,h] for i,h in sorted(anchors.items())]
+    return revised,error
 
 
 def dry_ground_shift(spec, observations, X, Z, structures, lawn):
@@ -672,9 +793,14 @@ def derive(campus, sources, output, receipt):
     spec,crossing_error=fit_langrun_crossing_banks(spec,features)
     road_survey=json.loads((Path(__file__).resolve().parents[1]/'data/boya-road-survey.json').read_text())
     spec,road_error=fit_boya_road(spec,features,road_survey)
+    spec,shaoyuan_error=fit_shaoyuan_road(spec,features,controls['shaoyuanRoad']['observations'])
+    metrics['shaoyuanFrontageMaxFitErrorCM']=shaoyuan_error
     metrics['boyaRoadMaxFitErrorCM']=road_error
     metrics['langrunCrossingBanksMaxFitErrorCM']=crossing_error
     metrics['langrunEntranceMaxFitErrorCM']=langrun_error
+    site_survey=json.loads((Path(__file__).resolve().parents[1]/'data/site-survey.json').read_text())
+    spec,mound_error=fit_snow_mound(spec,features,site_survey)
+    metrics['snowMoundMaxFitErrorCM']=mound_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

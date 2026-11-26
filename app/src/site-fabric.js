@@ -263,14 +263,18 @@ function willowGeometry(variant,profile){
 }
 // Across fitted relief, successive horizontal treads meet through a riser whose
 // height follows the existing terrain. Flat map lines keep their existing grade.
-function stepSurface(width,line,grade=null){
+function treadCount(id,length){
+ // Through Ciji Gate the surviving flight shows broad nosings beneath the white tablet.
+ return Math.max(1,Math.round(length/(id===438?.60:.34)));
+}
+function stepSurface(id,width,line,grade=null){
  const g=new G.Geometry(),original=Y.Landscape42.walkElevation||Y.Landscape42.elevation;
  const level=grade?(x,z)=>original(x,z)+grade(x,z):original;
  let previous=null;
  for(let i=1;i<line.length;i++){
   const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
   if(length<.1)continue;
-  const n=Math.max(1,Math.round(length/.34)),nx=-dz/length*(width*.5-.035),nz=dx/length*(width*.5-.035);
+  const n=treadCount(id,length),nx=-dz/length*(width*.5-.035),nz=dx/length*(width*.5-.035);
   const point=(t,side,h)=>[a[0]+t*dx+side*nx,h,a[1]+t*dz+side*nz];
   for(let j=0;j<n;j++){
    const t=j/n,u=(j+1)/n,c=point(t,0,0),d=point(u,0,0);
@@ -286,7 +290,7 @@ function stepSurface(width,line,grade=null){
 
 function gradedSteps(key,grade){
  const run=stepRuns?.[Number(key.slice('site-steps-'.length))];
- return run&&stepSurface(run[1],run[2],grade);
+ return run&&stepSurface(...run,grade);
 }
 function treadHeight(x,z){
  if(!data||!Y.CampusTerrain?.ready)return null;
@@ -294,12 +298,12 @@ function treadHeight(x,z){
  const ground=(a,b)=>(Y.Landscape42.walkElevation||Y.Landscape42.elevation)(a,b)+Y.CampusTerrain.height(a,b);
  for(const run of stepRuns){
   if(!run)continue;
-  const [,width,line]=run;
+  const [id,width,line]=run;
   for(let j=1;j<line.length;j++){
    const a=line[j-1],b=line[j],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
    const along=((x-a[0])*dx+(z-a[1])*dz)/(l*l);
    if(along<0||along>1||Math.abs((x-a[0])*dz-(z-a[1])*dx)>l*(width*.5-.035))continue;
-   const n=Math.max(1,Math.round(l/.34)),t=Math.min(n-1,Math.floor(along*n))/n,u=t+1/n;
+   const n=treadCount(id,l),t=Math.min(n-1,Math.floor(along*n))/n,u=t+1/n;
    const h=Math.max(ground(a[0]+t*dx,a[1]+t*dz),ground(a[0]+u*dx,a[1]+u*dz))+.139;
    best=Math.max(best??-Infinity,h);
   }
@@ -1637,7 +1641,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes){
  }
  for(const [i,run] of stepRuns.entries()){
   if(!run)continue;const [id,width,line]=run;
-  const steps=stepSurface(width,line);
+  const steps=stepSurface(id,width,line);
   if(steps.v.length)engine.add('site-steps-'+i,steps,identity,'#b8b6a9',[56,id,0,0]);
  }
  function laid(key,geom,a,b,y,w,h,colour,mat,id,pitch){

@@ -154,6 +154,17 @@ test('the Hall and Tianyuan survey edges preserve the adjacent terrain planes fo
   approx(T.walkHeight(x,z),h,1e-8);
  }
 });
+test('Shaoyuan Road and its west verge share the measured grade with the connected guesthouse entrance',()=>{
+ const {observations}=JSON.parse(read('data/campus-laser-controls.json')).shaoyuanRoad;
+ for(const point of observations.filter(v=>v.role==='fit')){
+  approx(grid.datum+T.height(point.x,point.z)+point.surfaceOffset,point.egm2008,.035);
+ }
+ const middle=observations.find(v=>v.role==='check');
+ approx(grid.datum+T.height(middle.x,middle.z)+.035,middle.egm2008,.21);
+ // The connected buildings keep their pre-survey relative floor level.
+ approx(T.objectHeight(125,0,0)-T.objectHeight(126,0,0),.22,.001);
+ approx(T.objectHeight(50,0,0),2.90,.001);
+});
 test('the Shaoyuan ramp meets the mapped paving across its width and holds the doorway level',()=>{
  const portico=Y.ShaoyuanPortico,frame=new Float32Array(28);
  frame.set([0,0,-1,0,0,1,0,0,1,0,0,0,-320.2,0,324,1]);frame[20]=10;frame[21]=125;

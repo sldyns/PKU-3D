@@ -12,6 +12,7 @@ def verify(directory):
     survey = json.loads((data / 'campus-laser-controls.json').read_text())
     frame = json.loads((data / 'campus.json').read_text())['frame']
     samples = survey['samples'] + json.loads((data / 'boya-road-survey.json').read_text())['laser']
+    samples += survey['shaoyuanRoad']['observations']
     total = 0
     for granule in sorted({s['granule'] for s in samples}):
         with h5py.File(directory / granule, 'r') as source:

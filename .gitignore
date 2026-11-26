@@ -277,6 +277,7 @@ node_modules/
 !/app/src/ciji-willow-bank.js
 !/app/tools/bake-ciji-plaque.py
 !/app/tests/ciji-gate.test.cjs
+!/app/tests/snow-mound.test.cjs
 !/app/tests/ciji-willow-bank.test.cjs
 !/app/tools/bake-langrun-inscription.py
 !/app/tests/langrun-garden.test.cjs

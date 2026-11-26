@@ -21,8 +21,9 @@ module.exports=function groundFootings(probe,porticoTread){
   }
   for(let i=0;i<rows.length;i+=28){
    const m=rows.subarray(i,i+16),h=m[5],depth=Math.hypot(m[8],m[10]);
-   // The lowest Shaoyuan tread also has an exposed base against the forecourt.
-   if(box&&porticoTread?.(rows,i)!==0){
+   // Fit the Snow tomb’s lowest stone and the lowest Shaoyuan tread to the rendered soil.
+   const graveBase=box&&rows[i+21]===1105&&Math.abs(h-.28)<.001&&Math.abs(depth-3.4)<.001;
+   if(box&&!graveBase&&porticoTread?.(rows,i)!==0){
     const id=rows[i+21],material=rows[i+20];
     // The original builder places each boundary plinth and sports post at
     // the same 16 cm construction datum. Other cubes include roofs and gates.
