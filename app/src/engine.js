@@ -1248,7 +1248,24 @@ void main(){
  if(mat==27.){vec2 b=st/vec2(.255,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,q)*smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.32,1.7,max(fw.x,fw.y));vec3 brick=base*(.97+.045*(hash(floor(b))-.5)*fade);base=mix(brick*1.10,brick,mix(1.,mortar,fade));rough=.91;if(dist<60.)n=bump(n,mortar*.0014*fade+noise(st*37.)*.00025);}
  if(mat==28.){rough=.10;metal=.08;base*=.88+.07*noise(st*.47);}
  if(mat==38.){rough=.94;base*=.96;}
- if(mat==29.||mat==37.||mat==43.){rough=mat==29.?.28:.64;metal=mat==29.?.62:.25;base*=.94+.04*filteredNoise(st*vec2(4.,130.));}
+ if(mat==29.||mat==37.||mat==43.){
+  rough=mat==29.?.28:.64;metal=mat==29.?.62:.25;
+  if(mat==37.&&vId==1109.&&dist<35.){
+   // The under-eave photograph shows broken olive patina on a brown casting.
+   // World-space patches cross mesh and sector boundaries without a UV seam.
+   vec2 p=vec2(dot(vWorld.xz,vec2(.79,.61))+.07*vWorld.y,vWorld.y+dot(vWorld.xz,vec2(-.24,.28)));
+   vec2 q=vec2(vWorld.x+.43*vWorld.z,vWorld.y-.37*vWorld.z);
+   float cloud=leafNoise(p*5.3);
+   float bloom=leafNoise(q*21.+vec2(3.7,-2.9)*cloud);
+   vec2 pores=mat2(.83,-.56,.56,.83)*p*.83;
+   float grain=textureGrad(uSurfaceRelief,pores,dFdx(pores),dFdy(pores)).r;
+   float cover=clamp(.5+1.20*(cloud*.48+bloom*.52-.5),0.,1.),near=1.-smoothstep(18.,35.,dist);
+   vec3 deposit=mix(vec3(.74,.74,.68),vec3(1.065,1.10,1.035),cover)*(1.+.10*(grain-.5));
+   base*=mix(vec3(.94+.04*filteredNoise(st*vec2(4.,130.))),deposit,near);
+   rough=mix(rough,.64+.09*cover,near);metal=mix(metal,.27-.08*cover,near);
+   n=bump(n,(bloom*.00034+grain*.00016)*near);
+  }else base*=.94+.04*filteredNoise(st*vec2(4.,130.));
+ }
  // v9: lime-plaster and physical clay-tile meshes, with subtle microtexture only.
  // Zhihua: subtle antialiased plaster joints and square stone panels, no relief strips.
  if(mat==35.||mat==36.){vec2 pitch=mat==36.?vec2(1.08):vec2(2.45,100.);vec2 q=fract(st/pitch),fw=max(fwidth(st/pitch),vec2(.0001));vec2 edge=min(q,1.-q);vec2 line=1.-smoothstep(vec2(.002),vec2(.006)+fw,edge);float joint=mat==35.?line.x:max(line.x,line.y);base*=.985-joint*.095;rough=.92;}

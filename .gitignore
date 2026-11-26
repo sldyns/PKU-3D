@@ -286,3 +286,4 @@ node_modules/
 !/app/tests/sackler-sundial.test.cjs
 !/app/src/qianlong-poem-stele.js
 !/app/tests/qianlong-poem-stele.test.cjs
+!/app/tests/bell-pavilion.test.cjs

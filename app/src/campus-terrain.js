@@ -568,6 +568,7 @@ function dressWallStones(v){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ const bell=Y.BellPavilion?.fitGround(key,ground,objectHeight);if(bell)return bell;
  if(Y.QianlongStele?.isSurface(key))return Y.QianlongStele.fit(key,height);
  if(key.startsWith('site-walk-ciji-')&&Y.CijiGate)return Y.CijiGate.fitApron(key,g,height,objectHeight(1108,...Y.CijiGate.centre));
  const crossing=Y.LangrunCrossings?.fit(key,g,height);
