@@ -34,7 +34,7 @@ const stadiumFinishes={
 // excavation or its photographed level apron. Their map and route IDs remain.
 const modelledStairWays=new Set(['way/1119535555','way/1157605809','way/1157605810','way/1159305417','way/1157605801']);
 let data,stepRuns,westProfile,roof,finishes,willowIds,willowRoots,replacedTrees,crownShapes,painted;
-function configure(survey,facades,shapes=[],streetProfile=null){
+function configure(survey,facades,shapes=[],streetProfile=null,willowWaterOffset){
  westProfile=streetProfile;
  if(westProfile){
   const id='way/445016209',record=Y.CAMPUS?.features?.find(f=>f.properties.id===id)?.properties;
@@ -48,6 +48,8 @@ function configure(survey,facades,shapes=[],streetProfile=null){
  finishes=new Map(Object.entries({...stadiumFinishes,...facades}).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
  crownShapes=new Map(shapes.map(([id,yaw,x,z])=>[id,[yaw/4096,x/1024,z/1024]]));
  willowIds=new Set(survey.willows);replacedTrees=new Set([...willowIds,...(Y.WusiCrowns?.profiles.keys()||[])]);willowRoots=new Map((survey.willowRoots||[]).map(([id,x,z,height])=>[id,{point:[x,z],height}]));painted=new WeakMap();
+ Y.CijiWillowBank?.configure(survey.court,willowWaterOffset);
+ for(const [id,profile] of Y.CijiWillowBank?.profiles||[])profile.point=willowRoots.get(id)?.point;
 }
 function paint(key,rows){
  if(!data||!rows.length)return;
@@ -178,7 +180,7 @@ function filterPosts(key,rows,spatial){
  keep.forEach((i,n)=>{out.set(rows.subarray(i*28,(i+1)*28),n*28);space.set(spatial.subarray(i*5,(i+1)*5),n*5);});
  return {data:out,spatial:space,count:keep.length};
 }
-function willowGeometry(variant){
+function willowGeometry(variant,profile){
  const landing=variant===3&&willowRoots.get(boatWillow);
  const island=landing&&Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531')?.geometry;
  // All coordinates here are metres above the common island/lake datum.
@@ -191,6 +193,7 @@ function willowGeometry(variant){
   return dry+(water-dry)*wet;
  }
  const tree=Y.Trees46.geometry('willow',variant);
+ if(profile)Y.CijiWillowBank.deform(tree,profile);
  // Attach pendulous sprays to the actual outer branches of this shared tree.
  const wood=tree.wood.v,anchors=[];
  for(let a=0;a<16;a++){const angle=a*Math.PI/8,c=Math.cos(angle),s=Math.sin(angle);let best=-Infinity,pt;
@@ -224,10 +227,14 @@ function willowGeometry(variant){
    const width=.047+fanRand()*.052,twist=(fanRand()-.5)*1.3,offset=fanRand()*.035;
    // The tree north of the boat spreads over the water. Its longest shoots
    // descend close to the bank while the landward side has open branches.
-   const shore=variant===3?Math.max(0,(c+.4)/1.4):0;
-   const overhang=shore*(.34+.035*n),tipReach=reach*Math.sin(Math.PI*.78)-offset+overhang;
+   const shore=profile?M.clamp((-.165*c-.986*s+.42)/1.20,0,1):variant===3?Math.max(0,(c+.4)/1.4):0;
+   const overhang=shore*(profile ? .16+.012*n : .34+.035*n),tipReach=reach*Math.sin(Math.PI*.78)-offset+overhang;
    let fall=drop;
-   if(island&&shore>.12){
+   if(profile&&shore>.08){
+    const fan=side*1.19,x=p[0]+c*tipReach-s*fan,z=p[2]+s*tipReach+c*fan;
+    const terminal=Y.CijiWillowBank.tipHeight(profile,x,z,n);
+    fall+=M.clamp((shore-.08)*1.85,0,1)*Math.max(0,p[1]-drop-terminal);
+   }else if(island&&shore>.12){
     const fan=side*1.19,x=p[0]+c*tipReach-s*fan,z=p[2]+s*tipReach+c*fan;
     fall+=Math.min(1,shore*1.55)*Math.max(0,p[1]-drop-terminalHeight(x,z,n));
    }
@@ -238,10 +245,17 @@ function willowGeometry(variant){
     const cc=Math.cos(twist*t),ss=Math.sin(twist*t),run=reach*bulge-offset+overhang*(1-(1-t)**3);
     return [p[0]+c*run-s*fan+sign*w*(-s*cc+c*ss),p[1]+.028*Math.sin(3*t)-fall*(.26*t+.74*t*t),p[2]+s*run+c*fan+sign*w*(c*cc+s*ss)];
    }
+   const pairs=Array.from({length:count+1},(_,j)=>[edge(j/count,-1),edge(j/count,1)]);
+   // The fitted gate-side sprays bend continuously. Share each edge normal
+   // across both triangles and the next segment, including in the coarse meshes.
+   const normals=profile&&pairs.map(([l,r],j)=>{
+    const prior=pairs[Math.max(0,j-1)],next=pairs[Math.min(count,j+1)],width=M.sub(r,l);
+    return [0,1].map(k=>M.norm(M.cross(width,M.sub(next[k],prior[k]))));
+   });
    for(let j=0;j<count;j++){
-    const t=j/count,u=(j+1)/count,a=edge(t,-1),b=edge(t,1),c0=edge(u,1),d=edge(u,-1);
-    leaves.tri(a,b,c0,[[0,-8+t],[1,-8+t],[1,-8+u]]);
-    leaves.tri(a,c0,d,[[0,-8+t],[1,-8+u],[0,-8+u]]);
+    const t=j/count,u=(j+1)/count,[a,b]=pairs[j],[d,c0]=pairs[j+1];
+    leaves.tri(a,b,c0,[[0,-8+t],[1,-8+t],[1,-8+u]],normals&&[...normals[j],normals[j+1][1]]);
+    leaves.tri(a,c0,d,[[0,-8+t],[1,-8+u],[0,-8+u]],normals&&[normals[j][0],normals[j+1][1],normals[j+1][0]]);
    }
   }
  }
@@ -846,6 +860,7 @@ function emitBoyaPaving(engine){
 function emitLakeHeritage(engine){
  const court=data.court;
  Y.CijiGate?.emit(engine);
+ Y.CijiWillowBank?.emit(engine);
  if(court){
   const ring=court.edge.concat(court.rear),top=new G.Geometry(),wall=new G.Geometry(),cap=new G.Geometry();
   const pt=(p,h)=>[p[0],h,p[1]],h=court.surface;
@@ -854,7 +869,7 @@ function emitLakeHeritage(engine){
   // facing are staggered; the two courses run below the actual lake level.
   for(const [i,a] of ring.entries()){
    const b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),nx=-dz/l,nz=dx/l;
-   if(i===court.edge.length)continue;
+   if(i===court.edge.length||Y.CijiWillowBank&&i<court.edge.length-1)continue;
    const at=(s,y,inset=0)=>[a[0]+dx*s+nx*inset,y,a[1]+dz*s+nz*inset];
    for(let course=0;course<5;course++){
     const y=h-.105-.275*course,count=Math.max(1,Math.ceil(l/1.1)),shift=course%2?.5:0;
@@ -1537,8 +1552,11 @@ function emit(engine,trees,fences,hallFrame){
  Y.WusiCrowns?.emit(engine,trees,elevation);
  const geometry=new Map();
  for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};
-  const i=t.id===boatWillow?3:t.id%3;if(!geometry.has(i))geometry.set(i,willowGeometry(i));const g=geometry.get(i),rand=M.rng(Y.Trees46.seedOf(t.id));
-  const m=M.transform([t.point[0],elevation(...t.point),t.point[1]],[t.height,t.height,t.height],t.id===boatWillow?0:rand()*Math.PI*2);
+  const profile=Y.CijiWillowBank?.profiles.get(t.id),i=profile?.variant??(t.id===boatWillow?3:t.id%3);
+  if(!geometry.has(i))geometry.set(i,willowGeometry(i,profile));
+  const g=geometry.get(i),h=profile?.height??t.height,rand=M.rng(Y.Trees46.seedOf(t.id));
+  const y=profile?Y.CijiWillowBank.surface:elevation(...t.point),yaw=profile||t.id===boatWillow?0:rand()*Math.PI*2;
+  const m=M.transform([t.point[0],y,t.point[1]],[h,h,h],yaw);
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
  }
  emitNorthBankReeds(engine);
@@ -1550,6 +1568,8 @@ function treesWithForms(trees){
  return trees.map(t=>{
   if(t.id===islandBankTree.id)return {...t,point:islandBankTree.point.slice(),crownRadius:(t.crownRadius??t.height*.5)+t.height*Math.sin(islandBankTree.lean),
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
+  const shore=Y.CijiWillowBank?.profiles.get(t.id);
+  if(shore&&willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',height:shore.height,crownRadius:shore.height*.92,basis:'慈济寺山门两侧的柳树参照 2026 年 11 月校方照片。树高和枝梢离水距离按门身比例拟合。'};
   if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*(t.id===boatWillow?.78:.56),basis:t.id===800504?'桥头照片可辨岛侧垂柳，树位和树高按冠层影像与桥头距离估计。':t.id===boatWillow?'11 月校方照片可见石舫北侧向水面伸展的柳冠。树位、树高和岸侧枝条按卫星冠幅及照片估计。':'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};
   const shape=crownShapes.get(t.id);
   const profile=Y.WusiCrowns?.profiles.get(t.id);

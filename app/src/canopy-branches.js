@@ -22,7 +22,7 @@ function appearance(key,data){
   const id=data[i+21];
   if(f.part==='wood'){
    // Static bark finish. Root fits, dimensions and picking ID keep their own fields.
-   if(frontageGinkgo.has(id)||id===Y.WusiCrowns?.entrancePit.id)data[i+22]=6;
+   if(frontageGinkgo.has(id)||id===Y.WusiCrowns?.entrancePit.id||Y.CijiWillowBank?.profiles.has(id))data[i+22]=6;
   }else data[i+24]=2*(ginkgo.has(id)?8:stoneBoatAsh.has(id)?9:islandMaples.has(id)?7:forms[f.type]);
  }
 }

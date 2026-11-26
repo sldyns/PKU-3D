@@ -569,7 +569,9 @@ function syncLandmarkWalks(id){
  stone.hidden=id!==1109&&id!==1108&&id!==195&&id!==45&&id!==710&&!spring&&!garden;
  stone.textContent=id===1109?'近看古钟':id===1108?'看湖侧门额':id===710?'从岸边看桥':garden?'近看题字':spring?'看冬季砚池':id===45?'看门楣石刻':'看语录碑';
  stone.setAttribute('aria-label',id===1109?'从钟亭护栏外看铜钟纹饰':id===1108?'从湖侧看重修慈济寺门额':id===710?'从西南岸看五孔石桥':garden?'近看朗润园题字山石':spring?'步行查看校友泉冬季砚池':id===45?'步行查看百讲门楣石刻':'步行查看毛泽东语录碑');
- $('walk-south').hidden=id!==195;
+ const side=$('walk-south');side.hidden=id!==195&&id!==1108;
+ side.textContent=id===1108?'沿柳岸走走':'南侧台阶';
+ side.setAttribute('aria-label',id===1108?'沿慈济寺门前的柳岸步行':'从新太阳南侧台阶下行');
  const primary=$('walk-here');
  primary.textContent=id===1108?'到山门前':id===527||id===1120?'穿过石坊上桥':id===710?'走上西桥':garden?'从朗润桥进园':id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===144?'到鲁斯亭前':id===154?'沿竹径走近':id===838?'沿燕南路看园墙':id===1102?'到西岸看石鱼':id===1103?'到湖石前':id===1109?'从石阶进亭':id===1110?'过桥登岛':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
  if(id===Y.QianlongStele?.feature.properties.pickId)primary.textContent='从山脚看诗碑';
@@ -578,6 +580,7 @@ function syncLandmarkWalks(id){
 function landmarkApproach(id,stone=false,south=false){
  let p,q,pitch;
  if(id===Y.QianlongStele?.feature.properties.pickId)return Y.QianlongStele.approach(innerWidth/innerHeight);
+ if(id===1108&&south&&Y.CijiWillowBank)return Y.CijiWillowBank.approach(innerWidth/innerHeight);
  if(id===1108&&Y.CijiGate)return Y.CijiGate.approach(stone,innerWidth/innerHeight);
  if((stoneCrossings.has(id)||id===1120)&&Y.LangrunCrossings)return Y.LangrunCrossings.approach(id,stone,innerWidth/innerHeight);
  if((id===842||id===472)&&Y.LangrunGarden)return Y.LangrunGarden.approach(stone);
@@ -812,7 +815,7 @@ async function init(recover=false){finishPanelOffset();
    }else if(params.has('place')&&by.has(Number(params.get('place')))){
     const id=Number(params.get('place')),walk=params.get('walk');
     select(id,true);finishPanelOffset();
-    const visits={96:['road'],1108:['gate','plaque'],1109:['pavilion','bell'],527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock'],472:['bridge','rock'],195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],144:['porch'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island']};
+    const visits={96:['road'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock'],472:['bridge','rock'],195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],144:['porch'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island']};
     if(id===Y.QianlongStele?.feature.properties.pickId&&walk==='stele')enterFirstPerson(null,landmarkApproach(id));
     else if(id===Y.AlumniSpring?.feature.properties.pickId&&walk==='basin')visitLandmarkStone(id);
     else if(id===195&&walk==='bridge'){
@@ -821,7 +824,7 @@ async function init(recover=false){finishPanelOffset();
      enterFirstPerson(null,{p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.04});
     }
     else if(id===195&&walk==='lightwell')enterFirstPerson(null,Y.NewSunNorthCourt.wellApproach());
-    else if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='plaque'||walk==='bell'||walk==='inscription'||walk==='carving'||walk==='rock'||walk==='bank',walk==='south-stairs'));
+    else if(walk&&visits[id]?.includes(walk))enterFirstPerson(null,id===195&&walk==='court'?Y.NewSunCourt.approach():landmarkApproach(id,walk==='plaque'||walk==='bell'||walk==='inscription'||walk==='carving'||walk==='rock'||walk==='bank',walk==='south-stairs'||walk==='willows'));
     else if(!walk&&params.get('angle')==='roof'&&by.get(id).properties.kind==='building')architectureView(true);
    }
   }

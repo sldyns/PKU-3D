@@ -1359,13 +1359,20 @@ void main(){
   if(mat==45.){if(uSeason>1.5&&uSeason<2.5){
    vec3 greenLeaf=base;
    float branch=leafNoise(vWorld.xz*.72+vWorld.y*.19);
-   vec3 ochre=mix(vec3(.45,.23,.078),vec3(.82,.59,.17),clamp(tone*.66+branch*.46,0.,1.));
-   base=mix(base,ochre*(.76+.30*branch),smoothstep(.09,.78,tone+(branch-.5)*.24));
    float form=floor(vUV.x*.5);
-   // Late-autumn lake photographs retain green willow sprays beside russet crowns.
    if(form==6.){float fringe=smoothstep(.53,.91,branch*.74+tone*.26);
     base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);
-    if(vId==800011.||vId==800200.||vId==800422.)base=mix(base,mix(vec3(.52,.49,.14),vec3(.88,.77,.21),branch),.69+.20*fringe);}
+    if(vId==800011.)base=mix(base,mix(vec3(.52,.49,.14),vec3(.88,.77,.21),branch),.69+.20*fringe);
+    if(vId==800200.||vId==800422.){
+     // The gate-side crowns carry ochre outer shoots and olive interior boughs.
+     float spray=vUV.y< -5.?fract(floor(fract(vUV.x)*15.)*.618+tone):branch;
+     float gold=smoothstep(.22,.82,.67*branch+.33*spray);
+     base=mix(greenLeaf*vec3(.84,.86,.68),mix(vec3(.47,.32,.10),vec3(.80,.56,.16),branch),.25+.70*gold);
+    }
+   }else{
+    vec3 ochre=mix(vec3(.45,.23,.078),vec3(.82,.59,.17),clamp(tone*.66+branch*.46,0.,1.));
+    base=mix(base,ochre*(.76+.30*branch),smoothstep(.09,.78,tone+(branch-.5)*.24));
+   }
    if(form==8.)base=mix(base,mix(vec3(.59,.36,.055),vec3(.96,.78,.17),branch),.88);
    if(form==9.)base=mix(base,mix(vec3(.48,.42,.092),vec3(.82,.75,.22),branch),.83);
    if(form==7.)base=mix(base,mix(vec3(.41,.085,.035),vec3(.79,.27,.065),branch),.85);

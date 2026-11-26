@@ -19,6 +19,8 @@ function configure(spec,flat={},floor=Y.CanopySurvey?.survey?.islandFloor){
   limits[2]=Math.max(limits[2],x);limits[3]=Math.max(limits[3],z);
  }
  for(const [id,cm] of spec.anchors)anchors.set(id,cm/100);
+ // The photographed gate-side willows grow on the raised stone terrace.
+ if(anchors.has(1108))for(const id of Y.CijiWillowBank?.profiles.keys()||[])anchors.set(id,anchors.get(1108));
  Y.CampusTerrain.shadowFloor=.48+Math.min(0,anchors.get(252)??0);
  // Index ordered face numbers. Most tours query a few walking cells and use
  // the prepared meshes for the entire rest of the campus.
@@ -568,6 +570,7 @@ function dressWallStones(v){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ const willow=Y.CijiWillowBank?.fit(key,Y.CampusTerrain);if(willow)return willow;
  const bell=Y.BellPavilion?.fitGround(key,ground,objectHeight);if(bell)return bell;
  if(Y.QianlongStele?.isSurface(key))return Y.QianlongStele.fit(key,height);
  if(key.startsWith('site-walk-ciji-')&&Y.CijiGate)return Y.CijiGate.fitApron(key,g,height,objectHeight(1108,...Y.CijiGate.centre));
@@ -592,6 +595,9 @@ function warp(key,g){
    ids.forEach((j,k)=>simplified.set([v[2*j],flat.y,v[2*j+1],0,1,0,k?1:0,k===2?1:0],(i+k)*8));
   }
   src=simplified;
+ }
+ if(Y.CijiWillowBank&&/^(?:water-edge$|ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key)){
+  const bank=Y.CijiWillowBank.waterCut();if(bank)src=excavate(src,bank);
  }
  if(Y.TeachingCourtyard&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,Y.TeachingCourtyard);
  const court=Y.NewSunCourt;
