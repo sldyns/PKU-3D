@@ -1,4 +1,4 @@
-"""Verify the recorded sports and water samples against original ICESat-2 ATL03 HDF5 granules."""
+"""Verify the recorded road, sports and water samples against original ICESat-2 ATL03 HDF5 granules."""
 import argparse
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ def verify(directory):
     data = Path(__file__).resolve().parents[1] / 'data'
     survey = json.loads((data / 'campus-laser-controls.json').read_text())
     frame = json.loads((data / 'campus.json').read_text())['frame']
-    samples = survey['samples']
+    samples = survey['samples'] + json.loads((data / 'boya-road-survey.json').read_text())['laser']
     total = 0
     for granule in sorted({s['granule'] for s in samples}):
         with h5py.File(directory / granule, 'r') as source:
@@ -31,7 +31,8 @@ def verify(directory):
                 confidence = photons['signal_conf_ph'][rows,0]
                 if sample['role'] in ('seasonal-water', 'winter-lake-check'):
                     confidence = np.maximum(confidence, photons['signal_conf_ph'][rows,4])
-                if np.any(photons['quality_ph'][rows] != 0) or np.any(confidence < survey['method']['minimumSignalConfidence']):
+                minimum = sample.get('minimumSignalConfidence',survey['method']['minimumSignalConfidence'])
+                if np.any(photons['quality_ph'][rows] != 0) or np.any(confidence < minimum):
                     raise ValueError(f'Signal flags disagree for {granule} segment {segment}')
                 ellipsoid = photons['h_ph'][rows].astype(float)
                 geoid = float(beam['geophys_corr/geoid'][i])

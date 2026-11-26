@@ -820,6 +820,27 @@ function emitNorthBankReeds(engine){
   }
  }
 }
+function emitBoyaPaving(engine){
+ const paving=data.boyaPaving;
+ if(!paving)return;
+ const add=(key,rings,y,colour,material,owner)=>{
+  const mesh=new G.Geometry();
+  for(const ring of rings){
+   for(const tri of Y.Footprints.capTriangles([ring.concat([ring[0]])])){
+    mesh.tri(...tri.map(([x,z])=>[x,y,z]),tri);
+   }
+  }
+  if(mesh.v.length)engine.add('site-walk-boya-'+key,mesh,M.identity(),colour,[material,owner,0,0]);
+ };
+ // Fill the photographed road widening up to the older road ribbon. The small
+ // overlap is level with its edge, within one centimetre of the wearing course.
+ add('junction',paving.asphalt,.129,'#9a9f96',15,33);
+ add('bedding',[paving.bed],.131,'#8c9085',10,96);
+ const shades=['#b6b8ad','#a8aea5','#bfc0b3'];
+ for(const [i,colour] of shades.entries()){
+  add('flagstone-'+i,paving.flags.filter((_,n)=>n%shades.length===i),.14,colour,10,96);
+ }
+}
 function emitLakeHeritage(engine){
  const court=data.court;
  Y.CijiGate?.emit(engine);
@@ -1472,6 +1493,7 @@ function emit(engine,trees,fences,hallFrame){
  Y.LangrunGarden?.emit(engine);
  Y.LangrunCrossings?.emit(engine);
  emitLakeHeritage(engine);
+ emitBoyaPaving(engine);
  if(Y.WeimingStoneFace){
   const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;
   const frame=M.transform([centre[0],.06,centre[1]],[1,1,1],rotation);

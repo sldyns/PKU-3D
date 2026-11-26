@@ -495,3 +495,48 @@ test('only the three static Huaixin ceramic roofs share unused corner UVs',()=>{
  }
  assert.equal(T.metricRoof('huaixin46-second-through-hall-wall',rows),false);
 });
+
+test('the east lakeside road and its verge meet the registered ground returns across the width of the asphalt',()=>{
+ const survey=JSON.parse(read('data/boya-road-survey.json'));
+ const road=JSON.parse(read('data/campus.json')).features.find(f=>f.properties.pickId===33);
+ const target=survey.laser.find(r=>r.role==='road-fit').egm2008;
+ for(const row of survey.laser){
+  const y=grid.datum+T.height(row.x,row.z)+(row.surfaceOffset??.12);
+  approx(y,row.egm2008,.055);
+ }
+ for(const [i,a] of road.geometry.coordinates.slice(0,-1).entries()){
+  const b=road.geometry.coordinates[i+1],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  for(let j=0;j<length;j++){
+   const u=j/length,x=a[0]+u*(b[0]-a[0]),z=a[1]+u*(b[1]-a[1]);
+   if(z< -120||z> -47)continue;
+   for(const side of [-1.65,0,1.65]){
+    const y=T.height(x-side*(b[1]-a[1])/length,z+side*(b[0]-a[0])/length);
+    approx(y+.12+grid.datum,target,.055);
+   }
+  }
+ }
+ const plaza=survey.aerial.pavement.find(r=>r.surface==='plaza');
+ approx(grid.datum+T.height(...plaza.xzMedian)+.14,target+.30,.05);
+ approx(T.height(90,-76),-1.13);approx(T.objectHeight(96,152.42,-71.40),4.52);
+});
+
+test('the earthen shoulder lights continuously across a shared grade edge while the paved surface keeps its face normals',()=>{
+ const local=vm.createContext({YY:{},Float32Array,Math,Map,Set});
+ vm.runInContext(read('src/campus-terrain.js'),local);
+ const t=local.YY.CampusTerrain,x=146,z=-75;
+ t.configure({version:1,anchors:[],vertices:[x,z,0,x+8,z,0,x,z+8,0,x+8,z+8,400],triangles:[0,1,2,2,1,3]});
+ const v=(xx,zz)=>[xx,0,zz,0,1,0,0,0],p=v(x+4,z+4);
+ const g={v:new Float32Array([...p,...v(x+2,z+3),...v(x+3,z+2),...p,...v(x+6,z+5),...v(x+5,z+6)])};
+ const earth=t.warp('mapped-green',g).v,paving=t.warp('roads-pond',g).v;
+ assert.equal(earth.length,paving.length);
+ const normals=[];
+ for(let k=0;k<earth.length;k+=8){
+  assert.deepEqual(Array.from(earth.slice(k,k+3)),Array.from(paving.slice(k,k+3)));
+  if(earth[k]===p[0]&&earth[k+2]===p[2])normals.push(k);
+ }
+ assert.equal(normals.length,2);
+ const [i,j]=normals;
+ assert.deepEqual(Array.from(earth.slice(i+3,i+6)),Array.from(earth.slice(j+3,j+6)));
+ assert.ok(Math.abs(paving[i+3]-paving[j+3])>.2);
+ approx(Math.hypot(...earth.slice(i+3,i+6)),1);
+});

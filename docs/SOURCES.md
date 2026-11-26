@@ -178,3 +178,9 @@ The Haidian Museum gives the gate a width of 4.3 m, a depth of 3 m and a height 
 The mapped southern approach is tagged as steps. The walking entry follows its paved strip, and the fieldstone apron meets the road and lawn at separate grades. Riser heights follow the fitted terrain. [Mapped approach](https://www.openstreetmap.org/way/1098805616)
 
 The five characters were traced from the original-resolution lake-side photograph. The reproducible input digest and the five sampling windows are in `app/tools/bake-ciji-plaque.py`. [Credit and license](../DATA_LICENSE.md#ciji-temple-gate-inscription)
+
+## Road and flagstone paving below Boya Pagoda
+
+Eleven ground-classified ICESat-2 photons from 12 January 2019 place the east lakeside road at 46.03 m above EGM2008. Four returns from a separate segment were held out. Three ground returns beside the western footway provide a second local level for the verge. The app uses the wearing course as the road observation surface. [Photon rows and observations](../app/data/boya-road-survey.json) · [NASA ATL03](https://nsidc.org/data/atl03/versions/7) · [NASA ATL08](https://nsidc.org/data/atl08/versions/7)
+
+The 1 July 2024 aerial tour shows a widened asphalt junction and a light flagstone apron on the tower side. Matching the overhead image against six oblique views gave 91 accepted samples on the apron and an approximate 0.3 m rise above the road. The outline is registered to the tower and roads. Individual flags, obscured edges, the plinth elevation and the wooded hillside remain estimates. [Public aerial tour](https://3d.explorerglobal.cn/model/8lypyzlm) · [PKU campus dataset](https://doi.org/10.18170/DVN/TDWCE4)

@@ -175,3 +175,9 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 南侧通向山门的地图线标注为台阶。南侧步行入口落在这条线的铺装范围内，门前散石在路边和草地边分别接坡。踏步高差按当前地形拟合。[南侧台阶步道](https://www.openstreetmap.org/way/1098805616)
 
 五个蓝字取自湖侧原片，经分色、轮廓提取和三角化后置于门额上。重建脚本 `app/tools/bake-ciji-plaque.py` 记录原片摘要与取样窗口。[题字署名及许可](../DATA_LICENSE.md#ciji-temple-gate-inscription)
+
+## 博雅塔西侧路口与石铺地
+
+2019 年 1 月 12 日，ICESat-2 穿过塔西北的未名湖东路。匹配到 ATL08 地面分类的 11 个 ATL03 光子给出路面中位高程 46.03 米（EGM2008）。同轨另一个测段的 4 个回波留作复核。西侧步道边缘外还有 3 个地面回波，中位高程 46.01 米，用于拟合路口到干岸的短段。林地下其余位置缺少同等密度的地面观测。[光子行号及高程](../app/data/boya-road-survey.json) · [NASA ATL03](https://nsidc.org/data/atl03/versions/7) · [NASA ATL08](https://nsidc.org/data/atl08/versions/7)
+
+2024 年 7 月 1 日的博雅塔航拍可见拓宽的柏油路口和临塔一侧的浅灰色乱石铺地。用塔心和两条道路配准平面后，在近俯视图与六个斜视角间匹配可见地表。铺地区域 91 个通过筛选的影像样点给出约 0.3 米的路面相对高差。模型在两者之间连续接坡。照片被树冠遮挡的边缘、逐块石形、塔基高程和土坡内部形状仍为拟合值。[公开航拍漫游](https://3d.explorerglobal.cn/model/8lypyzlm) · [北京大学校园数据集](https://doi.org/10.18170/DVN/TDWCE4)

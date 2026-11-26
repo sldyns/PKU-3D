@@ -607,6 +607,8 @@ function landmarkApproach(id,stone=false,south=false){
  }else if(id===1110){
   const [x,z]=by.get(id).properties.centre;
   p=[x,z-8.2];q=[x,z+7.5];pitch=-.045;
+ }else if(id===96){
+  p=[119.1,-103];q=by.get(id).properties.centre;pitch=.36;
  }else if(id===1103){
   const [x,z]=by.get(id).properties.centre;
   // On the paved west bank, the tower appears just left of the inscribed face.
@@ -809,7 +811,7 @@ async function init(recover=false){finishPanelOffset();
    }else if(params.has('place')&&by.has(Number(params.get('place')))){
     const id=Number(params.get('place')),walk=params.get('walk');
     select(id,true);finishPanelOffset();
-    const visits={1108:['gate','plaque'],527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock'],472:['bridge','rock'],195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],144:['porch'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island']};
+    const visits={96:['road'],1108:['gate','plaque'],527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock'],472:['bridge','rock'],195:['stairs','south-stairs','inscription','court','lightwell'],45:['plaza','carving'],143:['deck'],144:['porch'],154:['garden'],92:['courtyard'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island']};
     if(id===Y.AlumniSpring?.feature.properties.pickId&&walk==='basin')visitLandmarkStone(id);
     else if(id===195&&walk==='bridge'){
      const world=Y.StudentCenterSouth46.world,v=Y.NewSunBridge.centre;

@@ -356,6 +356,58 @@ def fit_langrun_crossing_banks(spec, features):
     return dict(spec, anchors=sorted(anchors.items())), worst
 
 
+def fit_boya_road(spec, features, survey):
+    """Fit the east lakeside road to ground photons and the exposed aerial paving."""
+    west, north, spacing = 91, -172, 2
+    x, z = np.meshgrid(np.arange(west, 173, spacing), np.arange(north, -4, spacing))
+    sites = shapely_points(x, z)
+    road = shape(features[33]['geometry'])
+    lake = shape(features[252]['geometry'])
+    tower = shape(features[96]['geometry'])
+    junction = Polygon(survey['junctionOutline'])
+    flags = Polygon(survey['flagstoneOutline'])
+    d_road = polygon_distance(road, sites)
+    d_junction = polygon_distance(junction, sites)
+    d_flags = polygon_distance(flags, sites)
+    # Three off-centre ground returns on the lakeside verge constrain the
+    # short approach to the junction. They do not specify a level shore.
+    verge = next(row for row in survey['laser'] if row['role']=='verge-fit')
+    junction_end = features[103]['geometry']['coordinates'][0]
+    verge_strip = Polygon([junction_end,*verge['endpoints']])
+    verge_distance = polygon_distance(verge_strip,sites)
+    verge_weight = 1-smooth((verge_distance-2.3)/6.5)
+    width = features[33]['properties']['width'] / 2
+    # The surveyed stretch extends to the southern opening visible in the
+    # flight. The undescribed ends blend gradually with the existing road.
+    along = smooth((z+171)/48) * (1-smooth((z+47)/39))
+    weight = np.maximum.reduce([1-smooth((d_road-width-1)/12),
+                                1-smooth(d_junction/8), 1-smooth(d_flags/8), verge_weight]) * along
+    weight *= smooth((polygon_distance(lake, sites)-1)/4)
+    weight *= smooth((polygon_distance(tower, sites)-2)/5)
+    fit = next(row for row in survey['laser'] if row['role']=='road-fit')
+    road_cm = round(100*(fit['egm2008']-spec['datum']-.12))
+    aerial = survey['aerial']
+    levels = {r['surface']:r['viewerY'][1] for r in aerial['pavement']}
+    rise = round((levels['plaza']-levels['north3'])*aerial['metresPerUnit'],1)
+    # Join the forecourt flush to the asphalt and recover its higher stone
+    # surface on the tower side. Water and the tower slab keep their own pads.
+    margin = np.minimum(d_junction, np.maximum(0,d_road-width))
+    target = road_cm + 100*rise*smooth(margin/3.8)*(1-smooth(d_flags/6))
+    verge_cm = round(100*(verge['egm2008']-spec['datum']-verge['surfaceOffset']))
+    target += (verge_cm-road_cm)*verge_weight*smooth(margin/5)
+    cut = cut_survey_boundary(spec,weight>0,west,north,spacing)
+    def fit_ground(query,heights):
+        if not len(query):
+            return heights
+        uv = [(query[:,1]-north)/spacing,(query[:,0]-west)/spacing]
+        blend = map_coordinates(weight,uv,order=1,mode='constant',cval=0)
+        level = map_coordinates(target,uv,order=1,mode='nearest')
+        return heights+blend*(level-heights)
+    bounds = (west,north,x.max(),z.max())
+    return displace_surface(cut,np.zeros_like(weight),west,north,spacing,
+                            tolerance=3,passage=(bounds,fit_ground))
+
+
 def dry_ground_shift(spec, observations, X, Z, structures, lawn):
     """Calibrate the visible dry surfaces along two classified photon tracks."""
     vertices=np.asarray(spec['vertices']).reshape(-1,3)
@@ -618,6 +670,9 @@ def derive(campus, sources, output, receipt):
     spec,island_error=fit_island_terrace(spec,features)
     spec,langrun_error=fit_langrun_entrance(spec,features)
     spec,crossing_error=fit_langrun_crossing_banks(spec,features)
+    road_survey=json.loads((Path(__file__).resolve().parents[1]/'data/boya-road-survey.json').read_text())
+    spec,road_error=fit_boya_road(spec,features,road_survey)
+    metrics['boyaRoadMaxFitErrorCM']=road_error
     metrics['langrunCrossingBanksMaxFitErrorCM']=crossing_error
     metrics['langrunEntranceMaxFitErrorCM']=langrun_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,

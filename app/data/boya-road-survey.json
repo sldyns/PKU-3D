@@ -1,0 +1,322 @@
+{
+  "laser": [
+    {
+      "granule": "ATL03_20190112153215_02320206_007_01.h5",
+      "beam": "gt3l",
+      "segment": 779892,
+      "role": "road-fit",
+      "place": 33,
+      "ranges": [
+        [
+          15289263,
+          15289265
+        ],
+        [
+          15289268,
+          15289270
+        ],
+        [
+          15289273,
+          15289277
+        ]
+      ],
+      "photons": 11,
+      "span": 8.53,
+      "x": 118.964,
+      "z": -102.869,
+      "ellipsoid": 36.7257,
+      "geoid": -9.3082,
+      "q10": 45.6183,
+      "q25": 46.0003,
+      "egm2008": 46.0339,
+      "q75": 46.0576,
+      "q90": 46.1034,
+      "minimumSignalConfidence": 4
+    },
+    {
+      "granule": "ATL03_20190112153215_02320206_007_01.h5",
+      "beam": "gt3l",
+      "segment": 779891,
+      "role": "road-check",
+      "place": 33,
+      "ranges": [
+        [
+          15289256,
+          15289258
+        ],
+        [
+          15289261,
+          15289261
+        ]
+      ],
+      "photons": 4,
+      "span": 4.26,
+      "x": 120.65,
+      "z": -119.824,
+      "ellipsoid": 36.7146,
+      "geoid": -9.3083,
+      "q10": 45.8253,
+      "q25": 45.9277,
+      "egm2008": 46.0229,
+      "q75": 46.0635,
+      "q90": 46.0674,
+      "minimumSignalConfidence": 4
+    },
+    {
+      "granule": "ATL03_20190112153215_02320206_007_01.h5",
+      "beam": "gt3l",
+      "segment": 779893,
+      "role": "verge-fit",
+      "place": 103,
+      "ranges": [
+        [
+          15289296,
+          15289297
+        ],
+        [
+          15289302,
+          15289302
+        ]
+      ],
+      "photons": 3,
+      "span": 4.28,
+      "x": 116.537,
+      "z": -78.092,
+      "ellipsoid": 36.7065,
+      "geoid": -9.308,
+      "q10": 45.8948,
+      "q25": 45.9397,
+      "egm2008": 46.0145,
+      "q75": 46.0719,
+      "q90": 46.1063,
+      "minimumSignalConfidence": 4,
+      "endpoints": [
+        [
+          116.537,
+          -78.093
+        ],
+        [
+          116.134,
+          -73.828
+        ]
+      ],
+      "surfaceOffset": 0.035
+    }
+  ],
+  "screen": "ATL08.007 ground class joined to unique ATL03.007 rows. quality_ph 0, land confidence 4, within two metres of the mapped centreline. The northern road segment is held out. Three returns just beyond the mapped side path constrain its dry verge.",
+  "aerial": {
+    "source": "https://3d.explorerglobal.cn/model/8lypyzlm",
+    "dataset": "https://doi.org/10.18170/DVN/TDWCE4",
+    "acquired": "2024-07-01",
+    "registration": "Tower centre and open portions of the two service roads. Plan scale and hidden edges are fitted. Y percentiles are 10, 50 and 90 from six oblique images checked against the overhead view.",
+    "metresPerUnit": 9.745,
+    "pavement": [
+      {
+        "surface": "north3",
+        "samples": 34,
+        "xzMedian": [
+          123.26,
+          -92.01
+        ],
+        "viewerY": [
+          -1.5,
+          -1.5,
+          -1.5
+        ]
+      },
+      {
+        "surface": "axial",
+        "samples": 58,
+        "xzMedian": [
+          125.75,
+          -93.13
+        ],
+        "viewerY": [
+          -1.5,
+          -1.5,
+          -1.49
+        ]
+      },
+      {
+        "surface": "junction",
+        "samples": 22,
+        "xzMedian": [
+          131.58,
+          -88.86
+        ],
+        "viewerY": [
+          -1.519,
+          -1.5,
+          -1.451
+        ]
+      },
+      {
+        "surface": "south",
+        "samples": 1,
+        "xzMedian": [
+          139.6,
+          -51.31
+        ],
+        "viewerY": [
+          -1.5,
+          -1.5,
+          -1.5
+        ]
+      },
+      {
+        "surface": "south2",
+        "samples": 4,
+        "xzMedian": [
+          141.54,
+          -48.21
+        ],
+        "viewerY": [
+          -1.507,
+          -1.495,
+          -1.49
+        ]
+      },
+      {
+        "surface": "plaza",
+        "samples": 91,
+        "xzMedian": [
+          139.88,
+          -88.09
+        ],
+        "viewerY": [
+          -1.48,
+          -1.47,
+          -1.45
+        ]
+      }
+    ]
+  },
+  "junctionOutline": [
+    [
+      119.6,
+      -99.1
+    ],
+    [
+      122.1,
+      -100.0
+    ],
+    [
+      123.4,
+      -97.3
+    ],
+    [
+      127.0,
+      -96.5
+    ],
+    [
+      129.4,
+      -95.8
+    ],
+    [
+      133.4,
+      -94.5
+    ],
+    [
+      136.0,
+      -94.8
+    ],
+    [
+      139.2,
+      -98.0
+    ],
+    [
+      140.8,
+      -98.0
+    ],
+    [
+      137.8,
+      -92.6
+    ],
+    [
+      135.7,
+      -89.1
+    ],
+    [
+      133.5,
+      -85.9
+    ],
+    [
+      131.8,
+      -83.1
+    ],
+    [
+      125.3,
+      -82.7
+    ],
+    [
+      122.8,
+      -84.7
+    ],
+    [
+      121.8,
+      -89.9
+    ],
+    [
+      120.5,
+      -95.0
+    ]
+  ],
+  "flagstoneOutline": [
+    [
+      135.0,
+      -89.0
+    ],
+    [
+      136.3,
+      -91.3
+    ],
+    [
+      137.3,
+      -92.8
+    ],
+    [
+      139.8,
+      -91.7
+    ],
+    [
+      142.3,
+      -93.1
+    ],
+    [
+      144.4,
+      -94.2
+    ],
+    [
+      146.3,
+      -93.7
+    ],
+    [
+      146.0,
+      -91.5
+    ],
+    [
+      144.4,
+      -88.5
+    ],
+    [
+      143.5,
+      -86.2
+    ],
+    [
+      140.9,
+      -84.0
+    ],
+    [
+      138.5,
+      -83.0
+    ],
+    [
+      137.0,
+      -83.8
+    ],
+    [
+      136.7,
+      -86.4
+    ]
+  ]
+}

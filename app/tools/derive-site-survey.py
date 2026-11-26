@@ -13,8 +13,8 @@ from PIL import Image
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.transform import Affine
-from shapely.geometry import LineString, Point, Polygon, shape
-from shapely.ops import transform, unary_union
+from shapely.geometry import LineString, MultiPoint, Point, Polygon, shape
+from shapely.ops import transform, unary_union, voronoi_diagram
 
 ROAD_IDS = (36, 88)
 IMAGE_HASH = 'c9b0424b98b4e1044930a1139f2790b59c97dfcdc6f1ab1268ad1ca4a50da8bb'
@@ -25,6 +25,31 @@ def polygons(g):
     else:
         for part in getattr(g, 'geoms', ()):
             yield from polygons(part)
+
+
+def boya_paving(features, survey):
+    """Keep the observed paving edges. Individual stone shapes are illustrative."""
+    court = Polygon(survey['flagstoneOutline'])
+    asphalt = Polygon(survey['junctionOutline']).difference(court)
+    roads = [f for f in features if f['properties']['pickId'] in (33,452)]
+    lanes = unary_union([shape(f['geometry']).buffer(f['properties']['width']/2-.13)
+                         for f in roads])
+    asphalt = asphalt.difference(lanes)
+    west,north,east,south = court.bounds
+    random = np.random.default_rng(240825562)
+    seeds = [(x+random.uniform(-.24,.24),z+random.uniform(-.20,.20))
+             for z in np.arange(north-.65,south+.95,.66)
+             for x in np.arange(west-.75,east+1.1,.79)]
+    cells = voronoi_diagram(MultiPoint(seeds)).geoms
+    def ring(polygon):
+        return [[round(x,3),round(z,3)] for x,z in list(polygon.exterior.coords)[:-1]]
+    fitted = []
+    for cell in sorted(cells,key=lambda g:(g.centroid.y,g.centroid.x)):
+        for flag in polygons(cell.intersection(court).buffer(-.012,join_style=2)):
+            if flag.area>.018:
+                fitted.append(ring(flag))
+    return {'asphalt':[ring(g) for g in polygons(asphalt) if g.area>.02],
+            'bed':survey['flagstoneOutline'],'flags':fitted}
 
 
 def gate_court(lake):
@@ -127,6 +152,14 @@ def run(args):
     # tree is reassigned to the willow beside the bridge, fitting the photograph
     # and the 2019 canopy height. The trunk coordinates are estimates.
     willow_roots.extend([[800011,-17.84,-188.16,11.8],[800504,43.836,-495.109,9]])
+    # The west-bank willow by the stone and the two Langrun bridge willows
+    # were fitted after the original canopy pass. Preserve their source IDs
+    # and the published tree order when regenerating the site fabric.
+    willow_ids = sorted({v[0] for v in willows+willow_roots} | {800249})
+    crossing_willows = [[800583,-48.69774694,-439.86015172,13],
+                        [800574,-177.82673645,-484.82888881,16]]
+    willow_roots.extend(crossing_willows)
+    willow_ids.extend(row[0] for row in crossing_willows)
     assert set(row[0] for row in willow_roots).issubset({t['id'] for t in data['trees']})
     # These OSM lines identify stairs, but do not carry measured elevations or tread counts.
     # Keep the modelled building stairs, bridges, covered stairs and actual water clear.
@@ -142,7 +175,9 @@ def run(args):
         for part in parts:
             if part.geom_type=='LineString' and part.length>2.1:
                 steps.append([ident,width,[[round(x,3),round(z,3)] for x,z in part.coords]])
-    result={'court':gate_court(lake),'stepRuns':steps,'roofFactors':sorted(roofs),'pavements':walks,'curbs':curbs,'willowRoots':willow_roots,'willows':sorted({v[0] for v in willows+willow_roots})}
+    result={'court':gate_court(lake),'stepRuns':steps,'roofFactors':sorted(roofs),'pavements':walks,'curbs':curbs,'willows':willow_ids,'willowRoots':willow_roots}
+    survey_path=Path(__file__).resolve().parents[1]/'data/boya-road-survey.json'
+    result['boyaPaving']=boya_paving(data['features'],json.loads(survey_path.read_text()))
     args.output.write_text(json.dumps(result,separators=(',',':'))+'\n')
     if args.audit:args.audit.write_text(json.dumps(records,ensure_ascii=False,indent=1))
     print(len(records),'buildings,',len(roofs),'roof cores,',len(walks),'pavement polygons,',len(curbs),'curb lines,',len(willows),'shore groups')

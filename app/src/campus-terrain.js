@@ -1,34 +1,60 @@
 /* One piecewise-planar metre surface for prepared meshes, walking and inspection. */
 (function(Y){'use strict';
 const fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
-let nodes=[],faces=[],limits,epoch=0,groundFaces={},floorTiles=null,walkTileSize=0,singleFloor=null,knownCourts=new Set(),legacyWalls=null;
+let coordinates,indices,nodes=[],faces=[],limits,epoch=0,groundFaces={},floorTiles=null,walkTileSize=0,singleFloor=null,knownCourts=new Set(),legacyWalls=null;
 let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null,islandFloor=null,islandGrade=null;
 function configure(spec,flat={},floor=Y.CanopySurvey?.survey?.islandFloor){
  sampleX=sampleZ=NaN;sampleFaces=fullCell=null;
  groundFaces=flat;islandFloor=floor;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
  islandGrade=spec.islandGrade||null;
- bins.clear();anchors.clear();faces=[];nodes=[];
+ bins.clear();anchors.clear();
+ coordinates=new Float64Array(spec.vertices);
+ indices=new Uint32Array(spec.triangles);
+ nodes=new Array(coordinates.length/3);faces=new Array(indices.length/3);
  limits=[Infinity,Infinity,-Infinity,-Infinity];
- for(let i=0;i<spec.vertices.length;i+=3){
-  const x=spec.vertices[i],z=spec.vertices[i+1];
-  nodes.push([x,z,spec.vertices[i+2]/100]);
+ for(let i=0;i<coordinates.length;i+=3){
+  const x=coordinates[i],z=coordinates[i+1];coordinates[i+2]/=100;
   limits[0]=Math.min(limits[0],x);limits[1]=Math.min(limits[1],z);
   limits[2]=Math.max(limits[2],x);limits[3]=Math.max(limits[3],z);
  }
  for(const [id,cm] of spec.anchors)anchors.set(id,cm/100);
- // Keep above-water bank and bridge casters on both sides of the scene origin.
  Y.CampusTerrain.shadowFloor=.48+Math.min(0,anchors.get(252)??0);
- const indices=spec.triangles;
+ // Index ordered face numbers. Most tours query a few walking cells and use
+ // the prepared meshes for the entire rest of the campus.
  for(let i=0;i<indices.length;i+=3){
-  let a=nodes[indices[i]],b=nodes[indices[i+1]],c=nodes[indices[i+2]],det=cross(a,b,c[0],c[1]);
-  if(det<0){[b,c]=[c,b];det=-det;}if(!det)throw Error('Degenerate terrain triangle');
-  const dx=((b[2]-a[2])*(c[1]-a[1])-(c[2]-a[2])*(b[1]-a[1]))/det;
-  const dz=((b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]))/det;
-  const tri={a,b,c,dx,dz,constant:a[2]-a[0]*dx-a[1]*dz,stamp:0};
-  tri.box=[Math.min(a[0],b[0],c[0]),Math.min(a[1],b[1],c[1]),Math.max(a[0],b[0],c[0]),Math.max(a[1],b[1],c[1])];faces.push(tri);
-  cells(tri.box,(key)=>{let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);bin.push(tri);});
+  const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2];
+  const ax=coordinates[a],az=coordinates[a+1],bx=coordinates[b],bz=coordinates[b+1],cx=coordinates[c],cz=coordinates[c+1];
+  if(!((bx-ax)*(cz-az)-(bz-az)*(cx-ax)))throw Error('Degenerate terrain triangle');
+  const left=Math.floor(Math.min(ax,bx,cx)/binSize),right=Math.floor(Math.max(ax,bx,cx)/binSize);
+  const top=Math.floor(Math.min(az,bz,cz)/binSize),bottom=Math.floor(Math.max(az,bz,cz)/binSize);
+  for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
+   const key=col+row*65536;let group=bins.get(key);
+   if(!group)bins.set(key,group=[]);
+   group.push(i/3);
+  }
  }
+}
+function terrainNode(index){
+ const start=3*index;
+ return nodes[index]||(nodes[index]=[coordinates[start],coordinates[start+1],coordinates[start+2]]);
+}
+function terrainFace(index){
+ if(faces[index])return faces[index];
+ const start=3*index,a=terrainNode(indices[start]);
+ let b=terrainNode(indices[start+1]),c=terrainNode(indices[start+2]),det=cross(a,b,c[0],c[1]);
+ if(det<0){[b,c]=[c,b];det=-det;}
+ const dx=((b[2]-a[2])*(c[1]-a[1])-(c[2]-a[2])*(b[1]-a[1]))/det;
+ const dz=((b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]))/det;
+ const box=[Math.min(a[0],b[0],c[0]),Math.min(a[1],b[1],c[1]),Math.max(a[0],b[0],c[0]),Math.max(a[1],b[1],c[1])];
+ return faces[index]={a,b,c,dx,dz,constant:a[2]-a[0]*dx-a[1]*dz,stamp:0,box};
+}
+function faceGroup(key){
+ const group=bins.get(key);
+ if(group&&typeof group[0]==='number'){
+  for(let i=0;i<group.length;i++)group[i]=terrainFace(group[i]);
+ }
+ return group;
 }
 function cells(box,fn,size=binSize){
  const left=Math.floor(box[0]/size),right=Math.floor(box[2]/size),bottom=Math.floor(box[3]/size);
@@ -40,7 +66,7 @@ function inside(t,x,z){return cross(t.a,t.b,x,z)>=-1e-7&&cross(t.b,t.c,x,z)>=-1e
 // Lazily partition those cells. Each subcell retains the original face order,
 // including both sides of a shared edge, for identical height and walk tests.
 function terrainGroup(x,z){
- const bx=Math.floor(x/binSize),bz=Math.floor(z/binSize),group=bins.get(bx+bz*65536);
+ const bx=Math.floor(x/binSize),bz=Math.floor(z/binSize),group=faceGroup(bx+bz*65536);
  if(!group||group.length<64)return group;
  const left=bx*binSize,top=bz*binSize,size=binSize/4;
  if(!group.fine){
@@ -583,6 +609,7 @@ function warp(key,g){
  }
  const linhu=key.startsWith('site-walk-linhu-'),route=key.startsWith('route-');
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
+ const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  function write(p,t){
   if(route&&garden?.ownsRoute(p[0],p[2])){
    out.push(p[0],garden.atDeck(p[0],p[2],height)+.20,p[2],0,1,0,p[6],p[7]);return;
@@ -603,7 +630,20 @@ function warp(key,g){
    // Surface normals are reconstructed from the final graded triangles below.
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
   }
-  const ny=p[4],nx=p[3]-t.dx*ny,nz=p[5]-t.dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
+  let dx=t.dx,dz=t.dz;
+  if(soil&&p[4]>.9&&p[0]>105&&p[0]<200&&p[2]>-110&&p[2]<-33){
+   // Diffuse light crosses the rounded earth shoulder continuously. Sample
+   // the same metre surface on either side of each corner, including edges
+   // shared by different clipped ground meshes. Actual positions stay on TIN.
+   const x=p[0],z=p[2],radius=Math.hypot((x-152.42)/46,(z+71.40)/37);
+   const w=Math.max(0,Math.min(1,(1-radius)/.22));
+   if(w>0){
+    const mix=w*w*(3-2*w),span=2;
+    dx+=mix*((height(x+span,z)-height(x-span,z))/(2*span)-dx);
+    dz+=mix*((height(x,z+span)-height(x,z-span))/(2*span)-dz);
+   }
+  }
+  const ny=p[4],nx=p[3]-dx*ny,nz=p[5]-dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
   const base=p[1]+t.dx*p[0]+t.dz*p[2]+t.constant;
   out.push(p[0],bankMargin?base-bankMargin(p[0],p[2]):base,p[2],nx*n,ny*n,nz*n,p[6],p[7]);
  }
@@ -622,7 +662,7 @@ function warp(key,g){
   if(first&&inside(first,b[0],b[2])&&inside(first,c[0],c[2])){triangle(a,b,c,first);continue;}
   const box=[Math.min(a[0],b[0],c[0]),Math.min(a[2],b[2],c[2]),Math.max(a[0],b[0],c[0]),Math.max(a[2],b[2],c[2])];
   const stamp=++epoch,vertical=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))<1e-10;
-  cells(box,key=>{for(const t of bins.get(key)||[]){
+  cells(box,key=>{for(const t of faceGroup(key)||[]){
    if(t.stamp===stamp)continue;t.stamp=stamp;
    if(t.box[2]<box[0]||t.box[0]>box[2]||t.box[3]<box[1]||t.box[1]>box[3])continue;
    let p=clipAgainst(poly,t.a,t.b);if(p.length<3)continue;
