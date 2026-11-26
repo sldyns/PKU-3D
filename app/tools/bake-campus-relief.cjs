@@ -5,15 +5,15 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
-const groundContours=JSON.parse(flat);
+const groundContours=JSON.parse(flat),terrain=JSON.parse(grid);
 for(const [key,fit] of Object.entries(groundContours)){
  const bucket=manifest.buckets.find(b=>b.key===key);
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
-Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
+Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -91,9 +91,9 @@ function obstacleRegion(owner,x,z){
  return region;
 }
 // Keep all authored corner attributes recoverable from the distributed cache.
-// Six words per vertex are already identical. The ordinary triangle UV pattern
+// The ordinary triangle UV pattern
 // accounts for most corners, including every uncut triangle on the island.
-function authoredGroundUV(source,draw,authored){
+function authoredGroundUV(source,draw,authored,graded){
  const original=new Uint32Array(source.v.buffer,source.v.byteOffset,source.v.length);
  const restored=draw.v.slice(),words=new Uint32Array(restored.buffer);
  const triangle=[0,0,0x3f800000,0,0x3f800000,0x3f800000],exceptions=[];
@@ -107,8 +107,31 @@ function authoredGroundUV(source,draw,authored){
  for(let i=0;i<encoded.length;i+=12){
   const a=encoded.readUInt32LE(i)*8+6;words[a]=encoded.readUInt32LE(i+4);words[a+1]=encoded.readUInt32LE(i+8);
  }
- if(hash(bytes(restored))!==authored.hash)throw Error('Ground UV round trip differs from authored mesh');
- return {sha256:authored.hash,triangle,overridesLE:encoded.toString('base64')};
+ const recovery={sha256:authored.hash,triangle,overridesLE:encoded.toString('base64')};
+ if(graded){
+  // Store only changed position/normal words. This recovery file is outside
+  // both the startup stream and the GPU buffers. Indices are delta-coded.
+  const changes=[];
+  let previous=0;
+  for(let i=0;i<words.length;i++)if(words[i]!==original[i]){
+   changes.push(i-previous,(words[i]^original[i])>>>0);previous=i;
+  }
+  if(changes.length){
+   const pairs=Buffer.allocUnsafe(changes.length*4);
+   changes.forEach((v,i)=>pairs.writeUInt32LE(v,4*i));
+   const archive=zlib.gzipSync(pairs,{level:9}),digest=hash(archive);
+   const name='island-ground-'+digest.slice(0,24)+'.words.gz';
+   fs.writeFileSync(file(name),archive);pinned[name]=digest;
+   recovery.grade={file:name,sha256:digest,words:changes.length/2};
+   const decoded=zlib.gunzipSync(archive);
+   let index=0;
+   for(let off=0;off<decoded.length;off+=8){
+    index+=decoded.readUInt32LE(off);words[index]^=decoded.readUInt32LE(off+4);
+   }
+  }
+ }
+ if(hash(bytes(restored))!==authored.hash)throw Error('Ground corner round trip differs from authored mesh');
+ return recovery;
 }
 // Archive the two original words per corner outside the GPU streams. They
 // repeat heavily around the stems. Verify all eight words in original order.
@@ -270,12 +293,13 @@ function collectWalkways(key,geometry,rows){
  const museum=/^history240-shell-(?:box|cyl8_1|cyl24_1|history240-(?:box|upper-box|stair-parapet|coping|road-connector))$/.test(key);
  const monument=/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307'||key==='site-walk-shaoyuan-bed-stone';
  const furniture=/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
- const pavilionDeck=key==='bell-plinth-deck';
+ const lucePart=Y.LuceCourt.plinthKeys.get(key);
+ const pavilionDeck=key==='bell-plinth-deck'||lucePart==='deck'||key==='luce-court-steps';
  const gardenWall=key==='yannan319-mortar'||key==='yannan319-cap';
  const gardenSeat=key.startsWith('site-walk-yannan-seat-');
  const boatWall=key==='047-cap'||key==='047-rim';
  const linhuStep=key===Y.LinhuCourt.stepKey,linhuBasin=key===Y.LinhuCourt.basinKey;
- const pavilionWalls=/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
+ const pavilionWalls=lucePart==='wall'||key==='luce-court-gate'||key==='luce-court-bamboo'||/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court|bridge-paving)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
  if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin)return;
@@ -352,8 +376,9 @@ for(let i=0;i<manifest.buckets.length;i++){
   const previousMeshCount=added.length;delta.mesh=addMesh(geom);
   if(delta.mesh!==b.mesh){
    const authored=manifest.meshes[b.mesh];
-   delta.authoredUV=authoredGroundUV(original,geom,authored);
-   if(added.length>previousMeshCount)added[previousMeshCount].ranges=authored.ranges;
+   const graded=b.key==='island42-relief'&&!!terrain.islandGrade;
+   delta.authoredUV=authoredGroundUV(original,geom,authored,graded);
+   if(!graded&&added.length>previousMeshCount)added[previousMeshCount].ranges=authored.ranges;
   }
  }
  if(surface||(tree&&tree.part==='wood')){

@@ -46,6 +46,7 @@ node_modules/
 /app/data/*
 !/app/data/campus.json
 !/app/data/campus-laser-controls.json
+!/app/data/island-terrace-observation.json
 !/app/data/architecture-inventory.json
 !/app/data/pick-cull-profile.json
 !/app/data/scene-atlas-baseline46.json

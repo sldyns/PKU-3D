@@ -1188,6 +1188,7 @@ function fitCourtyard(key,source,geometry){
   return Y.HallCourtRoof?Y.HallCourtRoof.fitSkin(source,stage.geometry):stage;
  }
  if(Y.HallCourtRoof?.wingSkins.has(key))return Y.HallCourtRoof.fitSkin(source,geometry);
+ if(Y.LuceCourt&&(Y.LuceCourt.plinthKeys.has(key)||key==='v30-footprint-base-144'))return Y.LuceCourt.fit(key,source);
  if(Y.BellPavilion?.sourceKeys.has(key))return Y.BellPavilion.fit(key,source,geometry);
  if(Y.TeachingCourtModel?.sections.has(key))return Y.TeachingCourtModel.fitWall(key,source,geometry);
  if(key==='studentcenter46-east-front-upper-box'||key==='studentcenter46-east-front-lower-box')return Y.CentralLandmarks.fitSunEntrance(key,source,geometry);
@@ -1463,6 +1464,7 @@ function emit(engine,trees,fences,hallFrame){
  emitShaoyuanApron(engine);
  Y.YannanRoadside?.emit(engine);
  Y.LinhuCourt?.emit(engine);
+ Y.LuceCourt?.emit(engine);
  emitLakeHeritage(engine);
  if(Y.WeimingStoneFace){
   const {centre,rotation,pickId}=Y.CAMPUS.features.find(f=>f.properties.pickId===1103).properties;

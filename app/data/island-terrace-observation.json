@@ -1,0 +1,51 @@
+{
+  "source": "https://3d.explorerglobal.cn/model/4xd3go21",
+  "dataset": "https://doi.org/10.18170/DVN/TDWCE4",
+  "acquired": "2024-07-01",
+  "frame": "Public aerial viewer. Y up. Length scale fitted from the mapped pavilion and the 22 m stone boat.",
+  "metresPerUnit": 9.7042,
+  "westPaving": {
+    "samples": 87,
+    "viewerXYZMedian": [
+      -2.47625,
+      -3.03,
+      -0.85698
+    ],
+    "viewerYPercentiles10And90": [
+      -3.038,
+      -3.022
+    ],
+    "modelXZ": [
+      -48.34,
+      -154.87
+    ],
+    "priorSoilMetres": 3.56
+  },
+  "northDeck": [
+    {
+      "viewerXYZ": [
+        1.38271,
+        -3.23,
+        -3.16771
+      ],
+      "modelXZ": [
+        -10.723,
+        -176.816
+      ],
+      "modelDeckMetres": 0.51067
+    },
+    {
+      "viewerXYZ": [
+        1.55625,
+        -3.23,
+        -3.1575
+      ],
+      "modelXZ": [
+        -9.04,
+        -176.708
+      ],
+      "modelDeckMetres": 0.49416
+    }
+  ],
+  "interpretation": "Relative height of exposed paving and deck. Hidden soil, slope transitions, detailed stair dimensions and absolute ground elevations remain estimates."
+}

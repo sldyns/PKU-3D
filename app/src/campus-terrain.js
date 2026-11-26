@@ -2,11 +2,12 @@
 (function(Y){'use strict';
 const fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
 let nodes=[],faces=[],limits,epoch=0,groundFaces={},floorTiles=null,walkTileSize=0,singleFloor=null,knownCourts=new Set(),legacyWalls=null;
-let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null,islandFloor=null;
+let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null,islandFloor=null,islandGrade=null;
 function configure(spec,flat={},floor=Y.CanopySurvey?.survey?.islandFloor){
  sampleX=sampleZ=NaN;sampleFaces=fullCell=null;
  groundFaces=flat;islandFloor=floor;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
+ islandGrade=spec.islandGrade||null;
  bins.clear();anchors.clear();faces=[];nodes=[];
  limits=[Infinity,Infinity,-Infinity,-Infinity];
  for(let i=0;i<spec.vertices.length;i+=3){
@@ -35,8 +36,30 @@ function cells(box,fn,size=binSize){
 }
 function cross(a,b,x,z){return (b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);}
 function inside(t,x,z){return cross(t.a,t.b,x,z)>=-1e-7&&cross(t.b,t.c,x,z)>=-1e-7&&cross(t.c,t.a,x,z)>=-1e-7;}
+// Surveyed garden and terrace cells can contain hundreds of small planes.
+// Lazily partition those cells. Each subcell retains the original face order,
+// including both sides of a shared edge, for identical height and walk tests.
+function terrainGroup(x,z){
+ const bx=Math.floor(x/binSize),bz=Math.floor(z/binSize),group=bins.get(bx+bz*65536);
+ if(!group||group.length<64)return group;
+ const left=bx*binSize,top=bz*binSize,size=binSize/4;
+ if(!group.fine){
+  const parts=Array.from({length:16},()=>[]);
+  for(const tri of group){
+   const [x0,z0,x1,z1]=tri.box,det=cross(tri.a,tri.b,tri.c[0],tri.c[1]);
+   // inside() accepts barycentric weights down to -1e-7/det. Keep that
+   // complete halo even on a slender face at the edge of a subcell.
+   const margin=2e-7*Math.max(x1-x0,z1-z0)/det+1e-9;
+   const col0=Math.max(0,Math.floor((x0-margin-left)/size)),col1=Math.min(3,Math.floor((x1+margin-left)/size));
+   const row0=Math.max(0,Math.floor((z0-margin-top)/size)),row1=Math.min(3,Math.floor((z1+margin-top)/size));
+   for(let row=row0;row<=row1;row++)for(let col=col0;col<=col1;col++)parts[4*row+col].push(tri);
+  }
+  group.fine=parts;
+ }
+ return group.fine[4*Math.floor((z-top)/size)+Math.floor((x-left)/size)];
+}
 function faceAt(x,z){
- const group=bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize));
+ const group=terrainGroup(x,z);
  if(group)for(let i=0;i<group.length;i++)if(inside(group[i],x,z))return group[i];
  return null;
 }
@@ -73,7 +96,7 @@ function walkHeight(x,z){
  x=Math.max(limits[0],Math.min(limits[2],x));z=Math.max(limits[1],Math.min(limits[3],z));
  let t;
  if(x>=sampleX&&x<sampleX+4&&z>=sampleZ&&z<sampleZ+4){
-  if(!sampleFaces)prepareHeightCell(bins.get(Math.floor(x/binSize)+65536*Math.floor(z/binSize)));
+  if(!sampleFaces)prepareHeightCell(terrainGroup(x,z));
   t=fullCell;for(const candidate of sampleFaces)if(inside(candidate,x,z)){t=candidate;break;}
  }else{
   sampleX=4*Math.floor(x/4);sampleZ=4*Math.floor(z/4);sampleFaces=fullCell=null;
@@ -365,8 +388,27 @@ function metricRail(key,rows){
 function usesMetricCorners(key,rows){
  return metricGround(key,rows)||metricRail(key,rows);
 }
+// The old island mesh has its own sculpted banks and a single lake datum.
+ // Apply only the registered local change. Roads and other surfaces already
+ // consume the same TIN through warp(). The gradient transforms the normal.
+function fitIslandSoil(v){
+ const {bounds:[left,top,right,bottom],baseCM}=islandGrade,base=baseCM/100;
+ for(let i=0;i<v.length;i+=8){
+  const x=v[i],z=v[i+2];
+  if(x<left||x>right||z<top||z>bottom)continue;
+  const t=faceAt(x,z);
+  if(!t)continue;
+  const dy=t.dx*x+t.dz*z+t.constant-base;
+  if(dy)v[i+1]+=dy;
+  if(t.dx||t.dz){
+   const y=v[i+4],nx=v[i+3]-t.dx*y,nz=v[i+5]-t.dz*y,length=Math.hypot(nx,y,nz);
+   if(length){v[i+3]=nx/length;v[i+4]=y/length;v[i+5]=nz/length;}
+  }
+ }
+}
 function metricDrawMesh(geometry,key){
  const v=new Float32Array(geometry.v);
+ if(key==='island42-relief'&&islandGrade)fitIslandSoil(v);
  if(key==='island42-relief'&&islandFloor){
   const {origin,step,columns,rows,weights}=islandFloor;
   if(columns<2||rows<2||!(step>0)||weights.length!==columns*rows)throw Error('Invalid island ground cover');
@@ -608,8 +650,10 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  const planter=key.startsWith('centennial-planter-')||key.startsWith('centennial-pines-');
  const lawnTree=key.startsWith('teaching-court-tree-lawn-'),gardenPlanting=key.startsWith('linhu-bamboo-')||key.startsWith('linhu-garden-');
  const coping=key==='site-wall-coping',beds=coping&&fenceRuns?copingBeds(fenceRuns):null;
- let altered=false;
+ if(key==='v30-cyl8_1')Y.LuceCourt?.fitWindows(key,data);
+ let altered=key==='island42-relief'&&!!islandGrade;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
   if(data[i+21]===45){
    if(key==='v30-box'&&Y.HallStageRoof?.fitRidge(data,i))altered=true;

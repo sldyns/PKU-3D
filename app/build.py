@@ -181,6 +181,16 @@ scene_transport = build_startup_packs(
     destination / 'runtime/scene',
     pinned,
     derived=active_codecs)
+# Fitted island corners can be restored byte for byte, independently of the
+# files fetched for drawing. Verify the optional recovery payload on copy.
+for bucket in scene_manifest['buckets']:
+    archive = bucket.get('authoredUV', {}).get('grade')
+    if archive:
+        name = archive['file']
+        payload = (scene_dir / name).read_bytes()
+        if hashlib.sha256(payload).hexdigest() != relief['pinned'][name]:
+            raise ValueError('Island grade recovery hash differs')
+        (destination / 'runtime/scene' / name).write_bytes(payload)
 page = (R / 'index.html').read_text()
 runtime_script_pattern = r'<script(?: data-runtime-only)? src="([^"]+)"></script>'
 scripts = re.findall(runtime_script_pattern, page)

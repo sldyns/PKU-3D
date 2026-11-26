@@ -297,6 +297,49 @@ test('the indexed island profile agrees with the authored profile on shores, pat
   }
  }finally{Y.Landscape42.elevation=reference;Y.Landscape42.walkElevation=bridge;}
 });
+test('Luce west paving and the north boat deck share the measured rise while the bridge keeps its datum',()=>{
+ const o=JSON.parse(read('data/island-terrace-observation.json')),p=o.westPaving;
+ const north=o.northDeck.reduce((a,b)=>a+b.modelDeckMetres/o.northDeck.length,0);
+ const rise=o.metresPerUnit*(p.viewerXYZMedian[1]-o.northDeck[0].viewerXYZ[1]);
+ const [x,z]=p.modelXZ,h=Y.Landscape42.elevation(x,z);
+ const src=Float32Array.from([x,h+.04,z,0,1,0,.5,.75]);
+ const fitted=T.metricDrawMesh({v:src},'island42-relief').v;
+ approx(fitted[1]+T.objectHeight(849,x,z),T.ground(x,z)+.04);
+ approx(T.ground(x,z)+.04-north,rise,.07);
+ approx(T.walkHeight(x,z),T.height(x,z));
+ approx(T.objectHeight(144,x,z),T.height(x,z));
+ approx(T.height(-80.775,-194.4),grid.islandGrade.baseCM/100);
+ approx(T.height(...o.northDeck[0].modelXZ),grid.islandGrade.baseCM/100);
+ assert.equal(src[6],.5);assert.equal(src[7],.75);
+});
+test('the procedural west porch uses uploadable meshes, with its door aligned over the approach',()=>{
+ const local=vm.createContext({YY:{},Float32Array,Map,Math});
+ for(const file of ['math','geometry','visibility','luce-court'])vm.runInContext(read('src/'+file+'.js'),local);
+ const {LuceCourt:L,M}=local.YY,rows=new Float32Array(28);
+ rows.set(M.identity());rows[20]=10;rows[21]=144;
+ for(const key of [...L.plinthKeys.keys(),'v30-footprint-base-144']){
+  const f=L.fit(key,rows);
+  assert.ok(f.geometry.v instanceof Float32Array);
+  assert.ok(f.geometry.v.length>=24&&f.geometry.v.every(Number.isFinite));
+  assert.equal(f.data[21],144);assert.equal(f.count,1);
+ }
+ const door=new Float32Array(rows);door.set(M.transform([-38.78,8.56,-153.30]));
+ assert.ok(L.fitFrame('v30-luce297-entry-box',door,0));
+ assert.ok(door[12]<-43.8);approx(door[14],-155.09,.1);
+ const approach=L.approach(),portrait=L.approach(.46);assert.ok(approach.p[0]<door[12]-7);
+ assert.ok(portrait.p[0]<approach.p[0]-3.9);approx(portrait.p[1],-155.29,.01);
+});
+test('registered island soil normals follow the local TIN and preserve the original corner buffer',()=>{
+ const x=-74.625,z=-159.625,y=Y.Landscape42.elevation(x,z)+.04,dx=.002;
+ const orig=Float32Array.from([x,y,z,0,1,0,0,0]);
+ const draw=T.metricDrawMesh({v:orig},'island42-relief').v;
+ const slopeX=(T.height(x+dx,z)-T.height(x-dx,z))/(2*dx);
+ const slopeZ=(T.height(x,z+dx)-T.height(x,z-dx))/(2*dx);
+ assert.ok(Math.hypot(slopeX,slopeZ)>.001);
+ approx(-draw[3]/draw[4],slopeX);approx(-draw[5]/draw[4],slopeZ);
+ approx(Math.hypot(...draw.slice(3,6)),1);
+ assert.deepEqual(Array.from(orig.slice(3,6)),[0,1,0]);
+});
 test('island soil weights interpolate across cells without introducing new corner seams',()=>{
  T.configure(grid,{}, {origin:[-80,-165],step:2,columns:2,rows:2,weights:'035c'});
  try{

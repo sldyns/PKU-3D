@@ -207,6 +207,9 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
         lo=np.floor((xz.min(axis=0)-[west,north])/spacing).astype(int)
         hi=np.ceil((xz.max(axis=0)-[west,north])/spacing).astype(int)+1
         i,j=max(0,lo[0]),max(0,lo[1])
+        if hi[0]<=0 or hi[1]<=0 or i>=cols or j>=rows:
+            faces.extend(map(int,face))
+            continue
         tile=field[j:min(rows,hi[1]),i:min(cols,hi[0])]
         in_passage=passage and (xz[:,0].max()>=passage[0][0] and xz[:,0].min()<=passage[0][2]
                                 and xz[:,1].max()>=passage[0][1] and xz[:,1].min()<=passage[0][3])
@@ -252,6 +255,42 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
             for k in ranked[which]:indices.append(add(samples[k],desired[k]))
     check_edges(nodes,faces)
     return dict(spec,vertices=[v for point in nodes for v in point],triangles=faces),max_error
+
+def fit_island_terrace(spec, features):
+    """Lower the pavilion court against the north deck of the stone boat.
+
+    The exposed flagstones in the July 2024 aerial views constrain one local
+    level. The transition inland is a fit, feathered out before the shore walk
+    and bridge. The original lake datum still places the independent soil mesh.
+    """
+    west,north,spacing=-104,-208,2
+    xs,zs=np.arange(west,-1,spacing),np.arange(north,-109,spacing)
+    x,z=np.meshgrid(xs,zs)
+    points=shapely_points(x,z)
+    island=shape(features[849]['geometry'])
+    rim=features[175]['geometry']['coordinates'][1:]
+    bank=np.minimum(polygon_distance(island.boundary,points),
+                    polygon_distance(box(-92,-197.9,-70,-191),points))
+    path=polygon_distance(LineString(rim),points)
+    raised=smooth(np.minimum((bank-4.5)/5,(path-2)/4.8))
+    raised*=covers(island,points)&covers(Polygon(rim),points)
+    control=json.loads((Path(__file__).resolve().parents[1]/'data/island-terrace-observation.json').read_text())
+    apron=control['westPaving'];boat=control['northDeck']
+    rise=(apron['viewerXYZMedian'][1]-np.median([p['viewerXYZ'][1] for p in boat]))*control['metresPerUnit']
+    old_rise=apron['priorSoilMetres']-np.median([p['modelDeckMetres'] for p in boat])
+    correction=10*round(10*(rise-old_rise))
+    field=np.rint(correction*raised*smooth((x+82)/30))
+    cut=cut_survey_boundary(spec,field,west,north,spacing)
+    fitted,error=displace_surface(cut,field,west,north,spacing,tolerance=3)
+    anchors=dict(fitted['anchors'])
+    for owner in (144,1125,1126,1127,1128):
+        if owner in anchors:
+            cx,cz=features[owner]['properties']['centre']
+            shift=map_coordinates(field,[[(cz-north)/spacing],[(cx-west)/spacing]],order=1)
+            anchors[owner]+=int(round(shift[0]))
+    fitted['anchors']=[[i,h] for i,h in sorted(anchors.items())]
+    fitted['islandGrade']={'bounds':[west,north,int(xs[-1]),int(zs[-1])],'baseCM':anchors[849]}
+    return fitted,error
 
 def dry_ground_shift(spec, observations, X, Z, structures, lawn):
     """Calibrate the visible dry surfaces along two classified photon tracks."""
@@ -512,11 +551,12 @@ def derive(campus, sources, output, receipt):
     anchors=dict(athletics_spec['anchors']);base_anchors=dict(original['anchors'])
     anchors.update((i,h) for i,h in surveyed_anchors.items() if h!=base_anchors[i])
     spec['anchors']=[[i,h] for i,h in sorted(anchors.items())]
-    metrics.update(lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
+    spec,island_error=fit_island_terrace(spec,features)
+    metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,
                    dryGroundMaxDisplacementErrorCM=dry_error,
-                   fieldMinCM=min(metrics['fieldMinCM'],int(surveyed_grid.min())),anchors=anchors)
+                   fieldMinCM=min(metrics['fieldMinCM'],int(surveyed_grid.min())),anchors=dict(spec['anchors']))
     output.write_text(json.dumps(spec,separators=(',',':'))+'\n')
     metrics.update(acceptedOpenPosts=len(obs),openCandidates=orig,demMedianBias=bias,athleticsLift=athletics_lift,
                    vertices=len(spec['vertices'])//3,triangles=len(spec['triangles'])//3,regionalTerrainRanges=[44.5,45.5,48.6,50.56])
