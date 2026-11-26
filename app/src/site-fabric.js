@@ -863,6 +863,7 @@ function emitBoyaPaving(engine){
 }
 function emitLakeHeritage(engine){
  const court=data.court;
+ Y.SnowMemorial?.emit(engine);
  Y.CijiGate?.emit(engine);
  Y.CijiWillowBank?.emit(engine);
  if(court){
@@ -1379,6 +1380,107 @@ function fitCourtyard(key,source,geometry){
  return {geometry:shape,data,count:data.length/28,spatial:Y.Visibility.prepare(data,shape)};
 }
 
+// The 2024 PKU visit, the 2025 People's Daily front view and the Resistance
+// War Museum field photograph show broad basal leaves, exposed soil and a
+// taller, broken shrub layer behind the stone. Species and roots are fitted.
+function emitSnowUnderstory(engine,trees){
+ const tomb=Y.CAMPUS.features.find(f=>f.properties.pickId===1105);
+ const approaches=Y.CAMPUS.features.filter(f=>f.properties.pickId===438||f.properties.pickId===439);
+ if(!tomb||approaches.length!==2)return;
+ const [cx,cz]=tomb.properties.centre,random=M.rng(813420),ground=Y.Landscape42.elevation;
+ // This mapped crown overhangs the rear bank. Its trunk stays at its original
+ // tree point. None of the photographed forks can be assigned a surveyed root.
+ const rearTree=trees.find(t=>t.id===800412);
+ const herbs=new G.Geometry(),twigs=new G.Geometry(),leaves=new G.Geometry(),soil=new G.Geometry();
+ herbs.plantSeasons=leaves.plantSeasons=7;twigs.plantSeasons=15;
+ function leaf(g,p,a,length,width,rise){
+  const dx=Math.cos(a),dz=Math.sin(a);
+  const at=(t,w,h)=>[p[0]+dx*length*t-dz*w,p[1]+rise*t+h,p[2]+dz*length*t+dx*w];
+  const left=at(.44,width,.037),right=at(.44,-width,.020),fold=at(.44,0,.052),tip=at(1,0,0);
+  g.tri(p,left,fold);g.tri(p,fold,right);g.tri(fold,left,tip);g.tri(fold,tip,right);
+ }
+ function stem(p,q,r,s){
+  const axis=M.norm(M.sub(q,p)),u=M.norm(M.cross(axis,[0,0,1])),v=M.cross(axis,u);
+  const ring=[u,v,M.mul(u,-1),M.mul(v,-1)];
+  for(let j=0;j<4;j++){
+   const a=ring[j],b=ring[(j+1)%4];
+   twigs.quad(M.add(p,M.mul(a,r)),M.add(p,M.mul(b,r)),M.add(q,M.mul(b,s)),M.add(q,M.mul(a,s)));
+  }
+ }
+ // Low clumps vary in silhouette as they rotate. Taller shoots branch near
+ // the ground; separate rows let their leaves fall while the wood survives.
+ for(let i=0;i<6;i++){
+  const angle=i*2.40,radius=.18*Math.sqrt(random()),p=[Math.cos(angle)*radius,.005,Math.sin(angle)*radius];
+  for(let j=0;j<7;j++)leaf(herbs,p,angle+j*2.40+random()*.33,.14+.17*random(),.028+.036*random(),.05+.17*random());
+ }
+ for(let i=0;i<6;i++){
+  const angle=i*2.40+.4*random(),dx=Math.cos(angle),dz=Math.sin(angle),height=.72+.49*random();
+  const root=[dx*.045,-.018,dz*.045],bend=[dx*.21,height*.46,dz*.21],tip=[dx*.34,height,dz*.34];
+  stem(root,bend,.024,.014);stem(bend,tip,.014,.004);
+  for(let j=0;j<6;j++){
+   const p=M.lerp(bend,tip,.13+j*.155),a=angle+(j%2?.92:-.92),reach=.15+.12*random();
+   const q=[p[0]+Math.cos(a)*reach,p[1]+.052+.12*random(),p[2]+Math.sin(a)*reach];
+   stem(p,q,.006,.002);
+   for(let k=0;k<5;k++)leaf(leaves,M.lerp(p,q,.22+.18*k),a+(k%2?.87:-.87),.115+.073*random(),.025+.022*random(),.065-.14*random());
+  }
+ }
+ function clear(dx,dz,r){
+  // World +z is behind the north-facing stone. Keep the entire plant and
+  // its soil outside both the fitted apron and the two mapped road widths.
+  if(Math.abs(dx)<1.40+r&&dz> -1.62-r&&dz<1.22+r)return false;
+  const point=[cx+dx,cz+dz];
+  return approaches.every(f=>f.geometry.coordinates.slice(1).every((q,i)=>
+   Y.Footprints.distSegment(point,f.geometry.coordinates[i],q)>f.properties.width*.5+r+.09));
+ }
+ function plant(key,geometry,dx,dz,wide,high,yaw,color,material){
+  const x=cx+dx,z=cz+dz;
+  // Environmental owner zero lets CampusTerrain.place sample each root.
+  // The mapped green surface sits 35 mm above the TIN.
+  engine.add('site-snow-'+key,geometry,M.transform([x,ground(x,z)+.031,z],[wide,high,wide],yaw),color,[material,0,0,0],[0,-2,1,1]);
+ }
+ // Plan distances from the stone in metres. The sparse shoulders stop at
+ // the apron. The broadleaf bank thickens behind it, leaving pockets of soil.
+ const beds=[[-1.95,.30,.55,1.0,12],[2.03,.18,.66,.94,14],[-1.93,2.64,1.46,1.12,30],
+  [.48,2.93,1.64,1.20,35],[2.98,2.79,1.14,1.35,22],[-2.27,4.98,1.55,1.18,26],[1.24,5.27,2.12,1.15,32]];
+ for(const [bx,bz,rx,rz,count] of beds){
+  const phase=random()*6.28;
+  for(let i=0;i<count;i++){
+   const a=i*2.40+phase+.29*random(),r=Math.sqrt((i+.35)/count),dx=bx+Math.cos(a)*r*rx,dz=bz+Math.sin(a)*r*rz;
+   const wide=.75+.49*random(),high=.76+.64*random();
+   if(!clear(dx,dz,.50*wide))continue;
+   plant('groundcover',herbs,dx,dz,wide,high,random()*6.28,['#486347','#657c43','#536e40','#6c7946'][i%4],45);
+  }
+  // A ragged soil margin is broken by the basal clumps. Warp the short
+  // triangles onto the graded mound through the normal site-verge path.
+  const p=[cx+bx,ground(cx+bx,cz+bz)+.049,cz+bz],ring=[];
+  for(let j=0;j<21;j++){
+   const a=j*Math.PI*2/21+phase,r=.72+.25*random(),x=p[0]+Math.cos(a)*rx*r,z=p[2]+Math.sin(a)*rz*r;
+   ring.push([x,ground(x,z)+.049,z]);
+  }
+  if(clear(bx,bz,Math.max(rx,rz)))for(let j=0;j<ring.length;j++)soil.tri(p,ring[(j+1)%ring.length],ring[j]);
+ }
+ const shrubs=[[-2.85,2.82,.81,1.07],[-1.38,3.38,1.00,1.20],[.17,3.53,.93,1.10],[2.13,2.80,.83,.94],
+  [3.22,3.53,.94,1.26],[-3.52,5.39,1.08,1.72],[-2.05,5.03,1.19,1.62],[-.73,5.61,1.11,1.53],
+  [.78,4.91,1.12,1.53],[2.12,5.48,1.22,1.64],[3.49,5.11,1.04,1.40]];
+ for(const [i,[dx,dz,wide,high]] of shrubs.entries()){
+  if(!clear(dx,dz,.83*wide))continue;
+  const yaw=random()*6.28;
+  plant('underwood',twigs,dx,dz,wide,high,yaw,'#605544',6);
+  plant('shrub-leaves',leaves,dx,dz,wide,high,yaw,['#3d5738','#496444','#526a3d'][i%3],45);
+ }
+ if(rearTree){
+  // Continue the clumps into the near half of the existing crown without
+  // adding another tree. The intervals and mature spread are estimates.
+  for(let i=0;i<13;i++){
+   const a=-Math.PI*.5+(i-6)*.107,d=rearTree.crownRadius*(.59+.33*random());
+   const dx=rearTree.point[0]-cx+d*Math.cos(a),dz=rearTree.point[1]-cz+d*Math.sin(a);
+   if(dz<3||dz>7.7||!clear(dx,dz,.62))continue;
+   plant('groundcover',herbs,dx,dz,1.1,1.27,random()*6.28,'#536743',45);
+  }
+ }
+ if(soil.v.length)engine.add('site-verge-snow-soil',soil,M.identity(),'#81735c',[0,0,0,0]);
+}
+
 function emitCourtPlanting(engine){
  if(!Y.Building008||!Y.Building080)return;
  // The photographs resolve low groups beside paths and water, without a
@@ -1633,6 +1735,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes){
  Y.NewSunCourt?.emit(engine);
  Y.TeachingCourtModel?.emit(engine);
  emitCourtPlanting(engine);
+ emitSnowUnderstory(engine,trees);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  for(const [index,[id,rings]] of data.pavements.entries()){
   const surface=new G.Geometry();

@@ -6,14 +6,14 @@ module.exports=function groundFootings(probe,porticoTread){
  const records=new Map(),plinthHeights=new Map([[260,.20],[340,.26],[420,2.02],[440,.28],[520,.28]]);
  const sports=new Set([49,50,51,198,287,288,289]);
  function register(key,rows,geometry){
-  const box=key==='box',fixture=key==='new-sun-entrance-bollards'||key==='new-sun-bollard-hardware';
-  if(!box&&!fixture&&!['new-sun-tablet-platform','centennial-return-stone'].includes(key))return;
+  const box=key==='box',graveBase=key==='snow1105-hewn-base',fixture=key==='new-sun-entrance-bollards'||key==='new-sun-bollard-hardware';
+  if(!box&&!graveBase&&!fixture&&!['new-sun-tablet-platform','centennial-return-stone'].includes(key))return;
   const parts=[],rim=[];
-  if(fixture){
+  if(fixture||graveBase){
    // Use the tapered bollard shoe's actual contact polygon.
    const seen=new Set(),v=geometry().v;
    for(let i=0;i<v.length;i+=8){
-    if(Math.abs(v[i+1])>1e-6)continue;
+    if(Math.abs(v[i+1]-(graveBase?-.5:0))>1e-6)continue;
     const id=v[i]+','+v[i+2];if(seen.has(id))continue;
     seen.add(id);rim.push([v[i],v[i+2]]);
    }
@@ -22,8 +22,7 @@ module.exports=function groundFootings(probe,porticoTread){
   for(let i=0;i<rows.length;i+=28){
    const m=rows.subarray(i,i+16),h=m[5],depth=Math.hypot(m[8],m[10]);
    // Fit the Snow tomb’s lowest stone and the lowest Shaoyuan tread to the rendered soil.
-   const graveBase=box&&rows[i+21]===1105&&Math.abs(h-.28)<.001&&Math.abs(depth-3.4)<.001;
-   if(box&&!graveBase&&porticoTread?.(rows,i)!==0){
+   if(box&&porticoTread?.(rows,i)!==0){
     const id=rows[i+21],material=rows[i+20];
     // The original builder places each boundary plinth and sports post at
     // the same 16 cm construction datum. Other cubes include roofs and gates.
@@ -36,7 +35,7 @@ module.exports=function groundFootings(probe,porticoTread){
    }else if(key==='centennial-return-stone'&&h<10)continue;
    const points=[],bottom=fixture?0:-.5;
    function add(x,z){points.push({x,z,floor:probe(m[12]+x*m[0]+z*m[8],m[14]+x*m[2]+z*m[10])});}
-   if(fixture){
+   if(fixture||graveBase){
     add(0,0);for(const [x,z] of rim)add(x,z);
    }else{
     const nx=Math.max(1,Math.ceil(Math.hypot(m[0],m[2])/.45)),nz=Math.max(1,Math.ceil(depth/.45));

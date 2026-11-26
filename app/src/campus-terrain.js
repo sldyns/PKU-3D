@@ -726,6 +726,10 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  if(key==='v30-cyl8_1')Y.LuceCourt?.fitWindows(key,data);
  let altered=key==='island42-relief'&&!!islandGrade;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(key==='plane'&&data[i+21]===1105&&Y.SnowMemorial?.fitLegacyLabel(data,i))altered=true;
+  if(key==='box'&&data[i+21]===1105&&Y.SnowMemorial){
+   Y.SnowMemorial.fitLegacyBox(data,i);altered=true;
+  }
   if(data[i+21]===1108&&Y.CijiGate?.fitRow(key,data,i))altered=true;
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
@@ -736,6 +740,13 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
   let dy;
+  if(id===1105&&key==='box'&&Math.abs(data[i+5]-.024)<.001){
+   // Seat the two independent forecourt flags on the mapped path grade.
+   const ax=data[i]/2,az=data[i+2]/2,bx=data[i+8]/2,bz=data[i+10]/2;
+   data[i+1]=height(x+ax,z+az)-height(x-ax,z-az);
+   data[i+9]=height(x+bx,z+bz)-height(x-bx,z-bz);
+   dy=height(x,z);altered=true;
+  }
   if(id===1344&&Y.QianlongStele)dy=key.startsWith('poem-stele-')?Y.QianlongStele.stoneDatum(height):height(x,z);
   if(key.startsWith('langrun-bank-stone-'))dy=height(x,z);
   if(id===842&&key.startsWith('site-island-litter-')){
