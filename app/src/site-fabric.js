@@ -660,8 +660,10 @@ function emitIslandVerge(engine,vertex,total,half){
   return {wood,leaves,grass,litter};
  }
  const clusters=[shrub(0),shrub(1),shrub(2)];
- Y.LangrunGarden?.plantShoulder(engine,clusters,rocks);
+ const broadLeaves=Y.LangrunGarden?.broadSprays();
+ Y.LangrunGarden?.plantShoulder(engine,clusters,rocks,broadLeaves);
  Y.LangrunCrossings?.dressBanks(engine,clusters);
+ Y.QianlongStele?.plantHill(engine,clusters,broadLeaves);
  for(let s=.45;s<total-.4;s+=.27+random()*.34){
   for(const side of [-1,1]){
    const variant=Math.floor(random()*3),g=clusters[variant],yaw=random()*Math.PI*2;
@@ -1542,6 +1544,7 @@ function emit(engine,trees,fences,hallFrame){
  emitNorthBankReeds(engine);
  Y.WestLakeFish?.emit(engine);
  Y.SacklerSundial?.emit(engine);
+ Y.QianlongStele?.emit(engine);
 }
 function treesWithForms(trees){
  return trees.map(t=>{
@@ -1569,7 +1572,7 @@ YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
  if(base.sourceHash!==patch.parent||base.meshes.length!==patch.meshOffset||base.chunks.length!==patch.chunkOffset)throw Error('Site details do not match this campus');
  const buckets=base.buckets.slice(),registry=base.campus.registryIds;
- const landmarks=[YY.SacklerSundial,YY.AlumniSpring].filter(Boolean).map(site=>site.feature.properties.pickId);
+ const landmarks=[YY.SacklerSundial,YY.AlumniSpring,YY.QianlongStele].filter(Boolean).map(site=>site.feature.properties.pickId);
  if(landmarks.some(id=>registry?.includes(id)))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),

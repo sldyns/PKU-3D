@@ -217,12 +217,14 @@ function markerStone(){
 // Folded broad leaves form overlapping sprays on the low shrubs around the
 // stone. Reuse one mesh for the planted groups and retain their exposed stems.
 function broadSprays(){
- const g=new G.Geometry(),r=M.rng(84221),turn=Math.PI*2;
+ const g=new G.Geometry(),r=M.rng(84221);
+ g.sprayTips=[];
  for(let i=0;i<76;i++){
   const a=i*2.39996+.47*r(),v=(i+r())/76,ring=Math.sqrt(1-(1.45*v-.63)**2);
   const arm=(.42+.14*r())*ring;
   const end=[arm*Math.cos(a),.33+v*.71,arm*Math.sin(a)];
   const direction=[Math.cos(a),.12+.30*r(),Math.sin(a)],across=[-Math.sin(a),0,Math.cos(a)];
+  if(i%2===0&&v>.35)g.sprayTips.push(M.add(end,M.mul(direction,.20)));
   for(let j=0;j<13;j++){
    const sign=j%2?1:-1,station=(j+.4*r())/13;
    const base=M.add(M.add(end,M.mul(direction,station*.22)),M.mul(across,(r()-.5)*.026));
@@ -235,8 +237,7 @@ function broadSprays(){
  }
  return g;
 }
-function plantShoulder(engine,clusters,rocks){
- const sprays=broadSprays();
+function plantShoulder(engine,clusters,rocks,sprays=broadSprays()){
  const random=M.rng(842472),litter=['#726447','#897750','#806e4d'];
  const wood=['#665749','#5f5948','#6a6453'],leaf=['#737947','#71844e','#778449','#626e41'];
  // Low scrub hugs both sides of the exposed stone. Keep the fork and the
@@ -283,5 +284,5 @@ function approach(close){
  const p=world(close?length+2.95:3.6,close?.17:-.32);
  return {p,yaw:Math.atan2(marker[0]-p[0],p[1]-marker[1]),pitch:close?.092:.043};
 }
-Y.LangrunGarden={emit,plantShoulder,approach,surface,bridgeDetail,ownsRoute,atDeck,topKey,shellKey,railKey,jointKey};
+Y.LangrunGarden={emit,plantShoulder,broadSprays,approach,surface,bridgeDetail,ownsRoute,atDeck,topKey,shellKey,railKey,jointKey};
 })(YY);

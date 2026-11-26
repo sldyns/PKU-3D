@@ -284,3 +284,5 @@ node_modules/
 !/app/src/vertex-uv.js
 !/app/src/sackler-sundial.js
 !/app/tests/sackler-sundial.test.cjs
+!/app/src/qianlong-poem-stele.js
+!/app/tests/qianlong-poem-stele.test.cjs

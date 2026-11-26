@@ -395,7 +395,7 @@ function wallHits(x,z,low,high,radius){
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals. Its
 // registered island-floor weight also depends only on position, so the
@@ -568,6 +568,7 @@ function dressWallStones(v){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(Y.QianlongStele?.isSurface(key))return Y.QianlongStele.fit(key,height);
  if(key.startsWith('site-walk-ciji-')&&Y.CijiGate)return Y.CijiGate.fitApron(key,g,height,objectHeight(1108,...Y.CijiGate.centre));
  const crossing=Y.LangrunCrossings?.fit(key,g,height);
  if(crossing)return crossing;
@@ -728,6 +729,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(key==='box'&&data[i+21]===92&&Y.TeachingCourtModel?.fitWindow(data,i))altered=true;
   const x=data[i+12],z=data[i+14],id=data[i+21];
   let dy;
+  if(id===1344&&Y.QianlongStele)dy=key.startsWith('poem-stele-')?Y.QianlongStele.stoneDatum(height):height(x,z);
   if(key.startsWith('langrun-bank-stone-'))dy=height(x,z);
   if(id===842&&key.startsWith('site-island-litter-')){
    // Fallen leaves rest on the inclined soil directly below each twig group.
