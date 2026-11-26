@@ -639,6 +639,12 @@ function landmarkApproach(id,stone=false,south=false){
   const range=Math.hypot(q[0]-p[0],q[1]-p[1]);
   return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-Math.atan2(1.68-.63,range)};
  }
+ if(id===167&&innerWidth<innerHeight*.8){
+  // The east shoulder of Jingyuan West Road keeps the name board and both
+  // gate piers in a portrait frame, with the grass and courtyard off the path.
+  const p=[-196.4,223],q=[-200.442,232.3];
+  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.105};
+ }
  if(id===170&&Y.Jingyuan170Details){
   const {centre,r}=Y.Jingyuan170Details.frame();
   const p=[centre[0]+5.7*Math.sin(r),centre[1]+5.7*Math.cos(r)];

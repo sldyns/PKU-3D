@@ -66,3 +66,21 @@ test('baked overlays follow the same short public segments as the route points',
   const points=route.points.slice(-2);assert.deepEqual(Array.from(draw.mesh.points,p=>Array.from(p)),Array.from(points,p=>Array.from(p)));
  }
 });
+
+test('narrow Courtyard 3 entry looks back at the gate from the paved road shoulder',()=>{
+ const app=fs.readFileSync(path.join(src,'app-v29.js'),'utf8');
+ const body=app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson('));
+ const browser=vm.createContext({Y,campus,innerWidth:390,innerHeight:844});
+ vm.runInContext(body,browser);
+ const portrait=browser.landmarkApproach(167);
+ assert.deepEqual(Array.from(portrait.p),[-196.4,223]);
+ const [a,b]=roads.find(r=>r.properties.id==='way/272360501').geometry.coordinates
+  .filter(([,z])=>z>=216.95&&z<=233.916);
+ const [dx,dz]=[b[0]-a[0],b[1]-a[1]];
+ const offset=Math.abs(dx*(portrait.p[1]-a[1])-dz*(portrait.p[0]-a[0]))/Math.hypot(dx,dz);
+ assert(offset<2); // The mapped walkway is four metres wide.
+ assert(Math.abs(portrait.yaw-Math.atan2(-200.442-portrait.p[0],portrait.p[1]-232.3))<1e-9);
+ assert.deepEqual(Array.from(browser.landmarkApproach(168).p),Array.from(Y.CampusArrivals.approach(campus,168).p));
+ browser.innerWidth=1200;browser.innerHeight=720;
+ assert.deepEqual(Array.from(browser.landmarkApproach(167).p),Array.from(Y.CampusArrivals.approach(campus,167).p));
+});
