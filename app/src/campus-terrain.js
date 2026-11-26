@@ -2,10 +2,10 @@
 (function(Y){'use strict';
 const fineWallBins=new Map(),wallRegions=new Map(),wallBins=new Map(),bins=new Map(), anchors=new Map(), binSize=32,walkBinSize=4;
 let nodes=[],faces=[],limits,epoch=0,groundFaces={},floorTiles=null,walkTileSize=0,singleFloor=null,knownCourts=new Set(),legacyWalls=null;
-let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null;
-function configure(spec,flat={}){
+let sampleX=NaN,sampleZ=NaN,sampleFaces=null,fullCell=null,islandFloor=null;
+function configure(spec,flat={},floor=Y.CanopySurvey?.survey?.islandFloor){
  sampleX=sampleZ=NaN;sampleFaces=fullCell=null;
- groundFaces=flat;
+ groundFaces=flat;islandFloor=floor;
  if(!spec||spec.version!==1)throw Error('Unknown campus relief');
  bins.clear();anchors.clear();faces=[];nodes=[];
  limits=[Infinity,Infinity,-Infinity,-Infinity];
@@ -348,8 +348,9 @@ function isSurface(key){
  // Equipment and its landing mat keep their independent level platform.
  return key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
-// Ground material 0 projects its texture from positions and normals in every
-// render pass. These two authored surfaces have UV seams on individual triangles.
+// Ground material 0 projects its texture from positions and normals. Its
+// registered island-floor weight also depends only on position, so the
+// original per-triangle UV seams need no duplicate render vertices.
 function metricGround(key,rows){
  const owner=key==='island42-relief'?849:key==='xiaojing42-hill-pond-ground-cut-3'?390:null;
  return owner!==null&&rows.length===28&&rows[20]===0&&rows[21]===owner&&rows[22]===0;
@@ -364,9 +365,20 @@ function metricRail(key,rows){
 function usesMetricCorners(key,rows){
  return metricGround(key,rows)||metricRail(key,rows);
 }
-function metricDrawMesh(geometry){
+function metricDrawMesh(geometry,key){
  const v=new Float32Array(geometry.v);
- for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
+ if(key==='island42-relief'&&islandFloor){
+  const {origin,step,columns,rows,weights}=islandFloor;
+  if(columns<2||rows<2||!(step>0)||weights.length!==columns*rows)throw Error('Invalid island ground cover');
+  const cover=Uint8Array.from(weights,c=>parseInt(c,16));
+  for(let i=0;i<v.length;i+=8){
+   const x=Math.max(0,Math.min(columns-1,(v[i]-origin[0])/step)),z=Math.max(0,Math.min(rows-1,(v[i+2]-origin[1])/step));
+   const col=Math.min(columns-2,Math.floor(x)),row=Math.min(rows-2,Math.floor(z)),at=row*columns+col;
+   const fx=x-col,fz=z-row;
+   const a=cover[at]+fx*(cover[at+1]-cover[at]),b=cover[at+columns]+fx*(cover[at+columns+1]-cover[at+columns]);
+   v[i+6]=(a+fz*(b-a))/15;v[i+7]=-16;
+  }
+ }else for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
  return {...geometry,v};
 }
 function clipAgainst(poly,a,b){

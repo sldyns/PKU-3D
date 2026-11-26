@@ -12,7 +12,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  const bucket=manifest.buckets.find(b=>b.key===key);
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
-Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
+Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(JSON.parse(grid),groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
 const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
@@ -348,7 +348,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  const tree=B.keyForm(b.key);let geom=originalGeom;
  if(T.usesMetricCorners(b.key,d)){
   const original=sourceMesh(b.mesh);
-  geom=T.metricDrawMesh(original);
+  geom=T.metricDrawMesh(original,b.key);
   const previousMeshCount=added.length;delta.mesh=addMesh(geom);
   if(delta.mesh!==b.mesh){
    const authored=manifest.meshes[b.mesh];

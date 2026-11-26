@@ -387,6 +387,76 @@ function emitIslandBridge(engine){
   }
  }
  add('banks',stone,[x,0,z],[1,1,1],'#a5a69a');
+ const island=Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531');
+ if(island)emitBridgeForsythia(engine,x,z,island.properties.pickId);
+}
+// A spring walk identifies forsythia immediately east of the flat bridge.
+// Flowers open on the old canes before the paired leaves unfold. The bank
+// and the mapped approach constrain the clumps; individual roots are fitted.
+function emitBridgeForsythia(engine,bridgeX,bridgeZ,owner){
+ const wood=new G.Geometry(),leaves=new G.Geometry(),flowers=new G.Geometry(),random=M.rng(1110849);
+ // Bits run from spring through winter; the bare canes survive all four.
+ wood.plantSeasons=15;leaves.plantSeasons=6;flowers.plantSeasons=1;
+ function cane(a,b,r,s){
+  const dir=M.norm(M.sub(b,a)),u=M.norm(M.cross(dir,[0,0,1])),v=M.cross(dir,u);
+  const sides=[u,v,M.mul(u,-1),M.mul(v,-1)];
+  for(let i=0;i<4;i++){
+   const c=sides[i],d=sides[(i+1)%4];
+   wood.quad(M.add(a,M.mul(c,r)),M.add(a,M.mul(d,r)),M.add(b,M.mul(d,s)),M.add(b,M.mul(c,s)));
+  }
+ }
+ function node(p,angle){
+  const out=[Math.cos(angle),.22,Math.sin(angle)],side=[-out[2],0,out[0]];
+  for(const sign of [-1,1]){
+   const length=.068+.025*random(),axis=M.norm(M.add(M.mul(side,sign),M.mul(out,.5)));
+   const point=(lengthwise,width,rise)=>M.add(p,M.add(M.mul(axis,lengthwise),M.add(M.mul(out,width),[0,rise,0])));
+   const tip=point(length,0,.006),a=point(length*.43,-.017,.012),b=point(length*.43,.017,.014);
+   leaves.tri(p,a,tip);leaves.tri(p,tip,b);
+  }
+  // Four separate narrow lobes around a short corolla tube. A bloom spans
+  // roughly 3 cm at unit scale; alternating azimuths keep the buds on the cane.
+  bloom(p,out,side);
+  if(random()<.72){
+   const back=M.mul(side,-1),across=[-back[2],0,back[0]];
+   bloom(M.add(p,M.mul(out,.019)),back,across);
+  }
+ }
+ function bloom(p,out,side){
+  const bell=M.add(p,M.mul(out,.014)),up=M.norm(M.cross(side,out)),roll=random()*Math.PI;
+  for(let i=0;i<4;i++){
+   const a=roll+i*Math.PI/2,axis=M.add(M.mul(up,Math.cos(a)),M.mul(side,Math.sin(a)));
+   const across=M.cross(axis,out),lip=M.add(bell,M.mul(axis,.009));
+   const tip=M.add(M.add(bell,M.mul(axis,.016)),M.mul(out,.004));
+   const left=M.add(lip,M.mul(across,.0036)),right=M.add(lip,M.mul(across,-.0036));
+   flowers.tri(p,left,tip);flowers.tri(p,tip,right);
+  }
+ }
+ for(let i=0;i<15;i++){
+  const angle=i*2.399+.35*random(),out=[Math.cos(angle),0,Math.sin(angle)],side=[-out[2],0,out[0]];
+  const height=.71+.70*random(),reach=.46+.67*random(),bend=(random()-.5)*.39;
+  const root=.07+.26*random(),fall=.27+.52*random();
+  const at=t=>M.add(M.mul(out,root+reach*t*(.26+.74*t)),
+   M.add(M.mul(side,bend*t),[0,height*Math.sin(Math.PI*t*.62)-fall*t*t*t,0]));
+  let lower=at(0);
+  for(let j=1;j<=9;j++){
+   const t=j/9,upper=at(t);cane(lower,upper,.015-.010*(j-1)/9,.015-.010*t);lower=upper;
+   if(j<3)continue;
+   node(upper,angle+j*.87);
+   const sign=j%2?-1:1,twig=M.add(M.mul(side,sign*(.19+.16*random())),M.mul(out,.14));
+   let last=upper;
+   for(let k=1;k<=4;k++){
+    const s=k/4,p=M.add(upper,M.add(M.mul(twig,s),[0,.21*s-.11*s*s,0]));
+    cane(last,p,.005-.002*(k-1)/4,.005-.002*s);node(p,angle+sign*(.72+.27*k));last=p;
+   }
+  }
+ }
+ for(const [dx,dz,scale,yaw] of [[2.7,5.8,.93,.4],[3.9,6.6,1.07,2.7],[4.1,4.8,1.03,.9],[5.7,6.0,1.2,4.1],[6.7,5.8,.87,1.8]]){
+  const x=bridgeX+dx,z=bridgeZ+dz;
+  const matrix=M.transform([x,Y.Landscape42.elevation(x,z)+.018,z],[scale,scale,scale],yaw);
+  engine.add('site-forsythia-canes',wood,matrix,'#77664b',[6,owner,0,0]);
+  engine.add('site-forsythia-leaves',leaves,matrix,'#64843f',[45,owner,0,0],[0,-2,1,1]);
+  engine.add('site-forsythia-flowers',flowers,matrix,'#efbc32',[38,owner,0,0]);
+ }
 }
 function emitIslandPath(engine){
  const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/304218700');

@@ -143,7 +143,43 @@ def build(source, output):
         template=next(trees[int(k)] for k in nearest if trees[int(k)].get('crownRadius')
                       and trees[int(k)].get('type') in ('broad','spreading','upright'))
         crowns.append([template['id'],px,pz,round(h*4)])
-    doc={'version':1,'source':SOURCE,'acquisition':'2019-10-01','sourcePixelsSHA256':digest,'heights':sorted(heights),'crowns':crowns}
+    # The Luce Pavilion roof is a distinct low octagon in the canopy model.
+    # Match that opening to the mapped roof; nearby roofs independently place
+    # the local offset in the same quadrant. Use it only for the island.
+    def island_samples(px,pz):
+        mx,my=project.transform(lon0+(px-9)/sx,lat0-(pz-2)/sz)
+        u,v=pixel_from_map*(np.asarray(mx),np.asarray(my))
+        return pixels[np.floor(v).astype(int),np.floor(u).astype(int)]
+
+    # Gaps between the existing rendered crowns that also carry continuous
+    # observed canopy. The winter image distinguishes the paved and open areas.
+    # These centres represent crowns; individual trunk positions are estimated.
+    island_groups=[(-48,-126),(-60,-170),(-27,-124),(-57,-135),(-47,-144),
+                   (-63,-157),(-75,-186),(-18,-141),(-89,-178),(-32,-137),
+                   (-45,-177),(-21,-129),(-46,-133),(-65,-138),(-77,-134),
+                   (-75,-147),(-81,-179),(-40,-122),(-55,-128),(-45,-167),
+                   (-70,-155),(-53,-174)]
+    dz,dx=np.mgrid[-1.5:1.6:1.5,-1.5:1.6:1.5]
+    for px,pz in island_groups:
+        h=float(np.median(island_samples(px+dx,pz+dz)))
+        if h<7 or not island_land.covers(Point(px,pz)) or any(g.covers(Point(px,pz)) for g in obstacles):
+            raise ValueError(f'Recheck the island canopy at {(px,pz)}')
+        _,nearest=existing.query([px,pz],k=18)
+        template=next(trees[int(k)] for k in nearest if trees[int(k)].get('crownRadius')
+                      and trees[int(k)].get('type') in ('broad','spreading','upright'))
+        crowns.append([template['id'],px,pz,round(h*4)])
+
+    # Litter and exposed soil are visible on the island walk. Use canopy
+    # support to grade their estimated extent between the clearings and woods.
+    # Four-bit weights at 2 m nodes are interpolated on the existing land mesh.
+    zgrid,xgrid=np.mgrid[-206:-109:2,-104:1:2]
+    band=island_samples(xgrid,zgrid).astype(float)
+    density=gaussian_filter((band>=5).astype(float),1.05)
+    strength=density*np.clip((gaussian_filter(band,.85)-3)/13,0,1)*.85
+    floor={'origin':[int(xgrid.min()),int(zgrid.min())],'step':2,'columns':xgrid.shape[1],
+           'rows':zgrid.shape[0],'weights':''.join(format(int(n),'x') for n in np.rint(strength*15).flat)}
+    doc={'version':1,'source':SOURCE,'acquisition':'2019-10-01','sourcePixelsSHA256':digest,
+         'heights':sorted(heights),'crowns':crowns,'islandFloor':floor}
     output.write_text(json.dumps(doc,separators=(',',':'))+'\n')
     print(f'{len(heights)} height fits, {len(crowns)} additional crown groups')
 

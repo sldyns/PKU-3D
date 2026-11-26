@@ -83,6 +83,7 @@ S.emit({add(key,g,m,colour,meta,uv=[0,0,1,1]){
 }},base.campus.trees,base.campus.fenceRuns,original(base.buckets.find(b=>b.key===Y.CentralLandmarks.hallKey).data));
 for(const [key,group] of groups){
  const g=group.g,b={key,mesh:mesh(g),count:group.rows.length/28};
+ if(g.plantSeasons)b.plantSeasons=g.plantSeasons;
  if(g.qualityLods){b.lods=g.qualityLods.map(mesh);b.qualityRole=g.qualityRole;b.qualityMetric=g.qualityMetric||0;}
  buckets.push(b);
 }

@@ -122,6 +122,31 @@ test('the island footbridge has five open lintels, six coursed supports and adjo
  for(let i=1;i<5;i++)assert.ok(Math.abs(lintels[i].m[14]-lintels[i-1].m[14]-1.43)<.0001);
  for(const {g} of lintels)for(let i=1;i<g.v.length;i+=8)assert.ok(g.v[i]>.94&&g.v[i]<1.3);
 });
+test('the bridge-side forsythia grows on island land and opens its flowers before its leaves',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map});
+ for(const name of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
+ const y=scope.YY,island=y.CAMPUS.features.find(f=>f.properties.id==='precinct/531');
+ const bridge=y.CAMPUS.features.find(f=>f.properties.id==='heritage/lake-flat-bridge');
+ const path=y.CAMPUS.features.find(f=>f.properties.id==='way/304218700');
+ y.CAMPUS={features:[island,bridge]};y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const groups=new Map();
+ y.SiteFabric.emit({add:(key,g,m,col,meta)=>{
+  if(!key.startsWith('site-forsythia-'))return;
+  assert.equal(meta[1],island.properties.pickId);
+  assert.ok(y.Footprints.inside([m[12],m[14]],island.geometry));assert.ok(m[12]>bridge.properties.centre[0]);
+  assert.ok(Math.abs(m[13]-y.Landscape42.elevation(m[12],m[14])-.018)<.0001);
+  const line=path.geometry.coordinates,p=[m[12],m[14]];
+  assert.ok(Math.min(...line.slice(1).map((b,i)=>y.Footprints.distSegment(p,line[i],b)))>path.properties.width/2);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push([m[12],m[14],g.plantSeasons]);
+ }},[],[]);
+ const parts=['canes','flowers','leaves'].map(k=>groups.get('site-forsythia-'+k));
+ assert.ok(parts.every(p=>p.length===5));
+ for(let i=0;i<5;i++){
+  assert.deepEqual(parts.map(p=>p[i].slice(0,2)),[parts[0][i].slice(0,2),parts[0][i].slice(0,2),parts[0][i].slice(0,2)]);
+  assert.deepEqual(parts.map(p=>p[i][2]),[15,1,6]);
+ }
+});
 test('the registered island willow has low, over-water shoots in each canopy detail level',()=>{
  const scope=vm.createContext({YY:{},Float32Array,Set,Map});
  for(const name of ['data','math','geometry','models','footprints','trees-v46','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);

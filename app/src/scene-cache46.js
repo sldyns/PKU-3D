@@ -230,7 +230,8 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   }
   if(metadataOffset!==metadataBytes)throw Error('Incomplete visibility metadata arena');
   await verified; // Apply fitted display colours only to independently verified source bytes.
-  for(const r of records)if(r.finishRuns){
+  const colours=m.splitFinishes?.length?records.concat(m.splitFinishes):records;
+  for(const r of colours)if(r.finishRuns){
    const src=new Uint32Array(buffer,r.data.offset,r.data.length),runs=r.finishRuns;
    if(runs.length%3)throw Error('Invalid surface colour runs');
    let end=0;
@@ -303,7 +304,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  // This only schedules chunks: manifest bucket order and all record bytes stay intact.
  function decodeOrder(chunks,content){
   const instances=[],geometry=[],order=[];
-  chunks.forEach((_,i)=>(content[i].buckets.length?instances:geometry).push(i));
+  chunks.forEach((_,i)=>(content[i].buckets.length||content[i].splitData?instances:geometry).push(i));
   instances.sort((a,b)=>chunks[b].rawBytes-chunks[a].rawBytes||a-b);
   for(let i=0;i<Math.max(instances.length,geometry.length);i++){
    if(i<instances.length)order.push(instances[i]);if(i<geometry.length)order.push(geometry[i]);
@@ -414,7 +415,21 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   try{
   const chunks=m.chunks.map(()=>({meshes:[],indices:[],buckets:[]}));
   m.meshes.forEach((mesh,index)=>{chunks[mesh.buffer.chunk].meshes.push({mesh,index});if(mesh.indices)chunks[mesh.indices.chunk].indices.push({mesh,index});});
-  m.buckets.forEach(bucket=>chunks[bucket.data.chunk].buckets.push(bucket));
+  // The transport order is keyed to instance rows. Their bounds may reside
+  // in another independently verified chunk, in either decode order.
+  const waitingParts=new Map();
+  for(const bucket of m.buckets){
+   const chunk=chunks[bucket.data.chunk];
+   const spatial=bucket.spatial.chunk??bucket.data.chunk;
+   if(spatial===bucket.data.chunk)chunk.buckets.push(bucket);
+   else{
+    if(!chunks[spatial])throw Error('Missing instance bounds chunk');
+    chunk.splitData=true;
+    (chunk.split??=[]).push([bucket,'data']);
+    (chunks[spatial].split??=[]).push([bucket,'spatial']);
+    if(bucket.finishRuns)(chunk.splitFinishes??=[]).push({count:bucket.count,data:bucket.data,finishRuns:bucket.finishRuns});
+   }
+  }
   const order=decodeOrder(m.chunks,chunks);
   stream=createTransport(m,base,order,alternativeFor);
   if(stream&&engine.stats)engine.stats.sceneTransport=stream.stats;
@@ -429,7 +444,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    const alternative=alternativeFor(chunk);
    worker.onmessage=({data:r})=>{rejectJobs.delete(reject);if(r.error){reject(Error(r.error));return;}const modern=r.codec==='gzip-meshopt-attributes-v1',delta=['gzip-u32x8-zigzag-v1','gzip-u32-zigzag-v1','gzip-u16-zigzag-v1'].includes(r.codec);const columns=r.codec==='gzip-instance-columns-v1';if(columns)codecStats.instanceColumnChunks=(codecStats.instanceColumnChunks||0)+1;else if(delta)codecStats.deltaChunks=(codecStats.deltaChunks||0)+1;else codecStats[modern?'modernChunks':'legacyChunks']++;if(r.fallbackReason)codecStats.fallbackChunks++;codecStats.selectedCompressedBytes+=delta||columns?transport.bytes:modern?alternative.bytes:chunk.bytes;resolve(r);};
    worker.onerror=e=>{rejectJobs.delete(reject);reject(Error(e.message||'Scene decoder failed'));};
-   try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
+   try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].splitFinishes||chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,splitFinishes:chunks[index].splitFinishes,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
   });
    const takeIndex=()=>cursor<order.length?order[cursor++]:null,first=workers.map(takeIndex);
    await Promise.all(workers.map(async(worker,wi)=>{
@@ -467,13 +482,25 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
       }
      }
      for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}}
+     for(const [bucket,field] of content.split||[]){
+      const ref=bucket[field],view=new Float32Array(buffer,ref.offset,ref.length),other=waitingParts.get(bucket);
+      if(!other)waitingParts.set(bucket,view);
+      else{
+       waitingParts.delete(bucket);
+       // Compile visibility from the complete pair. Each worker already
+       // verified its own bytes and applied colours on the instance side.
+       engine.preparedInstances(bucket,field==='data'?view:other,field==='spatial'?view:other,null,!!m.siteColours);
+       if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
+      }
+     }
      // WebGL has copied every vertex/index view by this point. Explicitly release
      // geometry-only backing storage instead of retaining it until a later GC.
      // Instance chunks stay attached: visibility caches still use their views.
-     if(!content.buckets.length&&typeof buffer.transfer==='function')buffer.transfer(0);
+     if(!content.buckets.length&&!content.split&&typeof buffer.transfer==='function')buffer.transfer(0);
      onProgress(++completed,m.chunks.length);if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
     }
    }));
+   if(waitingParts.size)throw Error('Incomplete split scene bucket');
    if(stream)await stream.finish();
    await atlasReady;if(engine.disposed)throw Error('Scene loading was interrupted');engine.setAtlas(atlas);await engine.finishPrepared(yieldUI);
    const by=new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f]));

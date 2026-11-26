@@ -20,6 +20,35 @@ async function load(chunks,cost,options={}){
 }
 test('small completed chunks do not each force an idle frame',async()=>assert.equal(await load(6,.1),0));
 test('upload work still yields when the seven millisecond budget is exhausted',async()=>{const yields=await load(12,2);assert.ok(yields>0);assert.ok(yields<12*3);});
+test('split instance rows and bounds reach visibility together in either worker completion order',async()=>{
+ const source=fs.readFileSync(path.resolve(__dirname,'../src/scene-cache46.js'),'utf8');
+ for(const first of [0,1]){
+  const jobs=[],published=[];
+  const record={mesh:0,count:1,data:{chunk:0,offset:0,length:28},spatial:{chunk:1,offset:0,length:5},finishRuns:[0,1,0]};
+  const manifest={version:2,base:'./',atlas:'atlas.png',meshes:[{buffer:{chunk:0,offset:0,length:8}}],
+   chunks:[{file:'rows',rawBytes:112},{file:'bounds',rawBytes:20}],buckets:[record],siteColours:[[1,2,3,4]],
+   campus:{registryIds:[]},packedStats:{compressedBytes:1}};
+  class Worker{
+   postMessage(m){
+    assert.equal(m.buckets.length,0);
+    if(m.index===0){assert.deepEqual([...m.splitFinishes[0].finishRuns],[0,1,0]);assert.equal(m.siteColours,manifest.siteColours);}
+    const buffer=new ArrayBuffer(m.rawBytes);new Float32Array(buffer).fill(m.index?37:11);
+    jobs[m.index]=()=>this.onmessage({data:{buffer,compiled:[]}});
+    if(jobs[0]&&jobs[1]){queueMicrotask(jobs[first]);queueMicrotask(jobs[1-first]);}
+   }
+   terminate(){}
+  }
+  class Image{set src(_){queueMicrotask(()=>this.onload());}}
+  const Y={SCENE_PACKAGE46:manifest,CAMPUS:{features:[]},Visibility:{essentialMaterials:[],compile(){}}};
+  const c=vm.createContext({YY:Y,document:{baseURI:'http://localhost/'},location:{protocol:'http:'},URL,Blob,Worker,Image,performance:{now:()=>0}});
+  vm.runInContext(source,c);
+  await Y.SceneCache46.load({beginPrepared(){},preparedVertices(){},setAtlas(){},finishPrepared(){},
+   preparedInstances(b,rows,bounds,compiled,painted){published.push({b,rows,bounds,compiled,painted});}});
+  assert.equal(published.length,1);
+  const v=published[0];assert.equal(v.b,record);assert.equal(v.compiled,null);assert.equal(v.painted,true);
+  assert.deepEqual([...v.rows],Array(28).fill(11));assert.deepEqual([...v.bounds],Array(5).fill(37));
+ }
+});
 test('geometry backing buffers detach only after both GPU uploads, while instance views stay live',async()=>{
  const mesh=await load(4,2,{meshOnly:true,inspect:true});
  assert.ok(mesh.buffers.every(b=>b.byteLength===0));

@@ -2052,13 +2052,13 @@ class Engine{
   if(name==='high')this.scheduleHighVisibilityBatch?.();else this.cancelHighVisibilityBatch?.();
  }
  resize(w,h){if(this.disposed)return;pickR5Invalidate(this,'resize');this.updateQualityTargets(this.qualityPreset||'high',w,h,true);}
- add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
+ add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,plantSeasons:geometry.plantSeasons||0,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
  beginPrepared(manifest){pickR5Prepare(this,manifest);this.geometryUploadPlans=new WeakMap();this.geometryPagesDisabled=false;
   if(this.geometryPages?.size){for(const page of this.geometryPages)this.gl.deleteBuffer(page.buffer);this.geometryPages.clear();}
   if(manifest.version===3&&![1,2].includes(manifest.normalTransformFormat194))throw Error('Unsupported normal transform format194');
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
   Object.assign(this.stats,manifest.stats);
-  for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count===1||record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
+  for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count===1||record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,plantSeasons:record.plantSeasons||0,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
   if(Y.RoofCourses)for(const key of Y.RoofCourses.roles.keys()){const b=this.buckets.get(key);if(b)Y.RoofCourses.tag(b,key);}
   for(const key of landmarkWalls.keys()){const b=this.buckets.get(key);if(b)markLandmarkWall(b,key);}
   for(const key of courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
@@ -2241,7 +2241,7 @@ class Engine{
     const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
     const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
     const ramp=Y.ShaoyuanPortico.fitRamp(key,originalGeometry,b.data);
-    b.geometry=surface||wood||infield||ramp||(Y.CampusTerrain.usesMetricCorners(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry):originalGeometry);
+    b.geometry=surface||wood||infield||ramp||(Y.CampusTerrain.usesMetricCorners(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry,key):originalGeometry);
     // The baked alternatives read their parent rings from Float32 storage.
     // Use those same coordinates before selecting and extending a lower-tier fork.
     if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));
@@ -2689,7 +2689,7 @@ fenceInstancePool239(pass,cached=null){
    const item=items[i],last=drawItems[drawItems.length-1];
    const pageCombined=i<clearStart&&last&&last.b.resource.page208&&this.mergePage208(last,item);
    if(pageCombined)drawItems[drawItems.length-1]=pageCombined;
-   else if(i<clearStart&&last&&!last.pageRange208&&!!last.b.foliageIsotropic===!!item.b.foliageIsotropic&&!!last.b.groundMaterial===!!item.b.groundMaterial&&(last.b.ordinaryMaterial||0)===(item.b.ordinaryMaterial||0)&&(last.b.uniformMaterial===25)===(item.b.uniformMaterial===25)&&!last.ranges&&!item.ranges&&last.b.resource===item.b.resource&&last.b.vertexCount===item.b.vertexCount&&last.record.offset+last.record.count*28===item.record.offset){
+   else if(i<clearStart&&last&&!last.pageRange208&&!!last.b.foliageIsotropic===!!item.b.foliageIsotropic&&!!last.b.groundMaterial===!!item.b.groundMaterial&&(last.b.ordinaryMaterial||0)===(item.b.ordinaryMaterial||0)&&(last.b.uniformMaterial===25)===(item.b.uniformMaterial===25)&&!last.ranges&&!item.ranges&&last.b.resource===item.b.resource&&last.b.plantSeasons===item.b.plantSeasons&&last.b.vertexCount===item.b.vertexCount&&last.record.offset+last.record.count*28===item.record.offset){
     const combined=last===items[i-1]?{...last,combinedBuckets:true,record:{...last.record}}:last;
     combined.record.count+=item.record.count;drawItems[drawItems.length-1]=combined;
    }else drawItems.push(item);
@@ -3026,6 +3026,7 @@ fenceInstancePool239(pass,cached=null){
   let skippedDraws=0,skippedTriangles=0,splitDraws=0;
   const groundProof=pass===3&&p===this.main&&this.qualityPreset==='high'&&!this.state.isolate&&!this.state.explode&&this.state.reflectionGround!==false&&Y.GroundReflection;
   let groundWitness=null,groundDraws=0,groundTriangles=0;
+  const plantSeason=1<<Math.min(3,Math.max(0,Math.round(this.state.season??1)));
   // stateUniforms binds its program; ceramic setup was the last binding above.
   const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=0,active=ceramic?this.ceramic:p;try{for(const item of cached.drawItems){
    const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
@@ -3075,6 +3076,8 @@ fenceInstancePool239(pass,cached=null){
     this.sampler(glass,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(glass,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(glass,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(glass,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(glass,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(glass,'uScan1119',5,this.scan1119,textureState);
     g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);blending=true;
    }
+   // Skip an entire seasonal plant part in colour, shadow, reflection and picking.
+   if(b.plantSeasons&&(this.state.vegetation===false||!(b.plantSeasons&plantSeason)))continue;
    if(blending){const next=b.uniformMaterial===47?this.membrane:this.glass;if(active!==next){this.stateUniforms(next,vp,eye,pass,textureState);this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(next,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(next,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(next,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(next,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(next,'uScan1119',5,this.scan1119,textureState);active=next;}}
    if((foliage||ceramic||ordinary||ground||water||primary)&&!blending){
     const box=b.waterDrawBounds;
@@ -3328,7 +3331,7 @@ P.mergePage208=function(a,b){const ma=a.b.resource,mb=b.b.resource,p=ma.page208;
  // Newly paged surfaces retain the same primary material program as individual
  // draws. Camera-dependent water/ceramic programs stay on their individual draws.
  if(p?.terrain&&(a.b.uniformMaterial!==b.b.uniformMaterial||a.b.primaryOpaque!==b.b.primaryOpaque||[4,25,44,45,46,47].includes(a.b.uniformMaterial)))return null;
- if(!p||p!==mb.page208||ma===mb||a.ranges||b.ranges||a.record.count!==1||b.record.count!==1||a.b.count!==1||b.b.count!==1||a.b.data[22]!==0||b.b.data[22]!==0||!!a.b.foliageIsotropic!==!!b.b.foliageIsotropic||!!a.b.groundMaterial!==!!b.b.groundMaterial||(a.b.ordinaryMaterial||0)!==(b.b.ordinaryMaterial||0)||(a.b.uniformMaterial===25)!==(b.b.uniformMaterial===25))return null;const first=a.pageRange208?a.pageRange208[0]:ma.indexByteOffset208/2,count=a.pageRange208?a.pageRange208[1]:ma.vertexCount,lastOffset=a.pageLastOffset208??a.record.offset;if(first+count!==mb.indexByteOffset208/2||lastOffset+28!==b.record.offset||a.b.data.length!==28||b.b.data.length!==28)return null;const x=new Uint32Array(a.b.data.buffer,a.b.data.byteOffset,28),y=new Uint32Array(b.b.data.buffer,b.b.data.byteOffset,28);for(let i=0;i<28;i++)if(x[i]!==y[i]||!Number.isFinite(a.b.data[i]))return null;return{...a,terrainOpaque:!!(p.terrain&&a.b.primaryOpaque),pageRange208:[first,count+mb.vertexCount],pageLastOffset208:b.record.offset};};
+ if(!p||p!==mb.page208||ma===mb||a.b.plantSeasons!==b.b.plantSeasons||a.ranges||b.ranges||a.record.count!==1||b.record.count!==1||a.b.count!==1||b.b.count!==1||a.b.data[22]!==0||b.b.data[22]!==0||!!a.b.foliageIsotropic!==!!b.b.foliageIsotropic||!!a.b.groundMaterial!==!!b.b.groundMaterial||(a.b.ordinaryMaterial||0)!==(b.b.ordinaryMaterial||0)||(a.b.uniformMaterial===25)!==(b.b.uniformMaterial===25))return null;const first=a.pageRange208?a.pageRange208[0]:ma.indexByteOffset208/2,count=a.pageRange208?a.pageRange208[1]:ma.vertexCount,lastOffset=a.pageLastOffset208??a.record.offset;if(first+count!==mb.indexByteOffset208/2||lastOffset+28!==b.record.offset||a.b.data.length!==28||b.b.data.length!==28)return null;const x=new Uint32Array(a.b.data.buffer,a.b.data.byteOffset,28),y=new Uint32Array(b.b.data.buffer,b.b.data.byteOffset,28);for(let i=0;i<28;i++)if(x[i]!==y[i]||!Number.isFinite(a.b.data[i]))return null;return{...a,terrainOpaque:!!(p.terrain&&a.b.primaryOpaque),pageRange208:[first,count+mb.vertexCount],pageLastOffset208:b.record.offset};};
 })(YY);
 
 /* Reuse reflection descriptor geometry only while all consumed inputs match. */

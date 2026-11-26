@@ -277,6 +277,37 @@ test('only the two fixed soil receivers may share vertices across authored UV se
  assert.deepEqual([...draw.v],[1,2,3,0,1,0,0,0]);
  assert.deepEqual([...original.v],[1,2,3,0,1,0,.25,.75]);
 });
+test('the indexed island profile agrees with the authored profile on shores, paths, the bridge and the hill',()=>{
+ const reference=Y.Landscape42.elevation,bridge=Y.Landscape42.walkElevation;
+ vm.runInContext(read('src/island-ground.js'),c);
+ try{
+  const points=[];
+  for(let z=-206;z<=-114;z+=1.37)for(let x=-102;x<=-6;x+=1.43)points.push([x,z]);
+  const bounds=Y.Landscape42.sourceIsland.coordinates[0];
+  for(let i=1;i<bounds.length;i++){
+   const a=bounds[i-1],b=bounds[i],dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz);
+   for(const epsilon of [-.0000011,-.0000009,0,.0000009,.0000011]){
+    points.push([(a[0]+b[0])/2-epsilon*dz/d,(a[1]+b[1])/2+epsilon*dx/d]);
+   }
+  }
+  points.push([-80.775,-194.4],[-80.775,-190.75],[-296.4,-330.4],[-312,-328],[18,22]);
+  for(const [x,z] of points){
+   assert.equal(Y.Landscape42.elevation(x,z),reference(x,z));
+   assert.equal(Y.Landscape42.walkElevation(x,z),bridge(x,z));
+  }
+ }finally{Y.Landscape42.elevation=reference;Y.Landscape42.walkElevation=bridge;}
+});
+test('island soil weights interpolate across cells without introducing new corner seams',()=>{
+ T.configure(grid,{}, {origin:[-80,-165],step:2,columns:2,rows:2,weights:'035c'});
+ try{
+  const v=Float32Array.from([-79,3,-164,0,1,0,1,0,-79,3,-164,0,1,0,0,1]);
+  const draw=T.metricDrawMesh({v},'island42-relief').v;
+  assert.deepEqual([...draw.slice(0,8)],[...draw.slice(8)]);
+  approx(draw[6],(0+3+5+12)/60);assert.equal(draw[7],-16);
+  const other=T.metricDrawMesh({v},'xiaojing42-hill-pond-ground-cut-3').v;
+  assert.equal(other[6],0);assert.equal(other[7],0);assert.equal(v[6],1);
+ }finally{T.configure(grid);}
+});
 test('every iron panel must use the static metric finish before corner UVs can be shared',()=>{
  const a=new Float32Array(56),key='north336-rail-panel';a[20]=a[48]=29;
  assert.ok(T.usesMetricCorners(key,a));a[48]=8;assert.equal(T.usesMetricCorners(key,a),false);a[48]=29;
