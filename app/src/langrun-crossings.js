@@ -238,24 +238,47 @@ function clip(poly,limit,above){
  }
  return out;
 }
+// The 1.8 m route ribbon includes the two outside corner wedges emitted by
+// WeimingBridges310 at the joints with approaches 528 and 529. Their complete
+// triangle lies on the level joint stone, outside the main deck's end plane.
+const routeJoints=[528,529].map(id=>{
+ const bridge=plans.get(527),approach=plans.get(id),northEnd=id===528;
+ const t=northEnd?0:bridge.L,q=approach.point(northEnd?approach.L:0,.9,0);
+ const corners=[[t,0],[t,.9],bridge.local(q[0],q[2])];
+ const sign=Math.sign(t-corners[2][0]);
+ return {level:northEnd?north:gate,contains(point){
+  return corners.every((a,i)=>{
+   const b=corners[(i+1)%3],dt=b[0]-a[0],ds=b[1]-a[1];
+   // Published Float32 world coordinates round by up to 16 micrometres.
+   return sign*(dt*(point[1]-a[1])-ds*(point[0]-a[0]))>=-.00004*Math.hypot(dt,ds);
+  });
+ }};
+});
 function fitRoute(mesh,ground){
  const v=mesh.v;
  if(!v.length)return null;
  for(const p of plans.values()){
-  const [first,side]=p.local(v[0],v[2]);
-  if(first<-.002||first>p.L+.002||Math.abs(side)>1.01)continue;
-  const loc=[];let inside=true;
-  for(let i=0;i<v.length;i+=8){
-   const [t,s]=p.local(v[i],v[i+2]);if(t<-.002||t>p.L+.002||Math.abs(s)>1.01){inside=false;break;}
-   loc.push([t,s,v[i+6],v[i+7]]);
-  }
-  if(!inside)continue;
+  const inside=([t,s])=>t>=-.002&&t<=p.L+.002&&Math.abs(s)<=1.01;
+  const joints=p.id===527?routeJoints:[],first=p.local(v[0],v[2]);
+  if(!inside(first)&&!joints.some(j=>j.contains(first)))continue;
   const g=new G.Geometry(),up=[[0,1,0],[0,1,0],[0,1,0]];
-  for(let i=0;i<loc.length;i+=3){
-   const tri=loc.slice(i,i+3),ts=tri.map(q=>q[0]),lo=Math.min(...ts),hi=Math.max(...ts);
-   for(let k=1;k<p.knots.length;k++){
-    const a=p.knots[k-1],b=p.knots[k];if(lo>b||hi<a)continue;
-    const poly=clip(clip(tri,a-.000001*(k===1),true),b+.000001*(k===p.knots.length-1),false),mid=(a+b)*.5;
+  let matched=true;
+  for(let i=0;i<v.length;i+=24){
+   const tri=[0,8,16].map(k=>[...p.local(v[i+k],v[i+k+2]),v[i+k+6],v[i+k+7]]);
+   if(!tri.every(inside)){
+    const joint=joints.find(j=>tri.every(j.contains));
+    if(!joint){matched=false;break;}
+    g.tri(...[0,8,16].map(k=>[v[i+k],joint.level+.20,v[i+k+2]]),tri.map(q=>q.slice(2)),up);
+    continue;
+   }
+   const ts=tri.map(q=>q[0]),lo=Math.min(...ts),hi=Math.max(...ts),last=p.knots.length-1;
+   for(let k=1;k<=last;k++){
+    const a=p.knots[k-1],b=p.knots[k];if((k<last&&lo>b)||(k>1&&hi<a))continue;
+    // Retain the exact end coordinates of the rounded, published rectangle.
+    const isMain=p.id===527;
+    let poly=isMain&&k===1?tri:clip(tri,a-(k===1?.000001:0),true);
+    if(!isMain||k!==last)poly=clip(poly,b+(k===last?.000001:0),false);
+    const mid=(a+b)*.5;
     for(let j=1;j<poly.length-1;j++){
      const q=[poly[0],poly[j],poly[j+1]];
      if(Math.abs((q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0]))<1e-10)continue;
@@ -263,7 +286,7 @@ function fitRoute(mesh,ground){
     }
    }
   }
-  return {v:new Float32Array(g.v)};
+  if(matched)return {v:new Float32Array(g.v)};
  }
  return null;
 }

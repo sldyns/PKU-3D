@@ -526,6 +526,50 @@ function setRouteDestination(id){
  if(target.value!==next&&route)clearRoute();
  target.value=next;
 }
+// The walk mesh can contain two storeys at the same XZ. Only these mapped
+// single-level crossings and the short lake-island shore ramp were verified
+// against the floor reached from both directions.
+const browseBridgeSources=new Set([
+ 'way/272351545','way/835960151','way/873446767','way/970687416',
+ 'way/1098805614','way/1098805615','way/1098805618','way/1101010410',
+ 'way/1151416998','way/1169804432','way/1192032404','way/1192032405','way/1192032408'
+]);
+function browseBridgeEdge(graph,id){
+ const edge=graph.edges[id];
+ if(browseBridgeSources.has(edge.source))return true;
+ // Six metres of the long island walk meet the short bridge at a shared node.
+ // Other sections with the same OSM way go inland on different grades.
+ return edge.source==='way/304218700'&&[edge.a,edge.b].some(node=>
+  graph.nodes[node].links.some(link=>graph.edges[link.edge].source==='way/1098805615'));
+}
+function browseBridgeSpans(graph,route,edgeIds){
+ const spans=[];
+ if(!edgeIds.some(id=>browseBridgeEdge(graph,id)))return spans;
+ let station=0,next=1;
+ for(let i=0;i<edgeIds.length;i++){
+  const start=station,end=graph.nodes[route.nodeIds[i+1]].p;
+  // Use the polyline sampled by the viewer, including bent garden footways.
+  // The optional partial approach after the final graph node stays outside.
+  while(next<route.points.length){
+   const a=route.points[next-1],b=route.points[next++];
+   station+=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(Math.hypot(b[0]-end[0],b[1]-end[1])<1e-6)break;
+  }
+  if(browseBridgeEdge(graph,edgeIds[i]))spans.push([start,station]);
+ }
+ return spans;
+}
+function browseRouteFloor(route,d,[x,z]){
+ const terrain=Y.CampusTerrain;
+ const ground=(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
+ if(terrain?.walkFloor&&route.browseBridgeSpans?.some(([a,b])=>d>=a&&d<=b)){
+  const floor=terrain.walkFloor(x,z);
+  // A few exact endpoints belong to the centre of the ordinary paved road
+  // beyond the last deck triangle. Match the walker's road surface there.
+  return Number.isFinite(floor)?floor:ground+.12;
+ }
+ return ground;
+}
 function planRoute(){
  if(!campus)return;
  const from=by.get(+$('route-from').value),to=by.get(+$('route-to').value);
@@ -541,7 +585,10 @@ function planRoute(){
  if(!route)status.textContent='附近的公开路段未连通。';
  else if(!route.length){route=null;status.textContent='这两个位置之间没有需要浏览的路段。';}
  else{
-  state.routeEdges=new Set(Y.Network.routeEdges(campus.network,route));
+  const edgeIds=Y.Network.routeEdges(campus.network,route);
+  state.routeEdges=new Set(edgeIds);
+  const crossings=browseBridgeSpans(campus.network,route,edgeIds);
+  if(crossings.length)route.browseBridgeSpans=crossings;
   const end=route.points[route.points.length-1];
   const gap=Math.round(Math.hypot(target[0]-end[0],target[1]-end[1]));
   const fromGate=from.properties.pickId===761?'从邱门内侧出发，':'';
@@ -560,7 +607,7 @@ function planRoute(){
  }
  drawPlan();
 }
-function moveAlong(){browseCamera.cancel();finishPanelOffset();if(!route)return;if(route.mapOnly&&state.firstPerson)exitFirstPerson();const p=Y.Network.sample(route.points,routeDistance);if(state.firstPerson){walker.follow(route,routeDistance);syncWalkPosition();}else if(mode==='3d'){orbit.fov=.8;orbit.target=[p.point[0],1+(Y.Landscape42?.elevation(...p.point)||0)+(Y.CampusTerrain?.height(...p.point)||0),p.point[1]];orbit.distance=125;orbit.elevation=.73;}else{planView.x=p.point[0];planView.z=p.point[1];planView.w=Math.min(planView.w,310);drawPlan();}$('route-progress').value=String(Math.round(routeDistance/route.length*1000));}
+function moveAlong(){browseCamera.cancel();finishPanelOffset();if(!route)return;if(route.mapOnly&&state.firstPerson)exitFirstPerson();const p=Y.Network.sample(route.points,routeDistance);if(state.firstPerson){walker.follow(route,routeDistance);syncWalkPosition();}else if(mode==='3d'){orbit.fov=.8;orbit.target=[p.point[0],1+browseRouteFloor(route,routeDistance,p.point),p.point[1]];orbit.distance=125;orbit.elevation=.73;}else{planView.x=p.point[0];planView.z=p.point[1];planView.w=Math.min(planView.w,310);drawPlan();}$('route-progress').value=String(Math.round(routeDistance/route.length*1000));}
 function clearRoute(){if(state.firstPerson)exitFirstPerson();route=null;routePlaying=false;routeDistance=0;$('route-progress').value='0';state.routeEdges=new Set();$('route-status').textContent='选择校门和对象，查看公开道路网络。';$('route-progress').disabled=$('route-play').disabled=true;drawPlan();}
 function makeWalker(){
  return Y.WalkNetwork.createWalker(D,campus,{clock:()=>performance.now(),immediate:()=>browseMotion.matches});

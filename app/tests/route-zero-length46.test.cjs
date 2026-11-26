@@ -31,6 +31,7 @@ function setup(){
  vm.runInContext(appFunction('panelLayoutOffset')+'\n'+appFunction('finishPanelOffset'),ctx);
  ctx.panelOffset=new Y.PanelOffset(ctx.panelLayoutOffset());
  ctx.browseCamera=new Y.BrowseCamera(orbit,{clock:()=>0});
+ vm.runInContext(appSource.slice(appSource.indexOf('const browseBridgeSources='),appSource.indexOf('function planRoute(')),ctx);
  vm.runInContext(appFunction('planRoute')+'\n'+appFunction('moveAlong'),ctx,{filename:'app-v29.js:selected-functions'});
  const plan=id=>{elements['route-to'].value=String(id);vm.runInContext('planRoute()',ctx)};
  return{ctx,elements,plan,move:()=>vm.runInContext('moveAlong()',ctx),Y,network,by,orbit};
@@ -156,4 +157,52 @@ test('Qiu plaza connects the two mapped inner approaches without renumbering roa
  const ring=QiuPlazaRoutes.gateFootprint().coordinates[0];
  assert.deepEqual(Array.from(ring[0]),Array.from(ring.at(-1)));
  assert(ring.every(p=>p[0]>gate[0]&&p[0]<473));
+});
+
+test('route scrubbing tracks only the verified bridge span in either direction',()=>{
+ const h=setup();
+ h.network.edges.find(e=>e.points[0][0]===10&&e.points[1][0]===20).source='way/835960151';
+ h.Y.Landscape42={elevation:()=>.5};
+ let layer=3,calls=0;
+ h.Y.CampusTerrain={height:()=>1,walkFloor:()=>{calls++;return layer;}};
+ h.plan(3);
+ for(const [distance,height] of [[15,4],[8,2.5],[19,4],[2,2.5]]){
+  h.ctx.routeDistance=distance;h.move();
+  assert.equal(h.orbit.target[1],height);
+ }
+ assert.equal(calls,2,'ordinary roads never query an overhead walk surface');
+ h.elements['route-from'].value='3';h.plan(1);
+ h.ctx.routeDistance=4;h.move();assert.equal(h.orbit.target[1],4);
+ h.ctx.routeDistance=15;h.move();assert.equal(h.orbit.target[1],2.5);
+ layer=0;h.ctx.routeDistance=4;h.move();assert.equal(h.orbit.target[1],1);
+ layer=null;h.move();assert.equal(h.orbit.target[1],2.62);
+ delete h.Y.CampusTerrain.walkFloor;h.move();assert.equal(h.orbit.target[1],2.5);
+});
+test('bent approach distance and a partial final walk stay on their own levels',()=>{
+ const h=setup(),points=[[0,0],[3,4],[6,0],[8,0],[9,0]];
+ const graph={nodes:[{p:points[0]},{p:points[2]},{p:points[3]}],
+  edges:[{source:'way/ordinary'},{source:'way/1098805614'}]};
+ const route={points,nodeIds:[0,1,2]};
+ route.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,route,[0,1]);
+ assert.deepEqual(Array.from(route.browseBridgeSpans[0]),[10,12]);
+ h.Y.CampusTerrain={height:()=>0,walkFloor:()=>6};
+ assert.equal(h.ctx.browseRouteFloor(route,9.9,[6,0]),0);
+ assert.equal(h.ctx.browseRouteFloor(route,11,[7,0]),6);
+ assert.equal(h.ctx.browseRouteFloor(route,12.1,[8.1,0]),0);
+});
+
+test('only the island walk section sharing a node with the short bridge uses its reached floor',()=>{
+ const h=setup(),graph=h.Y.Network.build([
+  {points:[[0,0],[5,0]],source:'way/1098805615'},
+  {points:[[5,0],[11,0],[23,0]],source:'way/304218700'}
+ ]);
+ h.Y.CampusTerrain={walkFloor:()=>1.5,height:()=>0};
+ for(const reverse of [false,true]){
+  const path=reverse?[[23,0],[0,0]]:[[0,0],[23,0]];
+  const r=h.Y.Network.route(graph,...path);
+  r.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,r,h.Y.Network.routeEdges(graph,r));
+  for(const [x,ground] of [[1,1.5],[5.01,1.5],[10.99,1.5],[11.01,0],[22,0]]){
+   assert.equal(h.ctx.browseRouteFloor(r,reverse?23-x:x,[x,0]),ground);
+  }
+ }
 });

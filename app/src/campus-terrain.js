@@ -196,6 +196,8 @@ function deckTop(key){
 const fittedPathTrunks=new Set([850085,850113,850123]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
+ Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
+ Y.CampusTerrain.langrunPorches=surfaceMesh?.langrunPorches||[];
  fittedPathSources=new Set(surfaceMesh?.fittedPathSources||[]);
  sculptedGround=(surfaceMesh?.sculpted||[]).map(source=>({...source,data:null}));
  fineWallBins.clear();wallBins.clear();wallRegions.clear();
@@ -737,6 +739,7 @@ function museumPathGrade(src){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(key.startsWith('route-')){const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;}
  const willow=Y.CijiWillowBank?.fit(key,Y.CampusTerrain);if(willow)return willow;
  const bell=Y.BellPavilion?.fitGround(key,ground,objectHeight);if(bell)return bell;
  if(Y.QianlongStele?.isSurface(key))return Y.QianlongStele.fit(key,height);

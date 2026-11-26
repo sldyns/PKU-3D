@@ -3,7 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const root = process.env.PKU_APP_ROOT || path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const ctx = vm.createContext({YY:{},Float32Array,Set,Map,atob});
-for (const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','visibility','campus-terrain','langrun-crossings'])
+for (const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','water3-bridges309','weiming-bridges310','visibility','campus-terrain','langrun-crossings'])
  vm.runInContext(read('src/'+file+'.js'), ctx, {filename:file});
 const Y=ctx.YY,T=Y.CampusTerrain,bridges=Y.LangrunCrossings;
 T.configure(JSON.parse(read('data/campus-relief.json')));
@@ -67,6 +67,46 @@ test('the guided ribbon follows every section, including both tops at a stair ed
   for(let i=0;i<d.length;i+=8)if(Math.abs(p.local(d[i],d[i+2])[0]-t)<.0001)heights.push(d[i+1]);
   assert.ok(Math.abs(Math.max(...heights)-Math.min(...heights)-.12)<.0001);
  }
+});
+
+test('published route 1290 covers its source ribbon and both joint stones at deck height',()=>{
+ const f=Y.CAMPUS.features.find(f=>f.properties.pickId===527);
+ const edge={id:1290,source:f.properties.id,points:f.geometry.coordinates};
+ const ribbon=Y.Landscape42.warp(Y.Geo.ribbon(edge.points,1.8,.32));
+ const raw=new Float32Array(Y.WeimingBridges310.route(Y.Water3Bridges309.route(ribbon,edge),edge).v);
+ // Reproduce the complete four-triangle frozen input, including UVs and both
+ // short wedges. An isolated rectangular ribbon misses this regression.
+ const digest=require('node:crypto').createHash('sha256').update(Buffer.from(raw.buffer)).digest('hex');
+ assert.equal(digest,'61986daba290a57de3afd1547e3528a9f8d816c498ef30dd27bcfdf029b1c831');
+ const triangles=v=>Array.from({length:v.length/24},(_,i)=>[0,8,16].map(k=>v.slice(i*24+k,i*24+k+8)));
+ const cross=(ax,az,bx,bz)=>ax*bz-az*bx;
+ const twiceArea=([a,b,c])=>cross(b[0]-a[0],b[2]-a[2],c[0]-a[0],c[2]-a[2]);
+ function weights(tri,x,z){
+  const [a,b,c]=tri,area=twiceArea(tri);
+  if(Math.abs(area)<1e-10)return null;
+  const u=cross(x-a[0],z-a[2],c[0]-a[0],c[2]-a[2])/area;
+  const v=cross(b[0]-a[0],b[2]-a[2],x-a[0],z-a[2])/area;
+  return Math.min(1-u-v,u,v)>=-1e-5?[1-u-v,u,v]:null;
+ }
+ const source=triangles(raw),covered=[0,0,0,0];
+ const stone=['water3-bridge309-top-527','water3-bridge309-joint-528-1','water3-bridge309-joint-529-1']
+  .flatMap(k=>triangles(fit(k))).filter(tri=>tri[0][4]>.9);
+ const result=triangles(T.warp('route-1290',{v:raw}).v);
+ for(const tri of result){
+  const centre=i=>tri.reduce((n,v)=>n+v[i]/3,0),x=centre(0),z=centre(2);
+  const owner=source.findIndex(t=>weights(t,x,z));
+  assert(owner>=0,'every output triangle stays on the original route');
+  covered[owner]+=Math.abs(twiceArea(tri));
+  const w=weights(source[owner],x,z);
+  for(const k of [6,7])assert(Math.abs(centre(k)-w.reduce((sum,n,j)=>sum+n*source[owner][j][k],0))<.0001);
+  const top=stone.find(t=>weights(t,x,z));
+  assert(top,'the guide is physically supported by the deck or joint stone');
+  const support=weights(top,x,z).reduce((sum,n,j)=>sum+n*top[j][1],0);
+  assert(Math.abs(centre(1)-support-.20)<.0001,'retain the same offset over every tread and both landings');
+ }
+ source.forEach((tri,i)=>assert(Math.abs(covered[i]-Math.abs(twiceArea(tri)))<.00015,'retain each original triangle footprint'));
+ const altered=raw.slice();altered[2*24+2]-=.10;
+ assert.equal(bridges.fit('route-1290',{v:altered},T.height),null,'an unrelated extension is not a registered joint');
 });
 
 test('the Economics Bridge walk starts at the south approach junction and faces the gate',()=>{
