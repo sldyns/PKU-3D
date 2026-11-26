@@ -787,5 +787,6 @@ YY.CampusTerrain.apply=function(base,patch){
  for(const [i,d] of patch.updates){if(buckets[i].key!==d.key)throw Error('Different terrain bucket order');buckets[i]={...buckets[i],...d};}
  const live=YY.CampusTerrain.liveMeshes({...base,sourceHash:patch.hash,meshes:base.meshes.concat(patch.meshes),chunks,buckets,stats:patch.stats,packedStats:patch.packedStats});
  for(const i of patch.halfUV||[])live.meshes[i]={...live.meshes[i],halfUV:true};
+ for(const [i,mode] of patch.projectedUV||[])live.meshes[i]={...live.meshes[i],projectedUV:mode};
  return live;
 };

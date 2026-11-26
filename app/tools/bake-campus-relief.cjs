@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math});
-for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','langrun-garden','langrun-crossings','ciji-gate','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','vertex-uv','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','langrun-garden','langrun-crossings','ciji-gate','site-fabric','canopy-branches','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const groundContours=JSON.parse(flat),terrain=JSON.parse(grid);
 for(const [key,fit] of Object.entries(groundContours)){
@@ -13,7 +13,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,grid,flat,read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,grid,flat,read('src/vertex-uv.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -486,14 +486,14 @@ effective.stats.triangles=effective.buckets.reduce((s,b)=>s+b.count*effective.me
 effective.packedStats.compressedBytes=effective.chunks.reduce((a,c)=>a+c.bytes,0);
 // Plan mixed-width uploads from the final live descriptors. Grouping by chunk
 // bounds the decoded working set and reads each compressed file once.
-const halfUV=[],smallByChunk=new Map();
+const halfUV=[],projectedUV=[],layoutByChunk=new Map();
 for(const [i,m] of effective.meshes.entries()){
  const ref=m.buffer;
- if(ref.length<1024||ref.length>131072||ref.length%8)continue;
- if(!smallByChunk.has(ref.chunk))smallByChunk.set(ref.chunk,[]);
- smallByChunk.get(ref.chunk).push([i,ref]);
+ if(ref.length<1024||ref.length%8)continue;
+ if(!layoutByChunk.has(ref.chunk))layoutByChunk.set(ref.chunk,[]);
+ layoutByChunk.get(ref.chunk).push([i,ref]);
 }
-for(const [part,records] of smallByChunk){
+for(const [part,records] of layoutByChunk){
  const c=effective.chunks[part],inflated=zlib.gunzipSync(fs.readFileSync(file(c.file)));
  let decoded=inflated;
  if(c.shuffle){
@@ -502,7 +502,15 @@ for(const [part,records] of smallByChunk){
  }
  if(hash(decoded)!==c.sha256)throw Error('Incorrect geometry for vertex layout planning');
  for(const [i,ref] of records){
-  const words=new Uint32Array(decoded.buffer,decoded.byteOffset+ref.offset,ref.length);
+  const vertices=new Float32Array(decoded.buffer,decoded.byteOffset+ref.offset,ref.length);
+  // A fixed tag replaces a pair at every vertex. Skip tiny draws for which
+  // setting up another input layout would yield little transfer savings.
+  if(ref.length>=4096){
+   const mode=Y.VertexUV.projection(vertices);
+   if(mode){effective.meshes[i]={...effective.meshes[i],projectedUV:mode};projectedUV.push([i,mode]);}
+  }
+  if(ref.length>131072)continue;
+  const words=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length);
   let valid=true;
   for(let j=6;j<words.length&&valid;j+=8)for(let k=j;k<=j+1;k++){
    const word=words[k],magnitude=word&0x7fffffff;
@@ -522,7 +530,7 @@ const obstacles={version:2,regions,indexCount:regions.reduce((n,r)=>n+r.mesh.ind
 const walkIndex=JSON.stringify({...tileWalkways(walkways),obstacles});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
-const patch={parent:manifest.sourceHash,hash:inputHash,halfUV,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
+const patch={parent:manifest.sourceHash,hash:inputHash,halfUV,projectedUV,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
 fs.writeFileSync(file('relief-layout.js'),init+'\nYY.CampusTerrain.footings='+footingIndex+';\nYY.BarkSupport='+rootIndex+';\nYY.SCENE_PACKAGE46=YY.CampusTerrain.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
 const summary={sourceHash:inputHash,walkwayHash:hash(walkIndex),rootHash:hash(rootIndex),footingHash:hash(footingIndex),pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
 fs.writeFileSync(previous,JSON.stringify(summary));process.stdout.write(JSON.stringify(summary));

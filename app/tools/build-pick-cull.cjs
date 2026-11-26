@@ -16,9 +16,9 @@ function build(root,profileFile=path.join(root,'data/pick-cull-profile.json'),ef
  const byHash=new Map(effective.meshes.map((m,i)=>[m.hash,i]));
  const selected=profile.meshIndices.flatMap(i=>{
   const original=manifest.meshes[i],n=byHash.get(original.hash);if(n===undefined)return [];
-  // This optional GPU upload hint leaves the certified source bytes and all
-  // range coordinates intact. Keep the full descriptor comparison for every other field.
-  const {halfUV,...stored}=effective.meshes[n];assert(halfUV===undefined||halfUV===true);
+  // Storage hints apply after decoding the certified positions and ranges.
+  const {halfUV,projectedUV,...stored}=effective.meshes[n];assert(halfUV===undefined||halfUV===true);
+  assert(projectedUV===undefined||projectedUV===1||projectedUV===2);
   assert.deepEqual(stored,original);return [n];
  });
  const decode=index=>{const c=effective.chunks[index],packed=fs.readFileSync(path.join(base,c.file));assert.equal(packed.length,c.bytes);const inflated=zlib.gunzipSync(packed);assert.equal(inflated.length,c.rawBytes);let raw=inflated;if(c.shuffle){assert([2,4,32].includes(c.shuffle));raw=Buffer.allocUnsafe(inflated.length);let q=0;for(let lane=0;lane<c.shuffle;lane++)for(let i=lane;i<raw.length;i+=c.shuffle)raw[i]=inflated[q++];assert.equal(q,raw.length);}assert.equal(hash(raw),c.sha256);return raw;};

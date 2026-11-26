@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const context=vm.createContext({YY:{},Float32Array,Uint32Array,Uint16Array,Uint8Array,performance});
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/engine.js'),'utf8'),context);
+for(const name of ['vertex-uv','engine'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/'+name+'.js'),'utf8'),context);
 function fixture(meshes){
  const e=Object.create(context.YY.Engine.prototype),bound=new Map(),stored=new Map(),retired=[],vaos=[],ready=[];
  const gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,STATIC_DRAW:3,BUFFER_SIZE:4,createBuffer(){return {};},bindVertexArray(){},
@@ -88,6 +88,22 @@ test('dedicated uploads preserve every normal binary16 UV and every position and
  assert.equal(resource.vertexByteStride,32);assert.deepEqual(q.stored.get(resource.vertexBuffer),new Uint8Array(vertices.buffer));
  assert.equal(resource.vertexBuffer,old);assert.deepEqual(q.retired,[]);assert.deepEqual(q.vaos,['held']);assert.equal(used.passes.size,0);
 });
+test('dedicated half-UV staging ends with the upload and leaves both decoded and shared storage usable',()=>{
+ const resource={halfUV:true},q=fixture([resource]),source=new Float32Array(17000*8);
+ const upload=q.gl.bufferData.bind(q.gl);let staging;
+ q.gl.bufferData=(target,data,usage)=>{staging=data.buffer;upload(target,data,usage);};
+ q.e.preparedVertices(0,source);
+ const packedBytes=17000*28;
+ assert.equal(staging.byteLength,typeof staging.transfer==='function'?0:packedBytes);
+ assert.equal(q.stored.get(resource.vertexBuffer).byteLength,packedBytes);
+ assert.equal(source.byteLength,17000*32);
+ q.e.preparedVertices(0,source.subarray(0,24));
+ assert.equal(staging,q.e.vertexUploadScratch);assert.equal(staging.byteLength,524288);
+ q.gl.bufferData=(target,data)=>{staging=data.buffer;throw Error('upload interrupted');};
+ assert.throws(()=>q.e.uploadMeshVertices(resource,source),/upload interrupted/);
+ assert.equal(staging.byteLength,typeof staging.transfer==='function'?0:packedBytes);
+ assert.equal(source.byteLength,17000*32);assert.equal(q.e.vertexUploadScratch.byteLength,524288);
+});
 test('inexact UVs, half subnormals, nonfinite values and arena-sized views keep the float layout',()=>{
  const vertices=new Float32Array(16385*8);
  for(const value of [1/3,1+2**-23,2**-24,65536,Infinity,NaN]){
@@ -138,4 +154,56 @@ test('successive mixed and dedicated uploads reuse one scratch and retain indepe
  src[0]=19;e.preparedVertices(3,src.subarray(0,8));assert.equal(e.vertexUploadScratch,scratch);
  assert.deepEqual(stored.get(first),copy);
  await e.finishPrepared(()=>Promise.resolve());assert.equal(e.vertexUploadScratch,null);
+});
+
+test('position projections prove the original UV words, including normal ties and signed zero',()=>{
+ const uv=context.YY.VertexUV;
+ const rows=new Float32Array([
+  3,-0,8,-1,1,1,8,-0, // equal magnitudes choose the X face, including -0 in V
+  7,11,13,0,1,-1,7,13,
+  -0,17,19,0,0,-1,-0,17
+ ]);
+ assert.equal(uv.projection(rows),2);
+ const packed=uv.pack(rows,2),original=new Uint32Array(rows.buffer);
+ for(let i=0;i<3;i++)assert.deepEqual([...packed.subarray(6*i,6*i+6)],[...original.subarray(8*i,8*i+6)]);
+ assert.deepEqual([...new Uint8Array(packed.buffer,72,4)],[0,0,2,0]);
+ rows[7]=0;assert.equal(uv.projection(rows),0);assert.equal(uv.pack(rows,2),null);
+ rows[7]=-0;rows[3]=2**-149;rows[4]=rows[5]=0;assert.equal(uv.projection(rows),0);
+ rows[3]=1;rows[6]=Infinity;assert.equal(uv.projection(rows),0);assert.equal(uv.pack(rows,2),null);
+ const horizontal=new Float32Array([3,7,-0,1,0,0,3,-0]);assert.equal(uv.projection(horizontal),1);
+ horizontal[7]=0;assert.equal(uv.pack(horizontal,1),null);
+});
+
+test('mixed projected, half and float uploads preserve their exact offsets on retry and replacement',()=>{
+ const rows=new Float32Array([2,4,6,0,1,0,2,6, 1,3,5,1,0,0,5,3, 3,5,7,0,1,0,.5,-0, 7,11,13,0,0,1,1/3,1/7]);
+ const meshes=[{projectedUV:1},{projectedUV:2},{halfUV:true},{}].map((m,i)=>({...m,buffer:{offset:i*32,length:8}}));
+ const q=fixture(meshes);assert.equal(q.e.publishGeometryPage(q.records,0,rows.buffer,false),4);
+ const bytes=q.stored.get(meshes[0].vertexBuffer);assert.equal(bytes.byteLength,116);
+ assert.deepEqual(meshes.map(m=>m.vertexByteOffset),[0,28,56,84]);assert.deepEqual(meshes.map(m=>m.vertexByteStride),[24,24,28,32]);
+ assert.deepEqual([...bytes.slice(24,28)],[0,0,1,0]);assert.deepEqual([...bytes.slice(52,56)],[0,0,2,0]);
+ assert.deepEqual(bytes.slice(84),new Uint8Array(rows.buffer).slice(96));
+ const bad=rows.slice(8,16);bad[7]=1/3;q.e.preparedVertices(1,bad);
+ assert.equal(meshes[1].vertexByteStride,32);assert.deepEqual(q.stored.get(meshes[1].vertexBuffer),new Uint8Array(bad.buffer));
+ const single={projectedUV:1},f=fixture([single]);f.e.preparedVertices(0,rows.subarray(0,8));
+ const bucket={resource:single,passes:new Map([[0,{vao:'old-marker'}]])};f.e.buckets.set('roof',bucket);
+ f.e.preparedVertices(0,new Float32Array([...rows.subarray(0,8),...rows.subarray(0,8)]));
+ assert.equal(single.uvMarkerOffset,48);assert.deepEqual(f.vaos,['old-marker']);
+ const stale=fixture([{projectedUV:2,buffer:{offset:0,length:8}},{buffer:{offset:32,length:8}}]);
+ const unfit=rows.slice(0,16);unfit[7]=.25;assert.equal(stale.e.publishGeometryPage(stale.records,0,unfit.buffer,false),0);assert.equal(stale.stored.size,0);
+});
+
+test('a large projected mesh streams through one bounded scratch and a late mismatch restores every source byte',()=>{
+ const count=70000,source=new Float32Array(count*8);
+ for(let i=0;i<count;i++)source.set([i,2,-i,0,1,0,i,-i],i*8);
+ const mesh={projectedUV:1},q=fixture([mesh]),sub=q.gl.bufferSubData.bind(q.gl),updates=[];
+ q.gl.bufferSubData=(target,at,view)=>{updates.push([at,view.byteLength,view.buffer]);sub(target,at,view);};
+ q.e.preparedVertices(0,source);
+ assert.equal(mesh.vertexByteStride,24);assert.equal(mesh.uvMarkerOffset,24*count);
+ const gpu=q.stored.get(mesh.vertexBuffer),words=new Float32Array(gpu.buffer,0,count*6);
+ assert.equal(gpu.length,24*count+4);assert(updates.length>2);
+ let end=0;for(const [at,length,storage] of updates){assert.equal(at,end);assert(length<=524288);assert.equal(storage,q.e.vertexUploadScratch);end+=length;}
+ assert.equal(end,gpu.length);assert.deepEqual([...gpu.slice(-4)],[0,0,1,0]);
+ for(let i=0;i<count;i+=117)assert.deepEqual([...words.subarray(6*i,6*i+6)],[...source.subarray(8*i,8*i+6)]);
+ source[source.length-1]=1/3;q.e.preparedVertices(0,source);
+ assert.equal(mesh.vertexByteStride,32);assert.deepEqual(q.stored.get(mesh.vertexBuffer),new Uint8Array(source.buffer));
 });

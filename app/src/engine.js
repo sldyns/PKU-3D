@@ -955,7 +955,7 @@ function courtBounds(b){
 }
 const VERT=`#version 300 es
 precision highp float;
-layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec2 aUV;
+layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec3 aEncodedUV;
 layout(location=3) in mat4 iMatrix;layout(location=7) in vec4 iColor;layout(location=8) in vec4 iMeta;layout(location=9) in vec4 iUV;
 uniform mat4 uVP;uniform mat4 uLightVP;uniform mat4 uReflectionVP;uniform float uTime;uniform float uSelected;uniform float uExplode;
 out vec3 vWorld;out vec3 vNormal;out vec4 vColor;out vec2 vUV;out vec2 vSurfaceUV;out vec4 vShadow;out vec4 vReflection;
@@ -965,7 +965,13 @@ float rootShift(int k){
  if(k==3&&iUV.w>4095.)return (mod(iUV.w,8192.)-4096.)*.001;
  return iUV[clamp(k,0,3)];
 }
-void main(){vec4 w=iMatrix*vec4(aPosition,1.0);
+void main(){
+ // Ordinary two-component attributes receive zero for Z. Projected meshes
+ // supply the same one-byte selector to every instance and every vertex.
+ vec3 av=abs(aNormal);
+ vec2 faceUV=av.x>=av.y&&av.x>=av.z?aPosition.zy:(av.y>=av.z?aPosition.xz:aPosition.xy);
+ vec2 aUV=aEncodedUV.z==0.?aEncodedUV.xy:(aEncodedUV.z==1.?aPosition.xz:faceUV);
+ vec4 w=iMatrix*vec4(aPosition,1.0);
  if(iMeta.z>0.5&&iMeta.z<1.5){float tip=max(0.0,aPosition.y+.5);w.x+=sin(uTime*1.35+iMatrix[3].x*.21+iMatrix[3].z*.09)*tip*.4;w.z+=cos(uTime*.8+iMatrix[3].z*.1)*tip*.25;}
  // Unrouted ambient bicycles remain parked; do not move through walls.
  if(iMeta.z>4.5&&iMeta.z<5.5){w.y+=sin(uTime*1.5+iMeta.y)*.018;}
@@ -1858,6 +1864,12 @@ function halfUVBits(word){
  const magnitude=word&0x7fffffff;
  return ((word>>>16)&0x8000)|(magnitude?(magnitude>>>13)-0x1c000:0);
 }
+function vertexStride(resource,length){
+ if(length%8)return 32;
+ if(Y.VertexUV&&(resource.projectedUV===1||resource.projectedUV===2))return 24;
+ return resource.halfUV===true?28:32;
+}
+function vertexBytes(length,stride){return length/8*stride+(stride===24?4:0);}
 class Engine{
  static packVertexUV(vertices,storage=null,byteOffset=0){
   if((!storage&&vertices.byteLength<=524288)||vertices.BYTES_PER_ELEMENT!==4||vertices.length%8)return null;
@@ -1879,12 +1891,44 @@ class Engine{
   // returning. The next publication can reuse these bytes, including on retry.
   return this.vertexUploadScratch||(this.vertexUploadScratch=new ArrayBuffer(524288));
  }
- uploadMeshVertices(resource,vertices){
+ uploadProjectedVertices(vertices,mode){
+  if(!Y.VertexUV||(mode!==1&&mode!==2))return false;
+  const gl=this.gl,storage=this.vertexUploadStorage(),count=vertices.length/8;
+  if(!Number.isInteger(count)||!count)return false;
+  if(vertexBytes(vertices.length,24)<=storage.byteLength){
+   const packed=Y.VertexUV.pack(vertices,mode,storage);if(!packed)return false;
+   gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);return true;
+  }
+  // Keep the decoded source available for bounds and recovery. Only the last
+  // slice contributes a marker to the single contiguous GPU vertex store.
+  const total=vertexBytes(vertices.length,24),perSlice=Math.floor((storage.byteLength-4)/24);
+  gl.bufferData(gl.ARRAY_BUFFER,total,gl.STATIC_DRAW);
+  if(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)!==total)return false;
+  for(let first=0;first<count;first+=perSlice){
+   const end=Math.min(first+perSlice,count);
+   const packed=Y.VertexUV.pack(vertices.subarray(8*first,8*end),mode,storage);
+   if(!packed)return false;
+   const length=(end-first)*24+(end===count?4:0);
+   gl.bufferSubData(gl.ARRAY_BUFFER,first*24,new Uint8Array(storage,0,length));
+  }
+  return true;
+ }
+ uploadMeshVertices(resource,vertices,inspectSource=false){
+  const mode=resource.projectedUV||(inspectSource&&vertices.length>=4096?Y.VertexUV?.projection(vertices):0);
+  const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,resource.vertexBuffer);
+  if(mode&&this.uploadProjectedVertices(vertices,mode)){
+   resource.vertexByteStride=24;resource.uvMarkerOffset=vertices.length/8*24;return;
+  }
   const storage=resource.halfUV===true&&vertices.byteLength<=524288?this.vertexUploadStorage():null;
-  const gl=this.gl,packed=Engine.packVertexUV(vertices,storage);
-  resource.vertexByteStride=packed?28:32;
-  gl.bindBuffer(gl.ARRAY_BUFFER,resource.vertexBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER,packed||vertices,gl.STATIC_DRAW);
+  const half=Engine.packVertexUV(vertices,storage);
+  resource.vertexByteStride=half?28:32;resource.uvMarkerOffset=0;
+  try{
+   gl.bufferData(gl.ARRAY_BUFFER,half||vertices,gl.STATIC_DRAW);
+  }finally{
+   // The driver has consumed its copy. A dedicated half-UV conversion owns
+   // this backing store; source vertices and the shared scratch stay usable.
+   if(half&&!storage&&typeof half.buffer.transfer==='function')half.buffer.transfer(0);
+  }
  }
  // Compile surface programs before scene loading; specialized leaf draws retain
  // the shared lighting equations, geometry, order and transparency boundary.
@@ -2150,8 +2194,8 @@ class Engine{
     const width=indexed?(m.indexType==='uint16'?2:4):4,size=indexed?m.vertexCount*width:ref.length*4;
     if(m.page208||m[binding]||!Number.isSafeInteger(offset)||offset<0||offset%width||offset<end||offset-end>16||
        !Number.isSafeInteger(size)||size<=0||offset+size>bytes.byteLength||offset+size-base>524288)break;
-    const half=!indexed&&m.halfUV===true&&ref.length%8===0;
-    compactBytes+=half?ref.length/8*28:size;compact||=half;
+    const stride=indexed?32:vertexStride(m,ref.length);
+    compactBytes+=stride===32?size:vertexBytes(ref.length,stride);compact||=stride!==32;
     end=offset+size;next++;
    }
    if(next-i<2){i++;continue;}
@@ -2178,11 +2222,12 @@ class Engine{
    let offset=0;
    for(let n=first;n<next;n++){
     const {mesh,index}=records[n],ref=mesh.buffer,vertices=new Float32Array(bytes,ref.offset,ref.length);
-    const half=this.meshResources[index].halfUV===true&&ref.length%8===0;
+    const resource=this.meshResources[index],stride=vertexStride(resource,ref.length);
     // Hints allow planning without touching future uploads. Validate each
     // actual word before sharing the page, including after a republication.
-    if(half){
-     const packed=Engine.packVertexUV(vertices,scratch,offset);if(!packed)return first;
+    if(stride!==32){
+     const packed=stride===24?Y.VertexUV.pack(vertices,resource.projectedUV,scratch,offset):Engine.packVertexUV(vertices,scratch,offset);
+     if(!packed)return first;
      offset+=packed.byteLength;
     }else{
      source.set(new Uint8Array(bytes,ref.offset,ref.length*4),offset);offset+=ref.length*4;
@@ -2212,9 +2257,9 @@ class Engine{
    if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;this.preparedIndices(index,new Type(bytes,mesh.indices.offset,mesh.vertexCount),binding);}
    else{
     const ref=mesh.buffer,vertices=new Float32Array(bytes,ref.offset,ref.length);
-    const stride=run.compact&&this.meshResources[index].halfUV===true&&ref.length%8===0?28:32;
+    const stride=run.compact?vertexStride(this.meshResources[index],ref.length):32;
     this.preparedVertices(index,vertices,run.compact?{owner,offset:cursor,stride}:binding);
-    if(run.compact)cursor+=stride===28?ref.length/8*28:vertices.byteLength;
+    if(run.compact)cursor+=vertexBytes(ref.length,stride);
    }
   }
   return next;
@@ -2240,11 +2285,11 @@ class Engine{
   const g=this.gl,m=this.meshResources[index];
   if(m.measureWaterBounds)this.measureWaterMesh(m,vertices);
   if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
-  const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32;
+  const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32,oldMarker=m.uvMarkerOffset||0;
   this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?(page.offset??(vertices.byteOffset-page.base)):0;
-  if(page){m.vertexBuffer=page.owner.buffer;m.vertexByteStride=page.stride||32;page.owner.users++;}
+  if(page){m.vertexBuffer=page.owner.buffer;m.vertexByteStride=page.stride||32;m.uvMarkerOffset=m.vertexByteStride===24?vertices.length/8*24:0;page.owner.users++;}
   else{m.vertexBuffer=dedicated||g.createBuffer();this.uploadMeshVertices(m,vertices);}
-  if(dedicated&&(page||oldStride!==m.vertexByteStride)){
+  if(dedicated&&(page||oldStride!==m.vertexByteStride||oldMarker!==m.uvMarkerOffset)){
    this.invalidateGeometryVAOs(m);if(page)g.deleteBuffer(dedicated);
   }
   this.preparedVertexPublished?.(m);
@@ -2353,7 +2398,7 @@ class Engine{
    const vertices=tile?tile.vertices:b.geometry.v;
    const resource={vertexCount:b.geometry.v.length/8,indexType:tile?.indexType||null,vertexBuffer:g.createBuffer(),indexBuffer:null};
    if(courtWalls.has(key))resource.courtWall=true;
-   this.meshResources.push(resource);this.uploadMeshVertices(resource,vertices);
+   this.meshResources.push(resource);this.uploadMeshVertices(resource,vertices,true);
    if(tile?.indices){
     resource.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,resource.indexBuffer);
     g.bufferData(g.ELEMENT_ARRAY_BUFFER,tile.indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
@@ -2361,7 +2406,7 @@ class Engine{
    b.resource=resource;b.vertexCount=resource.vertexCount;Y.RoofCourses?.tag(b,key);markLandmarkWall(b,key);
    if(resource.measureWaterBounds||b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,vertices);
    if(tile?.indices&&resource.roofSource)resource.roofIndices=tile.indices;
-   if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);this.uploadMeshVertices(m,new Float32Array(geometry.v));return m;});b.lodResources=alternatives;}
+   if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);this.uploadMeshVertices(m,new Float32Array(geometry.v),true);return m;});b.lodResources=alternatives;}
    b.geometry=null;b.passes=new Map();this.compileBucket(b);this.stats.triangles+=b.vertexCount/3*b.count;if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.qualityLods=null;
   }
   g.bindVertexArray(null);this.visibilityCaches.clear();
@@ -2430,9 +2475,12 @@ class Engine{
   if(!c){
    c={vao:g.createVertexArray(),offset:-1};bucket.passes.set(pass,c);g.bindVertexArray(c.vao);g.bindBuffer(g.ARRAY_BUFFER,bucket.resource.vertexBuffer);
    const stride=bucket.resource.vertexByteStride||32,base=bucket.resource.vertexByteOffset||0;
-   for(const [a,n,start] of [[0,3,0],[1,3,12],[2,2,24]]){
-    g.enableVertexAttribArray(a);g.vertexAttribPointer(a,n,a===2&&stride===28?g.HALF_FLOAT:g.FLOAT,false,stride,base+start);
-   }
+   for(let a=0;a<2;a++){g.enableVertexAttribArray(a);g.vertexAttribPointer(a,3,g.FLOAT,false,stride,base+12*a);}
+   g.enableVertexAttribArray(2);
+   if(stride===24){
+    g.vertexAttribPointer(2,3,g.UNSIGNED_BYTE,false,0,base+bucket.resource.uvMarkerOffset);
+    g.vertexAttribDivisor(2,0x7fffffff);
+   }else g.vertexAttribPointer(2,2,stride===28?g.HALF_FLOAT:g.FLOAT,false,stride,base+24);
    if(bucket.resource.indexBuffer)g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,bucket.resource.indexBuffer);
    for(let a=3;a<=9;a++){g.enableVertexAttribArray(a);g.vertexAttribDivisor(a,1);}
   }

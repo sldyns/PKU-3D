@@ -281,5 +281,6 @@ node_modules/
 !/app/data/new-sun-west-profile.json
 !/app/tests/central-landmarks.test.cjs
 
+!/app/src/vertex-uv.js
 !/app/src/sackler-sundial.js
 !/app/tests/sackler-sundial.test.cjs
