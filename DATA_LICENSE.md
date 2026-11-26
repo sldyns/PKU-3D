@@ -40,7 +40,11 @@ The diffuse surface variation in `app/assets/appearance/alumni-spring-stone.webp
 
 Meta and World Resources Institute (WRI), 2026. *Version 2 High Resolution Canopy Height Maps (CHMv2)*. Source imagery for CHM © 2016 Vantor. Accessed 24 November 2026. The CHMv2 values used for the height fits and approximate crown placements in `app/data/campus-canopy.json` and scene instances are adapted from the CC BY 4.0 dataset. The derivation registers the raster to campus coordinates, filters continuous cover, fits heights, selects locations and quantizes the output. Geographic masks use the campus database credited above. [Source and attribution](https://registry.opendata.aws/dataforgood-fb-forestsv2/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
-The lettering on the Science Building No. 3 entrance and two New Sun stair plaques uses Ma Shan Zheng Regular, copyright 2018 The Ma Shan Zheng Project Authors. The smaller New Sun lettering uses Noto Sans SC, copyright 2014–2021 Adobe. Both typefaces use the SIL Open Font License 1.1. [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) · [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc)
+The lettering on the Science Building No. 3 entrance, two New Sun stair plaques and the north-wing quotation stone uses Ma Shan Zheng Regular, copyright 2018 The Ma Shan Zheng Project Authors. The smaller New Sun lettering uses Noto Sans SC, copyright 2014–2021 Adobe. Both typefaces use the SIL Open Font License 1.1. [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) · [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc)
+
+## West Gate door drums
+
+The two small carved hinge stones beside the middle passage derive from two full-resolution crops of galaygobi’s 4 June 2008 photograph of the West Gate, licensed under CC BY 2.0. The Pro reconstruction was fitted to the photographed door opening, reduced to a single shared stone mesh and shaded with the campus stone material. Attribution covers the photograph and this geometric adaptation. [Original photograph](https://commons.wikimedia.org/wiki/File:PekingUniversityPic6.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
 
 ## Ciji Temple gate inscription
 

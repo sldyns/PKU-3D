@@ -2,9 +2,34 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=path.resolve(__dirname,'..'),c=vm.createContext({YY:{},Float32Array,Uint32Array,Map,Set});
 const read=name=>fs.readFileSync(path.join(app,name),'utf8');
-for(const f of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+f+'.js'),c);
+for(const f of ['math','geometry','visibility','site-fabric'])vm.runInContext(read('src/'+f+'.js'),c);
 const S=c.YY.SiteFabric,fit=JSON.parse(read('data/site-survey.json')),finishes=JSON.parse(read('data/facade-finishes.json'));
 const record=(id,mat,hex)=>{const a=new Float32Array(28);a[0]=a[5]=a[10]=a[15]=1;a.set([...c.YY.M.color(hex),1,mat,id],16);return a;};
+test('the middle West Gate hinge stones alone leave the shared box stream',()=>{
+ const positions=[7,-1,4,-7,1,-4];
+ const rows=new Float32Array(28*positions.length);
+ const spatial=new Float32Array(5*positions.length);
+ for(const [i,x] of positions.entries()){
+  const row=record(54,10,'aaa79a');
+  row[0]=.43*.62689834;row[5]=.43*.96902876;row[10]=.67*.84859166;row[12]=x;
+  rows.set(row,i*28);spatial.fill(i,i*5,i*5+5);
+ }
+ const fit=S.fitWestGateStones(rows,{v:[]},spatial);
+ assert.equal(fit.count,4);
+ assert.deepEqual(Array.from({length:4},(_,i)=>fit.data[i*28+12]),[7,4,-7,-4]);
+ assert.deepEqual(Array.from({length:4},(_,i)=>fit.spatial[i*5]),[0,2,3,5]);
+});
+test('the six East Gate piers share a stone cap with a raised corner and recessed collar',()=>{
+ const piers=new Float32Array(6*28);
+ for(let i=0;i<6;i++)piers.set(record(764,10,'d0d1c6'),i*28);
+ const result=S.fitCourtyard('gate40-cap',piers,{v:[]}),v=result.geometry.v;
+ assert.equal(result.data,piers);assert.equal(result.count,6);assert.equal(result.spatial.length,30);
+ const at=(x,z,y)=>{for(let i=0;i<v.length;i+=8)if(Math.abs(v[i]-x)<1e-5&&Math.abs(v[i+2]-z)<1e-5&&Math.abs(v[i+1]-y)<1e-5)return true;return false;};
+ assert.ok(at(0,-.50,0)&&at(.50,-.50,.046),'the photographed eave tips rise above the centre of each side');
+ const collar=Array.from({length:v.length/8},(_,i)=>v[8*i+1]).filter(y=>y>1.1);
+ assert.ok(Math.abs(Math.max(...collar)-1.21)<1e-5);
+ const other=piers.slice();other[21]=765;assert.throws(()=>S.fitCourtyard('gate40-cap',other,{v:[]}),/east gate/);
+});
 test('the stadium tint reaches the track and both grass surfaces while retaining lines and the shot-put sector',()=>{
  S.configure(fit,finishes);
  for(const [key,id,mat,before,after] of [
@@ -108,7 +133,7 @@ test('the science east entrance retains the open portal and a continuous walkabl
 });
 test('the island footbridge has five open lintels, six coursed supports and adjoining banks',()=>{
  const scope=vm.createContext({YY:{},Float32Array,Set,Map});
- for(const f of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+f+'.js'),scope);
+ for(const f of ['math','geometry','visibility','site-fabric'])vm.runInContext(read('src/'+f+'.js'),scope);
  const y=scope.YY,rows=[];
  y.CAMPUS={features:[{properties:{id:'heritage/lake-flat-bridge',pickId:1110,centre:[-80.775,-194.399]}}]};
  y.Landscape42={elevation:()=>0};
@@ -192,7 +217,7 @@ test('north-bank reed roots stay inside the lake below water with stable wind an
 });
 test('irregular flagstones stay on the mapped eastern island path and leave open joints',()=>{
  const scope=vm.createContext({YY:{},Float32Array,Set,Map});
- for(const name of ['math','geometry','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
+ for(const name of ['math','geometry','visibility','site-fabric'])vm.runInContext(read('src/'+name+'.js'),scope);
  const y=scope.YY,road=JSON.parse(read('data/campus.json')).features.find(f=>f.properties.id==='way/304218700');
  y.CAMPUS={features:[road]};y.Landscape42={elevation:()=>.8};
  y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});

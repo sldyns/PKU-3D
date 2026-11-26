@@ -48,6 +48,14 @@ The southeast entrance panel carries the hall name above the centenary dates, wi
 
 The university’s 1 May 2026 class reunion photograph shows the carved panel between the upper openings and the window bands beneath both pavilion eaves. The group panorama curves the cornice across the frame. Elevations and roof slopes follow the other registered views. [Alumni Office photograph of the south plaza](https://news.pku.edu.cn/info/7921/2756911.htm)
 
+## West Gate door drums
+
+The 4 June 2008 oblique view shows two small carved door drums flanking the central passage. The circular relief, curled end and square foot are distinct from the rounded column bases and the larger stone lions farther out. The farther drum occupies about 26% of the visible doorway height. At the fitted door height of 2.64 m, a 0.72 m stone is consistent with the two projected silhouettes. The opposite surfaces and absolute dimensions remain approximate. [West Gate photograph, galaygobi, CC BY 2.0](https://commons.wikimedia.org/wiki/File:PekingUniversityPic6.jpg)
+
+A January 2026 snow photograph published by Peking University still shows the north hinge stone at the middle opening. People and the temporary entrance equipment obscure the south side in that view. [University winter photograph](https://m.bjnews.com.cn/detail/1768664069019107.html)
+
+The Pro reconstruction from the two photographed stones supplies the relief and silhouette. A small pinched area at the rear shoulder was closed after simplification. The native geometry shares one indexed source across both middle hinges, with Y up, the source +Z medallion normal mapped across the passage and source −X facing the forecourt. The surface uses the existing stone shader. The independent High sample included the red door behind the stone.
+
 ## Research Buildings 1 and 2
 
 **Delivery.** Research Building 1 gains a fitted entrance on the reviewed inner-courtyard wall, using the university's photographed glazed entrance, transom and solid canopy as the visual reference. The masonry is cut around the new doorway; the canopy, short steps, ramp and small paved forecourt remain separate geometry. The low north wing and its existing doors remain independent. Research Building 2 retains its existing L-shaped wings, triangular glass courtyard canopy and stone-framed entrance. The canopy's structural glazing grid is retained in aerial views: a thin-bar visibility hint previously hid the entire grid. Geometry, materials and the global visibility policy are unchanged.
@@ -112,7 +120,7 @@ The fixed-condition comparison completed all 24 phases with stable inputs and ow
 
 **新太阳学生中心。** 五四路西缘的铺地接到中央入口桥和两侧下行平台。街面、桥面、下层院底共享平面位置时，步行和相机按人物实际所在层取高。东入口照片可辨识铺地、阶梯、栏杆和暖红棕色门框。2026 年 8 月迎新组图补充了大厅内侧门框的颜色。前场边线、踏步尺寸及中层平台相对地坪低 2.65 米的标高均为拟合值。[校方东入口原图](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [北京大学国际合作部迎新组图](https://pkunews.pku.edu.cn/info/2921/2624331.htm)
 
-**新太阳东入口街面。** 主桥梯脚外有一道浅色石带，再向五四路过渡到深色铺面。两侧可辨圆形井盖和有条形槽孔的雨水箅。2025 年校方照片中的深色方柱位于主梯两端的街侧，中央通道留空。井盖位置按两端梯脚配准，方柱截面、铺面坡度及槽孔深度均为模型拟合。公开路网中四段台阶线覆盖了已建模的梯段、院口或平地，平面图保留其记录，三维场景采用实建梯面和院底。沿街进入时，语录碑的石座延伸到土面，两根方柱整件贴合铺面。[北京大学新太阳东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [设计方发表的入口原图](https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg)
+**新太阳东入口街面。** 主桥梯脚外有一道浅色石带，再向五四路过渡到深色铺面。两侧可辨圆形井盖和有条形槽孔的雨水箅。2025 年校方照片中的深色方柱位于主梯两端的街侧，中央通道留空。井盖位置按两端梯脚配准，方柱截面、铺面坡度及槽孔深度均为模型拟合。公开路网中四段台阶线覆盖了已建模的梯段、院口或平地，平面图保留其记录，三维场景采用实建梯面和院底。南北两块语录碑各设在临街窗下的台上，石座、草带和外缘砖挡墙高于铺面。两根方柱的金属柱脚贴合主梯前铺面。[北京大学新太阳东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [设计方发表的入口原图](https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg)
 
 **从东入口看西翼。** 用中央桥梯和门洞登记两组正面照片，对照前厅上沿，后排窗带在街对面的视角几乎完全被前厅遮住。按照这条轮廓把西翼檐口拟合为 17.4 米、屋脊拟合为 19.9 米。九月发表的另一张斜向照片可见屋檐下的一小条上窗。三段屋面沿用原有平面位置与坡度，玻璃大厅顶标高和两处下楼入口保留原位。当前模型参数在 `app/data/new-sun-west-profile.json`，旧基础场景中的 23.5 米是早期参考高度。照片允许校对遮挡关系，精确檐高、背街面的楼层和分窗仍需实测资料。[北京大学东入口照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [设计方东入口照片](https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg) · [2025 年 9 月现场侧照](https://note.com/tokaiasiaculb/n/n481d515aeed2)
 
@@ -139,3 +147,8 @@ The fixed-condition comparison completed all 24 phases with stable inputs and ow
 **博雅国际酒店。** 花园南端原有的十八级踏步在地形开口内接到斜向边缘。围墙在梯口收边，两侧仍挡住院外与院底的高差。西侧水景采用照片可辨识的层状石缘、低落差溢水、沿岸草丛和树群。水面分级、园路曲线、八处树位、树形以及院深 3.30 米均沿用或细化场景拟合。照片未给出庭院平面测绘和单株树种。[北京旅游网庭院摄影报道](https://lyzz.visitbeijing.com.cn/news/detail?id=24680)
 
 **吕志和楼。** 中庭的草地、弯曲小径、两块木平台和西侧架空廊分别提供脚下高度。平台两侧的低矮种植按竣工照片拟合。西廊的柱体、玻璃前的实墙及院缘限定通行范围。从建筑详情进入步行可直接观察院底。院深 3.80 米及铺地轮廓为拟合，建筑外围通往院底的完整路线仍待核实。[北京大学基建工程部中庭原图](https://jjgcb.pku.edu.cn/images/content/2018-12/20181212145915267658.jpg)
+
+
+## East Gate stonework
+
+The June 2025 street photograph resolves the pale stonework above the gray-brick piers. A thin projecting lip and concave roof surface lead into a stepped collar below the finial. The northern wall bay has a recessed pale panel and a narrow shadow line inside its frame. The panel proportions and cap sections are fitted to the photograph. On the two central piers the finial spans roughly three quarters of the collar below it. The two photographed crops give width ratios of 0.74–0.75. An isolated reconstruction of the same cap gives 0.74 in frontal section. The shared native mesh uses this section with the existing stone material and finial. [East Gate, N509FZ, 5 June 2025](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_%2820250605110404%29.jpg)

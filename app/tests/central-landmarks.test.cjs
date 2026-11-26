@@ -4,6 +4,7 @@ for(const file of ['data','math','geometry','models','footprints','visibility','
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),ctx,{filename:file});
 }
 const Y=ctx.YY,ink=Y.NewSunInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-inscription.json')));
+Y.NewSunNorthInscription=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-north-inscription.json')));
 Y.NewSunEntranceSigns=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-entrance-signs.json')));
 const {frame,sourceFrame}=Y.Hall45Entry,root=Y.M.multiply(Y.M.transform([frame.centre[0],0,frame.centre[1]],[(frame.w-.15)/sourceFrame.w,1,(frame.d-.15)/sourceFrame.d],frame.r),Y.M.transform([0,0,-sourceFrame.centre[1]],[1,1,1],0));
 const rows=new Map();
@@ -76,6 +77,40 @@ test('the photographed inscription has three body lines and a right-aligned sign
  for(let i=0;i<g.v.length;i+=8)assert.ok(g.v[i+5]>.999,'front face has consistent winding');
  const front=Y.M.apply(m,[0,0,.1,1]),at=Y.StudentCenterSouth46.local([m[12],m[14]]),toward=Y.StudentCenterSouth46.local([front[0],front[2]]);
  assert.ok(toward[0]>at[0]);assert.equal(meta[1],195);
+});
+test('separate street-facing tablet stations rest on raised platforms and keep their viewing points outside the beds',()=>{
+ const p=Y.NewSunTablet,local=Y.StudentCenterSouth46.local,stone=rows.get('new-sun-stele-stone');
+ const platforms=rows.get('new-sun-tablet-platform'),ink=Y.NewSunNorthInscription;
+ assert.equal(platforms.length,2);
+ assert.ok(p.v-p.north.v>50);
+ const bands=[0,0,0];
+ for(let i=0;i<ink.points.length;i+=2){
+  const x=ink.points[i],y=ink.points[i+1],line=y<106?0:y<180?1:2;
+  if(line===2)assert.ok(x>ink.size[0]*.7);
+  bands[line]++;
+ }
+ assert.ok(bands.every(n=>n>80));
+ for(const [i,site] of [p,p.north].entries()){
+  const [cap,tablet]=stone.slice(2*i,2*i+2);
+  assert.ok(Math.abs(cap.m[13]+cap.m[5]/2-p.bottom)<1e-4);
+  assert.ok(Math.abs(tablet.m[13]-tablet.m[5]/2-p.bottom)<1e-4);
+  const base=platforms[i].m;
+  assert.ok(Math.abs(base[13]+base[5]/2-p.bed.top)<1e-4&&p.bed.top>.158+.3);
+  const ring=p.bedRing(site).map(local);
+  assert.ok(ring.every(([u,v])=>Math.abs(Math.abs(v-site.v)-p.bed.half)<1e-5));
+  const relief=rows.get(i?'new-sun-north-inscription':'new-sun-stele-inscription')[0];
+  assert.equal(relief.meta[1],195);
+  assert.ok(relief.g.v.every((x,j)=>j%8!==5||x>.999));
+  const letterCentre=local([relief.m[12],relief.m[14]]);
+  assert.ok(Math.abs(letterCentre[1]-site.v)<.001);
+  for(const aspect of [1.5,.5]){
+   const view=p.approach(i===1,aspect),[u,v]=local(view.p);
+   assert.ok(u>site.u+p.bed.front+.3&&Math.abs(v-site.v)<1e-5);
+   const d=u-letterCentre[0],x=view.p[0]+Math.sin(view.yaw)*d,z=view.p[1]-Math.cos(view.yaw)*d;
+   assert.ok(Math.hypot(x-relief.m[12],z-relief.m[14])<.001);
+   assert.ok(Math.abs(.158+1.68+d*Math.tan(view.pitch)-relief.m[13])<.001);
+  }
+ }
 });
 test('the fitted south stair edges point outward and stay within five millimetres of the load-bearing treads',()=>{
  const {g}=rows.get('new-sun-stair-edges')[0],s=Y.StudentCenter195SideStairs;

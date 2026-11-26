@@ -299,17 +299,25 @@ function collectWalkways(key,geometry,rows){
  const gardenWall=key==='yannan319-mortar'||key==='yannan319-cap';
  const gardenSeat=key.startsWith('site-walk-yannan-seat-');
  const boatWall=key==='047-cap'||key==='047-rim';
+ const westGate=key==='jingyuan170-gate-box'||key==='jingyuan170-gate-plain-door';
  const linhuStep=key===Y.LinhuCourt.stepKey,linhuBasin=key===Y.LinhuCourt.basinKey;
  const langrunWall=key.startsWith('langrun-bank-stone-')||/^langrun-crossing-(?:527|710)-rails$/.test(key)||key===Y.LangrunGarden.railKey||key==='langrun-name-rock'||key.startsWith('langrun-shoulder-ledge-');
- const willowTrunk=/^site-willow-[45]-wood$/.test(key);
+ // The Stone Boat willow and the pair at Ciji Gate border walkable shore.
+ const willowTrunk=/^site-willow-[345]-wood$/.test(key);
  const pavilionWalls=willowTrunk||key.startsWith('ciji-bench-')||key.startsWith('ciji-rail-')||key.startsWith('ciji-notice-')||langrunWall||lucePart==='wall'||key==='luce-court-gate'||key==='luce-court-bamboo'||/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const courtKey=/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court|bridge-paving)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-entry164-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
- if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin)return;
+ if(!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin&&!westGate)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
   if(pavilionPosts&&owner!==1109)continue;
+  // Sample the closed leaves, jambs, lower piers and both fitted stone treads
+  // from the same published instances as the visible west gate.
+  const gateHeight=westGate?rows[i+5]:0;
+  if(westGate&&(owner!==170||rows[i+13]-gateHeight/2>T.objectHeight(owner,rows[i+12],rows[i+14])+2.5))continue;
+  const gateTread=westGate&&((Math.abs(gateHeight-.16)<.001&&Math.abs(Math.hypot(rows[i],rows[i+2])-1.42)<.001)||
+   (Math.abs(gateHeight-.32)<.001&&Math.abs(Math.hypot(rows[i],rows[i+2])-2.08)<.001));
   // The long load-bearing slab connects the narrow joints between the smaller
   // dressed stones. The other boxes of this owner are submerged pier work.
   const kind=courtKey&&courtyardPart(key,owner,rows,i);
@@ -324,8 +332,8 @@ function collectWalkways(key,geometry,rows){
   }
   const basin=linhuBasin||linhuStep&&Y.LinhuCourt.local(rows[i+12],rows[i+14])[1]>9;
   const tiledObstacle=gardenWall||gardenSeat;
-  const floor=!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const floor=(!westGate||gateTread)&&!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
+  const solid=westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   const localWalls=solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   // Fixed model water plane at 0.50 m plus a dry margin of 3.5 cm.

@@ -71,3 +71,24 @@ test('road width and overlapping sport surfaces survive local lookup at a cell b
  const {walk}=setup([{points:[[24,-10],[24,10]],w:4}],features),base=Y.Landscape42?.elevation(25.8,0)||0;
  assert(Math.abs(walk.surface(25.8,0)-base-.12)<1e-9);assert(Math.abs(walk.surface(24,0)-(Y.Landscape42?.elevation(24,0)||0)-.20)<1e-9);
 });
+
+test('visitors can approach either tablet from the street but cannot enter its raised planting bed',()=>{
+ vm.runInNewContext(fs.readFileSync(path.join(APP,'src/central-landmarks.js'),'utf8'),{YY:Y});
+ const world=Y.StudentCenterSouth46.world,tablets=Y.NewSunTablet;
+ for(const [i,site] of [tablets,tablets.north].entries()){
+  const view=tablets.approach(i===1,1.5),rear=world([site.u+.5,site.v]),outer=world([site.u+tablets.bed.front+.36,site.v]);
+  const graph=[{points:[view.p,outer],w:2}];
+  const {walk}=setup(graph,[]);
+  assert(walk.clear(view.p,.28)&&walk.clear(outer,.28));
+  assert.equal(walk.clear(rear,0),false);
+  assert(walk.crosses(view.p,rear));
+  assert(walk.enterNearby(view.p,view.yaw));
+  for(let n=0;n<45;n++){
+   walk.move(1,0,.05);
+   assert(walk.clear(walk.position,.28));
+  }
+  const [u,v]=Y.StudentCenterSouth46.local(walk.position);
+  assert.ok(u>site.u+tablets.bed.front+.275&&u<site.u+tablets.bed.front+.46);
+  assert.ok(Math.abs(v-site.v)<tablets.bed.half);
+ }
+});

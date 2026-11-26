@@ -3500,8 +3500,20 @@ P.beginPrepared=function(manifest){if(this.disposed)throw Error('Scene loading w
 function releaseIndices208(p){const data=p.packedIndices208;p.packedIndices208=null;if(data&&data.buffer.byteLength&&typeof data.buffer.transfer==='function')try{data.buffer.transfer(0);}catch{/* Cleared ownership still permits collection. */}}
 function releasePages208(engine,invalidate=false){for(const p of engine.pages208||[]){if(invalidate)p.failed=true;releaseIndices208(p);}}
 function invalid208(p,message){p.failed=true;releaseIndices208(p);throw Error(message);}
-function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMember208;if(p.indexSeen[i])invalid208(p,'Duplicate page208 index publication');if(input)for(let n=0;n<input.length;n++)if(input[n]>=m.uniqueVertexCount)invalid208(p,'Out-of-range page208 index');
-  try{const data=p.packedIndices208||(p.packedIndices208=new Uint16Array(p.indexBytes/2)),offset=m.indexByteOffset208/2;for(let n=0;n<m.vertexCount;n++)data[offset+n]=(input?input[n]:n)+m.pageVertexBase208;p.indexSeen[i]=true;p.indexRemaining208--;
+function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMember208;if(p.indexSeen[i])invalid208(p,'Duplicate page208 index publication');
+  try{
+   const data=p.packedIndices208||(p.packedIndices208=new Uint16Array(p.indexBytes/2)),offset=m.indexByteOffset208/2;
+   const base=m.pageVertexBase208,count=m.vertexCount,limit=m.uniqueVertexCount;
+   if(input){
+    for(let n=0;n<count;n++){
+     const index=input[n];
+     if(index>=limit)invalid208(p,'Out-of-range page208 index');
+     data[offset+n]=base+index;
+    }
+   }else{
+    for(let n=0;n<count;n++)data[offset+n]=base+n;
+   }
+   p.indexSeen[i]=true;p.indexRemaining208--;
    if(p.indexRemaining208===0){g.bindVertexArray(null);p.indexBuffer=g.createBuffer();if(!p.indexBuffer)throw Error('Page208 index buffer allocation failed');for(const x of p.members)x.indexBuffer=p.indexBuffer;g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);releaseIndices208(p);}
   }catch(error){p.failed=true;releaseIndices208(p);throw error;}
 }

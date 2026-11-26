@@ -38,6 +38,12 @@ def runtime_builder_data(file, source):
         return '', ('WestLakeFish', source)
     if file == 'src/hall-court-roof.js':
         return '', ('HallCourtRoof', source)
+    if file == 'src/hall-stage-roof.js':
+        return '', ('HallStageRoof', source)
+    if file == 'src/westgate-drums.js':
+        return '', ('WestGateDrums', source)
+    if file == 'src/jingyuan-gate-garden.js':
+        return '', ('JingyuanGateGarden', source)
     if file == 'src/central-landmarks.js':
         # Only the tablet's viewing coordinates are needed on a prepared scene.
         marker = "(function(Y){'use strict';"
@@ -237,6 +243,7 @@ for file in scripts:
         for key, file_name in [('Science3EastLettering', 'science3-east-lettering.json'),
                                ('MuseumInscriptionStrokes', 'museum-inscription-strokes.json'),
                                ('NewSunInscription', 'new-sun-inscription.json'),
+                               ('NewSunNorthInscription', 'new-sun-north-inscription.json'),
                                ('NewSunEntranceSigns', 'new-sun-entrance-signs.json'),
                                ('WeimingStoneFace', 'weiming-stone-face.json'),
                                ('LangrunNameStrokes', 'langrun-name-strokes.json'),

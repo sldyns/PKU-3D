@@ -6,8 +6,7 @@ from pathlib import Path
 
 import contourpy
 import numpy as np
-from PIL import Image
-from scipy.ndimage import gaussian_filter
+from PIL import Image, ImageDraw, ImageFont
 from shapely import constrained_delaunay_triangles
 from shapely.geometry import Polygon
 
@@ -19,6 +18,7 @@ CORNERS = (164, 568, 169, 871, 817, 848, 811, 550)
 
 
 def bake(photo):
+    from scipy.ndimage import gaussian_filter
     if hashlib.sha256(photo.read_bytes()).hexdigest() != PHOTO_HASH:
         raise ValueError("Use the original 1080 by 1267 university tablet photograph")
     scale = 3
@@ -35,7 +35,11 @@ def bake(photo):
     pigment = np.minimum.reduce([red - green - 15, red - blue - 13, 98 - green, 109 - blue])
     pigment = gaussian_filter(pigment, .36 * scale)
     pigment[~(text | signature)] = -135
-    contours = contourpy.contour_generator(x=x[0], y=y[:, 0], z=pigment, fill_type="OuterOffset")
+    return outlines(x[0], y[:, 0], pigment)
+
+
+def outlines(x, y, pigment):
+    contours = contourpy.contour_generator(x=x, y=y, z=pigment, fill_type="OuterOffset")
     perimeters, offsets = contours.filled(0, 255)
 
     points, triangles, indices = [], [], {}
@@ -57,9 +61,29 @@ def bake(photo):
     return {"size": list(SIZE), "points": points, "triangles": triangles}
 
 
+def north_tablet(font_file):
+    # The northern body has two lines followed by a short signature.
+    # The line breaks and glyphs are a typeset reconstruction.
+    if hashlib.sha256(font_file.read_bytes()).hexdigest() != "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb":
+        raise ValueError("Use the OFL Ma Shan Zheng regular font")
+    plate = Image.new("L", SIZE)
+    font = ImageFont.truetype(str(font_file), 120)
+    for text, x, y, width, height in [
+        ("世界是你们的，也是我们的，", 67, 58, 522, 41),
+        ("但是归根结底是你们的。", 44, 120, 471, 42),
+        ("毛泽东", 479, 199, 119, 40),
+    ]:
+        left, top, right, bottom = font.getbbox(text)
+        glyphs = Image.new("L", (right-left, bottom-top))
+        ImageDraw.Draw(glyphs).text((-left,-top), text, fill=255, font=font)
+        plate.paste(glyphs.resize((width,height), Image.Resampling.LANCZOS), (x,y))
+    return outlines(np.arange(SIZE[0]), np.arange(SIZE[1]), np.asarray(plate,dtype=float)-100)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("photo", type=Path)
+    parser.add_argument("source", type=Path, help="Southern photograph, or northern lettering font")
+    parser.add_argument("--north", action="store_true", help="Typeset the northern tablet")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(bake(args.photo), separators=(",", ":")) + "\n")
+    args.output.write_text(json.dumps((north_tablet if args.north else bake)(args.source), separators=(",", ":")) + "\n")

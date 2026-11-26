@@ -1197,7 +1197,101 @@ function stoneFacets(name){
  }
  return mesh;
 }
+// The 2025 east elevation shows a thin projecting lip above each pier, a
+// concave four-sided cap and a stepped collar immediately below the finial.
+function eastGateCap(){
+ const g=new G.Geometry(),corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+ const levels=[[0,.46],[0,.50],[.065,.50],[.102,.483],[.16,.443],[.31,.354],
+  [.49,.267],[.68,.197],[.82,.144],[.86,.100]];
+ const point=(i,t,y,r)=>{
+  const a=corners[i],b=corners[(i+1)%4],turn=Math.abs(2*t-1)**4;
+  return [(a[0]+t*(b[0]-a[0]))*r,y+.046*turn*Math.max(0,1-y/.68),(a[1]+t*(b[1]-a[1]))*r];
+ };
+ for(let j=1;j<levels.length;j++)for(let i=0;i<4;i++)for(let k=0;k<6;k++){
+  const [y,r]=levels[j-1],[h,q]=levels[j],a=k/6,b=(k+1)/6;
+  g.quad(point(i,a,y,r),point(i,a,h,q),point(i,b,h,q),point(i,b,y,r));
+ }
+ // The octagonal plinth has a projecting bed and a narrow fillet under its
+ // top course. Its centre surrounds the existing neck and stone finial.
+ // Two front piers and the isolated reference section put the finial at
+ // roughly three quarters of the maximum collar width on the main piers.
+ const collar=[[.835,.106],[.88,.110],[.927,.110],[.96,.097],[1.105,.097],[1.13,.104],[1.185,.104],[1.21,.085],[1.21,.057]];
+ function at(i,y,r){const a=(i+.5)*Math.PI/4;return [r*Math.cos(a),y,r*Math.sin(a)];}
+ for(let j=1;j<collar.length;j++)for(let i=0;i<8;i++)
+  g.quad(at(i,...collar[j-1]),at(i,...collar[j]),at(i+1,...collar[j]),at(i+1,...collar[j-1]));
+ return {v:new Float32Array(g.v)};
+}
+function emitEastGateTablet(engine){
+ const gate=Y.CAMPUS?.features.find(f=>f.properties.id==='node/2748949454');
+ if(!gate)return;
+ const [x,z]=gate.geometry.coordinates,m=M.transform([x,.12,z],[1,1,1],Math.PI/2);
+ const g=new G.Geometry(),ring=(w,h,d)=>[[-w,-h],[w,-h],[w,h],[-w,h]].map(([u,v])=>[14.6+u,2.18+v,d]);
+ // The eastern photograph resolves the north wall panel. Its pale face sits
+ // behind the arris, with a dark narrow reveal underneath the upper rim.
+ const rings=[[1.425,.857,.363],[1.425,.857,.480],[1.398,.830,.51],
+  [1.337,.771,.51],[1.323,.756,.466],[1.320,.753,.446]].map(args=>ring(...args));
+ for(let j=1;j<rings.length;j++)for(let i=0;i<4;i++){
+  const a=rings[j-1],b=rings[j],n=(i+1)%4;g.quad(a[i],a[n],b[n],b[i]);
+ }
+ g.quad(...rings[rings.length-1]);
+ engine.add('east-gate-north-stone-panel',g,m,'#d9d9ce',[24,gate.properties.pickId,0,0]);
+}
+// The frozen gate has one cuboid at each hinge of its three passages.
+// Keep the four side-passage stones. Source instance order elsewhere is stable.
+function centralGateStones(source){
+ const hinges=[];
+ for(let i=0;i<source.length;i+=28){
+  if(source[i+21]!==54||source[i+20]!==10)continue;
+  if(Math.abs(Math.hypot(source[i],source[i+2])-.43*.62689834)<.0001&&
+     Math.abs(source[i+5]-.43*.96902876)<.0001&&
+     Math.abs(Math.hypot(source[i+8],source[i+10])-.67*.84859166)<.0001)hinges.push(i);
+ }
+ if(!hinges.length)return [];
+ if(hinges.length!==6)throw Error('Review the six West Gate hinge stones');
+ const a=hinges[0],along=i=>source[i+12]*source[a]+source[i+14]*source[a+2];
+ hinges.sort((i,j)=>along(i)-along(j));
+ return [hinges[2],hinges[3]];
+}
+function fitWestGateStones(source,geometry,spatial){
+ const centers=centralGateStones(source);
+ if(!centers.length)return null;
+ const count=source.length/28-2,data=new Float32Array(count*28),bounds=new Float32Array(count*5);
+ // Copy contiguous slices of both streams in their original order.
+ const sorted=centers.slice().sort((a,b)=>a-b);
+ spatial=spatial||Y.Visibility.prepare(source,geometry);
+ let start=0,to=0;
+ for(const end of [...sorted,source.length]){
+  data.set(source.subarray(start,end),to);
+  bounds.set(spatial.subarray(start/28*5,end/28*5),to/28*5);
+  to+=end-start;start=end+28;
+ }
+ return {geometry,data,count,spatial:bounds};
+}
+function emitWestGateStones(engine,source){
+ const drum=Y.WestGateDrums;
+ if(!drum||!source)return;
+ for(const i of centralGateStones(source)){
+  const m=M.identity();
+  for(const j of [0,4,8]){
+   const scale=Math.hypot(source[i+j],source[i+j+1],source[i+j+2]);
+   for(let k=0;k<3;k++)m[j+k]=source[i+j+k]/scale;
+  }
+  // Lift the foot onto the .285 gate platform, and shift it .15 gate
+  // units forward from the centre of the old box, clear of the door leaf.
+  m[12]=source[i+12]+m[8]*.15*.84859166;
+  m[13]=source[i+13]-(.45-.285)*.96902876;
+  m[14]=source[i+14]+m[10]*.15*.84859166;
+  engine.add(drum.key,drum.geometry(),m,'#aaa79a',[10,54,0,.6]);
+ }
+}
 function fitCourtyard(key,source,geometry){
+ if(key==='v30-box'&&Y.WestGateDrums)return fitWestGateStones(source,geometry);
+ if(key==='gate40-cap'){
+  if(source.length!==6*28||!Array.from({length:6},(_,i)=>source[i*28+21]===764).every(Boolean))
+   throw Error('Review the east gate pier caps');
+  const mesh=eastGateCap();
+  return {geometry:mesh,data:source,count:6,spatial:Y.Visibility.prepare(source,mesh)};
+ }
  if(Y.CentralLandmarks?.tabletWingKeys.has(key))
   return Y.CentralLandmarks.fitTabletWing(key,source,geometry);
  if(key.startsWith('heritage31-stone-paving307-')&&Y.WeimingStoneFace){
@@ -1504,11 +1598,14 @@ function emitWusiFrontage(engine,trees){
  engine.add('site-walk-wusi-frontage',pavement,M.identity(),'#b5aea0',[55,31,0,0]);
  engine.add('site-walk-wusi-edging',edge,M.identity(),'#a6a095',[24,31,0,0]);
 }
-function emit(engine,trees,fences,hallFrame){
+function emit(engine,trees,fences,hallFrame,westGateBoxes){
  if(!data)return;
+ emitWestGateStones(engine,westGateBoxes||engine.buckets?.get('v30-box')?.instances);
+ emitEastGateTablet(engine);
  emitShaoyuanApron(engine);
  Y.YannanRoadside?.emit(engine);
  Y.LinhuCourt?.emit(engine);
+ Y.JingyuanGateGarden?.emit(engine);
  Y.LuceCourt?.emit(engine);
  Y.LangrunGarden?.emit(engine);
  Y.LangrunCrossings?.emit(engine);
@@ -1589,7 +1686,7 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
+Y.SiteFabric={configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

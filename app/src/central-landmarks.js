@@ -2,7 +2,20 @@
  * are absent from the photographs are proportional fits in the existing frames. */
 // The photographed brick pier is just to the left of the inscription
 // centre as seen from the street. Its exact position along the wing is fitted.
-YY.NewSunTablet={u:61.22,v:58.61,width:4.12,height:4.12*300/652,bottom:.29};
+YY.NewSunTablet={
+ u:61.22,v:58.61,north:{u:61.34,v:3.90,height:1.636},width:4.12,height:4.12*300/652,bottom:.82,
+ bed:{back:-.12,front:1.08,half:3.76,top:.54},
+ bedRing({u,v}){
+  const {back,front,half}=this.bed;
+  return [[back,-half],[back,half],[front,half],[front,-half],[back,-half]].map(([x,z])=>YY.StudentCenterSouth46.world([u+x,v+z]));
+ },
+ approach(north,aspect){
+  const {u,v}=north?this.north:this,dist=Math.max(4.3,4.45/aspect);
+  const world=YY.StudentCenterSouth46.world,p=world([u+.323+dist,v]),q=world([u+.323,v]);
+  const eye=.158+1.68,centre=this.bottom+(north?this.north.height:this.height)/2;
+  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:Math.atan2(centre-eye,dist)};
+ }
+};
 YY.NewSunBridge={front:61.01,back:58.64,centre:28.713,width:12.5,going:.65,floor:.20,rise:.285,
  inner:{front:48.40,back:47.24,going:.58,rise:.255,floor:1.34,count:2},
  topAt(u){return this.floor+this.rise*(1+Math.min(3,Math.max(0,Math.floor((this.front-u)/this.going))));},
@@ -64,8 +77,8 @@ function sunMatrix(u,y,v,scale=[1,1,1],yaw=0){
  const model=Y.StudentCenterSouth46,p=model.world([u,v]),axis=model.world([u+1,v]);
  return M.transform([p[0],y,p[1]],scale,Math.atan2(p[1]-axis[1],axis[0]-p[0])+yaw);
 }
-function inkGeometry(data){
- const g=new G.Geometry(),w=plaque.width,h=plaque.height,[width,height]=data.size;
+function inkGeometry(data,h=plaque.height){
+ const g=new G.Geometry(),w=plaque.width,[width,height]=data.size;
  const vertex=i=>[(data.points[2*i]/width-.5)*w,(.5-data.points[2*i+1]/height)*h,0];
  for(let i=0;i<data.triangles.length;i+=3){
   let a=vertex(data.triangles[i]),b=vertex(data.triangles[i+1]),c=vertex(data.triangles[i+2]);
@@ -354,10 +367,31 @@ function emitStudent(engine){
  const cube=G.box(),stone=Y.SiteFabric.bevelBox([.010,.004,.002]),id=195;
  const add=(key,g,m,c,mat)=>engine.add(key,g,m,c,[mat,id,0,0]);
  const box=(key,u,y,v,d,h,w,c,mat=24)=>add(key,cube,sunMatrix(u,y,v,[d,h,w]),c,mat);
- const {u,v,width,height,bottom}=plaque,mid=bottom+height/2;
- add('new-sun-stele-stone',stone,sunMatrix(u+.17,mid,v,[.30,height,width]),'#b1a9a4',62);
- add('new-sun-stele-stone',stone,sunMatrix(u+.18,.205,v,[.48,.17,width+.26]),'#a39a90',21);
- add('new-sun-stele-inscription',inkGeometry(Y.NewSunInscription),sunMatrix(u+.323,mid,v,[1,1,1],Math.PI/2),'#963138',38);
+ const {width,bottom,bed}=plaque;
+ const sites=[plaque,plaque.north];
+ for(const site of sites){
+  const {u,v,height}=site,north=site===plaque.north,mid=bottom+height/2;
+  // The bed retains the higher planted strip. Its own footing follows grade;
+  // the continuous stone course and its projecting lip sit on the bed.
+  const depth=bed.front-bed.back,length=bed.half*2;
+  box('new-sun-tablet-platform',u+(bed.front+bed.back)/2,bed.top/2,v,depth,bed.top,length,'#846658',18);
+  box('new-sun-bed-soil',u+.70,bed.top+.007,v,.50,.014,length-.23,'#686450',38);
+  const crown=.09;
+  for(let j=0;j<6;j++){
+   const span=length/6;
+   box('new-sun-tablet-granite',u+.14,(bed.top+bottom-crown)/2,v-bed.half+span*(j+.5),
+    .50,bottom-crown-bed.top,span-.012,'#918c84',62);
+  }
+  add('new-sun-stele-stone',stone,sunMatrix(u+.16,bottom-crown/2,v,[.58,crown,length]),'#b9b2a8',62);
+  add('new-sun-stele-stone',stone,sunMatrix(u+.17,mid,v,[.30,height,width]),'#b1a9a4',62);
+  const ink=north?Y.NewSunNorthInscription:Y.NewSunInscription;
+  if(ink)add(north?'new-sun-north-inscription':'new-sun-stele-inscription',inkGeometry(ink,height),
+   sunMatrix(u+.323,mid,v,[1,1,1],Math.PI/2),'#963138',38);
+  const course=.18,count=Math.round(length/.145),pitch=length/count;
+  for(let j=0;j<count;j++)
+   box('new-sun-bed-edging',u+bed.front-.055,bed.top-course/2+.015,v-bed.half+(j+.5)*pitch,
+    .14,course,pitch-.007,j%4?'#8e7063':'#947869',18);
+ }
  for(const s of sideBays)for(const side of [-1,1])for(const y of [6.97,8.53])
   box('new-sun-transoms',arcadeRear+.019,y,28.713+side*s,.085,.078,1.84,'#594a40',6);
  // The south stair uses fitted metal-edged nosings. The north stone flight
@@ -429,12 +463,10 @@ function emitStudent(engine){
    leaves.tri(p,M.add(mid,n),tip);leaves.tri(p,tip,M.sub(mid,n));
   }
  }
- for(const side of [-1,1])for(let i=0;i<7;i++){
+ for(const {u,v} of sites)for(const side of [-1,1])for(let i=0;i<7;i++){
   const k=.69+.28*rng(),atV=v+side*(width*.47+.24*i);
-  add('new-sun-stele-shrubs',leaves,sunMatrix(u+.56+rng()*.12,.09,atV,[k,k,k],rng()*6.28),i%2?'#708351':'#617d4a',38);
+  add('new-sun-stele-shrubs',leaves,sunMatrix(u+.62+rng()*.16,bed.top+.01,atV,[k,k,k],rng()*6.28),i%2?'#708351':'#617d4a',38);
  }
- for(const side of [-1,1])for(let j=0;j<6;j++)
-  box('new-sun-bed-edging',u+.83,.144,v+side*(width*.42+j*.31),.115,.19,.301,'#9b8a7d',21);
  const paving=new G.Geometry();
  // Link the existing forecourt, stair landings and plaque approach at street level.
  // The narrow frontage path stops outside the gate of each stair and the planted verge.
@@ -443,7 +475,7 @@ function emitStudent(engine){
   const points=uv.map(([a,b])=>{const [x,z]=Y.StudentCenterSouth46.world([a,b]);return [x,.158,z];});
   for(const [a,b,c] of [[0,1,2],[0,2,3]])paving.tri(points[a],points[b],points[c],[uv[a],uv[b],uv[c]]);
  }
- strip(61.39,64.40,7.90,20.50);strip(61.39,64.40,36.92,49.54);strip(62.10,64.40,49.54,63.60);
+ strip(plaque.north.u+bed.front,64.40,-6.75,7.90);strip(61.39,64.40,7.90,20.50);strip(61.39,64.40,36.92,49.54);strip(plaque.u+bed.front,64.40,49.54,63.60);
  add('site-walk-student-frontage',paving,M.identity(),'#b8afa1',55);
 }
 function clippedEvergreen(){
