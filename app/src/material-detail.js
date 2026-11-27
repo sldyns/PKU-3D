@@ -136,16 +136,41 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   // photographed course, including the thin bonding rows.
   bool museumGrid=vId==57.,ashlar=mat==60.,hallPaving=vColor.a==12.;
   bool guide=vId==77.&&vColor.a==15.;
+  bool teachingBridge=mat==55.&&vId==92.&&vColor.a==16.;
   vec2 tileSize=guide?vec2(.30):hallPaving?vec2(.36,.187):(museumGrid?vec2(.18):vec2(.60,.30));
   vec2 chart=hallPaving?vUV.yx:vUV;
+  // Both April 2018 views show light square centres aligned diagonally
+  // across the two offset bridge spans. The pitch is a photograph fit.
+  if(teachingBridge){
+   chart=.70710678*vec2(vUV.x+vUV.y,vUV.y-vUV.x);
+   tileSize=vec2(.42);
+  }
   vec2 b=chart/tileSize,fw=max(fwidth(b),vec2(.0001));
-  if(!museumGrid&&!guide&&!(mat==55.&&vId==26.))b.x+=mod(floor(b.y),2.)*.5;
+  if(!museumGrid&&!guide&&!teachingBridge&&!(mat==55.&&vId==26.))b.x+=mod(floor(b.y),2.)*.5;
   vec2 edge=min(fract(b),1.-fract(b));
   vec2 inner=ashlar?vec2(.018,.029):vec2(.003,.007);
   vec2 outer=ashlar?vec2(.046,.075):vec2(.009,.018);
   vec2 face=smoothstep(inner-fw*.5,outer+fw*.5,edge);
   float fade=1.-smoothstep(.30,1.15,max(fw.x,fw.y)),joint=(1.-face.x*face.y)*fade;
   base*=1.-(ashlar?.29:.24)*joint+.052*(hash(floor(b))-.5)*fade;
+  if(teachingBridge){
+   // The rectified daylight photograph resolves variations between stones
+   // and within a single stone. All signals affect only reflected albedo.
+   vec2 cell=floor(b);
+   vec2 seed=vec2(hash(cell+vec2(13.,7.)),hash(cell+vec2(7.,31.)))-.5;
+   float weather=hash(cell+vec2(3.,17.))-.5;
+   vec2 centered=abs(fract(b)-.5-.10*seed);
+   float cloud=filteredNoise(chart*11.)-.5;
+   vec2 gritUV=chart*.87;
+   float grit=textureGrad(uSurfaceRelief,gritUV,dFdx(gritUV),dFdy(gritUV)).r-.5;
+   float footprint=max(fw.x,fw.y);
+   float rim=max(centered.x,centered.y)+.08*min(centered.x,centered.y)+.074*cloud;
+   float radius=.277+.098*weather;
+   float core=1.-smoothstep(radius-.038-.5*footprint,radius+.038+.5*footprint,rim);
+   float resolved=1.-smoothstep(.22,.80,footprint);
+   float contrast=.23+.11*seed.x;
+   base*=1.+resolved*(contrast*(core-.34)-.025+.069*seed.y+.14*cloud+.14*grit);
+  }
   if(ashlar)base*=1.+.065*(filteredNoise(st*16.)-.5)*fade;
   rough=.88+.09*joint;
   if(hallPaving){

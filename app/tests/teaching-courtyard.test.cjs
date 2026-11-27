@@ -88,3 +88,44 @@ test('the outer approach follows stone beside the planting and joins the origina
  }
  assert.ok(t.isSurface('teaching-court-bed-soil-upper'));
 });
+
+test('the long upper bed carries paired bamboo with closed roots, seated on its own grade',()=>{
+ const tree=G.box(),sets=new Map();
+ ctx.YY.Trees46={geometry:()=>({wood:tree,shade:tree,light:tree})};
+ ctx.YY.TeachingCourtModel.emit({add(key,g,m,col,props){
+  if(!key.startsWith('teaching-court-bamboo-upper-'))return;
+  const rows=sets.get(key)||[];rows.push({g,m,props});sets.set(key,rows);
+ }});
+ const culms=sets.get('teaching-court-bamboo-upper-culms'),leaves=sets.get('teaching-court-bamboo-upper-leaves');
+ assert.equal(sets.size,2);assert.equal(culms.length,69);assert.equal(leaves.length,culms.length);
+ t.configure(JSON.parse(fs.readFileSync(path.join(root,'data/campus-relief.json'))));
+ const transform=(m,x,y,z)=>[m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];
+ for(let j=0;j<culms.length;j++){
+  const culm=culms[j],foliage=leaves[j];assert.deepEqual(culm.m,foliage.m);
+  for(const [key,part] of [['culms',culm],['leaves',foliage]]){
+   assert.equal(part.g,sets.get('teaching-court-bamboo-upper-'+key)[0].g);
+   assert.equal(part.g.plantSeasons,15);assert.equal(part.props[1],92);
+   const row=new Float32Array(28);row.set(part.m);row.set(part.props,20);
+   t.place('teaching-court-bamboo-upper-'+key,row,new Float32Array(5),part.g);
+   assert.ok(Math.abs(row[13]-(t.height(row[12],row[14])+.144))<1e-5);
+   const vs=part.g.v;
+   for(let i=0;i<vs.length;i+=8){
+    const [x,y,z]=transform(row,vs[i],vs[i+1],vs[i+2]),[u,v]=c.local(x,z);
+    assert.ok(u>8.8&&u<10.9&&v>21.9&&v<33.6,'an upper shoot enters the paving');
+    if(key==='culms'&&i<6*24)assert.ok(y<t.height(x,z)+.158-.010,'each foot cap enters the soil');
+   }
+  }
+ }
+});
+
+test('only the upper bridge slab receives the diagonal paving finish',()=>{
+ vm.runInContext(fs.readFileSync(path.join(root,'src','site-fabric.js'),'utf8'),ctx);
+ const site=ctx.YY.SiteFabric;
+ site.configure({stepRuns:[],roofFactors:[],willows:[]},{});
+ for(const key of ['teaching-court-bridge','teaching-court-stairs','site-walk-teaching-court','teaching-court-bridge-fascia']){
+  const rows=new Float32Array(28);rows[19]=1;rows[20]=55;rows[21]=92;
+  const original=rows.slice();site.paint(key,rows);
+  if(key==='teaching-court-bridge')original[19]=16;
+  assert.deepEqual(rows,original);
+ }
+});

@@ -1038,6 +1038,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    if(Number.isFinite(soil)){data[i+13]=soil-.006;altered=true;continue;}
   }
   let dy;
+  if(key==='teaching-court-bamboo-upper-culms'||key==='teaching-court-bamboo-upper-leaves')dy=height(x,z);
   if(key==='office-ginkgo-pierced-stone-rail'){
    // The bay is modelled around the tree centre for shared instancing.
    // Interpolate the two post feet and the transverse grade of its stone bed.

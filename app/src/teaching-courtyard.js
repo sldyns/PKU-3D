@@ -86,6 +86,60 @@ function fitWindow(row,i){
 function frame(u,y,v,sx=1,sy=1,sz=1){
  const p=world(u,v);return new Float32Array([U[0]*sx,0,U[1]*sx,0,0,sy,0,0,V[0]*sz,0,V[1]*sz,0,p[0],y,p[1],1]);
 }
+// The April 2018 completion view registers this narrow strip between the stair
+// and the garden paving. Individual culms and growth stages are a stand fit.
+function emitUpperBamboo(engine,bedWest,bedEast,bedStart,bedEnd,soilY){
+ const {M,Geo:G}=Y,wood=new G.Geometry(),leaf=new G.Geometry();
+ wood.plantSeasons=leaf.plantSeasons=15;
+ const stem=h=>[.075*(h/2.5)**2,h,.055*Math.sin(h*1.3)*(h/2.5)];
+ function ring(p,r,n){return Array.from({length:n},(_,i)=>{
+  const a=i*2*Math.PI/n;return [p[0]+r*Math.cos(a),p[1],p[2]+r*Math.sin(a)];
+ });}
+ function join(a,b){for(let i=0;i<a.length;i++){const j=(i+1)%a.length;wood.quad(a[j],a[i],b[i],b[j]);}}
+ const bottom=ring(stem(0),.011,6);let previous=bottom;
+ for(let i=0;i<6;i++)wood.tri(stem(0),bottom[i],bottom[(i+1)%6]);
+ for(let node=1;node<=8;node++){
+  const h=node*.3125,r=.0105*(1-.87*h/2.5);
+  const profile=node===2||node===4?[[h-.017,r],[h-.008,r+.0015],[h,r]]:[[h,r]];
+  for(const [y,rad] of profile){
+   const next=ring(stem(y),rad,6);join(previous,next);previous=next;
+  }
+ }
+ for(let i=0;i<6;i++)wood.tri(stem(2.5),previous[(i+1)%6],previous[i]);
+ for(let j=0;j<12;j++){
+  const h=.43+j*.169,angle=2.4*j+.24*Math.sin(j),start=stem(h);
+  const reach=.21+.14*Math.sin(Math.PI*(j+.5)/12);
+  const lift=.10+.11*Math.sin(j*3.2+.4)**2+.07*(j/12);
+  const point=t=>[start[0]+t*reach*Math.cos(angle),h+t*(lift+.07*(1-t)),start[2]+t*reach*Math.sin(angle)];
+  // The sprays leave a visible lower shaft. Each blade attaches to the actual
+  // twig chord; both share the same transform and the same wind response.
+  const path=[point(0),point(.5),point(1)],radii=[.0036,.0022,.0012];
+  for(let i=0;i<2;i++)join(ring(path[i],radii[i],3),ring(path[i+1],radii[i+1],3));
+  for(let k=0;k<8;k++){
+   const t=.16+.115*k,part=t<.5?0:1,f=t*2-part;
+   const a=path[part].map((v,i)=>v+(path[part+1][i]-v)*f);
+   const az=angle+(k%2?1:-1)*(.56+.46*(1-t)),dx=Math.cos(az),dz=Math.sin(az);
+   const len=.151+.073*Math.sin(k+j+.7)**2,half=.013+.005*Math.sin(k*2.1)**2;
+   const lift=.026+.082*Math.sin(k*2.1+j)**2;
+   const mid=[a[0]+dx*.46*len,a[1]+lift,a[2]+dz*.46*len];
+   const l=[mid[0]+dz*half,mid[1],mid[2]-dx*half],r=[mid[0]-dz*half,mid[1]-.003,mid[2]+dx*half];
+   const tip=[a[0]+len*dx,a[1]+lift*(.5+Math.sin(k+j*.7))-.039*t,a[2]+len*dz];
+   leaf.tri(a,r,l);leaf.tri(l,r,tip);
+  }
+ }
+ const random=M.rng(920421),counts=[9,7,8,6,7,8,6,8,10];
+ const along=[.70,1.81,3.06,4.23,5.42,6.87,8.12,9.45,10.76];
+ const offset=[.02,-.11,.08,-.07,.07,-.06,.13,-.10,.07];
+ for(let j=0;j<counts.length;j++)for(let i=0;i<counts[j];i++){
+  const u=(bedWest+bedEast)*.5+.14+offset[j]+(random()-.5)*.78;
+  const v=bedStart+along[j]+(random()-.5)*Math.min(.98,bedEnd-bedStart-along[j]);
+  const [x,z]=world(u,v),spread=.76+.30*random(),h=1.52+1.64*random();
+  const row=M.transform([x,soilY-.014,z],[spread,h/2.5,spread],random()*Math.PI*2);
+  engine.add('teaching-court-bamboo-upper-culms',wood,row,'#73835c',[24,owner,0,0]);
+  const colour=['#607b49','#6c8654','#78905d','#587047'][Math.floor(random()*4)];
+  engine.add('teaching-court-bamboo-upper-leaves',leaf,row,colour,[38,owner,0,0]);
+ }
+}
 function emit(engine){
  const {Geo:G,M}=Y,groups=new Map(),base=frame(0,0,0),cube=G.box().v;
  function group(key,colour,mat){
@@ -305,6 +359,7 @@ function emit(engine){
  pave(21.5,45.8,8.4,12);
  pave(8.35,bedWest,bedStart,bedEnd);
  at(soil,bedWest,bedEast,bedStart,bedEnd,.158);
+ emitUpperBamboo(engine,bedWest,bedEast,bedStart,bedEnd,.158);
  pave(bedEast,pathEast,bedStart,bedEnd);
  pave(pathEast,21.5,bedStart,24);
  pave(pathEast,47.2,24,25.8);

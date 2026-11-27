@@ -63,6 +63,7 @@ function paint(key,rows){
   if((key==='water3-bridge309-top-472'||key==='water3-bridge309-shell-472')&&rows[i+21]===472)rows.set(M.color('#bdb8aa'),i+16);
   if(yannanColour)rows.set(yannanColour,i+16);
   if(key==='site-walk-yannan-guide')rows[i+19]=15;
+  if(key==='teaching-court-bridge')rows[i+19]=16;
   if(wallFinish)rows[i+19]=wallFinish;
   if((key==='studentcenter195-side-stairs-north-box'||key==='new-sun-court-north-risers')&&rows[i+20]===24)rows[i+19]=9;
   if(key==='site-walk-hall-stone-1')rows[i+19]=10;
