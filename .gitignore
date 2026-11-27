@@ -347,6 +347,7 @@ node_modules/
 !/app/src/kaiyuan-xiezhi.js
 !/app/src/sackler-sundial.js
 !/app/tests/kaiyuan-xiezhi.test.cjs
+!/app/tests/huabiao-enclosures.test.cjs
 !/app/tests/sackler-sundial.test.cjs
 !/app/tests/sackler-south-steps.test.cjs
 !/app/src/qianlong-poem-stele.js

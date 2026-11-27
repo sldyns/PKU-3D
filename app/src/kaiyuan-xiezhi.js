@@ -27,10 +27,53 @@ Y.KaiyuanXiezhi={feature:existing||feature,emit(engine){
  const shape=Y.KaiyuanXiezhiShape(),matrix=Y.M.transform([point[0],soil,point[1]],[1,1,1],turn);
  engine.add('kaiyuan-xiezhi-plinth',shape.plinth,matrix,'#c0b6a8',[10,id,0,.33]);
  engine.add('kaiyuan-xiezhi-animal',shape.animal,matrix,'#cfc9bb',[10,id,0,.34]);
+ shape.plant(engine,point,turn,id);
 }};
 })(YY);
 (function kaiyuanXiezhiShape(Y){'use strict';
 let cached;
+
+// The southwest view resolves ascending sprays in front of the lower plinth.
+// An opposite oblique constrains five lower crowns to the north. Leave the rear open.
+function planting(){
+ const g=new Y.Geo.Geometry(),rng=Y.M.rng(48019),tau=2*Math.PI;
+ for(let tip=0;tip<8;tip++){
+  const a=tip*2.4,r=tip===0?.08:.17+.54*rng(),h=tip===0?1:.44+.46*rng();
+  const x=r*Math.cos(a),z=r*Math.sin(a),lean=.12+.16*rng();
+  for(let fan=0;fan<5;fan++){
+   const u=fan/5,axis=a+fan*2.28,dx=Math.cos(axis),dz=Math.sin(axis);
+   const y=-.025+u*h,reach=.105+.19*(1-u),span=.065+.065*(1-u);
+   const px=x*(.58+.42*u)+Math.cos(a)*lean*u,pz=z*(.58+.42*u)+Math.sin(a)*lean*u;
+   const t=u+.2,nx=x*(.58+.42*t)+Math.cos(a)*lean*t,nz=z*(.58+.42*t)+Math.sin(a)*lean*t;
+   const w=.018*(1-u)+.004,yy=-.025+t*h;
+   g.quad([px-w,y,pz],[px+w,y,pz],[nx+w*.7,yy,nz],[nx-w*.7,yy,nz]);
+   const root=[px,y,pz],mid=[px+dx*reach*.63,y+h*.12,pz+dz*reach*.63];
+   const end=[px+dx*reach,y+h*.22,pz+dz*reach];
+   const left=[mid[0]-dz*span,mid[1]+.025,mid[2]+dx*span],right=[mid[0]+dz*span,mid[1]+.025,mid[2]-dx*span];
+   const tipL=[left[0]+dx*.045,y+h*.21,left[2]+dz*.045],tipR=[right[0]+dx*.045,y+h*.21,right[2]+dz*.045];
+   // Folded sprays have a midrib and two side tips. The material stays green in winter.
+   g.tri(root,mid,left);g.tri(left,mid,tipL);g.tri(mid,end,tipL);
+   g.tri(root,right,mid);g.tri(mid,right,tipR);g.tri(mid,tipR,end);
+  }
+ }
+ const groups=[// [south, west, crown height, crown radius, turn]
+  [-.95,1.91,.37,.46,.3],[-.38,1.97,.44,.49,1.2],[.19,1.96,.40,.50,2.0],
+  [.71,1.95,.54,.47,4.5],[1.18,1.90,.47,.46,3.3],[1.53,1.63,.56,.49,1.7],
+  [1.56,1.06,.58,.49,3.8],[1.58,.46,.62,.48,.2],[1.58,-.12,.64,.49,5.3],
+  [1.55,-.67,.58,.46,2.5],[1.56,-1.20,.48,.43,4.0],
+  [-1.48,-.69,.56,.43,3.2],[-1.51,-.19,.54,.45,5.3],[-1.49,.40,.51,.44,.8],
+  [-1.52,.96,.53,.46,1.1],[-1.50,1.47,.57,.42,4.2]
+ ];
+ return (engine,point,turn,id)=>{
+  const c=Math.cos(turn),s=Math.sin(turn);
+  for(const [u,v,height,radius,angle] of groups){
+   const x=point[0]+c*u+s*v,z=point[1]-s*u+c*v;
+   const soil=Y.Landscape42.elevation(x,z)-.20;
+   const m=Y.M.transform([x,soil,z],[radius,height,radius],turn+angle);
+   engine.add('kaiyuan-xiezhi-planting',g,m,'#596c42',[3,id,0,0]);
+  }
+ };
+}
 Y.KaiyuanXiezhiShape=function(){
  if(cached)return cached;
  // Millimetres relative to the sole. The local +Z axis faces the west road.
@@ -49,6 +92,6 @@ Y.KaiyuanXiezhiShape=function(){
   plinth.quad(rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j]);
  }
  plinth.quad(...rings[rings.length-1]);
- cached={animal,plinth};return cached;
+ cached={animal,plinth,plant:planting()};return cached;
 };
 })(YY);

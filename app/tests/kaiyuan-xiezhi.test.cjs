@@ -19,16 +19,46 @@ test('the Kaiyuan west-gate sculpture has one picking record and its four feet m
   const [x,z] = properties.centre;
   const building = old.features.find(f=>f.properties.pickId===102);
   assert.ok(x<building.properties.bounds[0]-8 && z<building.properties.centre[1]-20);
-  const road = old.features.find(f=>f.properties.id==='way/33278312').geometry.coordinates;
+  const roadway = old.features.find(f=>f.properties.id==='way/33278312');
+  const road = roadway.geometry.coordinates;
   const [sx,sz] = properties.walkApproach.p;
   assert.ok(road.slice(1).some(([bx,bz],i)=>{
     const [ax,az]=road[i],dx=bx-ax,dz=bz-az;
     return Math.abs(dx*(sz-az)-dz*(sx-ax))<1e-5 && (sx-ax)*(sx-bx)+(sz-az)*(sz-bz)<=0;
   }));
   assert.ok(x-sx>4.5 && x-sx<8);
-  const rows=new Map();
+  const rows=new Map(),plantRows=[];
   Y.Landscape42={elevation:()=>.14};
-  Y.KaiyuanXiezhi.emit({add:(key,geometry,matrix,colour,flags)=>rows.set(key,{geometry,matrix,flags})});
+  Y.KaiyuanXiezhi.emit({add:(key,geometry,matrix,colour,flags)=>{
+    if(key==='kaiyuan-xiezhi-planting')plantRows.push({geometry,matrix,flags});
+    else rows.set(key,{geometry,matrix,flags});
+  }});
+  assert.equal(plantRows.length,16);
+  const planting=plantRows[0].geometry;
+  assert.equal(planting.v.length/24,320);
+  assert.equal(new Set(plantRows.map(row=>[row.matrix[12],row.matrix[14]].join(','))).size,16);
+
+  // The visitor's road segment runs northward here. Its east edge is the first
+  // side of the rendered ribbon quad, including the mitres at the adjoining bends.
+  const segment=road.findIndex((point,i)=>i+1<road.length && point[1]>=sz && road[i+1][1]<=sz);
+  assert.ok(segment>=0);
+  const ribbon=Y.Geo.ribbon(road,roadway.properties.width,.12).v, offset=segment*6*8;
+  const ax=ribbon[offset],az=ribbon[offset+2],bx=ribbon[offset+8],bz=ribbon[offset+10];
+  assert.ok(ax>road[segment][0] && bx>road[segment+1][0]);
+  const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
+  let clearance=Infinity;
+  for(const row of plantRows){
+    assert.equal(row.geometry,planting);
+    assert.equal(row.flags[1],1346);
+    for(let i=0;i<planting.v.length;i+=8){
+      const [vx,,vz]=Y.M.apply(row.matrix,[planting.v[i],planting.v[i+1],planting.v[i+2],1]);
+      const along=((vx-ax)*dx+(vz-az)*dz)/(len*len);
+      assert.ok(along>=0 && along<=1);
+      clearance=Math.min(clearance,(dx*(vz-az)-dz*(vx-ax))/len);
+    }
+  }
+  // The baked paving leaves about 1.25 m to the nearest projected crown tip.
+  assert.ok(clearance>1.20,'planting entered the road shoulder: '+clearance);
   assert.equal(rows.size,2);
   const base=rows.get('kaiyuan-xiezhi-plinth'),animal=rows.get('kaiyuan-xiezhi-animal');
   for(const row of [base,animal]){
