@@ -41,11 +41,24 @@ function render(b,f,add){const id=f.properties.pickId;b.id=id;
     b.box(0,5.86,.06,width+.18,.21,.33,C.edge,24);
     if(side===2||side===3){const xs=[...new Set(openings.filter(q=>!q.door).map(q=>q.x))];for(const x of xs)b.box(x,3.455,.05,2.78,.33,.20,C.white,24);}
     if(side===2){group('south-glazed-portal',()=>{
-     for(const x of[-3.39,3.39]){b.box(x,3.22,.29,.78,4.74,.68,C.white,24);b.box(x,3.19,.645,.80,.07,.05,C.edge,24);}b.box(0,5.65,.29,7.56,.24,.87,C.white,24);
+     // PKU dining centre's April 2026 front photograph shows the level canopy and grey
+     // stone piers continuing beyond the central door to both neighbouring window bays.
+     // Outer returns are hidden by foliage. Width, projection and joint heights are fitted.
+     // Four pier centrelines and width use the Rodin mid-height section scaled to the 16 m span.
+     for(const x of[-7.42,-3.38,3.38,7.42]){
+      b.box(x,3.34,.29,.84,4.98,.68,'#a7aaa1',24);
+      for(const y of[1.78,2.71,3.64,4.57,5.50])b.box(x,y,.632,.84,.014,.008,'#8e928a',24);
+     }
+     b.box(0,5.65,.29,7.56,.24,.87,C.white,24);
      // The 2026 caption identifies this windowed entrance as the south door.
      for(const x of[-2.88,0,2.88])b.box(x,3.19,.10,.075,4.68,.15,C.frame,24);b.box(0,3.38,.10,5.82,.095,.15,C.frame,24);
      textSign('south-chinese','学 一 食 堂',0,4.62,.21,5.12,.84);textSign('south-latin','XUE YI SHI TANG',0,3.99,.22,4.90,.60,true);
-     b.box(0,5.94,.65,8.05,.23,1.62,C.white,24);b.box(0,6.065,.65,8.05,.035,1.62,C.edge,24);
+     b.box(0,5.94,.65,16,.23,1.62,C.white,24);
+     b.box(0,6.065,.65,16.04,.035,1.66,C.edge,24);
+     for(let x=-6;x<=6;x+=2)b.box(x,5.94,1.462,.014,.225,.008,'#a1a69e',24);
+     // One square soffit light is legible above the left flanking window in the photograph.
+     b.box(-5.68,5.803,.98,.41,.045,.41,'#858981',24);
+     b.box(-5.68,5.777,.98,.34,.012,.34,'#e1e0ce',24);
      b.box(0,H.base/2,.87,7.53,H.base,1.79,C.stone,24);for(let k=0;k<5;k++){const h=.17*(5-k);b.box(0,h/2,1.91+k*.33,7.53,h,.34,C.stone,24);}
     });}
     if(side===1){group('east-canopy-user-confirmed',()=>{

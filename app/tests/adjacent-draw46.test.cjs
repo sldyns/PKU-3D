@@ -29,3 +29,16 @@ test('adjacent geometry cannot merge across the ceramic shader boundary in eithe
   const expected=1+materials.slice(1).filter((m,i)=>(m===25)!==(materials[i]===25)).length;assert.equal(grouped.drawItems.length,expected);
  }
 });
+test('reflection inputs preserve mixed water and the final merged group heads in original order',()=>{
+ const wet=item(a,0,1),dry=item(a,28,1),other=item(b,56,1),mixed=item(b,84,1),plain=item({},112,1);
+ for(const [i,materials] of [[wet,[4]],[dry,[18]],[other,[18]],[mixed,[4,18]],[plain,[18]]])
+  i.b.materials=new Set(materials);
+ const items=[wet,dry,other,mixed,plain],water=[wet.b],full=e.groupDraws(items,items.length);
+ const grouped=e.groupDraws(items,items.length,water),sources=grouped.reflectionSources;
+ assert.deepEqual(expand(grouped.drawItems),expand(full.drawItems));
+ assert.equal(sources.water,water);
+ assert.deepEqual(Array.from(sources.items),[wet,mixed]);
+ assert.deepEqual(Array.from(sources.drawItems),[grouped.drawItems[0],grouped.drawItems[1]]);
+ assert.equal(sources.drawItems[0].combinedBuckets,true);
+ assert.equal(sources.drawItems[1].b,other.b);
+});

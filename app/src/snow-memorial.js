@@ -9,16 +9,41 @@ function greyStone(){
  const g=new G.Geometry();
  // Viewed from above, the rough front lip (+z) projects beyond the tablet.
  const outline=[[-.46,-.32],[-.32,-.46],[.12,-.49],[.41,-.42],[.49,-.22],[.48,.07],[.50,.27],[.42,.43],[.22,.48],[.06,.46],[-.11,.50],[-.30,.46],[-.46,.34],[-.50,.13],[-.48,-.09]];
- const bottom=[],hip=[],rim=[],table=[];
- outline.forEach(([x,z],i)=>{
-  bottom.push([x*.91,-.5,z*.90]);
-  hip.push([x*(.96+.035*Math.sin(i*1.7)),-.08+.16*Math.sin(i*2.19),z*(.98+.025*Math.cos(i*2))]);
-  rim.push([x*.89,.32+.10*Math.sin(i*1.83),z*.81]);
-  table.push([x*.78,.50,z*.66]);
- });
- for(let i=0;i<outline.length;i++){
-  const j=(i+1)%outline.length;
-  for(const [lo,hi] of [[bottom,hip],[hip,rim],[rim,table]]){
+ // Front sections of the Rodin hewn-stone mesh. The first four values are
+ // normalized outward depths at four levels, from the base to the shoulder.
+ // The final two heights fit the visible fractures in the 2025 PKU front view.
+ // The rear and footprint stay fitted to the older site observations.
+ const front=[
+  [.405,.414,.386,.334, .01,.19],[.451,.460,.435,.397,-.10,.22],
+  [.464,.479,.444,.414,-.21,.13],[.479,.493,.461,.433,-.19,.26],
+  [.477,.495,.475,.448,-.16,.18],[.472,.489,.487,.434,-.10,.30],
+  [.466,.489,.481,.393,-.13,.15],[.479,.494,.456,.394,-.10,.22],
+  [.480,.491,.440,.399,-.09,.14],[.469,.472,.427,.399,-.13,.13],
+  [.456,.457,.428,.400,-.06,.32],[.401,.418,.396,.370, .02,.22],
+  [.340,.356,.343,.298, .00,.17]
+ ];
+ const rings=[[],[],[],[],[]];
+ function section(points){points.forEach((point,k)=>rings[k].push(point));}
+ function originalSection(i){
+  const [x,z]=outline[i];
+  const low=[x*.91,-.5,z*.90],hip=[x*(.96+.035*Math.sin(i*1.7)),
+   -.08+.16*Math.sin(i*2.19),z*(.98+.025*Math.cos(i*2))];
+  section([low,low.map((v,k)=>(v+hip[k])/2),hip,
+   [x*.89,.32+.10*Math.sin(i*1.83),z*.81],[x*.78,.5,z*.66]]);
+ }
+ // Join the measured front arc to the original two shoulders.
+ for(let i=0;i<=6;i++)originalSection(i);
+ for(let j=front.length-1;j>=0;j--){
+  const x=(j-6)/15,[foot,knee,lip,crest,lipY,crestY]=front[j];
+  section([[x*.91,-.5,foot*.92],[x*.98,-.29,knee],[x,lipY,lip],
+   [x*.96,crestY,crest],[x*.78,.5,crest*.80]]);
+ }
+ for(let i=12;i<outline.length;i++)originalSection(i);
+ const bottom=rings[0],table=rings[4];
+ for(let i=0;i<bottom.length;i++){
+  const j=(i+1)%bottom.length;
+  for(let k=0;k<rings.length-1;k++){
+   const lo=rings[k],hi=rings[k+1];
    g.tri(lo[i],hi[i],lo[j]);g.tri(lo[j],hi[i],hi[j]);
   }
   g.tri([0,.5,0],table[j],table[i]);g.tri([0,-.5,0],bottom[i],bottom[j]);

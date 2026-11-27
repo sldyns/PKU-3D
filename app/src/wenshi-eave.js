@@ -50,11 +50,11 @@ function corbel(){
 // Narrow painted bands are fitted to the two faces of each solid corbel.
 function linework(bands){
  const g=new G.Geometry();
- for(const [line,width] of bands)for(const x of [-.141,.141]){
+ for(const [line,width,offset=0] of bands)for(const x of [-.141,.141]){
   const sides=line.map(([z,y],i)=>{
    const prev=line[Math.max(0,i-1)],next=line[Math.min(line.length-1,i+1)];
    const dz=next[0]-prev[0],dy=next[1]-prev[1],d=Math.hypot(dz,dy);
-   return [[x,y+dz*width/d,z-dy*width/d],[x,y-dz*width/d,z+dy*width/d]];
+   return [offset+width,offset-width].map(t=>[x,y+dz*t/d,z-dy*t/d]);
   });
   for(let j=1;j<sides.length;j++){
    const p=[sides[j-1][0],sides[j-1][1],sides[j][1],sides[j][0]];
@@ -74,9 +74,25 @@ function purlin(end){
  return g;
 }
 function emit(engine){
- const body=corbel(),lower=[[.02,.017],[.16,.015],[.23,.025],[.28,.052],[.30,.101],[.31,.135],[.55,.17],[.68,.195],[.73,.216],[.77,.25],[.79,.31],[.80,.395]];
- const scroll=[[-.018,.202],[.51,.273],[.52,.397],[.65,.421],[.68,.402],[.67,.332],[.626,.325],[.627,.367]];
- const cream=linework([[lower,.024]]),gold=linework([[lower.map(([z,y])=>[z,y+.032]),.009],[scroll,.011]]);
+ // Sections through the generated chalk band and upper gilt return. Fit
+ // these two stroke paths to the registered timber, retaining the band
+ // widths from the oblique restoration photograph. Parallel offsets follow
+ // the local stroke normal through the steep upturned tip.
+ const body=corbel(),lower=[
+  [-0.0155,0.0344],[0.0092,0.0238],[0.0349,0.0149],[0.0613,0.0078],
+  [0.0885,0.0025],[0.1162,-0.0006],[0.1442,-0.0016],[0.1726,-0.0003],
+  [0.2011,0.0036],[0.223,0.009],[0.2426,0.0165],[0.2601,0.026],
+  [0.2753,0.0375],[0.2881,0.0511],[0.2986,0.0669],[0.3158,0.1384],
+  [0.3614,0.1472],[0.5609,0.1745],[0.6271,0.1855],[0.6681,0.1947],
+  [0.7073,0.2075],[0.7254,0.2156],[0.7419,0.2251],[0.7566,0.2362],
+  [0.7692,0.249],[0.7776,0.2621],[0.7837,0.277],[0.7876,0.2936],
+  [0.7896,0.3115],[0.7898,0.3307],[0.7885,0.3509],[0.7821,0.3935]
+ ],scroll=[
+  [-0.0168,0.1995],[0.3404,0.2483],[0.5048,0.2683],[0.5206,0.3924],
+  [0.6498,0.4134],[0.6789,0.3953],[0.6678,0.3344],[0.6282,0.3397],
+  [0.6269,0.3649]
+ ];
+ const cream=linework([[lower,.024]]),gold=linework([[lower,.009,.035],[scroll,.011]]);
  const add=(key,mesh,m,col)=>engine.add('wenshi-south-eave-'+key,mesh,m,col,[24,owner,0,0]);
  for(const u of stations){
   const m=frame(u,10.76,0);

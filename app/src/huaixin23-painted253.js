@@ -1,5 +1,5 @@
-/* Candidate: four photo-fitted Huaixin bracket plates and the narrow red header.
- * Huang Yizhi IMG_7765-1. Broad scroll/leaf silhouettes only, not fine floral detail.
+/* Four photo-fitted Huaixin bracket plates and the narrow red header.
+ * Yi-Zhi Huang, 2013, IMG_7765-1. The visible scrolls and colour fields are fitted.
  * Normalized motifs are mirrored; inner/outer widths follow ~104:90 photo pixels. */
 (function(Y){'use strict';
 const A=Y.Architecture30,previous=A.render,G=Y.Geo,ID='relation/14320160',prefix='huaixin253-bracket-';
@@ -7,34 +7,63 @@ const outline=[[0,0],[1.14,0],[1.10,-.10],[1.04,-.285],[.94,-.245],[.83,-.225],[
 function meshes(dir){
  const q=outline.map(([x,y])=>[dir*x,y]),g=new G.Geometry(),front=.425,back=.245,center=[dir*.48,-.075];
  for(let i=0;i<q.length;i++){let a=q[i],b=q[(i+1)%q.length];if(dir>0)[a,b]=[b,a];g.tri([center[0],center[1],front],[a[0],a[1],front],[b[0],b[1],front]);g.tri([center[0],center[1],back],[b[0],b[1],back],[a[0],a[1],back]);g.quad([a[0],a[1],back],[b[0],b[1],back],[b[0],b[1],front],[a[0],a[1],front]);}
- const border=new G.Geometry();for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length],aa=[a[0]*.95+center[0]*.05,a[1]*.90+center[1]*.10],bb=[b[0]*.95+center[0]*.05,b[1]*.90+center[1]*.10],p=[[a[0],a[1],front+.003],[b[0],b[1],front+.003],[bb[0],bb[1],front+.003],[aa[0],aa[1],front+.003]];if(dir>0)p.reverse();border.quad(...p);}
+ const border=new G.Geometry();for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length],aa=[a[0]*.90+center[0]*.10,a[1]*.80+center[1]*.20],bb=[b[0]*.90+center[0]*.10,b[1]*.80+center[1]*.20],p=[[a[0],a[1],front+.003],[b[0],b[1],front+.003],[bb[0],bb[1],front+.003],[aa[0],aa[1],front+.003]];if(dir>0)p.reverse();border.quad(...p);}
  const cream=new G.Geometry(),green=new G.Geometry(),blue=new G.Geometry();
- // Fit the painted field to each local plate depth, retaining an inset border.
- const bottom=outline.slice(1).reverse();
- const mapped=(p,z)=>{const x=p[0]*1.14;let depth=.345;for(let i=1;i<bottom.length;i++){const a=bottom[i-1],b=bottom[i];if(x>=a[0]&&x<=b[0])depth=-(a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]));}return[dir*x,-(.08+.82*p[1])*depth,z];};
- const quad=(mesh,pts,z)=>{const p=pts.map(v=>mapped(v,z));if(dir<0)p.reverse();mesh.quad(...p);};
- function line(mesh,pts,width,z){for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dy=(b[1]-a[1])*.345/1.14,l=Math.hypot(dx,dy);if(l<1e-8)continue;const nx=-dy/l*width,ny=dx/l*width*1.14/.345;quad(mesh,[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny]],z);}}
- function curve(start,segments){const p=[start];for(const [a,b,c]of segments){const s=p[p.length-1];for(let j=1;j<=12;j++){const t=j/12,u=1-t;p.push([u*u*u*s[0]+3*u*u*t*a[0]+3*u*t*t*b[0]+t*t*t*c[0],u*u*u*s[1]+3*u*u*t*a[1]+3*u*t*t*b[1]+t*t*t*c[1]]);}}return p;}
- // Large light-colour scrolling stems, traced as broad loops from the visible
- // panels; no invented petals, bird/dragon figures or micro ornament.
- const paths=[
- curve([.20,.80],[[[.38,.96],[.46,.55],[.34,.30]],[[.23,.07],[.19,.45],[.28,.54]],[[.36,.57],[.36,.36],[.30,.37]]]),
- curve([.39,.70],[[[.49,.84],[.57,.49],[.50,.23]],[[.43,.00],[.37,.22],[.40,.41]],[[.43,.51],[.48,.39],[.46,.31]]]),
- curve([.55,.63],[[[.64,.81],[.74,.42],[.67,.23]],[[.62,.07],[.54,.13],[.57,.31]],[[.59,.43],[.65,.36],[.63,.25]]]),
- curve([.72,.53],[[[.82,.67],[.88,.38],[.82,.19]],[[.77,.07],[.72,.13],[.73,.27]],[[.75,.37],[.80,.33],[.78,.25]]])];
- for(const p of paths){line(blue,p,.020,front+.004);line(cream,p,.009,front+.006);}
- // Broad turquoise leaf curls between the pale stems. These colour regions
- // follow the photo's readable sweep, not a conjectural detailed floral stamp.
- for(const p of[
- curve([.20,.85],[[[.22,.58],[.34,.75],[.35,.91]]]),
- curve([.33,.18],[[[.38,.01],[.47,.06],[.49,.18]]]),
- curve([.49,.73],[[[.57,.89],[.65,.72],[.65,.59]]]),
- curve([.66,.10],[[[.75,.00],[.78,.09],[.78,.17]]]),
- curve([.82,.49],[[[.87,.56],[.90,.38],[.91,.24]]])]){line(green,p,.025,front+.005);line(cream,p,.004,front+.007);}
- // Readable near-pillar upright fan and its pale border.
- line(green,[[.08,.87],[.095,.18]],.042,front+.004);
- line(cream,[[.035,.07],[.16,.07],[.16,.91],[.035,.91],[.035,.07]],.006,front+.008);
- for(const x of[.05,.075,.10,.125,.15])line(cream,[[.095,.83],[x,.16]],.0035,front+.008);
+ // Express each strip in metres so the inside and outside of a bend share the
+ // same joins. Separate straight segments left small red cracks through the paint.
+ function stroke(mesh,path,half,z){
+  const pts=path.map(([x,y])=>[x*1.14,-y*.345]);
+  const sides=pts.map((p,i)=>{
+   const a=pts[Math.max(0,i-1)],b=pts[Math.min(i+1,pts.length-1)];
+   const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+   const ax=p[0]-a[0],ay=p[1]-a[1],bx=b[0]-p[0],by=b[1]-p[1];
+   const turn=Math.abs(ax*by-ay*bx);
+   // Taper a tight return before its inner edge can fold over itself.
+   const width=turn>1e-10?Math.min(half,.45*Math.hypot(ax,ay)*Math.hypot(bx,by)*len/turn):half;
+   const nx=-dy*width/len,ny=dx*width/len;
+   return [[dir*(p[0]+nx),p[1]+ny,z],[dir*(p[0]-nx),p[1]-ny,z]];
+  });
+  for(let i=1;i<sides.length;i++){
+   const v=[sides[i-1][1],sides[i][1],sides[i][0],sides[i-1][0]];
+   // Both mirrored plates use the same diagonal. Cover the inside of a
+   // tightly folded brush tip with the same outward-facing painted surface.
+   for(const [a,b,c] of [[v[0],v[1],v[2]],[v[0],v[2],v[3]]]){
+    const cross=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    if(Math.abs(cross)>1e-10)mesh.tri(a,cross>0?b:c,cross>0?c:b);
+   }
+  }
+ }
+ function curve(start,segments){
+  const pts=[start];
+  for(const [a,b,c] of segments){const s=pts[pts.length-1];for(let i=1;i<=12;i++){
+   const t=i/12,u=1-t;pts.push([0,1].map(k=>u*u*u*s[k]+3*u*u*t*a[k]+3*u*t*t*b[k]+t*t*t*c[k]));
+  }}
+  return pts;
+ }
+ // Three broad opposing curls can be resolved on the inner bracket beside the
+ // pillar in Huang's 2013 photograph. The outer pale edges frame coloured cores.
+ function ribbon(mesh,path,half){
+  stroke(cream,path,half+.014,front+.004);
+  stroke(mesh,path,mesh===green?half*.68:half,front+.006);
+ }
+ ribbon(green,curve([.226,.80],[[[.35,.82],[.49,.61],[.47,.30]],[[.46,.11],[.38,.095],[.33,.19]],[[.26,.29],[.29,.54],[.35,.57]],[[.39,.59],[.398,.49],[.379,.45]]]),.020);
+ ribbon(blue,curve([.455,.71],[[[.48,.48],[.505,.20],[.575,.175]],[[.643,.14],[.69,.33],[.657,.47]],[[.633,.585],[.551,.57],[.555,.43]],[[.558,.36],[.58,.34],[.60,.36]]]),.021);
+ ribbon(green,curve([.665,.22],[[[.69,.10],[.755,.11],[.79,.18]],[[.843,.30],[.804,.44],[.75,.443]],[[.692,.442],[.688,.31],[.722,.32]]]),.019);
+ ribbon(blue,curve([.85,.16],[[[.90,.105],[.92,.21],[.88,.28]],[[.85,.34],[.836,.26],[.85,.25]]]),.014);
+ // Short side strokes and the near-post fan occupy separate fields.
+ ribbon(green,curve([.226,.78],[[[.23,.68],[.279,.65],[.287,.68]]]),.009);
+ ribbon(blue,curve([.402,.21],[[[.44,.13],[.458,.16],[.477,.22]]]),.011);
+ ribbon(blue,curve([.80,.42],[[[.82,.36],[.87,.38],[.886,.43]]]),.010);
+ ribbon(blue,curve([.23,.18],[[[.20,.25],[.22,.41],[.265,.39]]]),.011);
+ ribbon(green,curve([.30,.64],[[[.26,.65],[.245,.58],[.25,.50]]]),.011);
+ ribbon(blue,curve([.486,.66],[[[.525,.65],[.54,.59],[.53,.53]]]),.010);
+ const panel=[[.052,.86],[.052,.12],[.172,.12],[.172,.86]];
+ const face=panel.map(([x,y])=>[dir*x*1.14,-y*.345,front+.003]);
+ if(dir>0)face.reverse();
+ blue.quad(...face);
+ stroke(border,[[.052,.86],[.052,.12],[.172,.12],[.172,.86],[.052,.86]],.014,front+.004);
+ const foot=[.112,.76];
+ for(const tip of [[.066,.24],[.079,.40],[.108,.18],[.144,.38],[.157,.23]])ribbon(green,[foot,tip],.0045);
  return{body:g,border,cream,green,blue};
 }
 // Four visible upright painted panels, registered to IMG_7765-1's pillar axes.
@@ -78,7 +107,7 @@ A.render=function(b,f,add){const result=previous(b,f,add);if(f.properties.id!==I
   b.mesh(prefix+'header',G.box(),0,3.305,-.025,7.70,.04,.84,'#984437',6);
   for(const side of[-1,1])for(const toward of[-1,1]){
    const dir=side*toward,m=cache[dir]||(cache[dir]=meshes(dir)),x=side*2.62+dir*.10,sx=toward<0?1:.865;
-   for(const[name,color]of[['body','#9e4540'],['border','#d9bd64'],['blue','#254e6b'],['green','#4b9680'],['cream','#e3d8a4']])b.mesh(prefix+dir+'-'+name,m[name],x,3.32,0,sx,1,1,color,6);
+   for(const[name,color]of[['body','#b3433b'],['border','#efbc56'],['blue','#3d467e'],['green','#488e89'],['cream','#e5dfc8']])b.mesh(prefix+dir+'-'+name,m[name],x,3.32,0,sx,1,1,color,6);
   }
   for(const[name,color]of[['body','#254e6b'],['edge','#d9cf9d'],['cream','#c9d5b6'],['green','#579887']])b.mesh(vertical291.prefix+name,verticalMeshes291()[name],0,0,0,1,1,1,color,6);
  });return result;

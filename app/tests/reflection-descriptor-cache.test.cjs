@@ -14,7 +14,7 @@ function fixture(){
  const visible={items:[{b}]},canvas={width:1440,height:1000},target={w:896,h:622,f:{}},state={selected:0,explode:0};
  const projection=M.perspective(.8,1.44,.1,6500);let main=M.multiply(projection,M.lookAt([0,40,50],[0,0,0],[0,1,0])),ref=M.multiply(projection,M.lookAt([0,-40,50],[0,0,0],[0,-1,0]));
  function call(worldCache){const a=main.slice(),z=ref.slice(),d=e.reflectionDescriptor(visible,a,z,0,canvas,target,state,worldCache);assert.equal(d.mainVP,a);assert.equal(d.refVP,z);return d;}
- return{e,b,Y,C,resource,canvas,target,state,call,calls:()=>calls,camera(){main=M.multiply(projection,M.lookAt([1,40,50],[0,0,0],[0,1,0]));},reflect(){ref[12]+=.1;}};
+ return{e,b,Y,C,resource,canvas,target,state,visible,call,calls:()=>calls,camera(){main=M.multiply(projection,M.lookAt([1,40,50],[0,0,0],[0,1,0]));},reflect(){ref[12]+=.1;}};
 }
 function warm(f){const a=f.call();assert.equal(a.footprintPlanes.length,8);assert.equal(a.scissor.length,4);assert.deepEqual(plain(f.call()),plain(a));return a;}
 function originalResult(f){f.state.reflectionDescriptorCache=false;const d=f.call();delete f.state.reflectionDescriptorCache;return plain(d);}
@@ -38,4 +38,17 @@ test('runtime planes replacement bypasses cached descriptors',()=>{
 });
 test('runtime scissor replacement bypasses cached descriptors',()=>{
  const f=fixture();warm(f);const old=f.e.reflectionScissor;let replacements=0;f.e.reflectionScissor=function(...args){replacements++;const s=old.apply(this,args);s[0]++;return s;};const a=f.call(),b=f.call();assert.equal(replacements,2);assert.deepEqual(plain(a),plain(b));assert.deepEqual(plain(a),originalResult(f));
+});
+
+test('only the current main plan can supply compact inputs to the original reflection methods',()=>{
+ const f=fixture(),plan=f.visible,expected=plain(f.call());
+ plan.generation=0;plan.reflectionSources={items:[]};
+ f.e.visibilityCaches=new f.C.Map([[0,plan]]);
+ assert.equal(f.call().scissor,null);
+ f.e.bucketIndexGeneration++;assert.deepEqual(plain(f.call()),expected);
+ f.e.bucketIndexGeneration=0;f.e.visibilityCaches.clear();assert.deepEqual(plain(f.call()),expected);
+ f.e.visibilityCaches.set(0,plan);
+ const scissor=f.e.reflectionScissor;
+ f.e.reflectionScissor=function(visible,...rest){assert.equal(visible,plan);return scissor.call(this,visible,...rest);};
+ assert.deepEqual(plain(f.call()),expected);
 });

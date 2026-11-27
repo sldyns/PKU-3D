@@ -20,6 +20,42 @@ function seven(b,f,add){shell(b,f,add,12.2,3,'stone');b.id=f.properties.pickId;
   for(let j=0;j<4;j++)b.box(0,.08+j*.105,5.02-j*.37,17,.16,1.0,'#b9bdaf',10);
   b.lettering('勺 园',0,13.95,-2.3,7.6,.7,0,'#adae9b');
  });return{strategy:'shaoyuan7-44',floors:3,entrance:'east photograph; fitted'};}
+// The balcony immediately above the entry sign is visible in two 2010
+// photographs. Keep the three panels and the four open groups in one bay.
+function shaoyuanPanelRail(b,y){
+ const width=11.8,unit=G.box();
+ // Transfer the generated panel-to-cap proportions into the existing bay.
+ const bottom=.09,capUnderside=.945,panelTop=bottom+(capUnderside-bottom)*.7075;
+ const openings=[[0,.066],[.202,.253],[.696,.755],[.939,1]];
+ function build(metal){
+  const g=new G.Geometry();
+  function box(x,cy,z,w,h,d){
+   for(let i=0;i<unit.v.length;i+=8){const v=unit.v;
+    g.vertex([x+v[i]*w,cy+v[i+1]*h,z+v[i+2]*d],v.slice(i+3,i+6),v.slice(i+6,i+8));
+   }
+  }
+  if(!metal){
+   for(let i=1;i<openings.length;i++){
+    const a=openings[i-1][1],c=openings[i][0];
+    box(((a+c)/2-.5)*width,(bottom+panelTop)/2,0,(c-a)*width,panelTop-bottom,.071);
+   }
+   box(0,1.015,0,width,.14,.17);
+  }else{
+   for(const [a,c] of openings){
+    for(let j=0;j<=4;j++)box((a+(c-a)*j/4-.5)*width,.52,0,.035,.85,.045);
+   }
+   // Short grouped supports sit between solid panels and the broad cap.
+   for(const f of [.105,.173,.274,.348,.421,.494,.568,.64,.79,.866,.922]){
+    for(let j=-1;j<=1;j++)box((f-.5)*width+j*.055,(panelTop+capUnderside)/2,0,.036,capUnderside-panelTop,.060);
+   }
+  }
+  return g;
+ }
+ for(const metal of [false,true]){
+  const k=metal?'shaoyuan2-balcony-rod-groups':'shaoyuan2-balcony-panels-cap';
+  b.mesh(k,b.geo(k,()=>build(metal)),0,y,1,1,1,1,metal?'#bfc8c0':'#dadccf',metal?29:24);
+ }
+}
 function two(b,f,add){shell(b,f,add,15.7,5,'dorm');b.id=f.properties.pickId;b.local(-351.16,0,176.1,Math.PI/2,()=>{
   // 2016 official front photograph: the centre has five balcony tiers and one extra storey.
   // Preserve the two five-storey wings; upper central facade dimensions remain fitted.
@@ -27,7 +63,16 @@ function two(b,f,add){shell(b,f,add,15.7,5,'dorm');b.id=f.properties.pickId;b.lo
   // Real front openings: three fitted windows, closed wall strips between them.
   for(const [a,c]of[[-6.35,-5.05],[-2.95,-1.05],[1.05,2.95],[5.05,6.35]])b.box((a+c)/2,17.505,-.35,c-a,3.61,.14,'#d9ded4',24);
   for(const [a,c]of[[15.7,16.475],[18.625,19.31]])b.box(0,(a+c)/2,-.35,12.7,c-a,.14,'#d9ded4',24);
-  for(let j=1;j<6;j++){const y=j*3.14+.15;b.box(0,y,.5,11.8,.18,1.1,'#dee1d6',24);b.box(0,y+1.05,1.0,11.8,.07,.09,'#c7d2c5',29);for(let x=-5.7;x<=5.7;x+=.65)b.box(x,y+.58,1.0,.035,.91,.045,'#c5d1c5',29);for(const x of [-4,0,4])b.window(x,y+1.7,-.07,2.1,2.15,0,'#e4e6dd');}
+  for(let j=1;j<6;j++){
+   const y=j*3.14+.15;
+   b.box(0,y,.5,11.8,.18,1.1,'#dee1d6',24);
+   if(j===2)shaoyuanPanelRail(b,y);
+   else{
+    b.box(0,y+1.05,1.0,11.8,.07,.09,'#c7d2c5',29);
+    for(let x=-5.7;x<=5.7;x+=.65)b.box(x,y+.58,1.0,.035,.91,.045,'#c5d1c5',29);
+   }
+   for(const x of [-4,0,4])b.window(x,y+1.7,-.07,2.1,2.15,0,'#e4e6dd');
+  }
   b.box(0,1.65,-.03,5.5,3.3,.14,'#536964',28);b.box(0,3.6,.15,6.2,.25,1.0,'#dfe3d9',24);b.lettering('勺园2号楼',0,4.30,1.02,4.8,.55,0,'#536154');b.box(0,19.39,.2,12.8,.16,1.15,'#d8ded2',24);
  });
  // Rear depth is interpolated from the inherited map footprint, not a rear photo.

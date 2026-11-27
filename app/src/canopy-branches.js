@@ -6,14 +6,15 @@ const islandMaples=new Set();
 // These retained crown roots represent documented groups. The sources identify
 // species at the stone boat and northeast bank, not individual tree survey tags.
 const stoneBoatAsh=new Set([800001]),frontageGinkgo=Y.SiteFabric?.frontageTrees||new Set();
-const ginkgo=new Set([800417,850227,...frontageGinkgo]);
+// The mature tree enclosed by the photographed stone railing at the south huabiao.
+const ginkgo=new Set([800417,850227,850266,...frontageGinkgo]);
 function configure(trees,island){
  islandMaples.clear();if(!island||!trees)return;
  const xs=island.geometry.coordinates[0].map(p=>p[0]),east=Math.min(...xs)+.57*(Math.max(...xs)-Math.min(...xs));
  for(const t of trees)if(!stoneBoatAsh.has(t.id)&&t.point[0]>east&&['broad','upright','spreading'].includes(t.type)&&Y.Footprints.inside(t.point,island.geometry))islandMaples.add(t.id);
 }
 function keyForm(key){
- const m=/^(?:(?:tree46|site-wusi)-(broad|spreading|upright|pine|cypress|willow)|site-(willow))-(\d+)-(wood|light|shade)$/.exec(key);
+ const m=/^(?:(?:tree46|site-wusi|office-ginkgo)-(broad|spreading|upright|pine|cypress|willow)|site-(willow))-(\d+)-(wood|light|shade)$/.exec(key);
  return m&&{type:m[1]||m[2],variant:Number(m[3]),part:m[4]};
 }
 function appearance(key,data){
@@ -104,6 +105,61 @@ function fitRoots(rows,spatial,willow=false){
   }
  }
 }
+// The ring and whitewashed bole in the west-lawn photographs constrain the
+// low, spreading bases of the first two lateral boughs. Retain their actual
+// distal rings, the full crown, the ground collar and all five buttresses.
+function officeGinkgoFork(vertices,lod){
+ const sides=[8,6,4][lod],trunkSides=lod?sides:10;
+ const stemFloats=n=>(3*n-2)*3*8;
+ const first=5*stemFloats(trunkSides)+5*stemFloats(sides),size=stemFloats(sides);
+ const spans=[9,7,5][lod],target=new Float32Array(vertices.length+2*(spans-1)*6*sides*8);
+ const trunkTop=[0,0,0];
+ for(let j=0;j<trunkSides;j++)for(let k=0;k<3;k++)trunkTop[k]+=vertices[(j*6+5)*8+k]/trunkSides;
+ let read=0,write=0;
+ for(const [limb,rootHeight] of [.106,.119].entries()){
+  const start=first+limb*4*size;
+  target.set(vertices.subarray(read,start),write);write+=start-read;
+  const point=i=>Array.from(vertices.subarray(i,i+3));
+  const end=Array.from({length:sides},(_,j)=>point(start+(6*j+5)*8));
+  const tip=end.reduce((a,p)=>M.add(a,M.mul(p,1/sides)),[0,0,0]);
+  const root=M.mul(trunkTop,rootHeight/trunkTop[1]);
+  // In the photo each arm spreads out of a thick collar before sweeping
+  // upward. Blend to the existing elbow with a tangent along the next stem.
+  const terminal=Array.from({length:sides},(_,j)=>point(start+size+(6*j+5)*8))
+   .reduce((a,p)=>M.add(a,M.mul(p,1/sides)),[0,0,0]);
+  const away=M.norm([tip[0]-root[0],0,tip[2]-root[2]]);
+  const length=Math.hypot(tip[0]-root[0],tip[2]-root[2]);
+  const distal=M.norm(M.sub(terminal,tip));
+  const control1=M.add(root,M.mul(away,length*(limb?1.01:1.29)));
+  control1[1]+=length*(limb?.35:.28);
+  const control2=M.sub(tip,M.mul(distal,length*.31));
+  const center=t=>M.lerp(M.lerp(M.lerp(root,control1,t),M.lerp(control1,control2,t),t),
+   M.lerp(M.lerp(control1,control2,t),M.lerp(control2,tip,t),t),t);
+  const centers=Array.from({length:spans+1},(_,k)=>center(k/spans));
+  const endRadius=Math.hypot(...M.sub(end[0],tip)),rings=[],norms=[];
+  for(let k=0;k<spans;k++){
+   const t=k/spans,tangent=M.norm(M.sub(center(Math.min(1,t+.002)),center(Math.max(0,t-.002))));
+   const side=M.norm(M.cross(tangent,[0,1,0])),up=M.cross(tangent,side);
+   const r=endRadius+((limb?.023:.026)-endRadius)*(1-t)**1.45;
+   const normal=Array.from({length:sides},(_,j)=>{
+    const a=j*2*Math.PI/sides;return M.add(M.mul(side,Math.cos(a)),M.mul(up,Math.sin(a)));
+   });
+   norms.push(normal);rings.push(normal.map(dir=>M.add(centers[k],M.mul(dir,r))));
+  }
+  rings.push(end);norms.push(end.map(p=>M.norm(M.sub(p,tip))));
+  const g=new Y.Geo.Geometry();
+  for(let k=0;k<spans;k++)for(let j=0;j<sides;j++){
+   const n=(j+1)%sides,a=rings[k],b=rings[k+1],u=norms[k],v=norms[k+1];
+   g.tri(a[j],a[n],b[n],undefined,[u[j],u[n],v[n]]);
+   g.tri(a[j],b[n],b[j],undefined,[u[j],v[n],v[j]]);
+  }
+  target.set(g.v,write);write+=g.v.length;
+  // The terminal cap and the next original stem retain their exact vertices.
+  read=start+6*sides*8;
+ }
+ target.set(vertices.subarray(read),write);
+ return target;
+}
 // Grow tapered forks off actual outer boughs. Preserve original roots, wood,
 // leaf geometry and quality meshes, including a visible twig hierarchy in winter.
 function wood(key,geometry,lod=0,metricUV=false){
@@ -140,7 +196,7 @@ function wood(key,geometry,lod=0,metricUV=false){
   for(let i=0;i<src.length;i+=8)for(let k=3;k<6;k++)if(Math.abs(combined[i+k])<1e-12)words[i+k]=0;
   for(let i=0;i<originalNormals.length;i+=2)words[originalNormals[i]]=originalNormals[i+1];
  }
- const result={v:combined,detailWidth:geometry.detailWidth||0};
+ const result={v:key==='office-ginkgo-broad-3-wood'?officeGinkgoFork(combined,lod):combined,detailWidth:geometry.detailWidth||0};
  return metricUV?barkDrawMesh(result,lod):result;
 }
 Y.CanopyBranches={configure,appearance,wood,keyForm,metricBark,rootRings,collarCorners,barkDrawMesh,fitRoots,maples:islandMaples,ginkgo,frontageGinkgo,ash:stoneBoatAsh};

@@ -5,8 +5,9 @@ import base64, gzip, hashlib, html, io, json, re, shutil, subprocess, sys
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R.parent / 'scripts'))
 from scene_codec_assets import codec_assets
+from scene_meshopt_rebuild import approved_meshopt_pins, ensure_approved_meshopt
 from scene_descriptor_script import runtime_geometry_pages, scene_descriptor_expression
-from scene_startup_packs import build_startup_packs, approved_startup_codecs
+from scene_startup_packs import build_startup_packs, approved_startup_codecs, rebuilt_chunk_pins
 from publish import copy_artifact
 MAP_LINKS = {
     'satellite': ('卫星地图 ↗', 'https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https%3A%2F%2Fservices.arcgisonline.com%2FArcGIS%2Frest%2Fservices%2FWorld_Imagery%2FMapServer&center=116.304%2C39.992&level=17'),
@@ -50,6 +51,9 @@ def runtime_builder_data(file, source):
         return '', ('WenshiEave', source)
     if file == 'src/snow-memorial.js':
         return '', ('SnowMemorial', source)
+    if file == 'src/kaiyuan-xiezhi.js':
+        visitor, mesh = source.split('(function kaiyuanXiezhiShape(Y)')
+        return visitor, ('KaiyuanXiezhiShape', '(function kaiyuanXiezhiShape(Y)' + mesh)
     if file == 'src/westgate-drums.js':
         return '', ('WestGateDrums', source)
     if file == 'src/jingyuan-gate-garden.js':
@@ -69,6 +73,8 @@ def runtime_builder_data(file, source):
         lean = source[:match.start()] + 'const G=Y.Geo;\n' + source[match.end():]
         lean = lean.replace('const d=data[side]', 'const d=Y.WestGateLionSource318[side]')
         return lean, ('WestGateLionSource318', payload)
+    if file == 'src/cai1104-front-relief.js':
+        return '', ('Cai1104FrontRelief', source)
     if file == 'src/office105-dragons318-data.js':
         if not source.strip().endswith(';') or source.count('YY.Office105Dragons318=') != 1:
             raise ValueError('Unexpected office data wrapper')
@@ -132,6 +138,8 @@ if codec_args or codec_shas:
     subprocess.run([sys.executable, str(R.parent / 'scripts/import-scene-codec.py'),
                     '--sidecar', codec_args[0].split('=', 1)[1],
                     '--sha256', codec_shas[0].split('=', 1)[1]], check=True)
+else:
+    ensure_approved_meshopt(R.parent)
 # Detect an interrupted import before generating or copying any release outputs.
 scene_manifest = json.loads((R / 'assets/runtime-v46/scene/manifest.json').read_text())
 package_text = (R / 'src/scene-package46.js').read_text().strip()
@@ -186,12 +194,17 @@ destination.mkdir(parents=True, exist_ok=True)
 asset_manifest = json.loads((R / 'assets-manifest.json').read_text())
 scene_prefix = 'app/assets/runtime-v46/scene/'
 pinned = {row['path'][len(scene_prefix):]: row['sha256'] for row in asset_manifest['files'] if row['path'].startswith(scene_prefix)}
+archived_manifest = hashlib.sha256((scene_dir / 'manifest.json').read_bytes()).hexdigest() == pinned['manifest.json']
+pinned.update(rebuilt_chunk_pins(base_manifest, scene_dir, pinned, archived_manifest))
+pinned.update(approved_meshopt_pins(R.parent))
 pinned[canopy['file']] = canopy['sha256']
 pinned.update(site['pinned'])
 pinned.update(relief['pinned'])
 approved_codecs = approved_startup_codecs(base_manifest, scene_dir, R / 'data/startup-codec-v1.json',
-                                         R.parent / 'scripts/build-startup-codec.cjs')
+                                         R.parent / 'scripts/build-startup-codec.cjs',
+                                         R.parent / 'scripts/restore-startup-delta.cjs')
 active_codecs = {i: row for i, row in approved_codecs.items() if scene_manifest['chunks'][i]['sha256'] == row['rawSHA256']}
+pinned.update({row['file']: row['sha256'] for row in active_codecs.values()})
 active_codecs.update({int(i): row for i, row in relief['derived'].items()})
 instance_columns = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-instance-columns.cjs'), str(scene_dir)], text=True))
 pinned.update(instance_columns['pinned'])

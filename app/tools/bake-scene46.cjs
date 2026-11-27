@@ -20,7 +20,7 @@ if(!process.argv.includes('--force')&&fs.existsSync(manifestPath)){
 }
 fs.mkdirSync(out,{recursive:true});
 const temp=fs.mkdtempSync(path.join(out,'.bake-')),chunks=[],meshes=[],buckets=[],meshByHash=new Map(),bucketHashes=[];
-let payload=[],payloadBytes=0,kind='mesh',packingWidths=[4,32],meta,doneResolve,doneReject,buildStats;
+let payload=[],payloadBytes=0,kind='mesh',packingWidths=[4,32],meta,doneResolve,doneReject;
 const done=new Promise((a,b)=>{doneResolve=a;doneReject=b;});
 function flush(){
  if(!payloadBytes)return;
@@ -90,7 +90,7 @@ const server=http.createServer(async(req,res)=>{
     if(h.lod){const base=buckets[buckets.length-1];if(!base||base.key!==h.key||![1,2].includes(h.lod))throw Error('Invalid quality mesh');(base.lods ||= [])[h.lod-1]=mi;}else{
     const i=buckets.length,file=path.join(temp,'instances-'+i+'.raw');fs.writeFileSync(file,Buffer.concat([d,s]));instanceBlobs.push({file,dataBytes:d.length});
     buckets.push({key:h.key,...(h.qualityRole?{qualityRole:h.qualityRole,qualityMetric:h.qualityMetric||0}:{}),mesh:mi,count:h.instances/28,dataHash:hash(d),spatialHash:hash(s)});bucketHashes.push({key:h.key,vertexHash:signature,dataHash:hash(d)});}
-   }else if(name==='done'){buildStats=JSON.parse(data);doneResolve();}
+   }else if(name==='done'){doneResolve();}
    else throw Error('Unknown bake endpoint');
    res.writeHead(200);res.end('ok');return;
   }
@@ -138,7 +138,7 @@ const server=http.createServer(async(req,res)=>{
   // An independently bound input key may retain the same PNG across non-drawing limits edits.
   if(!atlasReused&&fs.existsSync(derivedConfig)){const derived=JSON.parse(fs.readFileSync(derivedConfig));if(derived.version===1&&derived.inputHash===atlasInputHash879){const original=fs.readFileSync(path.join(root,derived.path));if(hash(original)!==derived.sha256)throw Error('Derived lettering atlas checksum mismatch');fs.writeFileSync(path.join(temp,'sign-atlas.png'),original);}}
   const atlas='sign-atlas-'+hash(fs.readFileSync(path.join(temp,'sign-atlas.png'))).slice(0,24)+'.png';fs.renameSync(path.join(temp,'sign-atlas.png'),path.join(temp,atlas));
-  const manifest={...meta,version:3,normalTransformFormat194:2,sourceHash,meshes,buckets,chunks,buildStats,atlas,atlasSourceHash,atlasSha256:hash(fs.readFileSync(path.join(temp,atlas)))};
+  const manifest={...meta,version:3,normalTransformFormat194:2,sourceHash,meshes,buckets,chunks,atlas,atlasSourceHash,atlasSha256:hash(fs.readFileSync(path.join(temp,atlas)))};
   const rawVertices=meshes.reduce((s,m)=>s+m.vertexCount*32,0),instances=buckets.reduce((s,b)=>s+b.count,0),triangles=buckets.reduce((s,b)=>s+b.count*meshes[b.mesh].vertexCount/3,0);
   if(instances!==meta.stats.instances||triangles!==meta.stats.triangles)throw Error('Cached geometry counts differ from original scene');
   manifest.packedStats={originalBuckets:buckets.length,uniqueMeshes:meshes.length,originalVertexBytes:rawVertices,vertexBytes:meshes.reduce((s,m)=>s+m.uniqueVertexCount*32,0),indexBytes:meshes.reduce((s,m)=>s+(m.indices?m.vertexCount*(m.indexType==='uint16'?2:4):0),0),compressedBytes:chunks.reduce((s,c)=>s+c.bytes,0),rawBytes:chunks.reduce((s,c)=>s+c.rawBytes,0)};

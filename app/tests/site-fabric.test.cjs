@@ -467,3 +467,34 @@ test('the Li Dazhao forecourt has two broad stone shoulders seated between the p
  const oldToe=terrain.objectHeight(1111,cx,cz)+.12+.20;
  assert.ok(floor(0)>oldToe&&floor(0)<oldToe+.04,'upper shoulder covers the old bottom slab and leaves the plinth foot visible');
 });
+
+test('the ringed office ginkgo alone has two low forks and retains its root and distal rings at every quality',()=>{
+ const ctx=vm.createContext({YY:{},Float32Array,Uint32Array,Map,Set});
+ for(const name of ['math','geometry','models','trees-v46','site-fabric','canopy-branches'])vm.runInContext(read('src/'+name+'.js'),ctx);
+ const {SiteFabric:S,Trees46:T,CanopyBranches:B}=ctx.YY;
+ const key='tree46-broad-3-wood',privateKey='office-ginkgo-broad-3-wood';
+ S.configure(fit,finishes,[[850266,-14476,1219,1024]]);
+ const rows=new Float32Array(56);rows[21]=850266;rows[49]=850265;
+ assert.equal(S.filterTrees(key,rows,new Float32Array(10)).data[21],850265);
+ assert.equal(S.filterTrees('tree46-broad-3-light',rows,new Float32Array(10)),null);
+ assert.equal(S.filterTrees('tree46-broad-3-shade',rows,new Float32Array(10)),null);
+ const original=T.geometry('broad',3).wood;
+ for(const [lod,src] of [original,...original.qualityLods].entries()){
+  const base=B.wood(key,src,lod).v,wood=B.wood(privateKey,src,lod).v;
+  const n=[8,6,4][lod],t=lod?n:10,len=n=>(3*n-2)*3*8;
+  let oldCut=0,newCut=0;
+  for(const [limb,expected] of [1.59,1.785].entries()){
+   const start=5*(len(t)+len(n))+limb*4*len(n),extra=[8,6,4][lod],offset=extra*6*n*8;
+   const first=start+limb*offset;
+   assert.deepEqual(wood.subarray(newCut,first),base.subarray(oldCut,start));
+   const y=Array.from({length:n},(_,i)=>wood[first+i*6*8+1]).reduce((a,b)=>a+b)/n;
+   assert.ok(Math.abs(15*y-expected)<.001);
+   for(let i=0;i<n;i++){
+    const after=first+(extra*6*n+6*i+5)*8,before=start+(6*i+5)*8;
+    assert.deepEqual(wood.slice(after,after+3),base.slice(before,before+3));
+   }
+   oldCut=start+6*n*8;newCut=oldCut+(limb+1)*offset;
+  }
+  assert.deepEqual(wood.subarray(newCut),base.subarray(oldCut));
+ }
+});

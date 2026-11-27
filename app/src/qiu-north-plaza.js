@@ -223,5 +223,53 @@ function approach(){
  const p=[440,365],q=world(width/2,0);
  return {p,q,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.075};
 }
-Y.QiuNorthPlaza={emit,approach,bounds,cutPolygons,canopyWall};
+// The generated eight-bay reference contains ten identical moulded tyres.
+// Their common tread/shoulder/pressed-centre profile is fitted between each
+// original axle's end planes. The complete scissor-link mesh stays separate.
+const wheelKey='perimeter337-qiu-wheels';
+const wheelProfile=[
+ [-1,.206],[-.923,.286],[-.962,.297],[-.962,.979],[-.892,1],
+ [.892,1],[.962,.979],[.962,.297],[.923,.286],[1,.206]
+];
+function separateWheels(points,axis,gap){
+ const groups=[];
+ points.sort((a,b)=>a[axis]-b[axis]);
+ for(let i=0;i<points.length;i++){
+  if(i===0||points[i][axis]-points[i-1][axis]>gap)groups.push([]);
+  groups[groups.length-1].push(points[i]);
+ }
+ return groups;
+}
+function fitWheels(rows,geometry){
+ if(rows.length!==28||rows[21]!==761)return null;
+ const points=[];
+ for(let i=0;i<geometry.v.length;i+=8)points.push([geometry.v[i],geometry.v[i+1],geometry.v[i+2]]);
+ const pairs=separateWheels(points,0,.3).map(column=>separateWheels(column,2,.2));
+ if(pairs.length!==17||pairs.some(pair=>pair.length!==2))return null;
+ const mesh=new Y.Geo.Geometry(),sides=12,radius=.095,half=.035;
+ const rings=wheelProfile.map(([depth,r])=>Array.from({length:sides},(_,i)=>{
+  const a=2*Math.PI*i/sides;
+  return [radius*r*Math.cos(a),radius*r*Math.sin(a),half*depth];
+ }));
+ for(let j=0;j<sides;j++){
+  const k=(j+1)%sides,last=rings.length-1;
+  mesh.tri([0,0,-half],rings[0][k],rings[0][j]);
+  mesh.tri([0,0,half],rings[last][j],rings[last][k]);
+  for(let i=1;i<rings.length;i++)mesh.quad(rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j]);
+ }
+ // Grounding uses the shared #761 gate foundation for every row. Keeping
+ // the source wheel centres preserves its two original road-contact levels.
+ const wheels=pairs.flat(),data=new Float32Array(wheels.length*28);
+ wheels.forEach((part,index)=>{
+  const lo=part[0].slice(),hi=lo.slice();
+  for(const p of part)for(let axis=0;axis<3;axis++){
+   lo[axis]=Math.min(lo[axis],p[axis]);hi[axis]=Math.max(hi[axis],p[axis]);
+  }
+  const centre=lo.map((v,i)=>(v+hi[i])*.5),scale=lo.map((v,i)=>(hi[i]-v)*.5/(i===2?half:radius));
+  data.set(rows,index*28);
+  data.set(Y.M.multiply(rows.subarray(0,16),Y.M.transform(centre,scale,0)),index*28);
+ });
+ return {geometry:mesh,data,count:wheels.length,spatial:Y.Visibility.prepare(data,mesh)};
+}
+Y.QiuNorthPlaza={emit,approach,bounds,cutPolygons,canopyWall,wheelKey,fitWheels};
 })(YY);

@@ -22,6 +22,7 @@ def load(name, filename):
 
 imp = load('codec_import_test', 'import-scene-codec.py')
 assets = load('codec_assets_test', 'scene_codec_assets.py')
+rebuild = load('codec_rebuild_test', 'scene_meshopt_rebuild.py')
 sha = lambda b: hashlib.sha256(b).hexdigest()
 
 class Integration(unittest.TestCase):
@@ -232,6 +233,27 @@ class Integration(unittest.TestCase):
             relative = Path('app/assets/runtime-v46/scene') / name
             self.assertEqual((destination / relative).read_bytes(), (self.root / relative).read_bytes())
         self.assertFalse((destination / 'app/assets/runtime-v46/scene/modern1.bin.gz').exists())
+
+    def test_rebuilt_meshopt_pins_require_the_exact_approved_extended_manifest(self):
+        self.run_import()
+        manifest_file = self.scene / 'manifest.json'
+        contents = manifest_file.read_bytes()
+        manifest = json.loads(contents)
+        alt = manifest['chunks'][0]['alternative']
+        approval = self.root / 'app/data/scene-meshopt-v1.json'
+        approval.parent.mkdir()
+        approval.write_text(json.dumps({'sourceHash': manifest['sourceHash'],
+                                        'rawManifestSHA256': '0' * 64,
+                                        'extendedManifestSHA256': sha(contents)}))
+        self.assertEqual(rebuild.approved_meshopt_pins(self.root), {alt['file']: alt['sha256']})
+        with patch.object(rebuild.subprocess, 'run') as run:
+            rebuild.ensure_approved_meshopt(self.root)
+            run.assert_not_called()
+            # A different valid bake cannot inherit a previous transport approval.
+            manifest_file.write_bytes(contents + b' ')
+            self.assertEqual(rebuild.approved_meshopt_pins(self.root), {})
+            rebuild.ensure_approved_meshopt(self.root)
+            run.assert_not_called()
 
     def test_build_pack_validator_missing_corrupt_escape_and_policy(self):
         self.run_import()

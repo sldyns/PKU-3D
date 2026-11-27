@@ -35,6 +35,56 @@ FACE_CONTROLS = [
 ]
 
 
+# Charlie Fong (冯成), “未名湖及石刻.jpg”, June 2009, public domain, Wikimedia Commons.
+# That photograph and the alumni oblique both show a rounded right return.
+# Rodin supplies the inset in mm and depth fractions at thirds (per mille).
+RIGHT_RETURN = [
+    (21, 4, 20, 20), (22, 14, 20, 20), (23, 37, 67, 534), (24, 80, 291, 664),
+    (25, 102, 310, 717), (26, 85, 366, 697), (27, 118, 233, 599), (28, 174, 219, 531),
+    (29, 225, 211, 601), (30, 225, 252, 647), (31, 201, 263, 632), (32, 214, 220, 578),
+    (33, 223, 261, 619), (34, 219, 320, 672), (35, 46, 305, 604),
+]
+
+
+def fit_right_return(points, faces, rings):
+    # All input vertices are in tenths of a millimetre. Register the measured
+    # cross sections onto the old front and rear shoulders in that same frame.
+    xyz = np.array(points).reshape(-1, 3)
+    outline = xyz[rings[0], :2].copy()
+    front_faces = faces["body"]
+    shoulder = {}
+    inset_at_height = [(outline[:, 1].min(), 0), (outline[:, 1].max(), 0)]
+    for station, inset, first, second in RIGHT_RETURN:
+        index = rings[0][station]
+        # Retain room for the original face triangles beside the brush strokes.
+        inset_units = 8 * inset
+        xyz[index, 0] -= inset_units
+        front, back = xyz[index], xyz[rings[1][station]]
+        inset_at_height.append((front[1], inset_units))
+        shoulder[station] = []
+        for across, depth in [(1 / 3, first), (2 / 3, second)]:
+            sample = front + across * (back - front)
+            sample[2] = front[2] + depth / 1000 * (back[2] - front[2])
+            shoulder[station].append(len(points) // 3)
+            points.extend(np.rint(sample).astype(int).tolist())
+
+    # Narrow the adjacent front facets without disturbing either inscription.
+    heights, insets = zip(*sorted(inset_at_height))
+    limit = 5500
+    for index in set(front_faces).difference(rings[0], faces["ink"], faces["seal"]):
+        x, y, _ = xyz[index]
+        if x <= limit:
+            continue
+        intersections = [x0 + (y-y0) * (x1-x0) / (y1-y0)
+                         for (x0, y0), (x1, y1) in zip(outline, np.roll(outline, -1, axis=0))
+                         if (y < y0) != (y < y1)]
+        if intersections and max(intersections) > limit:
+            fraction = np.clip((x-limit) / (max(intersections)-limit), 0, 1)
+            xyz[index, 0] -= round(fraction ** 1.3 * np.interp(y, heights, insets))
+    points[:xyz.size] = xyz.ravel().tolist()
+    return shoulder
+
+
 def pigment_area(mask, min_pixels, tolerance, outline):
     pieces = []
     closed = binary_closing(mask, iterations=1)
@@ -139,9 +189,26 @@ def bake(photo):
             ring.append(profile)
     # Register each ring consecutively, in the same order as the source mesh.
     rings = [[point(*vertex) for vertex in ring] for ring in rings]
+    shoulder = fit_right_return(points, faces, rings)
     for j in range(len(OUTLINE)):
         i = (j + 1) % len(OUTLINE)
-        for front, back in zip(rings, rings[1:]):
+        # Between the first two rings the measured right edge rounds into the
+        # side. At either end two extra triangles meet the unsplit section.
+        left = [rings[0][j], *shoulder.get(j, []), rings[1][j]]
+        right = [rings[0][i], *shoulder.get(i, []), rings[1][i]]
+        if len(left) == len(right):
+            for a, b, c, d in zip(left, right, right[1:], left[1:]):
+                triangle("body", [a, b, c])
+                triangle("body", [a, c, d])
+        elif len(left) == 2:
+            for a, b in zip(right, right[1:]):
+                triangle("body", [left[0], a, b])
+            triangle("body", [left[0], right[-1], left[1]])
+        else:
+            triangle("body", [left[0], right[0], right[1]])
+            for a, b in zip(left, left[1:]):
+                triangle("body", [a, right[1], b])
+        for front, back in zip(rings[1:], rings[2:]):
             triangle("body", [front[j], front[i], back[i]])
             triangle("body", [front[j], back[i], back[j]])
         triangle("body", [rings[-1][j], rings[-1][i], point(1121, 1890, -.486)])

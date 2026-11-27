@@ -56,3 +56,28 @@ test('seven individually placed, closed corbels meet the purlin and reuse the tw
  assert.ok([...edges.values()].every(n=>n===2));
  for(let i=1;i<rows.length;i++)assert.ok(Math.hypot(rows[i][12]-rows[i-1][12],rows[i][14]-rows[i-1][14])>3);
 });
+test('the two painted bands remain separate around the upturned tip on both faces',()=>{
+ const meshes=new Map();
+ E.emit({add(key,g){meshes.set(key,g);}});
+ function stripe(name,side,y){
+  const v=meshes.get('wenshi-south-eave-'+name).v,hits=[];
+  for(let i=0;i<v.length;i+=24){
+   if(Math.sign(v[i])!==side)continue;
+   assert.ok(side*v[i+3]>.999,'ribbon triangle is outward and non-degenerate');
+   const vertices=[0,8,16].map(j=>[v[i+j+1],v[i+j+2]]);
+   for(let j=0;j<3;j++){
+    const [ya,za]=vertices[j],[yb,zb]=vertices[(j+1)%3];
+    if((ya<=y)===(yb<=y))continue;
+    const z=za+(zb-za)*(y-ya)/(yb-ya);
+    if(z>.70)hits.push(z);
+   }
+  }
+  assert.ok(hits.length>1);
+  return [Math.min(...hits),Math.max(...hits)];
+ }
+ for(const side of[-1,1])for(const y of[.315,.335,.355,.375]){
+  const edge=stripe('edge',side,y),gold=stripe('line',side,y);
+  assert.ok(edge[0]-gold[1]>.001&&edge[0]-gold[1]<.005,'adjacent chalk and gilt strokes follow the bend');
+  assert.ok(edge[1]-edge[0]>.046&&gold[1]-gold[0]>.017,'both painted tracks are visible in section');
+ }
+});

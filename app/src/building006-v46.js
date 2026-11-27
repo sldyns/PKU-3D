@@ -95,7 +95,44 @@ function render(b,f,add){const id=f.properties.pickId;b.id=id;
   function tile(s0,s1,t0,t1,delta,geo){emit(s0,s1,t0,t1,delta,geo);}
   // Raised standing seams and four-pane vertical rooflights follow the actual slope plane.
   for(let s=start+.3;s<end;s+=.45)tile(s-.018,s+.018,eave,ridge,.035,strips);
-  if(glazed)for(let i=0;i<count;i++){const s=start+(i+.5)*(end-start)/count,w=Math.min(1.5,(end-start)/count*.48),t0=eave+(ridge-eave)*.12,t1=eave+(ridge-eave)*.90;tile(s-w/2-.07,s+w/2+.07,t0,t1,.06,strips);for(let j=0;j<4;j++){const a=t0+(t1-t0)*(j+.035)/4,c=t0+(t1-t0)*(j+.965)/4;tile(s-w/2,s+w/2,a,c,.09,panes);}}
+  const rebates=new G.Geometry();
+  // Huangdan2060's 2011 exterior photograph shows three adjacent bottom sashes
+  // open beside the solid south gable. Their 10, 14 and 19 degree openings
+  // follow the generated casements relative to the upper panes; these fit
+  // the photographic order but are not measured building angles.
+  function awning(s,w,bottom,hinge,angle){
+   const pitch=(ridgeY-eaveY)/(ridge-eave),length=Math.hypot(1,pitch);
+   const cos=Math.cos(angle),sin=Math.sin(angle);
+   function point(x,t,offset){
+    const distance=(hinge-t)*Math.sign(ridge-eave)*length;
+    return to(x,hinge+(t-hinge)*cos-distance*sin*pitch/length,
+     h(hinge)+(h(t)-h(hinge))*cos+distance*sin/length+offset);
+   }
+   function face(mesh,l,r,lo,hi,offset){
+    mesh.quad(point(l,lo,offset),point(l,hi,offset),
+     point(r,hi,offset),point(r,lo,offset));
+   }
+   tile(s-w/2,s+w/2,bottom,hinge,.082,rebates);
+   const l=s-w/2,r=s+w/2,band=(hinge-bottom)*.055;
+   face(strips,l,r,bottom,bottom+band,.10);
+   face(strips,l,r,hinge-band,hinge,.10);
+   face(strips,l,l+.045,bottom+band,hinge-band,.10);
+   face(strips,r-.045,r,bottom+band,hinge-band,.10);
+   face(panes,l+.045,r-.045,bottom+band,hinge-band,.10);
+  }
+  if(glazed)for(let i=0;i<count;i++){
+   const s=start+(i+.5)*(end-start)/count,w=Math.min(1.5,(end-start)/count*.48);
+   const t0=eave+(ridge-eave)*.12,t1=eave+(ridge-eave)*.90;
+   tile(s-w/2-.07,s+w/2+.07,t0,t1,.06,strips);
+   const fromGable=count-1-i;
+   for(let j=0;j<4;j++){
+    const a=t0+(t1-t0)*(j+.035)/4,c=t0+(t1-t0)*(j+.965)/4;
+    if(name==='east-outer'&&j===0&&fromGable>=1&&fromGable<=3){
+     awning(s,w,a,c,[10,14,19][fromGable-1]*Math.PI/180);
+    }else tile(s-w/2,s+w/2,a,c,.09,panes);
+   }
+  }
+  if(rebates.v.length)add('006-east-outer-awning-rebates',rebates,'#374044',24,id);
   add('006-'+name+'-seams-frames',strips,C.frame,29,id);if(glazed)add('006-'+name+'-rooflights',panes,C.glass,28,id);
  }
  function gable(name,axis,at,a,ridge,c,flip=false){const g=new G.Geometry(),pt=(s,y)=>axis==='u'?vertex(at,y,s):vertex(s,y,at);const points=[pt(a,H.eave),pt(ridge,H.ridge),pt(c,H.eave)];g.tri(...(flip?points.reverse():points));add('006-'+name,g,C.brick,24,id);}

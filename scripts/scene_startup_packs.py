@@ -1,7 +1,10 @@
 """Group existing, checksum-pinned compressed chunks without changing a byte."""
+import base64
+import gzip
 import hashlib
 from pathlib import Path
 import re
+import subprocess
 import json
 
 MAX_PART_BYTES = 32 * 1024 * 1024
@@ -9,7 +12,47 @@ CODEC = 'gzip-meshopt-attributes-v1'
 DELTA_CODECS = {'gzip-u32x8-zigzag-v1': (4, 8), 'gzip-u32-zigzag-v1': (4, 1), 'gzip-u16-zigzag-v1': (2, 1)}
 
 
-def approved_startup_codecs(manifest, source, approval, encoder):
+def rebuilt_chunk_pins(manifest, directory, archive_pins, archived_manifest):
+    """Bind new scene-collector output to its ordered bytes and classic transport."""
+    new = {}
+    for chunk in manifest['chunks']:
+        name, fallback = chunk['file'], chunk['fallback']
+        if name in archive_pins and fallback in archive_pins:
+            continue
+        if archived_manifest or name in archive_pins or fallback in archive_pins:
+            raise ValueError('Incomplete archived scene chunk pins: ' + name)
+        key = chunk['key']
+        if (not re.fullmatch(r'[a-f0-9]{24}', key)
+                or name != 'chunk-' + key + '.bin.gz' or fallback != 'chunk-' + key + '.js'):
+            raise ValueError('Invalid rebuilt scene chunk name')
+        packed = (directory / name).read_bytes()
+        digest = hashlib.sha256(packed).hexdigest()
+        if not digest.startswith(key) or len(packed) != chunk['bytes']:
+            raise ValueError('Incorrect rebuilt compressed chunk: ' + name)
+        raw = gzip.decompress(packed)
+        stride = chunk.get('shuffle', 0)
+        if len(raw) != chunk['rawBytes'] or stride not in (0, 2, 4, 32):
+            raise ValueError('Invalid rebuilt scene chunk layout: ' + name)
+        if stride:
+            ordered = bytearray(len(raw))
+            start = 0
+            for lane in range(stride):
+                count = (len(raw) + stride - 1 - lane) // stride
+                ordered[lane::stride] = raw[start:start + count]
+                start += count
+            raw = ordered
+        if hashlib.sha256(raw).hexdigest() != chunk['sha256']:
+            raise ValueError('Incorrect rebuilt ordered chunk: ' + name)
+        classic = (directory / fallback).read_bytes()
+        expected = b'YY.SceneCache46.receive("' + key.encode() + b'","' + base64.b64encode(packed) + b'");'
+        if classic != expected:
+            raise ValueError('Incorrect rebuilt classic chunk: ' + fallback)
+        new[name] = digest
+        new[fallback] = hashlib.sha256(classic).hexdigest()
+    return new
+
+
+def approved_startup_codecs(manifest, source, approval, encoder, restore=None):
     """Admit only reviewed outputs for this exact original scene and encoder."""
     source, approval, encoder = Path(source), Path(approval), Path(encoder)
     if not approval.exists():
@@ -35,6 +78,9 @@ def approved_startup_codecs(manifest, source, approval, encoder):
                 or row['file'] != 'startup-delta-' + row['sha256'][:24] + '.bin.gz'
                 or not re.fullmatch('[a-f0-9]{64}', row['sha256'])):
             raise ValueError('Invalid startup codec descriptor')
+        if restore is not None and not (source / row['file']).exists():
+            subprocess.run(['node', str(restore), str(source), str(approval)], check=True)
+            restore = None  # The helper verifies and restores the complete approved set.
         for name, digest in [(c['file'], row['sourceSHA256']), (row['file'], row['sha256'])]:
             if not (source / name).is_file() or hashlib.sha256((source / name).read_bytes()).hexdigest() != digest:
                 raise ValueError('Startup codec asset mismatch: ' + name)

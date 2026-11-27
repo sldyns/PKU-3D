@@ -159,3 +159,37 @@ test('the baked lake retains every ordered parent corner and its reflection boun
  }
  assert(x0>-152&&x1<-148&&z0>-132&&z1<-124);
 });
+
+test('the west bridge cap carries feet across its rounded fan seam without raising the shore below or admitting open water',{skip:!present},()=>{
+ const feature=id=>Y.CAMPUS.features.find(f=>f.properties.id===id);
+ const bridge=feature('way/272351545').geometry.coordinates,approach=feature('way/272351547').geometry.coordinates;
+ const join=bridge.at(-1),dx=bridge[0][0]-join[0],dz=bridge[0][1]-join[1],len=Math.hypot(dx,dz);
+ const unit=[dx/len,dz/len],point=(along,across)=>[join[0]+unit[0]*along-unit[1]*across,join[1]+unit[1]*along+unit[0]*across];
+ assert.deepEqual(approach[0],join);
+ const network={nodes:[{},{},{}],edges:[{a:0,b:1,w:2,points:bridge},{a:1,b:2,w:2,points:approach}]};
+ function bridgeWalker(p){
+  const walking=Y.WalkNetwork.createWalker(Y.CAMPUS,{network});
+  assert(walking.enter(p));assert(Math.hypot(walking.position[0]-p[0],walking.position[1]-p[1])<.000001);return walking;
+ }
+ const w=bridgeWalker(join);
+ for(const [x,z] of [join,[-196.28700956,-156.00360200],[-196.09004220,-155.89694694]]){
+  const sides=[-1,1].map(k=>T.walkFloor(x+unit[0]*k*.00006,z+unit[1]*k*.00006,true));
+  assert(sides.every(Number.isFinite));const top=(sides[0]+sides[1])/2;
+  assert(Math.abs(w.surface(x,z)-top)<.00001);
+  assert(w.surface(x,z,top-.01)<top-.25,'the lower layer must stay accessible under the ceiling');
+ }
+ const water=point(3,1.2);
+ assert.equal(T.walkFloor(...water,true),null);
+ assert.equal(w.allowed(water),false);
+ for(const destination of [bridge[0],approach[1]]){
+  const length=Math.hypot(destination[0]-join[0],destination[1]-join[1]);
+  const pts=Array.from({length:17},(_,i)=>join.map((v,k)=>v+(destination[k]-v)*i*.16/length));
+  for(const route of [pts,pts.slice().reverse()]){
+   const moving=bridgeWalker(route[0]);let prev=moving.supportHeight();
+   for(const p of route.slice(1)){
+    assert(moving.tryStep(p));assert(Math.abs(moving.supportHeight()-prev)<.04);
+    prev=moving.supportHeight();
+   }
+  }
+ }
+});

@@ -68,10 +68,13 @@ function build(){
   top(g.joints,v=>-width(v),width,a,b,deck);
   for(let k=1;k<strips.length;k++)top(g.deck,v=>strips[k-1]*width(v)+.008,v=>strips[k]*width(v)-.008,a+.008,b-.008,v=>deck(v)+.014);
  }
- function sweep(mesh,path,radii){
+ function sweep(mesh,path,depth,breadth=depth){
   const rings=path.map((p,i)=>{const axis=M.norm(M.sub(path[Math.min(i+1,path.length-1)],path[Math.max(i-1,0)]));
-   const up=Math.abs(axis[1])>.94?[0,0,1]:[0,1,0],b=M.norm(M.cross(axis,up)),n=M.cross(b,axis);
-   return Array.from({length:6},(_,j)=>{const a=j*Math.PI/3,r=radii(i);return M.add(p,M.add(M.mul(b,r*Math.cos(a)),M.mul(n,r*Math.sin(a))));});
+   // Use the face normal for flattened relief, including near-vertical
+   // strokes. Circular terminals keep the original transported frame.
+   const up=breadth===depth?(Math.abs(axis[1])>.94?[0,0,1]:[0,1,0]):M.cross([s,0,c],axis);
+   const b=M.norm(M.cross(axis,up)),n=M.cross(b,axis);
+   return Array.from({length:6},(_,j)=>{const a=j*Math.PI/3;return M.add(p,M.add(M.mul(b,depth(i)*Math.cos(a)),M.mul(n,breadth(i)*Math.sin(a))));});
   });
   for(let i=1;i<rings.length;i++)for(let j=0;j<6;j++){const k=(j+1)%6;mesh.quad(rings[i-1][j],rings[i][j],rings[i][k],rings[i-1][k]);}
  }
@@ -110,17 +113,34 @@ function build(){
   [[-.88,-.49],[-.80,-.42],[-.70,-.43],[-.61,-.50],[-.50,-.49],[-.41,-.40],[-.31,-.39]],
   [[.35,-.44],[.43,-.36],[.55,-.34],[.66,-.42],[.74,-.48],[.84,-.46],[.92,-.39]]
  ];
- for(const line of scrolls){
-  const pts=[];
+ // The four long carved ridges have broad crests fading into the face.
+ // Section widths and depth are sampled from the project-render-guided
+ // reconstruction; the centreline and masonry contact remain photo-fitted.
+ const stations=[.01,.12,.34,.59,.81,.985];
+ const widths=[[.020,.051,.074,.094,.067,.015],null,[.013,.061,.088,.073,.070,.016],null,
+  [.013,.046,.067,.078,.061,.015],[.011,.047,.069,.076,.065,.014]];
+ const depths=[.008,.022,.024,.024,.024,.006];
+ function fitted(values,t){
+  for(let i=1;i<stations.length;i++)if(t<=stations[i]){
+   const f=Math.max(0,(t-stations[i-1])/(stations[i]-stations[i-1]));
+   return (values[i-1]+f*(values[i]-values[i-1]))*.5;
+  }
+  return values.at(-1)*.5;
+ }
+ for(const [index,line] of scrolls.entries()){
+  const pts=[],span=[];
   for(let i=1;i<line.length;i++){
    const a=line[Math.max(0,i-2)],b=line[i-1],d=line[i],e=line[Math.min(line.length-1,i+1)];
    for(let j=i===1?0:1;j<=5;j++){
     const t=j/5,t2=t*t,t3=t2*t,at=k=>.5*(2*b[k]+(-a[k]+d[k])*t+
      (2*a[k]-5*b[k]+4*d[k]-e[k])*t2+(-a[k]+3*b[k]-3*d[k]+e[k])*t3);
-    const y=endY-.29+at(1);pts.push(xyz(at(0)*w,y,-(10.965-faceInset(y)+.026)));
+    const x=at(0),y=endY-.29+at(1);
+    span.push((x-line[0][0])/(line.at(-1)[0]-line[0][0]));
+    pts.push(xyz(x*w,y,-(10.965-faceInset(y)+(widths[index] ? .023 : .026))));
    }
   }
-  sweep(g['rounded-coping'],pts,i=>(i===0||i===pts.length-1)?.010:.026);
+  if(widths[index])sweep(g['rounded-coping'],pts,i=>fitted(depths,span[i]),i=>fitted(widths[index],span[i]));
+  else sweep(g['rounded-coping'],pts,i=>(i===0||i===pts.length-1)?.010:.026);
  }
  // Rolled terminals on the top stone turn back into the north face.
  for(const side of [-1,1]){
@@ -131,11 +151,14 @@ function build(){
  }
  // Two squat stone posts at the far end of the unobstructed deck.
  for(const u of [-1.67,1.67]){
-  const v=9.08,y=deck(v)+.014,profile=[[.155,0],[.17,.036],[.145,.093],[.138,.247],[.104,.287],[.147,.31],[.17,.38],[.152,.451],[.083,.493],[.008,.51]];
-  for(let j=1;j<profile.length;j++)for(let a=0;a<12;a++){
-   const pt=(i,j)=>xyz(u+Math.cos(i*Math.PI/6)*profile[j][0],y+profile[j][1],v+Math.sin(i*Math.PI/6)*profile[j][0]);
-   g.cap.quad(pt(a,j-1),pt(a,j),pt(a+1,j),pt(a+1,j-1));
-  }
+  const v=9.08,y=deck(v)+.014,profile=[[.155,0],[.17,.036],[.145,.093],[.138,.247],[.104,.287],[.147,.31],
+   [.163,.378],[.17,.408],[.17,.449],[.163,.474],[.139,.495],[.115,.51]];
+  // The southern pair show a flat top in the ground photograph. Use the
+  // reconstructed shoulder sections, scaled to the original height and girth.
+  const pt=(i,j)=>xyz(u+Math.cos(i*Math.PI/6)*profile[j][0],y+profile[j][1],v+Math.sin(i*Math.PI/6)*profile[j][0]);
+  for(let j=1;j<profile.length;j++)for(let a=0;a<12;a++)g.cap.quad(pt(a,j-1),pt(a,j),pt(a+1,j),pt(a+1,j-1));
+  const top=profile.length-1;
+  for(let a=1;a<11;a++)g.cap.tri(pt(0,top),pt(a+1,top),pt(a,top));
  }
  // Link the existing island path centreline to the unbroken stone floor.
  // Both the path and boat use the same terrain datum in this short crossing.

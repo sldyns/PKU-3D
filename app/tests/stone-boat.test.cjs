@@ -38,3 +38,26 @@ test('the landing meets the mapped island road and the upper deck in their share
  }
  assert.ok(ends.length>=2&&ends.every(([distance,height])=>distance<.001&&height<.001), JSON.stringify(ends));
 });
+
+test('both stern posts have broad closed stone tops and the bow relief tapers into the masonry',()=>{
+ const stone=mesh('cap'),rings=[[],[]];
+ for(let i=0;i<stone.length;i+=24){
+  if(stone[i+4]<.9999)continue;
+  const tri=[0,8,16].map(j=>boat.local(stone[i+j],stone[i+j+2]));
+  if(tri.every(p=>p[1]>8.8&&p[1]<9.4))rings[+(tri[0][0]>0)].push(...tri);
+ }
+ for(const top of rings){
+  assert.equal(top.length,30);
+  const u=top.map(p=>p[0]);assert(Math.abs(Math.max(...u)-Math.min(...u)-.23)<.0001);
+ }
+ const wave=mesh('rounded-coping');
+ // Each ring is the first vertex of six successive quads. Test the beginning
+ // and full crest of the first long wave in its local carving plane.
+ const section=i=>Array.from({length:6},(_,j)=>{
+  const k=(i*6+j)*48;return [wave[k],wave[k+1],wave[k+2]];
+ });
+ const reach=(ring,k)=>Math.max(...ring.map(p=>p[k]))-Math.min(...ring.map(p=>p[k]));
+ const tip=section(0),crest=section(18);
+ assert(reach(crest,1)>2.7*reach(tip,1));
+ assert(reach(crest,2)<.033&&reach(crest,1)>.056);
+});

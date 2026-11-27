@@ -1,4 +1,6 @@
 """Verify derived transport against the original opaque compressed inputs."""
+import base64
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -13,6 +15,36 @@ spec.loader.exec_module(packs)
 
 
 class StartupPacks(unittest.TestCase):
+    def test_collector_chunk_pins_and_classic_transport(self):
+        raw = bytes(range(53))
+        packed = gzip.compress(raw[::2] + raw[1::2])
+        digest = hashlib.sha256(packed).hexdigest()
+        key = digest[:24]
+        name, fallback = 'chunk-' + key + '.bin.gz', 'chunk-' + key + '.js'
+        chunk = dict(key=key, file=name, fallback=fallback, bytes=len(packed),
+                     rawBytes=len(raw), shuffle=2, sha256=hashlib.sha256(raw).hexdigest())
+        classic = b'YY.SceneCache46.receive("' + key.encode() + b'","' + base64.b64encode(packed) + b'");'
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            (base / name).write_bytes(packed)
+            (base / fallback).write_bytes(classic)
+            manifest = {'chunks': [chunk]}
+            pins = packs.rebuilt_chunk_pins(manifest, base, {}, False)
+            self.assertEqual(pins, {name:digest, fallback:hashlib.sha256(classic).hexdigest()})
+            with self.assertRaisesRegex(ValueError, 'archived'):
+                packs.rebuilt_chunk_pins(manifest, base, {}, True)
+            with self.assertRaisesRegex(ValueError, 'archived'):
+                packs.rebuilt_chunk_pins(manifest, base, {name:digest}, False)
+            forged = {'chunks': [{**chunk, 'sha256':'0' * 64}]}
+            with self.assertRaisesRegex(ValueError, 'ordered'):
+                packs.rebuilt_chunk_pins(forged, base, {}, False)
+            (base / fallback).write_bytes(classic[:-1])
+            with self.assertRaisesRegex(ValueError, 'classic'):
+                packs.rebuilt_chunk_pins(manifest, base, {}, False)
+            (base / name).write_bytes(packed + b'x')
+            with self.assertRaisesRegex(ValueError, 'compressed'):
+                packs.rebuilt_chunk_pins(manifest, base, {}, False)
+
     def fixture(self, base):
         chunks = []
         hashes = {}
@@ -63,7 +95,12 @@ class StartupPacks(unittest.TestCase):
             approval = {'schema': 1, 'sourceHash': 'same', 'parentManifestSHA256': hashlib.sha256((base / 'manifest.json').read_bytes()).hexdigest(), 'encoderSHA256': hashlib.sha256(encoder.read_bytes()).hexdigest(), 'chunks': [{'index': 0, 'file': name, 'codec': 'gzip-u32x8-zigzag-v1', 'bytes': len(encoded), 'sha256': digest, 'rawSHA256': 'a' * 64, 'sourceFile': 'chunk.gz', 'sourceSHA256': hashlib.sha256(original).hexdigest()}]}
             target = base / 'approval.json'
             target.write_text(json.dumps(approval))
-            self.assertEqual(list(packs.approved_startup_codecs(manifest, base, target, encoder)), [0])
+            checked = packs.approved_startup_codecs(manifest, base, target, encoder)
+            self.assertEqual(list(checked), [0])
+            selected_pins = {row['file']: row['sha256'] for row in checked.values()}
+            parts = packs.build_startup_packs({**manifest, 'buckets': []}, base, base / 'out',
+                                              selected_pins, derived=checked)
+            self.assertEqual((base / 'out' / parts['parts'][0]['file']).read_bytes(), encoded)
             (base / name).write_bytes(b'corrupt')
             with self.assertRaisesRegex(ValueError, 'asset mismatch'):
                 packs.approved_startup_codecs(manifest, base, target, encoder)

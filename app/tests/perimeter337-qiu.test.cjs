@@ -82,3 +82,40 @@ test('visitor search distinguishes the two map-named Qiu gates and colours only 
  const rgb=h=>Array.from(Y.M.color(h),v=>Math.round(v*255)).slice(0,3);
  assert.deepEqual(colourAt(0),rgb(to));assert.deepEqual(colourAt(1),rgb(from));assert.deepEqual(colourAt(2),rgb(from));
 });
+test('the live and baked roller fit retains all 34 axle centres, road contact and the two scissor screens',()=>{
+ const {Y}=setup(true),records=capture(Y,761).records;
+ for(const name of['visibility','qiu-north-plaza','site-fabric']){
+  vm.runInNewContext(fs.readFileSync(APP+'/src/'+name+'.js','utf8'),{YY:Y,Float32Array});
+ }
+ const before=records.find(r=>r.key.endsWith('-wheels')),row=new Float32Array(28);
+ row.set(before.m);row.set([29,761,0,0],20);
+ const fit=Y.SiteFabric.fitCourtyard(before.key,row,before.g);
+ assert.equal(fit.count,34);assert.equal(fit.data.length,34*28);
+ assert.equal(Y.SiteFabric.fitCourtyard('perimeter337-qiu-scissors',row,before.g),null);
+ const src=before.g.v,out=fit.geometry.v,sides=12,perWheel=20*sides*3*8;
+ assert.equal(out.length,perWheel,'all 34 wheels share one mesh of 240 triangles');
+ // Compare every original wheel in world coordinates, independently of the
+ // fitted row order. The gate has one relief anchor for all 34 instances.
+ function extent(v,offset,n,matrix){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=offset;i<offset+n;i+=8){
+   const p=Y.M.apply(matrix,[v[i],v[i+1],v[i+2],1]);
+   for(let axis=0;axis<3;axis++){lo[axis]=Math.min(lo[axis],p[axis]);hi[axis]=Math.max(hi[axis],p[axis]);}
+  }
+  return [...lo,...hi];
+ }
+ const want=Array.from({length:34},(_,i)=>extent(src,i*src.length/34,src.length/34,row));
+ const got=Array.from({length:34},(_,i)=>extent(out,0,out.length,fit.data.subarray(i*28,i*28+16)));
+ for(const b of want)assert.ok(got.some(g=>g.every((p,k)=>Math.abs(p-b[k])<.00005)),'each original wheel retains its six outer limits');
+ for(let i=0;i<fit.data.length;i+=28)assert.deepEqual([...fit.data.subarray(i+16,i+28)],[...row.subarray(16,28)]);
+ assert.ok(JSON.parse(fs.readFileSync(APP+'/data/campus-relief.json')).anchors.some(([id])=>id===761));
+ const endPlanes=new Set();
+ for(let i=0;i<out.length;i+=8){
+  endPlanes.add(Math.round(out[i+2]/.035*1000));
+  assert.ok(Math.abs(Math.hypot(...out.slice(i+3,i+6))-1)<1e-6);
+ }
+ assert.deepEqual([...endPlanes].sort((a,b)=>a-b),[-1000,-962,-923,-892,892,923,962,1000]);
+ assert.ok(fs.readFileSync(APP+'/tools/bake-site-fabric.cjs','utf8').includes('b.key===Y.QiuNorthPlaza.wheelKey'));
+ const wrong=row.slice();wrong[21]=767;
+ assert.equal(Y.SiteFabric.fitCourtyard(before.key,wrong,before.g),null);
+});

@@ -52,6 +52,7 @@ node_modules/
 !/app/data/scene-atlas-baseline46.json
 !/app/data/scene-atlas-derived879.json
 !/app/data/startup-codec-v1.json
+!/app/data/scene-meshopt-v1.json
 
 # Maintained build tools; source-specific research recipes remain local.
 /app/tools/*
@@ -304,6 +305,8 @@ node_modules/
 !/app/tests/footprint-contact.test.cjs
 !/app/tests/roof-courses.test.cjs
 !/app/tests/stone-boat.test.cjs
+!/app/tests/lianda-stele-seat.test.cjs
+!/app/tests/xueyi-south-steps-walk.test.cjs
 !/app/tests/west-lake-fish.test.cjs
 !/app/tests/west-fish-reeds.test.cjs
 !/app/tests/west-fish-bank-contact.test.cjs
@@ -341,7 +344,9 @@ node_modules/
 !/app/tests/central-landmarks.test.cjs
 
 !/app/src/vertex-uv.js
+!/app/src/kaiyuan-xiezhi.js
 !/app/src/sackler-sundial.js
+!/app/tests/kaiyuan-xiezhi.test.cjs
 !/app/tests/sackler-sundial.test.cjs
 !/app/tests/sackler-south-steps.test.cjs
 !/app/src/qianlong-poem-stele.js
@@ -349,3 +354,5 @@ node_modules/
 !/app/tests/bell-pavilion.test.cjs
 
 !/app/data/campus-land-reflection-cells.json
+
+!/app/tests/haiyantang-display.test.cjs

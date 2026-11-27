@@ -58,3 +58,34 @@ test('column startup restores both record strides, untouched padding and opaque 
   assert.equal(posts[0].codec,corrupt?'legacy':'gzip-instance-columns-v1');assert.equal(calls.length,corrupt?1:0);
  }
 });
+
+test('a clean bake recovers only exact approved delta bytes', t => {
+ const {restoreMissing} = require('../../scripts/restore-startup-delta.cjs');
+ const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'approved-delta-'));
+ t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+ const raw = Buffer.from(fixture('gzip-u16-zigzag-v1', 1000));
+ const input = gzipSync(producer.shuffle(raw, 2), {level:9});
+ const file = 'chunk-' + hash(input).slice(0,24) + '.bin.gz';
+ const chunk = {file, rawBytes:raw.length, sha256:hash(raw), kind:'mesh', shuffle:2};
+ const manifest = Buffer.from(JSON.stringify({sourceHash:'fixture', chunks:[chunk]}));
+ const codec = producer.codecFor(chunk);
+ const packed = gzipSync(producer.encodeRaw(raw, codec), {level:9});
+ const row = {index:0, file:'startup-delta-' + hash(packed).slice(0,24) + '.bin.gz', codec,
+              bytes:packed.length, sha256:hash(packed), rawSHA256:hash(raw), sourceFile:file, sourceSHA256:hash(input)};
+ const encoder = fs.readFileSync(require.resolve('../../scripts/build-startup-codec.cjs'));
+ const approval = {schema:1, sourceHash:'fixture', parentManifestSHA256:hash(manifest), encoderSHA256:hash(encoder), chunks:[row]};
+ const receipt = path.join(dir,'approval.json'), output = path.join(dir,row.file);
+ fs.writeFileSync(path.join(dir,'manifest.json'),manifest);
+ fs.writeFileSync(path.join(dir,file),input);
+ fs.writeFileSync(receipt,JSON.stringify({...approval,parentManifestSHA256:'other'}));
+ assert.equal(restoreMissing(dir,receipt),0);
+ assert.equal(fs.existsSync(output),false);
+ fs.writeFileSync(receipt,JSON.stringify(approval));
+ assert.equal(restoreMissing(dir,receipt),1);
+ assert.deepEqual(fs.readFileSync(output),packed);
+ assert.equal(restoreMissing(dir,receipt),0);
+ fs.unlinkSync(output);
+ fs.writeFileSync(path.join(dir,file),'damaged input');
+ assert.throws(() => restoreMissing(dir,receipt),/checksum/);
+ assert.equal(fs.existsSync(output),false);
+});

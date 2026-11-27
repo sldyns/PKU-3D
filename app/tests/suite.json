@@ -1,6 +1,7 @@
 {
   "runtimeAndModelTests": [
     "canopy-survey.test.cjs",
+    "haiyantang-display.test.cjs",
     "site-fabric.test.cjs",
     "wenshi-eave.test.cjs",
     "boya-windows.test.cjs",
@@ -10,8 +11,10 @@
     "ciji-willow-bank.test.cjs",
     "minghe-pond.test.cjs",
     "stone-boat.test.cjs",
+    "lianda-stele-seat.test.cjs",
     "ground-reflection.test.cjs",
     "linhu-court.test.cjs",
+    "kaiyuan-xiezhi.test.cjs",
     "sackler-sundial.test.cjs",
     "sackler-south-steps.test.cjs",
     "qianlong-poem-stele.test.cjs",
@@ -121,6 +124,7 @@
     "honghu-floor.test.cjs",
     "honghu-woodland.test.cjs",
     "honghu-south-steps-walk.test.cjs",
+    "xueyi-south-steps-walk.test.cjs",
     "honghu-road-edge.test.cjs",
     "kangqiao-channel.test.cjs",
     "langrun-porch-walk.test.cjs",

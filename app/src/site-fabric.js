@@ -156,16 +156,27 @@ function fitCrowns(key,rows,spatial,geometry){
 }
 function filterTrees(key,rows,spatial){
  if(!data||!key.startsWith('tree46-'))return null;
- let kept=0;for(let i=21;i<rows.length;i+=28)if(!replacedTrees.has(rows[i]))kept++;
+ const replace=id=>replacedTrees.has(id)||(id===850266&&key==='tree46-broad-3-wood'&&crownShapes.has(id));
+ let kept=0;for(let i=21;i<rows.length;i+=28)if(!replace(rows[i]))kept++;
  if(kept===rows.length/28)return null;
  if(!kept)throw Error('Tree replacement emptied an original bucket');
  const out=new Float32Array(kept*28),bounds=new Float32Array(kept*5);
- for(let i=0,j=0;i<rows.length/28;i++){if(replacedTrees.has(rows[i*28+21]))continue;out.set(rows.subarray(i*28,i*28+28),j*28);bounds.set(spatial.subarray(i*5,i*5+5),j++*5);}
+ for(let i=0,j=0;i<rows.length/28;i++){if(replace(rows[i*28+21]))continue;out.set(rows.subarray(i*28,i*28+28),j*28);bounds.set(spatial.subarray(i*5,i*5+5),j++*5);}
  return {data:out,spatial:bounds,count:kept};
 }
 // Consecutive runs of mapped northern rail segments repeat the common opaque
 // end post. Retain distinct transforms, metadata and non-consecutive records.
 function filterPosts(key,rows,spatial){
+ if(key==='cyl8_1'){
+  if(!data)return null;
+  // The legacy court emits 64 eight-millimetre-radius white strand segments per rim.
+  // Preserve the hoops, cantilever ties and every cylinder belonging to other places.
+  const removed=[];
+  for(let i=0;i<rows.length;i+=28)
+   if(rows[i+21]===289&&rows[i+20]===29&&Math.abs(Math.hypot(rows[i],rows[i+1],rows[i+2])-.008)<1e-5)removed.push(i);
+  const fit=withoutRows(rows,null,spatial,removed);
+  return fit&&{data:fit.data,spatial:fit.spatial,count:fit.count};
+ }
  if(key!=='north336-rail-post'||rows.length<56)return null;
  const words=new Uint32Array(rows.buffer,rows.byteOffset,rows.length);
  const bounds=new Uint32Array(spatial.buffer,spatial.byteOffset,spatial.length);
@@ -1364,7 +1375,8 @@ function emitWestGateStones(engine,source){
   engine.add(drum.key,drum.geometry(),m,'#aaa79a',[10,54,0,.6]);
  }
 }
-function fitCourtyard(key,source,geometry){
+function fitCourtyard(key,source,geometry,spatial){
+ if(key==='box'&&Y.LiandaSteleSeat)return withoutRows(source,geometry,spatial,Y.LiandaSteleSeat.oldRows(source));
  if(Y.ShaoyuanEastPortico?.screenKeys.has(key))return Y.ShaoyuanEastPortico.fit(key,source,geometry);
  if(Y.PhilosophyPorch?.handles(key))return Y.PhilosophyPorch.fit(key,source,geometry);
  if(key===Y.ScienceTwoSouthPorch?.shellKey)return Y.ScienceTwoSouthPorch.fitShell(key,source,geometry);
@@ -1373,6 +1385,7 @@ function fitCourtyard(key,source,geometry){
  if(Y.WestGateRoad?.sourceKeys.has(key))return Y.WestGateRoad.fit(key,source,geometry);
  if(Y.OldBiologyEntry?.sourceKeys.has(key))return Y.OldBiologyEntry.fit(key,source,geometry);
  if(key==='v30-v9-painted-diamond')return withoutRows(source,geometry,null,fieldRows(source,false));
+ if(key===Y.QiuNorthPlaza?.wheelKey)return Y.QiuNorthPlaza.fitWheels(source,geometry);
  if(Y.WenshiEave?.keys.has(key))return Y.WenshiEave.fit(key,source,geometry);
  if(key==='v30-box')return fitSharedBoxes(source,geometry);
  if(Y.QiuNorthSteps?.handles(key))return Y.QiuNorthSteps.fit(key,source,geometry);
@@ -1991,6 +2004,116 @@ function emitWusiFrontage(engine,trees){
  engine.add('site-walk-wusi-frontage',pavement,M.identity(),'#b5aea0',[55,31,0,0]);
  engine.add('site-walk-wusi-edging',edge,M.identity(),'#a6a095',[24,31,0,0]);
 }
+// Rodin's white-cord sections retain 84%, 77%, 62% and 49% of their upper
+// radius. Two May 2026 match photographs show the long upper loops, short
+// lower diamonds and a deeper hanging length on the installed Five-Four goals.
+function emitWusiBasketNets(engine){
+ const court=Y.CAMPUS.features.find(f=>f.properties.pickId===289&&f.properties.id==='way/880624094');
+ if(!court)return;
+ const g=new G.Geometry(),sides=8,stations=[[.226,0],[.189,.156],[.173,.221],[.141,.284],[.112,.355]];
+ function cord(a,b){
+  const axis=M.norm(M.sub(b,a)),right=M.norm(M.cross(axis,[0,0,1])),front=M.cross(right,axis);
+  const edge=(p,i)=>{const angle=i*2*Math.PI/sides;
+   return p.map((v,k)=>v+.0034*(right[k]*Math.cos(angle)+front[k]*Math.sin(angle)));
+  };
+  for(let j=0;j<sides;j++)g.quad(edge(a,j),edge(b,j),edge(b,j+1),edge(a,j+1));
+ }
+ const at=(r,d,angle)=>[r*Math.cos(angle),-d,r*Math.sin(angle)];
+ const nodes=stations.map(([r,d],row)=>Array.from({length:12},(_,j)=>at(r,d,(j+(row%2)/2)*Math.PI/6)));
+ for(let j=0;j<12;j++){
+  const angle=j*Math.PI/6;
+  // The two lengths emerging from each loop hang almost vertically before
+  // they separate to the staggered knots and shorter lower diamonds.
+  for(const side of [-1,1]){
+   const mid=at(.209,.095,angle+side*.053);
+   cord(nodes[0][j],mid);cord(mid,nodes[1][(j+(side<0?11:0))%12]);
+  }
+ }
+ for(let row=1;row<nodes.length-1;row++)for(let j=0;j<12;j++){
+  cord(nodes[row][j],nodes[row+1][j]);
+  cord(nodes[row][j],nodes[row+1][(j+(row%2?1:11))%12]);
+ }
+ // Use the spacing and axes of sports-v32's existing eight mapped courts.
+ const fr=Y.ArchitectureAdapter.frame(court.geometry),spacing=(fr.w-2)/8;
+ const depth=Math.min(fr.d-5,28),frame=M.transform([fr.centre[0],0,fr.centre[1]],[1,1,1],fr.r);
+ g.detailWidth=.043;
+ for(let column=0;column<8;column++)for(const end of [-1,1]){
+  const pose=M.transform([(column-3.5)*spacing,3.035,end*(depth/2-1.7)],[1,1,1],0);
+  engine.add('wusi-basket-hanging-net',g,M.multiply(frame,pose),'#dddcd0',[29,289,0,0]);
+ }
+}
+
+// One bay of the low stone enclosure at the mature tree southwest of the
+// southern huabiao. The lower sill, two pierced openings and tiered post
+// follow the PKU alumni photograph and Jing Ge's 2018 west-lawn view.
+const officeGinkgoRail={radius:1.72,count:10};
+// This survey tree was copied from broad variant 3. Its real low branch
+// collars use a private wood instance while the two leaf rows stay shared.
+function emitOfficeGinkgoWood(engine,trees){
+ const tree=trees.find(t=>t.id===850266);
+ if(!tree||!crownShapes.has(tree.id))return;
+ const [yaw,sx,sz]=crownShapes.get(tree.id),[x,z]=tree.point,h=tree.height;
+ const matrix=M.transform([x,Y.Landscape42.elevation(x,z),z],[h*sx,h,h*sz],yaw);
+ const geom=Y.Trees46.geometry('broad',3).wood;
+ engine.add('office-ginkgo-broad-3-wood',geom,matrix,'#766f60',[6,tree.id,0,0]);
+}
+function emitOfficeGinkgoRail(engine,trees){
+ const tree=trees.find(t=>t.id===850266);
+ if(!tree)return;
+ const [x,z]=tree.point,{radius,count}=officeGinkgoRail,half=Math.PI/count;
+ const span=2*radius*Math.sin(half),inset=radius*Math.cos(half),g=new G.Geometry();
+ const point=(u,y,v)=>[u-span/2,y,inset+v];
+ // A band spans two vertical cross-sections, including its exposed ends.
+ function band(stations,depth){
+  const section=([u,bottom,top])=>[
+   point(u,bottom,-depth),point(u,bottom,depth),point(u,top,depth),point(u,top,-depth)
+  ];
+  let prev=section(stations[0]);g.quad(...prev);
+  for(const station of stations.slice(1)){
+   const next=section(station);
+   for(let j=0;j<4;j++)g.quad(prev[j],next[j],next[(j+1)%4],prev[(j+1)%4]);
+   prev=next;
+  }
+  g.quad(...prev.reverse());
+ }
+ const post=.075;
+ band([[post,-.045,.14],[span-post,-.045,.14]],.069);
+ band([[post,.14,.178],[span-post,.14,.178]],.080);
+ const values=[[0,.185],[.06,.209],[.14,.294],[.21,.344],[.34,.347],[.41,.317],[.47,.237],[.5,.171]];
+ const curved=[...values,...values.slice(0,-1).reverse().map(([u,y])=>[1-u,y])];
+ band(curved.map(([u,lo])=>[post+u*(span-2*post),lo,.426]),.052);
+ band([[post,.426,.46],[span-post,.426,.46]],.062);
+ // Only the left post belongs to each bay. The following rotated bay supplies
+ // the right post, so the enclosure has a single finial at every joint.
+ const profile=[[-.045,.094],[.034,.094],[.058,.082],[.432,.082],[.446,.094],[.476,.094],[.49,.073],[.512,.057],[.529,.073],[.556,.069],[.578,.055],[.60,.042],[.614,.051],[.632,.036],[.652,.017],[.669,.005]];
+ let previous;
+ for(const [height,width] of profile){
+  const ring=[[-width,-width],[-width,width],[width,width],[width,-width]].map(([u,v])=>point(u,height,v));
+  if(previous){for(let j=0;j<4;j++)g.quad(previous[j],previous[(j+1)%4],ring[(j+1)%4],ring[j]);}
+  else g.quad(...ring.slice().reverse());
+  previous=ring;
+ }
+ g.quad(...previous);
+ // Narrow raised mouldings register the two lower face panels and the tall
+ // recessed rectangular face of each post, visible in the 2018 close view.
+ function moulding(left,right,bottom,top,depth){
+  const lip=.009;
+  const rim=[[left,bottom],[right,bottom],[right,top],[left,top]];
+  const inner=[[left+lip,bottom+lip],[right-lip,bottom+lip],[right-lip,top-lip],[left+lip,top-lip]];
+  for(let j=0;j<4;j++){
+   const k=(j+1)%4;
+   g.quad(point(...rim[j],depth),point(...rim[k],depth),point(...inner[k],depth+.004),point(...inner[j],depth+.004));
+  }
+ }
+ moulding(post+.025,span/2-.014,.011,.128,.069);
+ moulding(span/2+.014,span-post-.025,.011,.128,.069);
+ moulding(-.061,.061,.068,.415,.082);
+ for(let i=0;i<count;i++){
+  const matrix=M.transform([x,Y.Landscape42.elevation(x,z)+.045,z],[1,1,1],2*i*half);
+  engine.add('office-ginkgo-pierced-stone-rail',g,matrix,'#b9ac91',[10,tree.id,0,.39]);
+ }
+}
+
 function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,hillFloor){
  if(!data)return;
  const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
@@ -2013,11 +2136,15 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.JingyuanGateGarden?.emit(engine);
  Y.JingyuanThreeEntry?.emit(engine);
  Y.JingyuanFourGate?.emit(engine);
+ Y.HaiyantangDisplay?.emit(engine);
  Y.OldBiologyEntry?.emit(engine);
  Y.ScienceOneForecourt?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);
  Y.WestGateRoad?.emit(engine);
  Y.AlumniBridgeSite?.emit(engine);
+ emitOfficeGinkgoRail(engine,trees);
+ emitWusiBasketNets(engine);
+ emitOfficeGinkgoWood(engine,trees);
  Y.KangqiaoChannel?.emit(engine);
  Y.JingchunRoadShoulder?.emit(engine);
  Y.HonghuMarker?.emit(engine);
@@ -2057,6 +2184,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  emitCourtPlanting(engine);
  emitJingyuanMemorialGarden(engine);
  Y.LiMemorialCourt?.emit(engine);
+ Y.LiandaSteleSeat?.emit(engine);
  const understoryRandom=M.rng(813420),understory=understoryGeometry(understoryRandom);
  emitSnowUnderstory(engine,trees,understory,understoryRandom);
  Y.KangqiaoBankPlants?.emit(engine,understory);
@@ -2092,6 +2220,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  }
  const reedClumps=emitNorthBankReeds(engine);
  Y.WestLakeFish?.emit(engine,reedClumps);
+ Y.KaiyuanXiezhi?.emit(engine);
  Y.SacklerSundial?.emit(engine);
  Y.QianlongStele?.emit(engine);
 }
@@ -2118,13 +2247,13 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
+Y.SiteFabric={officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
  if(base.sourceHash!==patch.parent||base.meshes.length!==patch.meshOffset||base.chunks.length!==patch.chunkOffset)throw Error('Site details do not match this campus');
  const buckets=base.buckets.slice(),registry=base.campus.registryIds;
- const landmarks=[YY.SacklerSundial,YY.AlumniSpring,YY.QianlongStele].filter(Boolean).map(site=>site.feature.properties.pickId);
+ const landmarks=[YY.SacklerSundial,YY.AlumniSpring,YY.QianlongStele,YY.KaiyuanXiezhi].filter(Boolean).map(site=>site.feature.properties.pickId);
  if(landmarks.some(id=>registry?.includes(id)))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),

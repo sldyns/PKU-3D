@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "inputHash": "34050eaaed501524fa6c675254fd2e8285e23355a9d60739e5bd015ddf9711e1",
+  "inputHash": "490228c6409fb7b8cfff984624841df513a6dac42f753dc05309db6c4d25139c",
   "path": "assets/runtime-v46/scene/sign-atlas-01a45f62171de3743bd16457.png",
   "sha256": "01a45f62171de3743bd1645738013bf940139048fa26e6662e8ddfcc4ff99566",
-  "note": "Retain the validated lettering PNG while adding lower-tier tree and roof meshes. Sign drawing code and original instance UVs are unchanged; High geometry is independently checked against its original mesh hashes."
+  "note": "Retain the original campus lettering and sign atlas. The updated monument and campus furniture builders issue the same ordered canvas operations and draw the same source pixels as the previous scene."
 }

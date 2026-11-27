@@ -106,6 +106,30 @@ function walkingGraph(graph){
  }
  const result={...graph,nodes,edges,gardenEdges,forks};walkingGraphs.set(graph,result);return result;
 }
+// The west Weiming bridge (146) and its approach (147) meet on the same
+// source node. Independent Float32 triangulations leave a few micrometres
+// between their cap and the existing joint fan. Sample the crossing on both
+// sides only inside that cap; neither a lone floor nor the lake is a donor.
+function westLakeBridgeJoint(features){
+ const bridge=features.find(f=>f.properties.id==='way/272351545');
+ const approach=features.find(f=>f.properties.id==='way/272351547');
+ if(!bridge||!approach)return null;
+ const line=bridge.geometry.coordinates,p=line.at(-1),a=line.at(-2),start=approach.geometry.coordinates[0];
+ if(!a||p[0]!==start[0]||p[1]!==start[1])return null;
+ const dx=p[0]-a[0],dz=p[1]-a[1],len=Math.hypot(dx,dz);
+ if(!len)return null;
+ const unit=2**(Math.floor(Math.log2(Math.max(Math.abs(p[0]),Math.abs(p[1]))))-23);
+ return {x:p[0],z:p[1],nx:dx/len,nz:dz/len,half:bridge.properties.width/2,probe:4*unit};
+}
+function jointFloor(j,terrain,x,z,ceiling){
+ const dx=x-j.x,dz=z-j.z,normal=dx*j.nx+dz*j.nz,tangent=dz*j.nx-dx*j.nz;
+ if(Math.abs(normal)>j.probe/2||Math.abs(tangent)>=j.half-j.probe)return null;
+ if(terrain.walkFloor(x,z,true,ceiling)!=null)return null;
+ const a=terrain.walkFloor(x-j.nx*j.probe,z-j.nz*j.probe,true,ceiling);
+ if(a==null)return null;
+ const b=terrain.walkFloor(x+j.nx*j.probe,z+j.nz*j.probe,true,ceiling);
+ return b!=null&&Math.abs(a-b)<=j.probe?(a+b)/2:null;
+}
 function createWalker(D,campus,options={}){
  const F=Y.Footprints;
  // Local queries retain the original footprint predicates. A bounded grid
@@ -129,7 +153,7 @@ function createWalker(D,campus,options={}){
  const solids=D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43&&!f.properties.precinct32&&f.geometry.type!=='Point');
  // Same excavations that scene-v29.js cuts from its ground plates and ribbons.
  // They include elevated decks; Landscape42.elevation alone is not their floor.
- const terrain=Y.CampusTerrain;
+ const terrain=Y.CampusTerrain,westJoint=westLakeBridgeJoint(D.features);
  const footprintObstacle=(geometry,kind)=>{
   const points=F.polygons(geometry).flat(2),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   return {geometry,properties:{kind,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}};
@@ -286,7 +310,11 @@ function createWalker(D,campus,options={}){
    if(F.inside([x,z],cut.geometry))return local??-Infinity;
    if(local!=null)return Math.max(local,ground(x,z)+.02);
   }
-  const floor=terrain?.walkFloor(x,z,false,ceiling),court=Y.SiteFabric?.courtHeight?.(x,z);
+  let floor=terrain?.walkFloor(x,z,false,ceiling);
+  if(westJoint&&terrain?.walkFloor&&Math.abs(x-westJoint.x)<westJoint.half&&Math.abs(z-westJoint.z)<westJoint.half){
+   const seam=jointFloor(westJoint,terrain,x,z,ceiling);if(seam!=null)floor=Math.max(floor??-Infinity,seam);
+  }
+  const court=Y.SiteFabric?.courtHeight?.(x,z);
   // At the two hand-sculpted hills the draw surface has its own triangulation
   // and datum. Keep the registered treads and the low campus base underneath.
   const soil=terrain?.sculptedFloor?.(x,z);

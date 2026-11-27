@@ -975,6 +975,17 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    if(Number.isFinite(soil)){data[i+13]=soil-.006;altered=true;continue;}
   }
   let dy;
+  if(key==='office-ginkgo-pierced-stone-rail'){
+   // The bay is modelled around the tree centre for shared instancing.
+   // Interpolate the two post feet and the transverse grade of its stone bed.
+   const {radius,count}=Y.SiteFabric.officeGinkgoRail,angle=Math.PI/count;
+   const half=radius*Math.sin(angle),inset=radius*Math.cos(angle);
+   const ux=data[i],uz=data[i+2],vx=data[i+8],vz=data[i+10],cx=x+inset*vx,cz=z+inset*vz;
+   const left=height(cx-half*ux,cz-half*uz),right=height(cx+half*ux,cz+half*uz);
+   data[i+1]=(right-left)/(2*half);
+   data[i+9]=(height(cx+.1*vx,cz+.1*vz)-height(cx-.1*vx,cz-.1*vz))/.2;
+   dy=(left+right)/2-inset*data[i+9];altered=true;
+  }
   if(key==='water-245'&&id===245&&Y.MinghePond)dy=Y.MinghePond.level-.5;
   if(id===1105&&key==='box'&&Math.abs(data[i+5]-.024)<.001){
    // Seat the two independent forecourt flags on the mapped path grade.
@@ -983,6 +994,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    data[i+9]=height(x+bx,z+bz)-height(x-bx,z-bz);
    dy=height(x,z);altered=true;
   }
+  if(id===1121&&Y.HaiyantangDisplay){dy=Y.HaiyantangDisplay.place(key,data,i,height);if(key==='box')altered=true;}
   if(id===1344&&Y.QianlongStele)dy=key.startsWith('poem-stele-')?Y.QianlongStele.stoneDatum(height):height(x,z);
   if(key.startsWith('langrun-bank-stone-'))dy=height(x,z);
   if(id===842&&key.startsWith('site-island-litter-')){

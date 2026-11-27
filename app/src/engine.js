@@ -2941,8 +2941,11 @@ fenceInstancePool239(pass,cached=null){
  }
  // Merge only adjacent, opaque, full-mesh draws with byte-contiguous instances.
  // Keep original visibility records intact for inspection and later cache rebuilds.
- groupDraws(items,clearStart){
+ groupDraws(items,clearStart,water=null){
   const drawItems=[];let drawClearStart=0;
+  // Main-plan reflection consumers only inspect buckets which contain water.
+  // Gather their final item order, including mixed-material fallback cases.
+  const waterItems=water?[]:null,waterIndices=water?[]:null;
   for(let i=0;i<items.length;i++){
    const item=items[i],last=drawItems[drawItems.length-1];
    const pageCombined=i<clearStart&&last&&last.b.resource.page208&&this.mergePage208(last,item);
@@ -2951,9 +2954,16 @@ fenceInstancePool239(pass,cached=null){
     const combined=last===items[i-1]?{...last,combinedBuckets:true,record:{...last.record}}:last;
     combined.record.count+=item.record.count;drawItems[drawItems.length-1]=combined;
    }else drawItems.push(item);
+   if(water&&item.b.materials.has(4)){
+    waterItems.push(item);
+    const drawIndex=drawItems.length-1;
+    if(!waterIndices.length||waterIndices[waterIndices.length-1]!==drawIndex)waterIndices.push(drawIndex);
+   }
    if(i+1===clearStart)drawClearStart=drawItems.length;
   }
-  return{drawItems,drawClearStart};
+  // A later merge may replace its group head. Resolve indices only after grouping.
+  const reflectionSources=water?{water,items:waterItems,drawItems:waterIndices.map(i=>drawItems[i])}:null;
+  return{drawItems,drawClearStart,reflectionSources};
  }
  reflectionPlanes(vp,rect,state=this.state,target=this.reflectTarget){
   if(!rect||state.reflectionFrustum===false)return M.frustum(vp);
@@ -3149,7 +3159,7 @@ fenceInstancePool239(pass,cached=null){
     landmarkHidden=result.triangles;triangles-=landmarkHidden;culled+=result.count;submitted-=result.count;
    }
    const clearStart=items.length;clear.sort((a,b)=>b.depth-a.depth);items.push(...clear);
-   const grouped=this.groupDraws(items,clearStart);
+   const grouped=this.groupDraws(items,clearStart,slot===0&&hasWater?water:null);
   return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream};
   }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
@@ -3527,8 +3537,9 @@ fenceInstancePool239(pass,cached=null){
  this.people?.prepare(this.vp,nextRefVP,this.state);
  if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDirty=false}
 
+ const reflectionSources=mainVisible.generation===(this.bucketIndexGeneration||0)&&mainVisible.reflectionSources||mainVisible;
  this.gardenReflectionWindow=this.qualityPreset==='high'&&this.water?
-  ReflectionCoverage.gardenWindow(mainVisible,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
+  ReflectionCoverage.gardenWindow(reflectionSources,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
  const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',');
  if(mainVisible.hasWater&&(reflectKey!==this.lastReflectKey||this.frame++%3===0||this.lastReflection<0)){
   this.lastReflectKey=reflectKey;this.refVP=nextRefVP;
@@ -3536,7 +3547,7 @@ fenceInstancePool239(pass,cached=null){
   g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
   const descriptor=this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state);
   this.reflectionCullRect=descriptor.scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;
-  this.activeWaterMask=this.qualityPreset==='high'?ReflectionCoverage.build(mainVisible,this.vp,this.refVP,this.canvas,t,state,this.waterCoverageStore||(this.waterCoverageStore={}),this.gardenReflectionWindow):null;
+  this.activeWaterMask=this.qualityPreset==='high'?ReflectionCoverage.build(reflectionSources,this.vp,this.refVP,this.canvas,t,state,this.waterCoverageStore||(this.waterCoverageStore={}),this.gardenReflectionWindow):null;
   const raster=state.reflectionRasterMask===false?null:ReflectionCoverage.rasterWindow(this.activeWaterMask,descriptor.scissor,t);
   const scissor=raster?.rect||descriptor.scissor;
   if(this.gardenReflectionWindow&&raster)this.reflectionCullRect=scissor;
@@ -3679,10 +3690,13 @@ P.mergePage208=function(a,b){const ma=a.b.resource,mb=b.b.resource,p=ma.page208;
  function copyResult(d,mainVP,refVP,waterLevel,target){return{mainVP,refVP,waterLevel,scissor:d.scissor.slice(),footprintPlanes:d.footprintPlanes.map(p=>p.slice()),target:{w:target.w,h:target.h}};}
  P.reflectionDescriptor=function(visible,mainVP,refVP,waterLevel,canvas,target,state,worldCache){
   if(typeof WeakRef!=='function'||worldCache!==undefined||this.disposed||state?.reflectionDescriptorCache===false||this.reflectionScissor!==scissor||Y.ReflectionFootprint!==footprint||footprint?.planes!==planes){slots.delete(this);return original.apply(this,arguments);}
+  // Keep external planners and overridden reflection methods on their full input.
+  if(visible&&visible===this.visibilityCaches?.get(0)&&visible.generation===(this.bucketIndexGeneration||0)&&visible.reflectionSources)
+   visible=visible.reflectionSources;
   const cached=slots.get(this);
   if(cached&&inputKey(this,visible,mainVP,refVP,waterLevel,canvas,target,state,cached.key))return copyResult(cached.value,mainVP,refVP,waterLevel,target);
   slots.delete(this);
-  const value=original.apply(this,arguments);
+  const value=original.call(this,visible,mainVP,refVP,waterLevel,canvas,target,state,worldCache);
   // Cache only ordinary successful descriptors. All uncertain/null paths retain
   // the original method on every call, including job-owned world-cache writes.
   if(numeric(value.scissor,4)&&Array.isArray(value.footprintPlanes)&&value.footprintPlanes.length===8&&value.footprintPlanes.every(p=>numeric(p,4))){

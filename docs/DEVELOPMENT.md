@@ -133,6 +133,21 @@ Keep exactly two scene workers and one pending job per worker. Within one worker
 
 Feed the compressed byte view directly into the native gzip stream and keep it immutable until decompression completes. Preserve gzip error handling, decoded length checks, raw-byte checksums and the existing fallback boundaries. Worker VM tests must provide the same stream globals as the browser.
 
+For the registered scene, a normal build regenerates missing meshopt files offline from the baked chunks. `app/data/scene-meshopt-v1.json` binds the scene source, raw and extended manifests, generator and approval sidecar. Run `python3 app/build.py` after restoring the project assets. The same approval also permits recovery of missing optional payloads in a matching extended cache. Other scene sources require their own reviewed sidecar and retain the original transport until one is imported.
+
+To prepare a sidecar for a fresh bake, run the following from the repository root with a new output directory. The generator uses the pinned upstream build tools in `scripts/vendor/meshoptimizer-1.3`, reconstructs each ordered raw buffer, and decodes every candidate for a full byte comparison. The encoder remains a build dependency.
+
+```sh
+node scripts/build-meshopt-sidecar.cjs \
+  --scene app/assets/runtime-v46/scene \
+  --encoder scripts/vendor/meshoptimizer-1.3/meshopt_encoder.mjs \
+  --decoder scripts/vendor/meshoptimizer-1.3/meshopt_decoder.mjs \
+  --license scripts/vendor/meshoptimizer-1.3/LICENSE.md \
+  --out ./meshopt-sidecar
+```
+
+Review the generated sidecar, payload checksums and receipts. Pass its approved SHA-256 and path to `python3 app/build.py --codec-sidecar=./meshopt-sidecar/sidecar.json --codec-sidecar-sha256=APPROVED_SHA256` for the matching fresh bake. Register the resulting extended manifest before binding the startup-delta approval to it.
+
 Sidecar import must reject a mismatched parent manifest, source package, asset checksum or resource path before accepting metadata. Build projection keeps optional codec fields while removing only the existing bucket audit hashes. Build and archive dependency lists come from the explicit manifest, never a directory scan. A newly baked manifest without the extension loads legacy even if unused modern files remain on disk; an old sidecar cannot be imported into a different bake. Unchanged-input cache reuse may retain an already valid extension. Include both transports, decoder and license in archive restoration checks. Smaller selected network payload does not imply smaller distribution: this candidate adds 34,728,843 bytes of alternative payloads, decoder and notice before metadata, while keeping all legacy files.
 
 Initial visibility preparation is CPU-only work split across idle callbacks. Its time budget is checked between work units and is not a hard per-callback deadline. It reuses the normal visibility/ordered-instance-stream generator for the main and shadow views, with copied camera and mutable state inputs; it does not generate a second culling algorithm. Adopt a prepared plan only when the complete view/state key, viewport and engine generation match exactly. Discard stale or unfinished work and use the ordinary path; mutations, recompilation, disposal and context loss must not leave an adoptable old plan. Real rendering remains the only owner of VAO creation, GL uploads and draw submission. No additional GL work, reduced detail, lower resolutions, shortened draw distance or altered shadow/reflection/antialiasing settings are permitted. Functional and pixel checks do not replace the formal startup, memory and frame-time comparison.
