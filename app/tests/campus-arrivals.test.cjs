@@ -200,7 +200,7 @@ test('Shaoyuan 7 reaches the south ramp around the outer end of the planters',()
  }
  for(const aspect of [.46,1.67]){
   const pose=y.CampusArrivals.approach(campus,125,aspect);
-  assert(dist(pose.p,p.world([-2,18.5]))<.001);
+  assert(dist(pose.p,p.world([-2,aspect<.8?21.4:18.5]))<.001);
   const plaque=p.world([3.25,3.62]),offset=Math.atan2(plaque[0]-pose.p[0],pose.p[1]-plaque[1])-pose.yaw;
   assert(Math.abs(offset)<.10);assert(dist(last,pose.p)>12);
  }

@@ -100,3 +100,32 @@ test('the numbered porch is on the straight five-window range, with its north en
  }
  for(const u of [-14,0,16]){assert.equal(height(paving,...P.world([u,9])),-Infinity);assert.equal(P.forecourtHeight(u,9),null);}
 });
+test('the rooftop name reuses both atlas halves at equal stroke scale, with both character feet on the roof',()=>{
+ const r=new Float32Array(28);r.set(M.transform([-322.50,13.95,324],[4.71579,1.178947,1],Math.PI/2));
+ r[20]=8;r[21]=125;r.set([.125,.65625,.125,.03125],24);
+ assert.ok(P.fitRow('plane',r,0));
+ let second=null;P.emit({add:(key,g,m,color,meta,uv)=>{if(key==='shaoyuan125-range-roof-yuan')second={m,meta,uv};}});
+ assert.ok(second);near(r[24]+r[26],second.uv[0]);near(r[26],second.uv[2]);near(second.uv[0]+second.uv[2],.25);
+ near(Math.hypot(r[0],r[2]),5.94);near(r[5],2.97);near(second.m[5],r[5]);
+ near(Math.hypot(r[12]-second.m[12],r[14]-second.m[14]),7.27);
+ // Lower ink bounds measured on the first image relative to the original
+ // centre. The 2.4x uniform glyph scale preserves their outlines.
+ near(r[13]+2.4*(15.0883-15.41),14.78,.04);
+ near(second.m[13]+2.4*(15.0906-15.41),14.78,.04);
+});
+test('the four front treads share the rise from the new forecourt and leave a paved lane in front of the flower bed',()=>{
+ const T=c.YY.CampusTerrain,grid=JSON.parse(fs.readFileSync(path.join(src,'../data/campus-relief.json')));
+ T.configure(grid);
+ const old=M.transform([-320.2,0,324],[1,1,1],Math.PI/2),tops=[];
+ for(let k=0;k<4;k++){
+  const r=new Float32Array(28);r.set(M.multiply(old,M.transform([0,.08+k*.105,5.02-k*.37],[17,.16,1])));r[20]=10;r[21]=125;
+  assert.ok(P.fitRow('box',r,0));tops.push(r[13]+r[5]/2+T.objectHeight(125,r[12],r[14]));
+  near(P.local([r[12],r[14]])[1],4.22-k*.37);
+ }
+ const toe=P.world([0,4.73]),bed=T.height(...toe)+.04,top=T.objectHeight(125,...toe)+.475,rise=(top-bed)/4;
+ near(tops[3],top);assert.ok(rise>.13&&rise<.17);
+ for(let k=0;k<4;k++)near(tops[k],bed+rise*(k+1));
+ for(const u of [-6.2,-5.65,-4.0]){
+  for(const v of [4.98,5.25,5.56])assert.notEqual(P.forecourtHeight(u,v),null);
+ }
+});

@@ -20,7 +20,7 @@ const oldFrame=M.transform([-320.2,0,324],[1,1,1],Math.PI/2),oldInverse=M.invers
 const relocate=M.multiply(frame,oldInverse),screen='shaoyuan125-entry164-',fret='shaoyuan7-125-fretwork';
 const screenKeys=new Set([fret,...['stone-screen','screen-grille','door-frame','pulls','glass','return','floor','north-ramp',
  'cut-1','cut-2','cut-3','cut-5','cut-6'].map(k=>screen+k)]);
-const head=4.14,doorV=-9.70,eave={left:-8.50,right:5.56,back:doorV-.55,front:3.64,top:4.83};
+const treadSetback=.80,head=4.14,doorV=-9.70,eave={left:-8.50,right:5.56,back:doorV-.55,front:3.64,top:4.83};
 const piers=[[-1.29,-.71],[.20,1.20],[2.19,3.60],[4.26,5.48]];
 const gaps=piers.slice(1).map((p,i)=>[piers[i][1],p[0]]);
 const limits=[[-8,doorV-.10],[-1.29,doorV-.10]];
@@ -37,7 +37,7 @@ function lane(t){
 function ring(){
  const low=[],high=[];
  for(let j=0;j<=segments;j++){const [x,a,b]=lane(j/segments);low.push([x,a]);high.push([x,b]);}
- return [...limits,[-1.29,3.41],[3.89,3.41],[3.89,doorV-.10],[9.9,doorV-.10],[9.9,6.5],[8.5,6.5],[8.5,5.52],[-8.5,5.52],[-8.5,3.41],[-8,3.41],
+ return [...limits,[-1.29,3.41],[3.89,3.41],[3.89,doorV-.10],[9.9,doorV-.10],[9.9,6.5],[8.5,6.5],[8.5,5.52-treadSetback],[-8.5,5.52-treadSetback],[-8.5,3.41],[-8,3.41],
   ...high.reverse(),...low,[-8,-2.18]];
 }
 // Surveyed corners of the straight eastern range and its north chamfer. The
@@ -126,8 +126,19 @@ function emitCourt(engine){
  return paving;
 }
 
+// Both metal characters retain the existing glyph atlas and square strokes.
+// Split the blank between them to fit the spacing without stretching the ink.
+const roofUV=[.125,.65625,.125,.03125];
+function roofCharacter(index){
+ const p=wallPoint(index===0?-3.07:4.20,.08);
+ const matrix=M.transform([p[0],roofLevel+.75,p[1]],[5.94,2.97,1],yaw);
+ const uv=[roofUV[0]+index*roofUV[2]/2,roofUV[1],roofUV[2]/2,roofUV[3]];
+ return {matrix,uv};
+}
 function emitRange(engine){
  const roof={type:'Polygon',coordinates:[rangeOutline]},identity=M.identity();
+ const second=roofCharacter(1);
+ engine.add('shaoyuan125-range-roof-yuan',G.plane(),second.matrix,'#ffffff',[8,125,0,.85],second.uv);
  const add=(k,g,m,color,mat)=>engine.add('shaoyuan125-range-'+k,g,m,color,[mat,125,0,.7]);
  add('upper-wall',Y.Footprints.walls(roof,12.20,roofLevel),identity,'#d2cbb6',24);
  add('roof',Y.Footprints.surface(roof,roofLevel),identity,'#909b91',22);
@@ -149,8 +160,8 @@ function isTread(r,i){
  if(r[i+21]!==125||r[i+20]!==10||Math.abs(r[i+5]-.16)>.001)return -1;
  const width=Math.hypot(r[i],r[i+2]),moved=Math.abs(width-17*scale)<.001;
  if(!moved&&Math.abs(width-17)>.001)return -1;
- const [u,v]=moved?local([r[i+12],r[i+14]]):[324-r[i+14],r[i+12]+320.2],k=Math.round((5.02-v)/.37);
- return Math.abs(u)<.002&&k>=0&&k<4&&Math.abs(v-5.02+k*.37)<.002?Math.max(0,k):-1;
+ const [u,v]=moved?local([r[i+12],r[i+14]]):[324-r[i+14],r[i+12]+320.2],first=5.02-(moved?treadSetback:0),k=Math.round((first-v)/.37);
+ return Math.abs(u)<.002&&k>=0&&k<4&&Math.abs(v-first+k*.37)<.002?Math.max(0,k):-1;
 }
 function isPier(key,r,i){
  return key==='box'&&r[i+21]===125&&r[i+20]===24&&Math.abs(r[i+5]-head)<.002&&
@@ -160,15 +171,21 @@ function fitRow(key,r,i){
  if(r[i+21]!==125)return false;
  if(key==='plane'&&r[i+20]===8&&Math.abs(r[i+12]+322.5)<.002&&
     Math.abs(r[i+13]-13.95)<.002&&Math.abs(r[i+14]-324)<.002){
-  // The two roof letters sit above the middle of the five-bay elevation.
-  // Preserve the original atlas coordinates and letter aspect.
-  const p=wallPoint(.55,.08),m=M.transform([p[0],roofLevel+.63,p[1]],[4.95,1.2375,1],yaw);
-  r.set(m,i);return true;
+  const first=roofCharacter(0);r.set(first.matrix,i);r.set(first.uv,i+24);return true;
  }
  if(key!=='box')return false;
  const mat=r[i+20],u=324-r[i+14],v=r[i+12]+320.2,y=r[i+13],h=r[i+5];
  const near=(a,b)=>Math.abs(a-b)<.002;
- if(isTread(r,i)>=0){if(!near(Math.hypot(r[i],r[i+2]),17))return false;moveRow(r,i);return true;}
+ const tread=isTread(r,i);
+ if(tread>=0){
+  if(!near(Math.hypot(r[i],r[i+2]),17))return false;
+  // The apron and the existing level threshold are the two ends of this
+  // flight. Read the same campus TIN as the paved approach at its new toe.
+  const toe=world([0,5.52-treadSetback+.01]),T=Y.CampusTerrain;
+  const bed=T?.ready?T.height(...toe)+.04-T.objectHeight(125,...toe):level-.60;
+  r[i+13]=bed+(level-bed)*(tread+1)/4-r[i+5]/2;
+  r[i+12]-=treadSetback;moveRow(r,i);return true;
+ }
  if(mat===29&&near(u,0)&&near(v,1.8)&&(near(y,4.8)&&near(h,.4)||near(y,5.03)&&near(h,.1))){
   const lip=h<.2,margin=lip?.07:0;
   r[i+2]=-(eave.right-eave.left+2*margin);r[i+8]=eave.front-eave.back+2*margin;

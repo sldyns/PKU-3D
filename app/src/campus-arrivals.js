@@ -107,7 +107,8 @@ function approach(campus,id,aspect=Infinity){
  const a=station(campus?.network,id);if(!a)return null;
  if(a.site.kind==='garden')return Y.LinhuCourt.approach();
  if(id===125){
-  const {p,q,pitch}=Y.ShaoyuanEastPortico.approach;
+  const portico=Y.ShaoyuanEastPortico;
+  const {p,q,pitch}=aspect<.8?{p:portico.world([-2,21.4]),q:portico.world([3.25,3.62]),pitch:.18}:portico.approach;
   return {p:p.slice(),yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch};
  }
  const view=aspect<.8&&a.site.portrait||a.site;
