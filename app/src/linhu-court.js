@@ -214,11 +214,16 @@ function emitBamboo(engine){
  }
  // Mapped wings bound the two beds. Each patch shares its meshes across
  // clumps while preserving independent orientation, height and stem joints.
- // This front-left clump shares wood and leaf transforms. Its outermost
- // shoot clears the edging when the whole clump retreats 0.20 m.
- for(const [u,v,h,rot] of [[12.502,8.351,.99,.35],[11.4,9.8,1.12,-.41],[12.5,11.9,1.03,.52],[11.7,13.4,1.16,-.12],[12.9,15.1,1.04,.66],[12.4,16.6,.91,-.7],
-  [17.9,8.7,1.16,2.97],[18.8,10.1,1.04,2.67],[18.3,12.0,1.12,3.42],[18.5,14.1,1.06,2.80],[17.4,15.7,.96,3.46],[17.8,17.2,.89,2.91]]){
-  const [x,z]=world(u,v),m=M.transform([x,Y.Landscape42.elevation(x,z)+.012,z],[h,h,h],rot);
+ // The first clump retreats 0.20 m to clear the kerb. Each clump's four
+ // root rings share one transform with its stems, nodes and leaves. Bed
+ // their highest edge 6–8 mm into the existing sloping soil triangles.
+ for(const [u,v,h,rot,burial] of [
+  [12.502,8.351,.99,.35,.018],[11.4,9.8,1.12,-.41,.031],[12.5,11.9,1.03,.52,.021],
+  [11.7,13.4,1.16,-.12,.022],[12.9,15.1,1.04,.66,.018],[12.4,16.6,.91,-.7,.017],
+  [17.9,8.7,1.16,2.97,.012],[18.8,10.1,1.04,2.67,.015],[18.3,12.0,1.12,3.42,.015],
+  [18.5,14.1,1.06,2.80,.014],[17.4,15.7,.96,3.46,.029],[17.8,17.2,.89,2.91,.023]
+ ]){
+  const [x,z]=world(u,v),m=M.transform([x,Y.Landscape42.elevation(x,z)+.012-burial,z],[h,h,h],rot);
   for(const [key,g,col,mat] of [['culms',stems,'#778666',24],['nodes',nodes,'#9b9e73',24],['shade',shade,'#4d7452',3],['light',sun,'#6f925a',3]]){
    engine.add('linhu-bamboo-'+key,g,m,col,[mat,154,0,0]);
   }

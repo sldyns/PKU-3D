@@ -156,7 +156,15 @@ test('the original bamboo poles, branches and leaf sprays retreat together from 
  assert.equal(clumps.length,12);
  const first=clumps[0].m,uv=L.local(first[12],first[14]);
  assert.ok(Math.hypot(uv[0]-12.502,uv[1]-8.351)<.00002);
- for(const p of patches.filter((_,i)=>i<4))assert.deepEqual(Array.from(p.m),Array.from(first));
+ // Maximum bare-soil gap at a clipped foot polygon of each four-culm patch, in metres.
+ const oldGaps=[.010969,.024774,.014528,.015266,.011485,.010686,.005644,.008147,.008078,.007669,.022205,.016652];
+ for(const [i,{m}] of clumps.entries()){
+  const authored=Y.Landscape42.elevation(m[12],m[14])+.012;
+  const minBurial=authored-m[13]-oldGaps[i];
+  assert.ok(minBurial>=.005&&minBurial<=.008);
+  // Stems, nodes and both leaf surfaces retain exactly one common terrain transform.
+  for(const p of patches.slice(i*4,i*4+4))assert.deepEqual(Array.from(p.m),Array.from(m));
+ }
  const shoots=[];
  for(const point of baseVertices(clumps[0].g,(x,y,z)=>Math.abs(y)<.008)){
   const group=shoots.find(g=>Math.hypot(g[0][0]-point[0],g[0][2]-point[2])<.051);
