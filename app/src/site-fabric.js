@@ -714,6 +714,24 @@ function emitIslandVerge(engine,vertex,total,half,clusters,broadLeaves){
   }
  }
 }
+// The water-side view of the Yingyun corridor shows separate low clumps
+// above the retaining stones. April 2025 and August 2020 both show cover
+// on this short southwest return. Individual stems and species are unmarked.
+function emitShaohaiBankShrubs(engine,cluster){
+ if(!Y.CAMPUS.features.some(f=>f.properties.id==='way/679485582'))return;
+ const groups=[
+  [-425.25,92.75,.73,.38,-.62],[-424.55,93.25,.84,.47,1.25],
+  [-422.42,95.41,1.02,.54,2.08],[-420.94,96.53,.79,.40,-1.16]
+ ];
+ for(const [x,z,width,h,yaw] of groups){
+  // Owner zero follows the local terrain rather than the fixed pond level.
+  // The concealed base crosses the earth under every basal twig in the clump.
+  const m=M.transform([x,-.008,z],[width,h,width],yaw);
+  engine.add('site-island-shore-twigs-0',cluster.wood,m,'#665d49',[6,0,0,0]);
+  engine.add('site-island-shore-leaves-0',cluster.leaves,m,'#778946',[45,0,0,0],[2,-2,1,1]);
+ }
+}
+
 function emitIslandBough(engine,tree){
  if(!tree)return;
  const wood=new G.Geometry(),leaves=new G.Geometry(),r=M.rng(800001);
@@ -2198,6 +2216,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
   Y.HonghuFloor.emit(engine,shoreClusters,broadLeaves,hillFloor);
  }
  emitIslandPath(engine,shoreClusters,broadLeaves);
+ emitShaohaiBankShrubs(engine,shoreClusters[0]);
  emitIslandBough(engine,trees.find(t=>t.id===islandBankTree.id));
  emitScienceEntrance(engine);
  emitMuseumGarden(engine);
@@ -2246,6 +2265,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  const reedClumps=emitNorthBankReeds(engine);
  Y.WestLakeFish?.emit(engine,reedClumps);
  Y.KaiyuanXiezhi?.emit(engine);
+ Y.WeixiuEastRange?.emit(engine);
  Y.SacklerSundial?.emit(engine);
  Y.QianlongStele?.emit(engine);
 }
@@ -2278,7 +2298,7 @@ YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
  if(base.sourceHash!==patch.parent||base.meshes.length!==patch.meshOffset||base.chunks.length!==patch.chunkOffset)throw Error('Site details do not match this campus');
  const buckets=base.buckets.slice(),registry=base.campus.registryIds;
- const landmarks=[YY.SacklerSundial,YY.AlumniSpring,YY.QianlongStele,YY.KaiyuanXiezhi].filter(Boolean).map(site=>site.feature.properties.pickId);
+ const landmarks=[YY.SacklerSundial,YY.AlumniSpring,YY.QianlongStele,YY.KaiyuanXiezhi,YY.WeixiuEastRange].filter(Boolean).map(site=>site.feature.properties.pickId);
  if(landmarks.some(id=>registry?.includes(id)))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),

@@ -535,3 +535,37 @@ test('Weixiu No. 29 has a terrain-following public parking surface east of the a
  }
  assert.equal(t.walkFloor(-526,-314),null);
 });
+
+test('the short southwest Shaohai planting pairs four low crowns with twig bases in dry soil',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map,Math});
+ for(const file of ['math','geometry','visibility','campus-terrain','site-fabric'])vm.runInContext(read('src/'+file+'.js'),scope);
+ const y=scope.YY,t=y.CampusTerrain;
+ y.CAMPUS={features:JSON.parse(read('data/campus.json')).features.filter(f=>f.properties.pickId===246)};
+ y.Landscape42={elevation:()=>0};
+ t.configure(JSON.parse(read('data/campus-relief.json')));
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const wood=[],leaves=[];
+ y.SiteFabric.emit({add(key,g,matrix,colour,meta,uv){
+  if(!key.startsWith('site-island-shore-')||meta[1]!==0)return;
+  const woodKey=key==='site-island-shore-twigs-0';
+  assert.ok(woodKey||key==='site-island-shore-leaves-0');
+  assert.equal(meta[0],woodKey?6:45);
+  if(!woodKey)assert.deepEqual(Array.from(uv),[2,-2,1,1]);
+  const row=new Float32Array(28);row.set(matrix);row[20]=meta[0];
+  t.place(key,row,y.Visibility.prepare(row,g),g);
+  const [x,,z]=row.slice(12,15);
+  assert.ok(x>=-426&&x<=-420&&z>=92&&z<=97);
+  (woodKey?wood:leaves).push(Array.from(row.slice(0,16)));
+  if(!woodKey)return;
+  const foot=new Set();
+  for(let i=0;i<g.v.length;i+=8)if(g.v[i+1]<.03){
+   const [wx,wy,wz]=y.M.apply(row,[g.v[i],g.v[i+1],g.v[i+2],1]);
+   const cover=t.height(wx,wz)+.02-wy;
+   assert.ok(cover>0&&cover<.065);
+   foot.add([g.v[i],g.v[i+1],g.v[i+2]].join(','));
+  }
+  assert.equal(foot.size,44);
+ }},[],[]);
+ assert.equal(wood.length,4);
+ assert.deepEqual(leaves,wood);
+});

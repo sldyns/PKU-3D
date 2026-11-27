@@ -165,6 +165,186 @@
         18
       ],
       "rootUncertainty": 8
+    },
+    {
+      "id": 870671,
+      "observationKey": "weixiu-infill-870671",
+      "template": 800309,
+      "point": [
+        -591,
+        -164
+      ],
+      "height": 17,
+      "templateScale": 16.31232569737068,
+      "crownDiameter": 13.867845669168284,
+      "rootUncertainty": 4,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20220205",
+        "sat20260111"
+      ],
+      "siteObservation": {
+        "name": "南岸中段",
+        "positionLonLat": [
+          116.2970799,
+          39.993477
+        ],
+        "tile": {
+          "zoom": 19,
+          "column": 431513,
+          "row": 198496,
+          "pixel": [
+            230,
+            233
+          ]
+        },
+        "heightSourceDate": "2019-10-01",
+        "interpretation": "邻近18米峰到该17米峰之间的冠高最低仍有16米。按东侧落叶清晰的一团拟合。",
+        "rootBasis": "根位为代表冠域内的拟合点，树种与株数未实测。",
+        "imageAbsoluteAccuracyM": {
+          "sat20200803": 10.16,
+          "sat20250423": 8.47,
+          "sat20220205": 5,
+          "sat20260111": 8.47
+        }
+      }
+    },
+    {
+      "id": 870672,
+      "observationKey": "weixiu-infill-870672",
+      "template": 800580,
+      "point": [
+        -573,
+        -168
+      ],
+      "height": 16,
+      "templateScale": 15.547427706603257,
+      "crownDiameter": 13.359090552191967,
+      "rootUncertainty": 4,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20220205",
+        "sat20260111"
+      ],
+      "siteObservation": {
+        "name": "南岸东段",
+        "positionLonLat": [
+          116.2972907,
+          39.993513
+        ],
+        "tile": {
+          "zoom": 19,
+          "column": 431514,
+          "row": 198496,
+          "pixel": [
+            53,
+            215
+          ]
+        },
+        "heightSourceDate": "2019-10-01",
+        "interpretation": "距南岸中段18.4米，两峰间冠高降至12米，两期有叶影像均可区分。",
+        "rootBasis": "根位为代表冠域内的拟合点，树种与株数未实测。",
+        "imageAbsoluteAccuracyM": {
+          "sat20200803": 10.16,
+          "sat20250423": 8.47,
+          "sat20220205": 5,
+          "sat20260111": 8.47
+        }
+      }
+    },
+    {
+      "id": 870673,
+      "observationKey": "weixiu-infill-870673",
+      "template": 800693,
+      "point": [
+        -588,
+        -300.5
+      ],
+      "height": 13,
+      "templateScale": 12.474132140702467,
+      "crownDiameter": 10.867025472908528,
+      "rootUncertainty": 4,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20220205",
+        "sat20260111"
+      ],
+      "siteObservation": {
+        "name": "北岸中央",
+        "positionLonLat": [
+          116.2971151,
+          39.9947064
+        ],
+        "tile": {
+          "zoom": 19,
+          "column": 431513,
+          "row": 198494,
+          "pixel": [
+            243,
+            147
+          ]
+        },
+        "heightSourceDate": "2019-10-01",
+        "interpretation": "邻段冠高分别降至5米和8米，中央冠在两期冬图呈落叶枝影。",
+        "rootBasis": "根位为代表冠域内的拟合点，树种与株数未实测。",
+        "imageAbsoluteAccuracyM": {
+          "sat20200803": 10.16,
+          "sat20250423": 8.47,
+          "sat20220205": 5,
+          "sat20260111": 8.47
+        }
+      }
+    },
+    {
+      "id": 870675,
+      "observationKey": "weixiu-infill-870675",
+      "template": 800658,
+      "point": [
+        -514,
+        -175
+      ],
+      "height": 15,
+      "templateScale": 14.575713914278234,
+      "crownDiameter": 12.517893953740666,
+      "rootUncertainty": 4,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20220205",
+        "sat20260111"
+      ],
+      "siteObservation": {
+        "name": "东岸南段",
+        "positionLonLat": [
+          116.2979815,
+          39.9935761
+        ],
+        "tile": {
+          "zoom": 19,
+          "column": 431515,
+          "row": 198496,
+          "pixel": [
+            54,
+            185
+          ]
+        },
+        "heightSourceDate": "2019-10-01",
+        "interpretation": "三个约15米峰之间的冠高仍有14米，按连续冠域拟合一组。",
+        "rootBasis": "根位为代表冠域内的拟合点，树种与株数未实测。",
+        "imageAbsoluteAccuracyM": {
+          "sat20200803": 10.16,
+          "sat20250423": 8.47,
+          "sat20220205": 5,
+          "sat20260111": 8.47
+        }
+      }
     }
   ]
 }

@@ -166,6 +166,11 @@ function createWalker(D,campus,options={}){
  // Same excavations that scene-v29.js cuts from its ground plates and ribbons.
  // They include elevated decks; Landscape42.elevation alone is not their floor.
  const terrain=Y.CampusTerrain,westJoint=westLakeBridgeJoint(D.features);
+ const range=Y.WeixiuEastRange;
+ if(range){
+  const index=solids.indexOf(range.feature);
+  if(index>=0)solids[index]={...range.feature,geometry:range.wallGeometry};
+ }
  const footprintObstacle=(geometry,kind)=>{
   const points=F.polygons(geometry).flat(2),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   return {geometry,properties:{kind,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}};

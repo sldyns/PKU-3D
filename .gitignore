@@ -273,6 +273,9 @@ node_modules/
 !/app/data/campus-canopy.json
 !/app/data/weixiu-canopy.json
 !/app/tests/weixiu-canopy.test.cjs
+!/app/tests/weixiu-residence-floors.test.cjs
+!/app/tools/weixiu-residence-rows.cjs
+!/app/src/weixiu-residence-floors.js
 !/app/tests/canopy-survey.test.cjs
 
 !/app/data/site-survey.json
@@ -352,8 +355,10 @@ node_modules/
 
 !/app/src/vertex-uv.js
 !/app/src/kaiyuan-xiezhi.js
+!/app/src/weixiu-east-range.js
 !/app/src/sackler-sundial.js
 !/app/tests/kaiyuan-xiezhi.test.cjs
+!/app/tests/weixiu-east-range.test.cjs
 !/app/tests/huabiao-enclosures.test.cjs
 !/app/tests/sackler-sundial.test.cjs
 !/app/tests/sackler-south-steps.test.cjs
