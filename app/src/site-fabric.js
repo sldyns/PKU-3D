@@ -1364,6 +1364,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.PavilionEaves?.handles(key))return Y.PavilionEaves.fit(key,source,geometry);
  if(Y.AlumniBridgeSite?.body(key))return Y.AlumniBridgeSite.fitBody(key,source,geometry);
  if(Y.WestGateRoad?.sourceKeys.has(key))return Y.WestGateRoad.fit(key,source,geometry);
  if(Y.OldBiologyEntry?.sourceKeys.has(key))return Y.OldBiologyEntry.fit(key,source,geometry);
@@ -2028,6 +2029,10 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  const shoreClusters=[0,1,2].map(shoreShrub),broadLeaves=Y.LangrunGarden?.broadSprays();
  if(hillFloor){
   Y.HonghuWoodland.emit(engine,hillFloor);
+  Y.PavilionNorthTerrace?.emit(engine,hillFloor);
+  Y.PavilionNorthRail?.emit(engine);
+  Y.PavilionEaves?.emit(engine);
+  Y.PavilionNorthPlanting?.emit(engine,shoreClusters,broadLeaves,hillFloor);
   Y.HonghuFloor.emit(engine,shoreClusters,broadLeaves,hillFloor);
  }
  emitIslandPath(engine,shoreClusters,broadLeaves);

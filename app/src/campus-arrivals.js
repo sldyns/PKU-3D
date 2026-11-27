@@ -16,6 +16,9 @@ const sites=new Map([
  [170,{anchor:[-132.265,124.892],road:272360502,spur:1192032416,along:3.6,kind:'gate',camera:[-132.428,126.502],look:[-126.7305,126.4015],pitch:.16}],
  // The south footway of the old Biology Building reaches its columned porch.
  [188,{anchor:[144.802,107.359],road:272366717,spur:1159305383,spurEnd:[143.905,83.143],along:22.95,kind:'porch',camera:[144.519,99.715],look:[142.814,87.029],pitch:.24,portrait:{camera:[144.740,105.685],look:[142.814,87.029],pitch:.17}}],
+ // Humanities Building 6: the west courtyard footway ends on the OSM
+ // footprint. Stop on its straight centre line, 1.83 m before the wall.
+ [296,{anchor:[119.172,-459.017],road:1151417002,spur:1151417003,spurEnd:[155.332,-464.058],along:34.68,kind:'porch',look:[152.649,-459.707],pitch:.16}],
  // These five centres snap to the municipal greenway outside the north wall.
  // Surveyed doors are unavailable, so finish at actual inside road nodes.
  [270,{anchor:[153.283,-663.198],road:1165052003,kind:'road',look:[135,-677],pitch:.15}],

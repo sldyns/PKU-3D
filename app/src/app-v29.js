@@ -303,6 +303,12 @@ for(const [id,name] of stoneCrossings){
  p.aliases=[...p.aliases||[],id===527?'朗润园南桥':'朗润园西侧石桥'];
  p.summary=id===527?'从断桥残雪石坊穿过，两级石阶接上微拱的桥面。':'四座石墩托起五孔石梁，桥两端的栏板雕成卷云形。';
 }
+const southeastBridge=bySource.get('way/1101010410')?.properties;
+if(southeastBridge){
+ southeastBridge.label='朗润园东南桥';southeastBridge.landmarkCrossing=true;southeastBridge.category='园林';
+ southeastBridge.aliases=[...southeastBridge.aliases||[],'朗润桥','园名石'];
+ southeastBridge.summary='从东南桥进朗润园，岛端桥头的山石刻着「朗润园」三字。面朝题石，左侧有垂柳。';
+}
 const kangqiao=bySource.get('way/1192032408')?.properties;
 if(kangqiao){
  kangqiao.label='康桥';kangqiao.landmarkCrossing=true;kangqiao.category='园林';
@@ -315,6 +321,7 @@ if(flatBridge){
  flatBridge.summary='校友桥南侧的小平桥没有栏杆，两头接草地间的石板路。';
 }
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
+const planCrossings=selectable.filter(f=>f.properties.landmarkCrossing&&f.geometry.type==='LineString');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function say(s,ms=3000){$('status').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('status').textContent='',ms)}
 function title(f){return f.properties.label}function bounds(f){return f.properties.bounds}function point(f){return f.properties.centre}
@@ -460,8 +467,8 @@ function drawPlanNow(){Y.Dorm45Basement338?.hide();if(mode==='3d')return;const v
   for(const [kind,features] of layers)for(const {properties:p,geometry:g} of features){
    const active=p.pickId===selected,id='place-'+p.pickId;
    const stroke=active?'#934529':publicMap?(p.reviewed?'#ffcf8b':'#e6e7c0'):({road:'#d6cdbd',water:'#6698a0',building:'#9e907d'}[kind]||'#a8b59d');
-   const fill=publicMap?'none':active?'#edc396':fills[kind];
-   const title=kind==='road'?null:p.label;
+   const fill=publicMap||kind==='road'?'none':active?'#edc396':fills[kind];
+   const title=kind==='road'&&!p.landmarkCrossing?null:p.label;
    if(g.type==='Point')paint.mark(id,'circle',{cx:g.coordinates[0],cy:g.coordinates[1],r:3*m,fill:active?'#934529':'#956e49','data-id':p.pickId},null,title);
    else paint.mark(id,'path',{d:path(g),fill,stroke,'fill-rule':'evenodd','stroke-width':kind==='road'?(publicMap?m*.8:Math.max(m*.6,p.width)):m*(active?2.2:.9),'stroke-linejoin':'round','data-id':p.pickId},null,title);
   }
@@ -493,7 +500,7 @@ function labelCandidates(featuredOnly=false){
  const distant=(mode==='3d'?orbit.distance:planView.w)>650;
  for(const f of selectable){
   const p=f.properties,isSelected=p.pickId===selected;
-  if(!(p.name||p.displayName)||(p.precinct32&&!isSelected&&!distant))continue;
+  if(!(p.name||p.displayName||p.landmarkCrossing)||(p.precinct32&&!isSelected&&!distant))continue;
   const rank=isSelected?0:p.name==='未名湖'?1:ranks.get(p.id);
   if(rank!==undefined)groups[rank].push(f);
   else if(!featuredOnly)groups[groups.length-1].push(f);
@@ -518,7 +525,19 @@ function drawLabels(){Y.Dorm45Basement338?.hide();if(!ready||mode!=='3d')return;
 function zoom(f,smooth=true){if(state.firstPerson){if(state.walkView==='third')walker.thirdDistance=M.clamp(walker.thirdDistance*f,2,8);return;}finishPanelOffset();if(mode==='3d'){if(smooth)browseCamera.zoom(f);else{browseCamera.cancel();orbit.distance=Math.max(3,Math.min(10000,orbit.distance*f));}}else{planView.w=Math.max(55,Math.min(6500,planView.w*f));drawPlan();}}
 const pointers=new Map();function pointerDown(e){if(e.button>2||(state.firstPerson&&pointers.size))return;browseCamera.cancel();finishPanelOffset();pauseTravel();pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});e.currentTarget.setPointerCapture(e.pointerId);gesture={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false,button:e.button,shift:e.shiftKey};if(pointers.size===2){const a=[...pointers.values()];gesture.pinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}root.classList.add('dragging')}
 function pointerMove(e){if(!pointers.has(e.pointerId)||!gesture)return;browseCamera.cancel();finishPanelOffset();const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(state.firstPerson){walker.look(dx,dy);}else if(pointers.size===2){const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(gesture.pinch)zoom(gesture.pinch/d,false);gesture.pinch=d;gesture.moved=true;}else if(mode!=='3d'){const m=planView.w/innerWidth;planView.x-=dx*m;planView.z-=dy*m;drawPlan();}else if(gesture.button===2||gesture.shift){const m=orbit.distance*.0008,c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);orbit.target[0]-=(dx*c+dy*s)*m;orbit.target[2]-=(-dx*s+dy*c)*m;}else{orbit.yaw-=dx*.006;orbit.elevation=M.clamp(orbit.elevation+dy*.005,Math.min(.18,Math.asin(M.clamp((1.68-orbit.target[1])/orbit.distance,-1,1))),1.56)}gesture.moved ||= Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY)>5;gesture.x=e.clientX;gesture.y=e.clientY;}
-function pointerUp(e){const click=gesture&&!gesture.moved&&pointers.size===1;pointers.delete(e.pointerId);if(click&&ready&&!state.firstPerson){if(mode==='3d'){const id=engine.pick(e.clientX,e.clientY);if(by.has(id))select(id,false);}else{const v=planBox(),q=[v[0]+e.clientX/innerWidth*v[2],v[1]+e.clientY/innerHeight*v[3]];const hit=[...selectable].reverse().find(f=>f.geometry.type==='Point'?Math.hypot(q[0]-point(f)[0],q[1]-point(f)[1])<5:F.inside(q,f.geometry));if(hit)select(hit.properties.pickId,false);}}if(!pointers.size){gesture=null;root.classList.remove('dragging')}else{const a=[...pointers.values()][0];gesture={x:a.x,y:a.y,startX:a.x,startY:a.y,moved:true,button:0};}}
+function planPlaceAt(q,metresPerPixel){
+ // The span shares its footprint with the water or garden polygon below.
+ let nearest=null,best=Infinity;
+ for(const f of planCrossings){
+  const line=f.geometry.coordinates,radius=Math.max((f.properties.width||0)/2,Math.min(5,metresPerPixel*3));
+  for(let i=1;i<line.length;i++){
+   const d=F.distSegment(q,line[i-1],line[i]);
+   if(d<=radius&&d<best){best=d;nearest=f;}
+  }
+ }
+ return nearest||[...selectable].reverse().find(f=>f.geometry.type==='Point'?Math.hypot(q[0]-point(f)[0],q[1]-point(f)[1])<5:F.inside(q,f.geometry));
+}
+function pointerUp(e){const click=gesture&&!gesture.moved&&pointers.size===1;pointers.delete(e.pointerId);if(click&&ready&&!state.firstPerson){if(mode==='3d'){const id=engine.pick(e.clientX,e.clientY);if(by.has(id))select(id,false);}else{const v=planBox(),q=[v[0]+e.clientX/innerWidth*v[2],v[1]+e.clientY/innerHeight*v[3]];const hit=planPlaceAt(q,v[2]/innerWidth);if(hit)select(hit.properties.pickId,false);}}if(!pointers.size){gesture=null;root.classList.remove('dragging')}else{const a=[...pointers.values()][0];gesture={x:a.x,y:a.y,startX:a.x,startY:a.y,moved:true,button:0};}}
 for(const e of [canvas,svg]){e.addEventListener('pointerdown',pointerDown);e.addEventListener('pointermove',pointerMove);e.addEventListener('pointerup',pointerUp);e.addEventListener('pointercancel',()=>{gesture=null;pointers.clear();root.classList.remove('dragging')});e.addEventListener('contextmenu',e=>e.preventDefault());e.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false})}
 function routeOptions(){for(const sel of ['route-from','route-to']){const list=sel==='route-from'?selectable.filter(f=>f.properties.kind==='gate'):selectable;for(const f of list){const o=document.createElement('option');o.value=f.properties.pickId;o.textContent=f.properties.label;$(sel).append(o)}}}
 function setRouteDestination(id){
@@ -578,7 +597,8 @@ function planRoute(){
  if(!from||!to)return;
  const gym=to.properties.pickId===40&&Y.QiuPlazaRoutes?.apron;
  const forecourt=to.properties.pickId===846&&Y.QiuPlazaRoutes?.square;
- const target=gym||forecourt||point(to);
+ const bridgeHead=to.properties.id==='way/1101010410'&&to.geometry.coordinates[0];
+ const target=gym||forecourt||bridgeHead||point(to);
  const arrivalId=to.properties.pickId;
  route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,point(from),arrivalId):Y.WalkNetwork.plan(campus,point(from),target);
  routePlaying=false;routeDistance=0;
@@ -601,8 +621,9 @@ function planRoute(){
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${gap} 米。`:
+   bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
    (gym||forecourt)&&gap<1?'终点在体育馆北侧台阶前的广场。':
-   `终点距${gym||forecourt?'广场入口':'地点中心'}约 ${gap} 米。`;
+   `终点距${gym||forecourt?'广场入口':bridgeHead?'东南桥头':'地点中心'}约 ${gap} 米。`;
   status.textContent=route.mapOnly?'这条公开路线经过模型中的障碍，可拖动进度从空中查看。':
    `${fromGate}${road}约 ${Math.round(route.length)} 米，${arrival}`;
   progress.disabled=false;play.disabled=Boolean(route.mapOnly);play.textContent='开始步行';
@@ -623,7 +644,10 @@ function courtyardEntry(id){
 }
 function syncLandmarkWalks(id){
  const stone=$('walk-stone'),spring=id===Y.AlumniSpring?.feature.properties.pickId,garden=id===842||id===472,westGate=id===54||id===762;
- $('walk-north-tablet').hidden=id!==195;
+ const fourth=$('walk-north-tablet');
+ fourth.hidden=id!==195&&(id!==390||!YY.PavilionNorthTerrace);
+ fourth.textContent=id===390?'从北坡看校景亭':'北侧语录碑';
+ fourth.setAttribute('aria-label',id===390?'从北侧园路看校景亭台缘':'步行查看新太阳北侧语录碑');
  stone.hidden=!westGate&&id!==17&&id!==96&&id!==1109&&id!==1108&&id!==195&&id!==45&&id!==710&&id!==143&&id!==766&&id!==390&&!spring&&!garden;
  stone.textContent=westGate?'近看门额彩画':id===17?'沿北侧院道走':id===96?'近看塔窗':id===1109?'近看古钟':id===1108?'看湖侧门额':id===710?'从岸边看桥':id===143?'沿岛岸看叠石':id===766?'沿门内大街走':id===390?'沿镜春园南路走':garden?'近看题字':spring?'看冬季砚池':id===45?'看门楣石刻':'南侧语录碑';
  stone.setAttribute('aria-label',westGate?'从西校门外看右侧两幅门额彩画':id===17?'沿校医院北侧院道向东步行':id===96?'从博雅塔西北侧石铺地看首层格窗':id===1109?'从钟亭护栏外看铜钟纹饰':id===1108?'从湖侧看重修慈济寺门额':id===710?'从西南岸看五孔石桥':id===143?'沿石舫西侧岛岸步道看叠石':id===766?'从东南门内大街走向理科五号楼东侧步道':id===390?'沿镜春园南路北侧向西步行':garden?'近看朗润园题字山石':spring?'步行查看校友泉冬季砚池':id===45?'步行查看百讲门楣石刻':'步行查看新太阳南侧语录碑');
@@ -886,7 +910,7 @@ const placeWalkButtons={
  392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
- 96:['road','windows'],390:['slope','road','south-stairs'],288:['pitch'],289:['courts'],
+ 96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],
  170:['gate'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
@@ -910,6 +934,7 @@ function openPlaceWalk(id,visit){
  }else if(id===195&&visit==='lightwell')approach=Y.NewSunNorthCourt.wellApproach();
  else if(id===195&&visit==='court')approach=Y.NewSunCourt.approach();
  else if(id===195&&visit==='north-inscription')approach=landmarkApproach(id,visit);
+ else if(id===390&&visit==='north-slope'&&YY.PavilionNorthTerrace)approach=YY.PavilionNorthTerrace.approach();
  else if(visit==='nearby'||visit===placeWalkButton(id,0))approach=landmarkApproach(id);
  else if(visit===placeWalkButton(id,1)){
   if(id===Y.AlumniSpring?.feature.properties.pickId){$('season').value='3';applyEnvironment();}

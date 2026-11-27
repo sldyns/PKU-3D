@@ -38,6 +38,24 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
  }
 }
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+ if(mat==10.&&vId==390.&&vUV.x< -19.75&&vUV.x> -24.25){
+  // Thin bonding courses remain visible under a broken, patchy lime finish.
+  // Clay, stone and pointing share the pass, with a constant tag on each face.
+  bool brick=vUV.x> -20.5,bed=abs(vUV.x+21.)<.25,cap=abs(vUV.x+22.)<.25;
+  vec3 local=vWorld-vec3(-296.3645,0.,-330.4495);
+  vec2 uv=abs(vNormal.y)>.65?local.xz:local.xy+.23*local.zy;
+  float grime=filteredNoise(uv*2.7+vec2(.71,3.51)),grit=filteredNoise(uv*18.7);
+  if(brick){
+   float chip=filteredNoise(uv*35.+vec2(5.,2.));
+   float lime=smoothstep(.53,.82,.28*grime+.50*grit+.22*chip+(vUV.y-.5)*.18);
+   vec3 fired=mix(vec3(.50,.495,.465),vec3(.59,.575,.535),vUV.y);
+   base=mix(fired,vec3(.79,.78,.725),lime);
+  }else if(bed)base=mix(vec3(.575,.565,.515),vec3(.72,.71,.65),.35*grime+.65*grit);
+  else if(cap)base*=.84+.18*grime+.11*vUV.y;
+  else if(vUV.x> -23.5)base=mix(vec3(.27,.25,.19),vec3(.46,.43,.33),.47*grime+.53*vUV.y);
+  else base=mix(vec3(.38,.40,.33),vec3(.58,.59,.49),grime);
+  base*=.94+.12*grit;rough=uWeather==1.?.61:.91;
+ }
  if(mat==10.&&vId==390.&&abs(vUV.x+11.)<.25){
   // The near risers show coarse mottled fracture under a lighter rubbed
   // arris. The chipped toe shelters a much darker pocket on the third step.

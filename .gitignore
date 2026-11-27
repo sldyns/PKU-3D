@@ -191,6 +191,11 @@ node_modules/
 !/app/tools/red-lake-guides.cjs
 !/app/tests/red-lake-guides.test.cjs
 !/app/tests/honghu-marker.test.cjs
+!/app/tests/pavilion-north-terrace.test.cjs
+!/app/tests/pavilion-eaves.test.cjs
+!/app/tests/pavilion-north-rail.test.cjs
+!/app/tests/pavilion-north-terrace-walk.test.cjs
+!/app/tests/pavilion-north-planting.test.cjs
 !/app/tests/honghu-floor.test.cjs
 !/app/tests/honghu-woodland.test.cjs
 !/app/tests/honghu-south-steps-walk.test.cjs

@@ -68,10 +68,27 @@ test('old Biology visitors approach the south porch along the mapped Wenshi Road
  }
 });
 
+test('Chinese Department visitors stop on the mapped west courtyard footway before its building boundary',()=>{
+ const hall=data.features.find(f=>f.properties.pickId===296);
+ const spur=roads.find(f=>f.properties.id==='way/1151417003').geometry.coordinates;
+ assert.equal(spur.length,2);
+ const tip=spur.at(-1);assert(hall.geometry.coordinates[0].some(p=>dist(p,tip)<1e-5));
+ const route=Y.CampusArrivals.plan(campus,start,296),end=route.points.at(-1);
+ assert.equal(route.arrivalKind,'porch');assert.equal(route.arrivalOverlay,9296);
+ assert.ok(dist(end,tip)>1.82&&dist(end,tip)<1.84);
+ assert.ok(Math.abs(dist(spur[0],end)+dist(end,tip)-dist(...spur))<1e-8);
+ assert.ok(dist(end,route.points.at(-2))>34.67);
+ const pose=Y.CampusArrivals.approach(campus,296);
+ assert.deepEqual(Array.from(pose.p),Array.from(end));
+ const porch=[152.649,-459.707];assert.ok(dist(pose.p,porch)<4.2);
+ assert.ok(Math.abs(pose.yaw-Math.atan2(porch[0]-end[0],end[1]-porch[1]))<1e-8);
+ assert(!Y.Network.routeEdges(network,route).some(id=>network.edges[id].source==='way/1151417003'));
+});
+
 test('baked overlays follow the same short public segments as the route points',()=>{
  const draws=[];Y.Geo={ribbon:(points,width,height)=>({points,width,height})};Y.Landscape42={warp:mesh=>mesh};Y.M={identity:()=>[]};
  Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,params})},network);
- assert.equal(draws.length,7);
+ assert.equal(draws.length,8);
  for(const draw of draws){
   const overlay=draw.params[1]-950000,id=overlay-9000,route=Y.CampusArrivals.plan(campus,start,id);
   assert.equal(route.arrivalOverlay,overlay);assert.equal(draw.key,'route-'+overlay);

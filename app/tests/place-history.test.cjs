@@ -13,17 +13,19 @@ function session(entry){
    if(url.startsWith('file:'))assert.equal(url.split('#')[0],entry.split('#')[0]);
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
- const Y={},state={firstPerson:false},places=new Map([144,195,134,45].map(id=>[id,{properties:{kind:'building'}}]));
- const el=id=>buttons[id]||=( {});
+ const pose={p:[1,2],yaw:.2,pitch:.1};
+ const Y={PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([144,195,134,45,390,472,842].map(id=>[id,{properties:{kind:'building'}}]));
+ const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
   landmarkApproach:(id,detail=false,south=false)=>({id,detail,south}),
-  select(id){c.selected=id;Y.placeAddress.change(id);return id;},
+  select(id){c.selected=id;c.syncLandmarkWalks(id);Y.placeAddress.change(id);return id;},
   closeDetail(){c.selected=0;Y.placeAddress.change();},
   enterFirstPerson(_start,pose,walk,id){const place=id||c.selected;c.closeDetail();state.firstPerson=true;
    c.walk={pose,walk,id:place};Y.placeAddress.change(place,walk);return true;},
   exitFirstPerson(){state.firstPerson=false;c.select(c.walk.id);c.walk=null;}
  });
+ vm.runInContext(app.slice(app.indexOf('function syncLandmarkWalks('),app.indexOf('function courtGateApproach(')),c);
  vm.runInContext(historySource,c);vm.runInContext(visits+'\n'+restore,c);
  Y.placeAddress=Y.PlaceHistory.create(browser,(params,initial)=>{restored.push(initial);c.restorePlaceAddress(params,initial);});
  Y.placeAddress.start();
@@ -56,4 +58,64 @@ test('a failed/unsupported entry normalizes the existing URL and an empty first 
  assert.equal(h.entries.length,1);assert.equal(h.params().get('walk'),null);assert.equal(h.c.selected,195);
  const empty=session('https://maps.example/?utm_source=map');assert.equal(empty.c.selected,0);assert.equal(empty.entries.length,1);
  empty.c.select(195);empty.c.closeDetail();await settle();assert.equal(empty.entries.length,1);
+});
+for(const origin of ['https://maps.example/campus','file:///campus%20map/index.html'])
+ test(origin.split(':')[0]+' reopens the north terrace and preserves west, south, bridge and inscription bookmarks',async()=>{
+  const h=session(origin+'?place=390');
+  const fourth=h.el('walk-north-tablet');
+  assert.equal(fourth.hidden,false);assert.match(fourth.textContent,/北坡/);
+  assert.match(fourth['aria-label'],/校景亭/);
+  for(const [button,token] of [['walk-here','slope'],['walk-south','south-stairs'],['walk-stone','road'],['walk-north-tablet','north-slope']]){
+   h.el(button).onclick();await settle();
+   assert.equal(h.params().get('walk'),token);assert.equal(h.c.walk.id,390);
+   if(token==='north-slope'){
+    assert.equal(h.c.walk.pose,h.Y.PavilionNorthTerrace.approach());
+    const reopened=session(h.entries.at(-1));assert.equal(reopened.c.walk.pose,reopened.Y.PavilionNorthTerrace.approach());
+    h.go(-1);await settle();assert.equal(h.c.selected,390);assert(!h.c.state.firstPerson);
+    h.go(1);await settle();assert.equal(h.params().get('walk'),'north-slope');
+   }
+   h.c.exitFirstPerson();await settle();
+  }
+  for(const [id,button,token] of [[472,'walk-here','bridge'],[472,'walk-stone','rock'],[842,'walk-south','willow'],[195,'walk-north-tablet','north-inscription']]){
+   h.c.select(id);await settle();assert.equal(fourth.hidden,id!==195);
+   if(id===195)assert.equal(fourth.textContent,'北侧语录碑');
+   h.el(button).onclick();await settle();
+   const reopened=session(h.entries.at(-1));assert.equal(reopened.params().get('walk'),token);assert.equal(reopened.c.walk.id,id);
+   h.c.exitFirstPerson();await settle();
+  }
+ });
+test('the southeast span is selectable from the directory, route list and its mapped width over water',()=>{
+ const el=()=>({dataset:{},children:[],setAttribute(){},append(child){this.children.push(child);},replaceChildren(fragment){this.children=fragment.children;}});
+ const elements={},document={createElement:el,createDocumentFragment:el};
+ const c=vm.createContext({YY:{},document,filter:'园林',selected:0,$:id=>elements[id]||=(el()),select(id){c.selected=id;}});
+ vm.runInContext(read('data.js'),c);vm.runInContext(read('footprints.js'),c);
+ vm.runInContext("const Y=YY,D=Y.CAMPUS,F=Y.Footprints,by=new Map(D.features.map(f=>[f.properties.pickId,f])),bySource=new Map(D.features.map(f=>[f.properties.id,f]));",c);
+ const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b));
+ vm.runInContext(part('const featured=','const landmarkDescriptions=')+part('function planPlaceAt(','function pointerUp(')+part('function routeOptions(','function setRouteDestination('),c);
+ const bridge=c.YY.CAMPUS.features.find(f=>f.properties.pickId===472);
+ assert.equal(bridge.properties.label,'朗润园东南桥');assert.equal(bridge.properties.category,'园林');
+ c.$('search').value='园名石';c.renderCatalog();
+ const button=c.$('place-list').children.find(b=>b.dataset.place===472);
+ assert(button);button.onclick();assert.equal(c.selected,472);
+ c.routeOptions();assert.equal(c.$('route-to').children.filter(o=>o.value===472&&o.textContent==='朗润园东南桥').length,1);
+ assert(!c.$('route-from').children.some(o=>o.value===472));
+ const [a,b]=bridge.geometry.coordinates,L=Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const along=(t,w)=>[a[0]+(b[0]-a[0])*t-(b[1]-a[1])*w/L,a[1]+(b[1]-a[1])*t+(b[0]-a[0])*w/L];
+ for(const t of [.1,.5,.9])for(const w of [-1.9,0,1.9])assert.equal(c.planPlaceAt(along(t,w),.1),bridge);
+ assert.notEqual(c.planPlaceAt(along(.5,3),.1),bridge);
+ assert.equal(c.planPlaceAt(along(.5,3),2),bridge);
+ assert.notEqual(c.planPlaceAt(along(.5,6),100),bridge);
+});
+test('existing Langrun bridge URLs and offline visits keep their feature, entrance and unrelated settings',()=>{
+ for(const [url,walk] of [
+  ['https://maps.example/?place=472&hour=15',''],
+  ['https://maps.example/?place=472&walk=rock&hour=15','rock'],
+  ['file:///campus/index.html?place=472&walk=bridge&hour=15','bridge'],
+  ['file:///campus/index.html?place=842&hour=15#map&pku-visit=472/rock','rock']
+ ]){
+  const h=session(url);
+  assert.equal(h.params().get('place'),'472');assert.equal(h.params().get('hour'),'15');assert.deepEqual(h.entries,[url]);
+  if(walk){assert.equal(h.c.walk.id,472);assert.equal(h.c.walk.walk,walk);}
+  else{assert.equal(h.c.selected,472);assert(!h.c.state.firstPerson);}
+ }
 });

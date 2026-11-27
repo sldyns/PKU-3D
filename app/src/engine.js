@@ -1327,6 +1327,16 @@ void main(){
   }
   if(vId==390.&&vUV.y< -100.){
    vec2 local=vec2(vUV.x,vUV.y+128.);
+   // The northern photograph shows dark humus among loose stone at the toe.
+   // Confine this band to the stonework, up the slope from the public path.
+   if(vWorld.z< -334.3&&vWorld.z> -337.5&&abs(vWorld.x+296.36)<4.1){
+    vec2 delta=vWorld.xz-vec2(-296.3645,-330.4495);
+    vec2 terrace=vec2(dot(delta,vec2(.999800,-.019999)),dot(delta,vec2(-.019999,-.999800)));
+    float speck=filteredNoise(terrace*6.8),pocket=filteredNoise(terrace*2.0+vec2(2.,7.));
+    float edge=abs(terrace.y-4.50)+.34*(pocket-.5);
+    float soil=(1.-smoothstep(.40,1.24,edge))*(1.-smoothstep(2.80,3.35,abs(terrace.x+.10)));
+    base=mix(base,mix(vec3(.36,.315,.225),vec3(.55,.50,.35),.48*speck+.52*pocket),soil*.89);
+   }
    if(local.x> -2.&&local.x<4.3&&abs(local.y)<3.5){
     // Work in the stair frame. Sub-metre irregularity follows the soil edge
     // continuously across triangle boundaries on the native mound.

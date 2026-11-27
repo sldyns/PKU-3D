@@ -5,19 +5,34 @@ const hillKey='xiaojing42-hill-pond-ground-cut-3';
 const marker=Y.HonghuMarker,origin=marker.point(0),up=marker.point(1),side=marker.point(0,1);
 const ux=up[0]-origin[0],uz=up[1]-origin[1],rx=side[0]-origin[0],rz=side[1]-origin[1];
 function sampler(vertices,indices){
- // Only the photographed south slope needs furnishing. Work in native hill coordinates.
- const faces=[],count=indices?.length??vertices.length/8;
+ if(Y.PavilionNorthTerrace){
+  // Match the float32 corners used to bake the walk surface.
+  vertices=new Float32Array(vertices);
+  const fixed=Y.PavilionNorthTerrace.prepareRoadSupport(vertices,indices);
+  for(let i=0;i<vertices.length;i+=8){
+   const x=vertices[i],z=vertices[i+2];
+   if(!fixed(x,z))vertices[i+1]+=Y.PavilionNorthTerrace.cut(x,z);
+  }
+ }
+ // Index the native faces around both photographs. Retain the upper surface where faces overlap.
+ const cells=new Map(),count=indices?.length??vertices.length/8;
  for(let i=0;i<count;i+=3){
   const a=8*(indices?.[i]??i),b=8*(indices?.[i+1]??i+1),c=8*(indices?.[i+2]??i+2);
   const x=vertices[a],z=vertices[a+2],bx=vertices[b]-x,bz=vertices[b+2]-z,cx=vertices[c]-x,cz=vertices[c+2]-z;
   const box=[x+Math.min(0,bx,cx),z+Math.min(0,bz,cz),x+Math.max(0,bx,cx),z+Math.max(0,bz,cz)];
-  if(box[2]<-305||box[0]>-289||box[3]<-329||box[1]>-311)continue;
+  if(box[2]<-305||box[0]>-287||box[3]<-348||box[1]>-311)continue;
   const det=bx*cz-bz*cx;
-  if(Math.abs(det)>1e-10)faces.push({x,z,y:vertices[a+1],bx,bz,cx,cz,by:vertices[b+1]-vertices[a+1],cy:vertices[c+1]-vertices[a+1],det,box});
+  if(Math.abs(det)<=1e-10)continue;
+  const f={x,z,y:vertices[a+1],bx,bz,cx,cz,by:vertices[b+1]-vertices[a+1],cy:vertices[c+1]-vertices[a+1],det,box};
+  for(let ix=Math.floor(box[0]-1e-7);ix<=Math.floor(box[2]+1e-7);ix++){
+   for(let iz=Math.floor(box[1]-1e-7);iz<=Math.floor(box[3]+1e-7);iz++){
+    const key=ix+65536*iz;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(f);
+   }
+  }
  }
  return (x,z)=>{
   let top=null;
-  for(const f of faces){
+  for(const f of cells.get(Math.floor(x)+65536*Math.floor(z))||[]){
    if(x<f.box[0]-1e-7||z<f.box[1]-1e-7||x>f.box[2]+1e-7||z>f.box[3]+1e-7)continue;
    const dx=x-f.x,dz=z-f.z,u=(dx*f.cz-dz*f.cx)/f.det,v=(dz*f.bx-dx*f.bz)/f.det;
    if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7){const y=f.y+u*f.by+v*f.cy;if(top===null||y>top)top=y;}

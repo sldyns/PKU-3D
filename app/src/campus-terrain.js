@@ -532,6 +532,7 @@ function metricDrawMesh(geometry,key){
    v[i+6]=(a+fz*(b-a))/15;v[i+7]=-16;
   }
  }else if(key===Y.HonghuFloor?.hillKey){
+  Y.PavilionNorthTerrace?.fitGround(v,geometry.indices);
   for(let i=0;i<v.length;i+=8){
    const x=v[i],z=v[i+2];
    // Interpolate metre coordinates. Interpolating soil weights instead stretches
@@ -943,6 +944,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   }
   if(data[i+21]===1108&&Y.CijiGate?.fitRow(key,data,i))altered=true;
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
+  if(data[i+21]===390&&Y.PavilionEaves?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
   if(data[i+21]===45){
    if(Y.HallStageRoof?.fitFrame(key,data,i))altered=true;
