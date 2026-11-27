@@ -73,6 +73,8 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 规划资料将燕园分为西北侧原河道低地（海拔 44.50–45.50 米）和东南侧原河岸台地（48.60–50.56 米）。毕琼《朗润园东、中、西三所考》的图一及正文记录了湖区南侧的 46 米等高线。模型用两幅约 30 米间距的 Copernicus 地表高程瓦片估计区域趋势，排除水面、屋面和浓密树冠后保留 1,296 个样点。局部丘顶、坡长、驳岸和建筑散水高程按影像拟合。[北大保护规划](https://zys.pku.edu.cn/web_zys/htmlsub/h30.html) · [《朗润园东、中、西三所考》](https://ccj.pku.edu.cn/Article/DownLoad?id=271012924&type=ArticleFile) · [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
 
+北大 2001 年修订规划的环境保护部分记载，未名湖南、北地段高差近 6 米，西校门与东操场高差约 1.2 米。原文未给测点、测量日期或高程基准。现版从西门门中路面到东操场北场草皮的高差约 0.68 米，东侧较高。东操场在 2022 年翻修，草皮高程有 2023 年卫星激光测量支持。西门路面及湖畔丘顶仍是拟合值，历史高差仅供比较。[北大 2001 年修订规划](https://zys.pku.edu.cn/web_zys/htmlsub/h12.html) · [激光测点](../app/data/campus-laser-controls.json)
+
 2019 年 1 月 12 日，ICESat-2 的轨迹穿过五四路转弯处和东侧路缘。779905 段筛出的 14 个地面光子用于校准局部地形，同轨 779904 段的 11 个光子整段留作检验。按各点对应的路面、便道或地表比较，留出段观测高于模型的中位数由 1.33 米降到 0.20 米。两段数据来自已归档的 ATL03/ATL08 分类产品。2026 年 1 月的 WorldView-2 影像可以辅助定位道路和绿带，资料标注的水平精度为 8.47 米。轨迹至周边建筑台基之间的坡面采用插值。[光子记录与筛选条件](../app/data/campus-laser-controls.json) · [NASA ATL03](https://nsidc.org/data/atl03/versions/7) · [NASA ATL08](https://nsidc.org/data/atl08/versions/7)
 
 2025 年 12 月 29 日，ICESat-2 在五四体育场三个开阔地段记录了 127 个通过筛选的光子。各段高程中位数为 50.88–50.90 米，采用 ATL03 同轨 EGM2008 无潮汐大地水准面。按体育场实际绘制表面校准后，五四运动区比原模型高 1.35 米。同次过境的北侧篮球场另有 18 个光子，该处留作检验，模型场面比观测中位数高 0.07 米。相邻场地沿用运动区的修正，外围与原有地形渐变衔接。[NASA ATL03 数据](https://nsidc.org/data/atl03/versions/7)

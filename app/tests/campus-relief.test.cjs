@@ -754,3 +754,31 @@ test('Kexue Road follows the screened cross-track photons between two unchanged 
   assert(Math.abs(height(s,n+.5)-height(s,n))<.5*.042);
  }
 });
+
+test('small floating buttress caps meet planted soil at all three qualities and skip hard surfaces',()=>{
+ const makeSampler=require(path.join(root,'tools/tree-root-support.cjs'));
+ const ctx=vm.createContext({YY:{Builder:function(){}},Float32Array,Map,Set});
+ for(const name of ['math','geometry','trees-v46','canopy-branches'])vm.runInContext(read('src/'+name+'.js'),ctx);
+ const {M,Geo,Trees46,CanopyBranches:B}=ctx.YY;
+ const tree=Trees46.geometry('broad',1).wood,rings=[tree,...tree.qualityLods].map((g,k)=>B.rootRings(g,k));
+ const row=new Float32Array(28);row.set(M.transform([0,0,0],[11,11,11],0));row[21]=850530;
+ const soil=new Float32Array(28);soil.set(M.identity());
+ const plane=y=>new Geo.Geometry().quad([-3,y,-3],[-3,y,3],[3,y,3],[3,y,-3]);
+ function solve(key,mat,guard){
+  const s=makeSampler();s.register(row,rings[0],()=>0,[],rings.slice(1));
+  soil[20]=mat;s.sample(soil,plane(.040),key);
+  if(guard)s.sample(soil,plane(.045),'site-island-outcrop-0');
+  return s.offsets();
+ }
+ const [result]=solve('island42-relief',0,false);
+ for(const [i,mm] of result.slice(1).entries())for(const tier of rings){
+  const gap=Math.min(...tier[i].ring.map(p=>p[1]*11-.040));
+  assert.ok(gap>.001&&mm<0&&gap+mm/1000<-.005&&gap+mm/1000>=-.018);
+ }
+ assert.equal(solve('footpaths-pond-ground-cut-6',7,false).length,0);
+ assert.equal(solve('island42-relief',7,false).length,0);
+ assert.equal(solve('island42-relief',0,true).length,0);
+ const touching=makeSampler();touching.register(row,rings[0],()=>0,[],rings.slice(1));soil[20]=0;
+ touching.sample(soil,plane(.069),'island42-relief');
+ assert.equal(touching.offsets().length,0);
+});

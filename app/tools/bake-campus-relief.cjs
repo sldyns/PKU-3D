@@ -584,7 +584,9 @@ for(const b of manifest.buckets){
  const rows=view(b.data);
  if(B.metricBark(b.key,rows)){
   const g=sourceMesh(b.mesh),rings=B.rootRings(g);
-  rootSupport.register(rows,rings,T.objectHeight,B.collarCorners(g,rings));
+  const other=b.key.startsWith('tree46-')&&b.lods?.length===2?
+   b.lods.map((id,k)=>B.rootRings(sourceMesh(id),k+1)):null;
+  rootSupport.register(rows,rings,T.objectHeight,B.collarCorners(g,rings),other);
  }
 }
 for(let i=0;i<manifest.buckets.length;i++){
@@ -642,7 +644,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  if(surface)outline.sample(geom.v,d,sp);
  if(i===outlineIndex)outlineDelta=delta;
  if(T.metricGround(b.key,d))sculpted.push(sampleSculptedGround(geom.v,d));
- if(rootSupport.isSoil(b.key))rootSupport.sample(d,surface||infield||T.metricGround(b.key,d)?geom:sourceMesh(b.mesh));
+ if(rootSupport.isSoil(b.key)||rootSupport.isBankGuard(b.key))rootSupport.sample(d,surface||infield||T.metricGround(b.key,d)?geom:sourceMesh(b.mesh),b.key);
  if(b.key==='box')for(let j=0;j<d.length;j+=28){
   if(isCourtSlab(d,j))rootSupport.sample(d.subarray(j,j+28),sourceMesh(b.mesh));
  }
