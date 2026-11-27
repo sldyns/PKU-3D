@@ -152,3 +152,17 @@ The fixed-condition comparison completed all 24 phases with stable inputs and ow
 ## East Gate stonework
 
 The June 2025 street photograph resolves the pale stonework above the gray-brick piers. A thin projecting lip and concave roof surface lead into a stepped collar below the finial. The northern wall bay has a recessed pale panel and a narrow shadow line inside its frame. The panel proportions and cap sections are fitted to the photograph. On the two central piers the finial spans roughly three quarters of the collar below it. The two photographed crops give width ratios of 0.74–0.75. An isolated reconstruction of the same cap gives 0.74 in frontal section. The shared native mesh uses this section with the existing stone material and finial. [East Gate, N509FZ, 5 June 2025](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_%2820250605110404%29.jpg)
+
+## Stone fish inlet waterline
+
+The lake mesh and graded ground use metres in the same local frame. Northeast of the stone-fish walking entrance, an open pocket of soil and rocks sits below the modelled lake surface beside mapped way `838526031` (feature 252). The two additions follow the boundary of connected sub-water-level ground. The 2026-01-11 WorldView-2 scene has 0.30 m image sampling and 8.47 m nominal horizontal accuracy here. Its dark green and brown shoreline does not resolve the individual low spots or seasonal water levels.
+
+The check uses the mapped edge from `[-146.946,-136.317]` to `[-151.677,-119.629]`. Its domain spans 1–14 m along that edge and −2.5 to +6 m across it, positive inland. The original renderer ends the water in this section up to 2.06 m before its model surface meets dry ground. Two connected shallow pockets together occupy 7.025 m² at the model level of −0.63 m. Near the former low walking target, at `[-149.8,-129.4]`, the modelled depth is 6.05 cm. The entrance at `[-153.16180,-129.21696]` and the approach via `[-151.4,-129.45]`, `[-150.7,-130.3]`, `[-150.2,-130.6]` to `[-149.7,-130.8]` remain on the dry shoulder.
+
+After changing local soil, stones or water, run the following from the repository root with NumPy and Shapely 2 installed.
+
+```sh
+python3 app/tools/derive-fish-inlet-water.py dist
+```
+
+The tool verifies the native chunks, applies their instance transforms, intersects soil and rock triangles with the actual water height and excludes terrain cut off from the lake by emergent surfaces. It compares both perimeters with the source consumed by the water mesh, walker and optical shoreline. Inspect changed topology and the local extent before using `--write` on a built candidate. Rebuild, repeat the check against the new dist and run `node --test app/tests/west-fish-bank-contact.test.cjs`. The test samples both sides of every new shore edge against the modelled bed, checks the original water vertices, and walks the dry approach in both directions.

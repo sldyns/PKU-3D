@@ -1,6 +1,34 @@
+/* Connected low shore at the stone fish, clipped from the graded soil and
+   exposed rock triangles at lake 252's model water level, 0.50 + its datum.
+   The two landward arcs each return to the original shoreline segment. */
+(function(Y){'use strict';
+const arcs=[
+ [
+  [-148.52677,-130.74106],[-148.70526,-130.5605],[-148.72716,-130.54413],[-148.68517,-130.51444],
+  [-148.666,-130.50135],[-148.61466,-130.46555],[-148.60672,-130.45903]
+ ],
+ [
+  [-148.65184,-130.29989],[-148.65385,-130.29884],[-148.72872,-130.31269],[-148.75516,-130.30625],
+  [-148.75739,-130.30626],[-148.76564,-130.30693],[-148.88477,-130.32675],[-148.89868,-130.36516],
+  [-148.91542,-130.372],[-148.90966,-130.39548],[-148.91318,-130.40509],[-149.33532,-130.08956],
+  [-149.1958,-129.85256],[-149.40703,-129.54738],[-149.74368,-129.46094],[-149.92521,-129.5306],
+  [-150.0292,-129.57092],[-150.24885,-129.40674],[-150.59114,-129.14412],[-150.60614,-129.0622],
+  [-150.79735,-128.75627],[-150.79941,-128.75411],[-150.89837,-128.77383],[-150.95299,-128.78519],
+  [-150.9864,-128.86869],[-151.26316,-128.67955],[-151.26316,-126.29676],[-151.21926,-126.24543],
+  [-151.09919,-126.02127],[-150.8914,-125.79427],[-150.77193,-125.52148],[-150.4695,-125.56661],
+  [-150.31579,-125.52905],[-150.21249,-125.15144],[-150.19939,-124.94667],[-150.18867,-124.87891]
+ ]
+];
+function outline(ring){
+ const index=ring.findIndex(([x,z])=>Math.abs(x+146.946)<.001&&Math.abs(z+136.317)<.001);
+ if(index<0||Math.hypot(ring[index+1][0]+151.677,ring[index+1][1]+119.629)>.002)return ring;
+ return [...ring.slice(0,index+1),...arcs.flat(),...ring.slice(index+1)];
+}
+Y.FishInletWater={outline,polygons:arcs.map(a=>[...a,a[0]])};
+})(YY);
 /* The two lateral views and the plan of the Sackler Museum digitisation register
    the stone body to its 1.65 × 0.90 × 0.87 m heritage inventory dimensions. */
-(function(Y){'use strict';
+(function westFishSculpture(Y){'use strict';
 const M=Y.M, G=Y.Geo, id=1102, tau=Math.PI*2;
 const centre=[-141.7618,-136.41696], shoreKey='v10-fish-shore-rock';
 const bodyKeys=new Set(['v48-stonefish1102-shoulder-body','v10-fish-open-mouth','v10-fish-rolled-tail',
@@ -373,9 +401,14 @@ function emitBankEdge(engine){
  engine.add('site-verge-west-fish-soil',earth,M.identity(),'#aebf95',[0,252,0,0]);
  engine.add('site-verge-west-fish-stones',shoreRock(rocks),M.identity(),'#77786c',[22,252,0,0]);
 }
-function accepts(key){return bodyKeys.has(key)||key===shoreKey||key==='water-edge'||key==='cyl8_1';}
+function accepts(key){return bodyKeys.has(key)||key===shoreKey||key==='water-edge'||key==='water-252'||key==='cyl8_1';}
 function fit(key,source,geometry){
  if(!accepts(key))return null;
+ if(key==='water-252'&&source.length===28&&source[21]===252){
+  const patches=Y.Footprints.surface({type:'MultiPolygon',coordinates:Y.FishInletWater.polygons.map(r=>[r])},.5);
+  const v=new Float32Array(geometry.v.length+patches.v.length);v.set(geometry.v);v.set(patches.v,geometry.v.length);
+  const wet={...geometry,v};return {geometry:wet,data:source,spatial:Y.Visibility.prepare(source,wet),count:1};
+ }
  if(key==='water-edge'&&source.length===28&&source[20]===10&&source[21]===0){
   geometry=openBank(geometry);return {geometry,data:source,spatial:Y.Visibility.prepare(source,geometry),count:1};
  }

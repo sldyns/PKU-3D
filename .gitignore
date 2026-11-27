@@ -284,6 +284,7 @@ node_modules/
 !/app/tools/footprint-contact.cjs
 !/app/tools/sculpted-ground-contact.cjs
 !/app/tools/derive-campus-relief.py
+!/app/tools/derive-fish-inlet-water.py
 !/app/tools/derive-ground-faces.py
 !/app/tools/derive-reflection-ground.py
 !/app/data/ground-reflection-cells.json

@@ -109,6 +109,13 @@ function createWalker(D,campus,options={}){
  const groundClear=(p,r=0)=>{const c=courtAt(...p,r);return !c||cutClear(c,p,r);};
  const entryRadius=p=>Math.max(12,...cuts.filter(c=>near(p,1.2,c.geometry)).map(c=>Math.max(...c.geometry.coordinates[0].map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])))+12));
  const waters=D.features.filter(f=>f.properties.kind==='water'&&!f.properties.supersededBy43&&f.geometry.type!=='Point');
+ // Use the same two wet pockets as the rendered surface without introducing
+ // an internal obstacle seam along the former water boundary.
+ const lakeIndex=waters.findIndex(f=>f.properties.pickId===252);
+ if(lakeIndex>=0&&Y.FishInletWater){
+  const lake=waters[lakeIndex],rings=lake.geometry.coordinates;
+  waters[lakeIndex]={...lake,geometry:{...lake.geometry,coordinates:[Y.FishInletWater.outline(rings[0]),...rings.slice(1)]}};
+ }
  // The model cuts this channel through the mapped island and renders open water there.
  if(Y.Landscape42?.channel)waters.push(footprintObstacle(Y.Landscape42.channel,'water'));
  const channel=Y.KangqiaoChannel;

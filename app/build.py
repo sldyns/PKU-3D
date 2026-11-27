@@ -35,7 +35,8 @@ def runtime_builder_data(file, source):
         visit_data, builder = source.split('(function teachingCourtModel(Y)')
         return visit_data, ('TeachingCourtModel', '(function teachingCourtModel(Y)' + builder)
     if file == 'src/west-lake-fish.js':
-        return '', ('WestLakeFish', source)
+        shore, model = source.split('(function westFishSculpture(Y)')
+        return shore, ('WestLakeFish', '(function westFishSculpture(Y)' + model)
     if file == 'src/hall-court-roof.js':
         return '', ('HallCourtRoof', source)
     if file == 'src/hall-stage-roof.js':

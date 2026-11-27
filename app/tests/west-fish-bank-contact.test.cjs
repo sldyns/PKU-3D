@@ -9,7 +9,7 @@ for(const n of ['data','math','geometry','visibility','west-lake-fish','models',
 const visitor=read('src/app-v29.js');vm.runInContext(visitor.slice(0,visitor.indexOf('/* Time-based orbit transitions')),env);
 const Y=env.YY,T=Y.CampusTerrain;T.configure(JSON.parse(read('data/campus-relief.json')));
 if(present)T.registerDecks(JSON.parse(read(packet)));
-const road=[-160.60957,-112.32457],shore=[-153.16180,-129.21696],low=[-149,-130.4];
+const road=[-160.60957,-112.32457],shore=[-153.16180,-129.21696],dryTip=[-149.7,-130.8];
 function walker(p){
  const graph={nodes:[{},{}],edges:[{a:0,b:1,points:[road,shore],w:2}]};
  const w=Y.WalkNetwork.createWalker(Y.CAMPUS,{network:graph});
@@ -23,21 +23,22 @@ function move(w,p){
 }
 test('the dry landward fish-bank soil carries feet below the height of adjacent water',{skip:!present},()=>{
  const w=walker(shore);
- // Heights from independent vertical rays on both baked soil meshes. The last
- // sample sits 0.1 mm below the former dry-crossing cutoff on a sloped triangle.
- for(const [x,z,y] of [[-149,-130.4,-.61912522],[-149.8,-129.4,-.69045498],[-153,-137.4,-.65203112],[-151.6,-137.4,-.59512452]]){
+ // These original low shoulders lie outside the connected pocket.
+ for(const [x,z,y] of [[-153,-137.4,-.65203112],[-151.6,-137.4,-.59512452]]){
   assert(w.allowed([x,z]));assert.equal(T.walkFloor(x,z,true),null);
   assert(Math.abs(T.walkFloor(x,z)-y)<.001);assert(Math.abs(w.surface(x,z)-y)<.001);
  }
 });
 test('visitors can return to path 103 from the exposed shore and cannot continue into the lake',{skip:!present},()=>{
- const w=walker(road),p=[road,shore,[-151.4,-129.45],[-149.8,-129.4],low];
+ const w=walker(road),p=[road,shore,[-151.4,-129.45],[-150.7,-130.3],[-150.2,-130.6],dryTip];
  for(const point of [...p.slice(1),...p.slice(0,-1).reverse()])assert(move(w,point)<.001);
  const u=walker(shore);
  for(const point of p.slice(2))assert(move(u,point)<.001);
- for(const wet of [[-148.4,-130.2],[-148.6,-129.8],[-149,-129]]){
+ for(const wet of [[-149.8,-129.4],[-148.4,-130.2],[-148.6,-129.8],[-149,-129]]){
   assert.equal(T.walkFloor(...wet),null);assert.equal(u.allowed(wet),false);
  }
+ // The crown rises 1.1 cm over the lake but its rim is only 5 cm from water.
+ assert(Math.abs(T.walkFloor(-149,-130.4)+.61912522)<.001);assert.equal(u.allowed([-149,-130.4]),false);
  assert(move(u,[-148.4,-130.2])>.10);assert(u.allowed(u.position));
 });
 function topAt(vertices,x,z){
@@ -77,6 +78,44 @@ test('the inlet opposite the fish exposes the original ground and joins both end
    // The earthen apron intersects the mapped grassy soil at its landward toe.
    const tx=x+1.28*toward[0],tz=z+1.28*toward[1],toe=topAt(soil,tx,tz);
    assert(toe!==null&&toe<T.height(tx,tz)+.035);
+  }
+ }
+});
+
+test('the mapped lake and the added water meet along the rays that formerly saw the undersides of the shore stones',()=>{
+ const lake=Y.CAMPUS.features.find(f=>f.properties.pickId===252),ring=lake.geometry.coordinates[0],row=new Float32Array(28);
+ row.set(Y.M.identity());row[20]=4;row[21]=252;
+ const original=Y.Footprints.surface(lake.geometry,.5),wet=Y.WestLakeFish.fit('water-252',row,original).geometry.v;
+ assert.deepEqual(wet.slice(0,original.v.length),new Float32Array(original.v));
+ const added=wet.subarray(original.v.length),outline=Y.FishInletWater.outline(ring);
+ for(const p of [[-148.8133,-129.8807],[-148.8953,-129.5567],[-148.937,-129.3323],[-149.8,-129.4]]){
+  assert.equal(Y.Footprints.insideRing(p,ring),false);assert(Y.Footprints.insideRing(p,outline));
+  assert(Math.abs(topAt(added,...p)-.5)<.000001);
+ }
+ for(const p of [shore,dryTip,[-149,-130.4]]){assert.equal(Y.Footprints.insideRing(p,outline),false);assert.equal(topAt(added,...p),null);}
+});
+test('both sides of every added shoreline edge straddle the modeled water surface on the existing bed',()=>{
+ const beds=[],datum=T.objectHeight(252,0,0),level=.5+datum;
+ Y.WestLakeFish.emit({add(key,g,m){
+  if(key==='site-verge-west-fish-soil'||key==='site-verge-west-fish-stones'){
+   beds.push(T.warp(key,g).v);return;
+  }
+  if(!['west-fish-bank-earth','west-fish-bank-ledges','west-fish-bank-cobbles'].includes(key))return;
+  const v=new Float32Array(g.v);
+  for(let i=0;i<v.length;i+=8){
+   const p=Y.M.apply(m,[v[i],v[i+1],v[i+2],1]);v[i]=p[0];v[i+1]=p[1]+datum;v[i+2]=p[2];
+  }
+  beds.push(v);
+ }});
+ assert.equal(beds.length,5);
+ const height=(x,z)=>Math.max(T.height(x,z)+.035,...beds.map(v=>topAt(v,x,z)??-Infinity));
+ for(const ring of Y.FishInletWater.polygons){
+  // The closing segment coincides with the former mapped lake edge.
+  for(let i=1;i<ring.length-1;i++){
+   const a=ring[i-1],b=ring[i],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+   const dx=b[0]-a[0],dz=b[1]-a[1],scale=.002/Math.hypot(dx,dz);
+   const left=height(x-dz*scale,z+dx*scale),right=height(x+dz*scale,z-dx*scale);
+   assert(Math.min(left,right)<=level&&Math.max(left,right)>=level);
   }
  }
 });

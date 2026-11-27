@@ -60,5 +60,5 @@ Y.WestLakeFish.emit({add(key, geometry, matrix) {
   if (key === 'site-verge-west-fish-soil') banks.verge = contour(terrain.warp(key, geometry).v, matrix, 0);
 }});
 if (!banks.headland || !banks.verge) throw Error('Missing west-bank soil contour');
-process.stdout.write(JSON.stringify({feature:lake.properties.id, lake:lake.geometry.coordinates[0],
+process.stdout.write(JSON.stringify({feature:lake.properties.id, lake:Y.FishInletWater.outline(lake.geometry.coordinates[0]),
   channel:Y.Landscape42.channel.coordinates[0], banks:Object.values(banks)}));
