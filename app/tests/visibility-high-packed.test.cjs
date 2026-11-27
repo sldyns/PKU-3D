@@ -20,3 +20,35 @@ test('retiring a High arena releases every typed view including group metadata b
 
 test('CPU optimization is explicit: disabled or missing preference allocates no arena',()=>{for(const mode of ['state.highVisibilityBatch=false','delete state.highVisibilityBatch']){const r=runtime();vm.runInContext(mode+';e.scheduleHighVisibilityBatch()',r.c);assert.equal(r.q.length,0);assert.equal(vm.runInContext('e.highVisibilityBatchStatus()',r.c),null);}});
 test('turning the CPU option off retires an already prepared arena immediately',()=>{const r=runtime();vm.runInContext('e.scheduleHighVisibilityBatch()',r.c);r.drain();assert.equal(vm.runInContext('e.highVisibilityBatchStatus().ready',r.c),true);vm.runInContext('state.highVisibilityBatch=false;e.scheduleHighVisibilityBatch()',r.c);assert.equal(vm.runInContext('e.highVisibilityBatchStatus()',r.c),null);});
+
+test('High group metadata retains byte offsets and slices only partial packets',()=>{
+ for(const count of [257,65537]){
+  const r=runtime();r.c.rowCount=count;
+  vm.runInContext(`
+   Object.assign(b,makeBucket(rowCount));
+   const metadata=[b.groups,b.groupDetail,b.groupRoutes].map(source=>{
+    const backing=new source.constructor(source.length+4);
+    backing.fill(127);const view=backing.subarray(2,2+source.length);
+    view.set(source);return view;
+   });
+   [b.groups,b.groupDetail,b.groupRoutes]=metadata;
+   const calls=[[],[],[]];
+   for(const Type of [Float64Array,Uint8Array]){
+    const original=Type.prototype.subarray;
+    Type.prototype.subarray=function(first,end){
+     const index=metadata.indexOf(this);
+     if(index>=0)calls[index].push([first,end]);
+     return original.apply(this,arguments);
+    };
+   }
+   e.scheduleHighVisibilityBatch()
+  `,r.c);
+  r.drain();
+  const x=vm.runInContext(`calls.forEach(list=>list.length=0);
+   compare([[1,0,0,83],[-1,0,0,91],[0,1,0,13],[0,-1,0,17],[0,0,1,57]],[0,11,120],1000)`,r.c);
+  same(x);assert(x.token);assert(vm.runInContext('e.highVisibilityBatchStatus().batchCalls',r.c)>0);
+  const groups=Math.ceil(count/64),expected=count<=65536?[[],[],[]]:
+   [5,4,1].map(stride=>[[0,1024*stride],[1024*stride,groups*stride]]);
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(calls)',r.c)),expected);
+ }
+});

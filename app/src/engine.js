@@ -169,7 +169,11 @@ const HighVisibilityBatch=(()=>{
    for(let start=0;start<n;start+=65536){
     const length=Math.min(65536,n-start),ng=Math.ceil(length/64);
     if(bucket.groupDetail instanceof Float64Array&&bucket.groupDetail.length===Math.ceil(n/64)*4&&bucket.groupRoutes instanceof Uint8Array&&bucket.groupRoutes.length===Math.ceil(n/64)){
-     const first=start>>6;a.f64.set(groups.subarray(first*5,(first+ng)*5),33792);a.f64.set(bucket.groupDetail.subarray(first*4,(first+ng)*4),38912);a.u8.set(bucket.groupRoutes.subarray(first,first+ng),344064);
+     // Most buckets fit one batch. Keep the original views and their byte offsets.
+     const first=start>>6,end=first+ng,whole=start===0&&length===n;
+     a.f64.set(whole?groups:groups.subarray(first*5,end*5),33792);
+     a.f64.set(whole?bucket.groupDetail:bucket.groupDetail.subarray(first*4,end*4),38912);
+     a.u8.set(whole?bucket.groupRoutes:bucket.groupRoutes.subarray(first,end),344064);
      a.instance.exports.classify(ng,planes.length,enabled?1:0,1,bucket.ids.has(state.selected)?1:0);a.classifyCalls++;
     }else{
     for(let g=0;g<ng;g++){
