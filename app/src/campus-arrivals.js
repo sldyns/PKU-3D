@@ -6,6 +6,10 @@ const sites=new Map([
  // halves of the through footway have the same OSM way ID.
  [9,{anchor:[81.9713,598.8548],road:1153752222,spur:1153752223,along:19,kind:'porch',spurEnd:[82.748,623.7365],pitch:.34}],
  [10,{anchor:[81.9713,598.8548],road:1153752222,spur:1153752222,along:19,kind:'porch',spurEnd:[81.202,574.209],pitch:.34}],
+ // The Science One west porch faces the existing cross-path. The pedestrian
+ // graph uses this same junction's ID on the paving in front of the steps.
+ [15,{anchor:[234.314,313.173],road:993418137,spur:993418138,kind:'porch',camera:[226.72091,313.49695],look:[236.403,310.456],pitch:.12,
+  portrait:{camera:[220.52654,313.76123],look:[236.403,310.456],pitch:.08}}],
  // Science Two's south footway meets a vertex of the registered stepped
  // wing. Finish on the path, 3.44 m before the wall and facing its porch.
  [26,{anchor:[408.128,358.752],road:33457361,spur:1160812178,spurEnd:[405.711,316.382],along:39,kind:'porch',camera:[406.135,323.809],look:[404.420,316.977],pitch:.18,
@@ -14,6 +18,12 @@ const sites=new Map([
  [106,{anchor:[-355.852,-238.569],road:1009051991,kind:'porch',roadName:'博物馆南侧步道',
   camera:[-355.714,-231.61],look:[-357.55,-244.33],pitch:.10,
   portrait:{camera:[-355.696,-230.70],look:[-357.55,-244.33],pitch:.095}}],
+ // The south end of Shaoyuan 7's forecourt is reached from the junction on
+ // Shaoyuan Road. The transverse paving clears all three raised planting beds.
+ [125,{anchor:[-303.081,312.185],road:240825492,kind:'porch',path:start=>{
+  const portico=Y.ShaoyuanEastPortico;
+  return portico?.forecourtHeight&&[start,...[[-22.3,15.15],[-22.3,4.2],[-20,3.5],[-17.75,3.5]].map(portico.world)];
+ }}],
  // Linhuxuan's photographed garden path continues from the end of its OSM
  // footway and passes around the existing basin to the foot of the stairs.
  [154,{anchor:[-103.228,-19.098],road:272355335,kind:'garden'}],
@@ -65,15 +75,15 @@ function station(graph,id){
   if(length<=site.along)return null;
   end=[n.p[0]+dx*site.along/length,n.p[1]+dz*site.along/length];
  }
- let gardenPath=null,along=site.along||0;
- if(site.kind==='garden'){
-  if(!Y.LinhuCourt?.visitorPath)return null;
-  gardenPath=Y.LinhuCourt.visitorPath(n.p);
-  end=gardenPath.at(-1);
-  along=gardenPath.slice(1).reduce((d,p,i)=>d+Math.hypot(p[0]-gardenPath[i][0],p[1]-gardenPath[i][1]),0);
+ let approachPath=null,along=site.along||0;
+ if(site.path||site.kind==='garden'){
+  approachPath=site.path?site.path(n.p):Y.LinhuCourt?.visitorPath(n.p);
+  if(!approachPath)return null;
+  end=approachPath.at(-1);
+  along=approachPath.slice(1).reduce((d,p,i)=>d+Math.hypot(p[0]-approachPath[i][0],p[1]-approachPath[i][1]),0);
  }
  const overlay=along&&graph.edges.length<=9000+id?9000+id:null;
- const result={site,node:n,end,name,overlay,gardenPath,along};group.set(id,result);return result;
+ const result={site,node:n,end,name,overlay,approachPath,along};group.set(id,result);return result;
 }
 function plan(campus,start,id){
  const a=station(campus?.network,id);if(!a)return null;
@@ -85,7 +95,7 @@ function plan(campus,start,id){
  if(a.along){
   // nodeIds still describe complete graph edges. points additionally carries
   // the short paved approach for map drawing, sampling, and both walk modes.
-  if(a.gardenPath)route.points.push(...a.gardenPath.slice(1).map(p=>p.slice()));
+  if(a.approachPath)route.points.push(...a.approachPath.slice(1).map(p=>p.slice()));
   else route.points.push(a.end.slice());
   route.length+=a.along;
   if(a.overlay!=null)route.arrivalOverlay=a.overlay;
@@ -95,7 +105,11 @@ function plan(campus,start,id){
 }
 function approach(campus,id,aspect=Infinity){
  const a=station(campus?.network,id);if(!a)return null;
- if(a.gardenPath)return Y.LinhuCourt.approach();
+ if(a.site.kind==='garden')return Y.LinhuCourt.approach();
+ if(id===125){
+  const {p,q,pitch}=Y.ShaoyuanEastPortico.approach;
+  return {p:p.slice(),yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch};
+ }
  const view=aspect<.8&&a.site.portrait||a.site;
  const p=(view.camera||(a.site.kind==='porch'?a.end:a.node.p)).slice(),q=view.look||a.site.spurEnd;
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:view.pitch};
@@ -113,17 +127,48 @@ function courtyardRibbon(start,end){
  }
  return mesh;
 }
-function emit(engine,graph){
+function pavingHeight(vertices,x,z){
+ // The crossfall is interpolated by the emitted forecourt triangles.
+ for(let i=0;i<vertices.length;i+=24){
+  const ax=vertices[i],ay=vertices[i+1],az=vertices[i+2];
+  const bx=vertices[i+8]-ax,bz=vertices[i+10]-az,cx=vertices[i+16]-ax,cz=vertices[i+18]-az;
+  const det=bx*cz-bz*cx;
+  if(Math.abs(det)<1e-9)continue;
+  const u=((x-ax)*cz-(z-az)*cx)/det,v=(bx*(z-az)-bz*(x-ax))/det;
+  if(u>=-1e-7&&v>=-1e-7&&u+v<=1.0000001)return ay+u*(vertices[i+9]-ay)+v*(vertices[i+17]-ay);
+ }
+ return null;
+}
+function shaoyuanRibbon(path,paving){
+ const portico=Y.ShaoyuanEastPortico,samples=[path[0]];
+ for(let j=1;j<path.length;j++){
+  const a=path[j-1],b=path[j],count=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.45);
+  for(let k=1;k<=count;k++)samples.push([a[0]+(b[0]-a[0])*k/count,a[1]+(b[1]-a[1])*k/count]);
+ }
+ const mesh=Y.Geo.ribbon(samples,.64,0),start=path[0],dx=path[1][0]-start[0],dz=path[1][1]-start[1],first=Math.hypot(dx,dz);
+ for(let i=0;i<mesh.v.length;i+=8){
+  const x=mesh.v[i],z=mesh.v[i+2],p=portico.local([x,z]);
+  // The public road guide is at +.32; the forecourt guide follows the
+  // crossfall to the low stone paving outside the southern ramp.
+  const along=((x-start[0])*dx+(z-start[1])*dz)/first;
+  const join=Math.min(1,Math.max(0,(2.41-along)/1.5));
+  const floor=paving?pavingHeight(paving.v,x,z):portico.forecourtHeight(...p);
+  mesh.v[i+1]=(floor??.12)+.025+.175*join;
+ }
+ return mesh;
+}
+function emit(engine,graph,shaoyuanPaving){
  if(!graph)return;
  for(const [id,site] of sites){
-  if(!site.along&&site.kind!=='garden')continue;
+  if(!site.along&&!site.path&&site.kind!=='garden')continue;
   const a=station(graph,id);if(a?.overlay==null)continue;
   let surface;
-  if(a.gardenPath)surface=Y.Geo.ribbon(a.gardenPath,.64,0);
+  if(id===125)surface=shaoyuanRibbon(a.approachPath,shaoyuanPaving);
+  else if(site.kind==='garden')surface=Y.Geo.ribbon(a.approachPath,.64,0);
   else if(id===168||id===294)surface=courtyardRibbon(a.node.p,a.end);
   else if(id===188&&Y.OldBiologyEntry)surface=Y.OldBiologyEntry.routeRibbon(a.node.p,a.end);
   else surface=Y.Geo.ribbon([a.node.p,a.end],1.8,.32);
-  const ribbon=a.gardenPath?surface:Y.Landscape42.warp(surface);
+  const ribbon=site.kind==='garden'?surface:Y.Landscape42.warp(surface);
   engine.add('route-'+a.overlay,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+a.overlay,0,0]);
  }
 }

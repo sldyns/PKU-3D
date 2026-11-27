@@ -67,3 +67,44 @@ test('the western island shoulder uses one local eight-metre crown clear of the 
  }
  assert.ok(edgeDistance>2.7);
 });
+
+test('the Four courtyard crown crosses the high western sightline and keeps its roots off the paved axis',()=>{
+ const data=JSON.parse(fs.readFileSync(path.join(app,'data/campus.json')));
+ const survey=JSON.parse(fs.readFileSync(path.join(app,'data/campus-canopy.json')));
+ const near=survey.crowns.filter(([,x,z])=>x>-124&&x< -100&&z>224&&z<239);
+ assert.equal(near.length,1);
+ const [template,x,z,quarters]=near[0],h=quarters/4;
+ assert.equal(template,800747);
+ assert.equal(850000+survey.crowns.indexOf(near[0]),850546);
+ assert(x>=-115&&x<=-110&&z>=226&&z<=231);
+ assert.equal(h,7);
+ const c=vm.createContext({YY:{Builder:function(){}},Float32Array});
+ for(const n of ['math','geometry','trees-v46','footprints'])
+  vm.runInContext(fs.readFileSync(path.join(app,'src',n+'.js'),'utf8'),c);
+ const {Trees46:T,M,Footprints:F}=c.YY;
+ const stem=T.geometry('spreading',template%6),angle=M.rng(T.seedOf(template))()*Math.PI*2;
+ const m=M.transform([x,3.18,z],[h,h,h],angle);
+ const pathFeature=data.features.find(f=>f.properties.id==='way/1192032414');
+ assert.equal(pathFeature.properties.width,2);
+ const line=pathFeature.geometry.coordinates,edgeClearance=p=>Math.min(...line.slice(1).map((b,i)=>F.distSegment(p,line[i],b)))-pathFeature.properties.width/2;
+ assert(edgeClearance([x,z])>1.6);
+ for(let i=0;i<stem.wood.v.length;i+=8){
+  const v=stem.wood.v;if(v[i+1]*h>2.3)continue;
+  const [xx,,zz]=M.apply(m,[v[i],v[i+1],v[i+2],1]);
+  assert(edgeClearance([xx,zz])>1);
+ }
+ // Project both high-detail leaf meshes onto the central clear opening. The
+ // registered visitor sees foliage above the red doors and none over the sill.
+ let upper=0;
+ for(const g of [stem.light,stem.shade]){
+  for(let i=0;i<g.v.length;i+=8){
+   const [xx,yy,zz]=M.apply(m,[g.v[i],g.v[i+1],g.v[i+2],1]);
+   const k=(-124.941+131.12)/(xx+131.12);
+   const lateral=231.94+k*(zz-231.94)-231.910,vertical=4.897+k*(yy-4.897)-3.18;
+   if(Math.abs(lateral)>.60)continue;
+   assert(vertical>1.95);
+   if(vertical>2.35&&vertical<2.96)upper++;
+  }
+ }
+ assert(upper>100);
+});

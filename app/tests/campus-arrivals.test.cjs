@@ -171,3 +171,37 @@ test('narrow Courtyard 3 entry looks back at the gate from the paved road should
  browser.innerWidth=1200;browser.innerHeight=720;
  assert.deepEqual(Array.from(browser.landmarkApproach(167).p),Array.from(Y.CampusArrivals.approach(campus,167).p));
 });
+
+test('Shaoyuan 7 reaches the south ramp around the outer end of the planters',()=>{
+ const ctx=vm.createContext({YY:{CAMPUS:data}});
+ for(const file of ['math','geometry','footprints','network','walk-route-search','walk-network','shaoyuan-east-portico','campus-arrivals']){
+  vm.runInContext(fs.readFileSync(path.join(src,file+'.js'),'utf8'),ctx);
+ }
+ const y=ctx.YY,p=y.ShaoyuanEastPortico;
+ y.Landscape42={warp:mesh=>mesh};
+ const r=y.CampusArrivals.plan(campus,start,125),n=network.nodes[r.nodeIds.at(-1)],last=r.points.at(-1);
+ assert.equal(r.arrivalOverlay,9125);assert.equal(r.arrivalRoad,'勺园路');
+ assert(dist(n.p,[-303.081,312.185])<.001);assert(dist(last,p.world([-17.75,3.50]))<.001);
+ const tail=r.points.slice(r.points.findLastIndex(q=>dist(q,n.p)<.001));
+ assert(Math.abs(r.length-r.points.slice(1).reduce((s,q,i)=>s+dist(q,r.points[i]),0))<1e-6);
+ const parts={},engine={add:(key,mesh)=>{parts[key]=mesh;}};
+ const paving=p.emitCourt(engine);y.CampusArrivals.emit(engine,network,paving);
+ const walls=parts['site-walk-shaoyuan-bed-stone'].v;
+ for(let i=0;i<walls.length;i+=8){
+  const corner=[walls[i],walls[i+2]];
+  for(let j=1;j<tail.length;j++)assert(y.Footprints.distSegment(corner,tail[j-1],tail[j])>1.09);
+ }
+ // The complete 0.64 m ribbon and a pedestrian's 0.28 m radius fit on the south side.
+ const ribbon=parts['route-9125'].v;
+ for(const j of [0,ribbon.length-48]){
+  const a=[ribbon[j],ribbon[j+2]],b=[ribbon[j+8],ribbon[j+10]],c=[ribbon[j+16],ribbon[j+18]],d=[ribbon[j+40],ribbon[j+42]];
+  const touches=(a,b,tip)=>dist([(a[0]+b[0])/2,(a[1]+b[1])/2],tip)<.001;
+  assert(j===0?touches(a,d,tail[0]):touches(b,c,last));
+ }
+ for(const aspect of [.46,1.67]){
+  const pose=y.CampusArrivals.approach(campus,125,aspect);
+  assert(dist(pose.p,p.world([-2,18.5]))<.001);
+  const plaque=p.world([3.25,3.62]),offset=Math.atan2(plaque[0]-pose.p[0],pose.p[1]-plaque[1])-pose.yaw;
+  assert(Math.abs(offset)<.10);assert(dist(last,pose.p)>12);
+ }
+});

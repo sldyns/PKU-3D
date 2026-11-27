@@ -144,11 +144,12 @@ Y.LibraryEastEntry={bounds:libraryEntryBounds,walkArea:{pickId:1,ring:[
 ]}};
 // The level doorway of Shaoyuan 7 faces east. Its northern bypass meets the
 // sloping campus-land surface at the two ends of the lower edge.
-const porticoWorld=([x,z])=>[-320.2+z,324-x];
+const porticoWorld=Y.ShaoyuanEastPortico?.world||(([x,z])=>[-320.2+z,324-x]);
 const porticoPaving=.04;
 const porticoRing=[[-8.5,3.41],[3.89,3.41],[3.89,1.73],[9.9,1.73],
  [9.9,6.5],[8.5,6.5],[8.5,5.52],[-8.5,5.52],[-8.5,3.41]];
 function porticoTread(rows,i){
+ if(Y.ShaoyuanEastPortico)return Y.ShaoyuanEastPortico.isTread(rows,i);
  if(rows[i+21]!==125||rows[i+20]!==10||Math.abs(rows[i+14]-324)>.001||
     Math.abs(Math.hypot(rows[i],rows[i+2])-17)>.001||Math.abs(rows[i+5]-.16)>.001||
     Math.abs(Math.hypot(rows[i+8],rows[i+10])-1)>.001)return -1;
@@ -181,6 +182,10 @@ function fitPorticoSign(key,rows,i){
  if(!board&&!text)return false;
  const width=board?7.80:7.16,ratio=width/Math.hypot(rows[i],rows[i+2]);
  rows[i]*=ratio;rows[i+2]*=ratio;rows[i+14]-=3.25;
+ if(Y.ShaoyuanEastPortico){
+  // Frontal plaque spans y=355–380 of the 900-pixel-wide completion photo.
+  rows[i+13]=board?3.10:3.12;rows[i+5]*=.96;Y.ShaoyuanEastPortico.moveRow(rows,i);
+ }
  if(board){rows.set(Y.M.color('#523936'),i+16);rows[i+20]=29;}
  return true;
 }
@@ -194,7 +199,7 @@ function deckTop(key){
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
-const fittedPathTrunks=new Set([850085,850113,850123]);
+const fittedPathTrunks=new Set([850085,850113,850123,850546]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
@@ -475,7 +480,7 @@ const museumConnector='history240-shell-history240-road-connector';
 function isSurface(key){
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
- return key==='water278-submerged-side'&&!!Y.KangqiaoChannel||key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
+ return key===Y.MinghePond?.bankKey||key==='water278-submerged-side'&&!!Y.KangqiaoChannel||key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
 }
 // Ground material 0 projects its texture from positions and normals. Its
 // registered island-floor weight also depends only on position, so the
@@ -769,6 +774,7 @@ function warp(key,g){
  const out=[];
  let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
  const channel=Y.KangqiaoChannel,channelBank=key===channel?.bankKey;
+ const pond=Y.MinghePond,gradedBank=channelBank||key===pond?.bankKey;
  if(channel?.oldShore(key)){
   src=channel.trimShore(key,src);
   if(key==='water278-submerged-side')return {v:src};
@@ -787,12 +793,17 @@ function warp(key,g){
   }
   src=simplified;
  }
+ if(pond){
+  if(key==='water-edge')src=pond.trimEdge(src);
+  if(/^(?:geographic-basemap|campus-land)/.test(key))src=excavate(src,pond.cut);
+ }
  if(channel&&/^(?:water-edge$|ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key))src=excavate(src,channel.cuts);
  if(Y.CijiWillowBank&&/^(?:water-edge$|ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key)){
   const bank=Y.CijiWillowBank.waterCut();if(bank)src=excavate(src,bank);
  }
  if(Y.QiuNorthPlaza&&/^(?:roads-pond|footpaths-pond)/.test(key))src=excavate(src,Y.QiuNorthPlaza);
  if(Y.ScienceTwoSouthPorch&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-|footpaths-pond)/.test(key))src=excavate(src,Y.ScienceTwoSouthPorch.cut);
+ if(key.startsWith('footpaths-pond')&&Y.ScienceOneForecourt)src=excavate(src,Y.ScienceOneForecourt.cut);
  if(key.startsWith('footpaths-pond')&&Y.OldBiologyEntry)src=excavate(src,Y.OldBiologyEntry.apronCut);
  if(Y.TeachingCourtyard&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,Y.TeachingCourtyard);
  const court=Y.NewSunCourt;
@@ -814,7 +825,7 @@ function warp(key,g){
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  function write(p,t){
-  if(channelBank){
+  if(gradedBank){
    const y=p[1]+p[7]*(t.dx*p[0]+t.dz*p[2]+t.constant);
    out.push(p[0],y,p[2],p[3],p[4],p[5],p[6],p[7]);return;
   }
@@ -866,7 +877,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(channelBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }
@@ -964,6 +975,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    if(Number.isFinite(soil)){data[i+13]=soil-.006;altered=true;continue;}
   }
   let dy;
+  if(key==='water-245'&&id===245&&Y.MinghePond)dy=Y.MinghePond.level-.5;
   if(id===1105&&key==='box'&&Math.abs(data[i+5]-.024)<.001){
    // Seat the two independent forecourt flags on the mapped path grade.
    const ax=data[i]/2,az=data[i+2]/2,bx=data[i+8]/2,bz=data[i+10]/2;

@@ -1778,6 +1778,7 @@ function emitCourtPlanting(engine){
 }
 
 function emitShaoyuanApron(engine){
+ if(Y.ShaoyuanEastPortico)return Y.ShaoyuanEastPortico.emitCourt(engine);
  const portico=Y.ShaoyuanPortico,road=Y.CAMPUS?.features.find(f=>f.properties.id==='way/240825492');
  if(!portico||!road)return;
  const line=road.geometry.coordinates,paving=new G.Geometry(),stone=new G.Geometry(),lawn=new G.Geometry();
@@ -1998,20 +1999,22 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.BoyaWindows?.emit(engine,boxes);
  emitEastGateTablet(engine);
  emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
- emitShaoyuanApron(engine);
+ const shaoyuanPaving=emitShaoyuanApron(engine);
  Y.ShaoyuanEastPortico?.emit(engine);
  Y.WenshiEave?.emit(engine);
  Y.YannanRoadside?.emit(engine);
+ Y.MinghePond?.emit(engine);
  Y.QiuNorthPlaza?.emit(engine);
  Y.QiuNorthSteps?.emit(engine);
  Y.QiuWestRamp?.emit(engine);
  Y.QiuPlazaRoutes?.emit(engine,network);
- Y.CampusArrivals?.emit(engine,network);
+ Y.CampusArrivals?.emit(engine,network,shaoyuanPaving);
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
  Y.JingyuanThreeEntry?.emit(engine);
  Y.JingyuanFourGate?.emit(engine);
  Y.OldBiologyEntry?.emit(engine);
+ Y.ScienceOneForecourt?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);
  Y.WestGateRoad?.emit(engine);
  Y.AlumniBridgeSite?.emit(engine);

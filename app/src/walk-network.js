@@ -71,6 +71,12 @@ function walkingGraph(graph){
   }
  }
  for(const edge of graph.edges){
+  const porch=Y.ScienceOneForecourt?.passage(edge);
+  if(porch){
+   const points=porch.points,length=points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+   edges[edge.id]={...edge,points,length};costs.set(edge.id,length);movedNodes.set(porch.jointNode,Y.ScienceOneForecourt.joint);
+   continue;
+  }
   if(movedNodes.has(edge.a)||movedNodes.has(edge.b)){
    const points=edge.points.slice();
    if(movedNodes.has(edge.a))points[0]=movedNodes.get(edge.a);
@@ -285,6 +291,7 @@ function createWalker(D,campus,options={}){
   // and datum. Keep the registered treads and the low campus base underneath.
   const soil=terrain?.sculptedFloor?.(x,z);
   if(soil!=null&&soil<=ceiling)return Math.max(soil,(sampleHeight?.(x,z)||0)+.02,floor??-Infinity,court??-Infinity);
+  if(floor!=null&&Y.MinghePond?.contains(x,z))return floor;
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
   const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(f.geometry.coordinates.slice(1).some((v,i)=>F.distSegment(p,f.geometry.coordinates[i],v)<=w))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,f.walkOffset);}return ground(x,z)+y;};
  const cameraGround=(x,z,y)=>{

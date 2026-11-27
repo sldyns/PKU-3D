@@ -173,6 +173,24 @@ def build(source, output):
                       and trees[int(k)].get('type') in ('broad','spreading','upright'))
         crowns.append([template['id'],px,pz,round(h*4)])
 
+    # Yenching Academy's west-gate and courtyard photographs show branches
+    # across the hall eaves. Count each native pixel centre in the northern
+    # courtyard core once. Neither the CHM nor the photographs survey a stem.
+    west, east, north, south = -115, -110, 226, 231
+    mx, my = project.transform([lon0+west/sx, lon0+east/sx],
+                               [lat0-north/sz, lat0-south/sz])
+    u, v = pixel_from_map * (np.asarray(mx), np.asarray(my))
+    cols = np.arange(np.ceil(min(u)-.5), np.floor(max(u)-.5)+1, dtype=int)
+    rows = np.arange(np.ceil(min(v)-.5), np.floor(max(v)-.5)+1, dtype=int)
+    core = pixels[np.ix_(rows, cols)]
+    px, pz = -113.4, 229.2  # fitted on grass north of the two-metre paved axis
+    if core.size != 25 or core.min() < 5 or any(g.covers(Point(px,pz)) for g in obstacles):
+        raise ValueError('Recheck the Jingyuan Four courtyard crown and path')
+    _, nearest = existing.query([px,pz], k=18)
+    template = next(trees[int(k)] for k in nearest if trees[int(k)]['type'] == 'spreading'
+                    and trees[int(k)].get('crownRadius'))
+    crowns.append([template['id'], px, pz, round(float(np.median(core))*4)])
+
     # Litter and exposed soil are visible on the island walk. Use canopy
     # support to grade their estimated extent between the clearings and woods.
     # Four-bit weights at 2 m nodes are interpolated on the existing land mesh.
