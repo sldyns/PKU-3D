@@ -5,12 +5,14 @@ function layout(survey,trees,elevation){
  const byId=new Map(trees.map(t=>[t.id,t])),fits=new Map();
  function original(id){const t=byId.get(id);if(!t||!(t.height>0))throw Error('Unknown canopy template');let f=fits.get(id);if(!f){f={source:t,height:t.height,extra:[]};fits.set(id,f);}return f;}
  for(const [id,quarters] of survey.heights)original(id).height=quarters/4;
- const added=survey.crowns.map(([template,x,z,quarters],i)=>{
+ const added=survey.crowns.map(([template,x,z,quarters,observation],i)=>{
   const f=original(template),height=quarters/4,id=850000+i;
   if(byId.has(id))throw Error('Canopy identifier collision');
   const t={id,point:[x,z],height,type:f.source.type,crownRadius:(f.source.crownRadius??f.source.height*.5)*height/f.source.height,trunkRadius:(f.source.trunkRadius||f.source.height*.027)*height/f.source.height,
-   zone:'canopy-survey',zoneLabel:'卫星树冠覆盖区',basis:'2019 年卫星树冠高度推断的冠群，树干位置与树种为景观近似'};
-  f.extra.push({id,x,y:elevation(x,z),z,height});return t;
+   zone:'canopy-survey',zoneLabel:'卫星树冠覆盖区',basis:observation||'2019 年卫星树冠高度推断的冠群，树干位置与树种为景观近似'};
+  const group={id,x,y:elevation(x,z),z,height};
+  if(observation)group.registrationOrder=id;
+  f.extra.push(group);return t;
  });
  // Repeat-imagery crowns outside the campus CHM window retain independent IDs
  // and optical canopy-height estimates. The template is a shape, not a species record.
@@ -90,7 +92,7 @@ function buildFallback(engine,build){
  Y.CanopyBranches?.configure(Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
  engine.canopyPlan={...plan,fenceRuns:campus.fenceRuns};
  try{upload.call(engine);}finally{delete engine.canopyPlan;}
- return {...campus,network,trees:Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,treeCount:plan.trees.length};
+ return {...campus,fenceRuns:Y.WusiCourtFence?.align(campus.fenceRuns)??campus.fenceRuns,network,trees:Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,treeCount:plan.trees.length};
 }
 Y.CanopySurvey={layout,fitBucket,applyPackage,buildFallback};
 })(YY);

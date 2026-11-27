@@ -135,7 +135,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   // Paving uses metric UVs; the tower stone maps one UV row to each
   // photographed course, including the thin bonding rows.
   bool museumGrid=vId==57.,ashlar=mat==60.,hallPaving=vColor.a==12.;
-  bool guide=vId==77.&&vColor.a==15.;
+  bool guide=vColor.a==15.&&(vId==77.||vId==88.);
   bool teachingBridge=mat==55.&&vId==92.&&vColor.a==16.;
   vec2 tileSize=guide?vec2(.30):hallPaving?vec2(.36,.187):(museumGrid?vec2(.18):vec2(.60,.30));
   vec2 chart=hallPaving?vUV.yx:vUV;

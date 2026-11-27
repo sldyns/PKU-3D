@@ -199,7 +199,7 @@ function deckTop(key){
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
-const fittedPathTrunks=new Set([850085,850113,850123,850546]);
+const fittedPathTrunks=new Set([813515,813588,814000,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
@@ -542,7 +542,7 @@ function exposeWeixiuBed(vertices){
  return excavate(vertices,{bounds:pond.properties.bounds,cutPolygons});
 }
 function isSurface(key){
- if(key===westPlateKey)return true;
+ if(key===westPlateKey||Y.ZhihuaEastCourt?.handles(key))return true;
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
  return key===Y.MinghePond?.bankKey||key==='water278-submerged-side'&&!!Y.KangqiaoChannel||key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-bed-soil-upper'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
@@ -880,6 +880,7 @@ function closeWeimingBankReturns(source){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(Y.ZhihuaEastCourt?.handles(key))return {v:new Float32Array(Y.ZhihuaEastCourt.shape(key,height).v),detailWidth:0};
  if(Y.WusiTrackApron?.handles(key)){
   const mesh=Y.WusiTrackApron.surface(key,objectHeight);
   return {v:new Float32Array(mesh.v),detailWidth:0};
@@ -1099,6 +1100,10 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    data[i+1]*=scale;data[i+5]*=scale;data[i+9]*=scale;
    data[i+13]=foot+(data[i+13]-foot)*scale;altered=true;
   }
+  if(data[i+21]===187&&Y.ZhihuaEastCourt?.fitPlant(key,data,i)){
+   data[i+13]+=height(data[i+12],data[i+14]);
+   spatial.set(Y.Visibility.prepare(data.subarray(i,i+28),geom),j);continue;
+  }
   if(data[i+21]===1108&&Y.CijiGate?.fitRow(key,data,i))altered=true;
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===26&&Y.ScienceTwoSouthPorch?.fitFrame(key,data,i))altered=true;
@@ -1118,6 +1123,10 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   // legacy heritage rows already contain the generic ten-centimetre lift.
   let dy=id===1120?objectHeight(id,x,z)-.10:undefined;
   // The pole shoes and the dressed slab are a single level installation.
+  if(key.startsWith('wusi-track-fence-')||key==='box'&&(id===287||id===288)){
+   const fenceY=Y.WusiCourtFence?.placement(key,data,i,height,objectHeight);
+   if(fenceY!==undefined){dy=fenceY;altered=true;}
+  }
   if(key.startsWith('wusi248-flag-'))dy=Y.WusiTrackApron?.heightAt(x,z,objectHeight)??height(x,z)+.02;
   if(key==='teaching-court-bamboo-upper-culms'||key==='teaching-court-bamboo-upper-leaves')dy=height(x,z);
   if(key==='office-ginkgo-pierced-stone-rail'){

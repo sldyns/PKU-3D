@@ -144,6 +144,7 @@ node_modules/
 !/app/tests/winter-foliage255-helper.cjs
 !/app/tests/fixtures/
 /app/tests/fixtures/*
+!/app/tests/fixtures/teaching-tree-changes.json
 !/app/tests/fixtures/visibility-before46.js
 !/app/tests/fixtures/visibility-fixed46.js
 !/app/tests/fixtures/shared-pages208.json
@@ -359,6 +360,8 @@ node_modules/
 
 !/app/src/vertex-uv.js
 !/app/src/kaiyuan-xiezhi.js
+!/app/src/teaching-health-walk.js
+!/app/tests/teaching-health-walk.test.cjs
 !/app/src/wusi-track-apron.js
 !/app/tests/wusi-track-apron.test.cjs
 !/app/src/weixiu-east-range.js
@@ -374,6 +377,8 @@ node_modules/
 
 !/app/data/campus-land-reflection-cells.json
 
+!/app/src/wusi-court-fence.js
+!/app/tests/wusi-court-fence.test.cjs
 !/app/tools/zhibeizi-gable-foot.cjs
 !/app/tests/zhibeizi-gable-foot.test.cjs
 !/app/tests/haiyantang-display.test.cjs

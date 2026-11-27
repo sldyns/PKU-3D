@@ -875,3 +875,37 @@ test('the Wusi track apron retains its ordered vertices in the native relief bak
   assert.deepEqual(Buffer.from(v.buffer,v.byteOffset,v.byteLength),Buffer.from(expected.buffer));
  }
 });
+
+test('Zhihua east terraces occupy opposite ends of the uninterrupted lawn',()=>{
+ vm.runInContext(read('src/zhihua-east-court.js'),c);
+ const site=Y.ZhihuaEastCourt;
+ const surface=(key,u,v)=>{
+  const point=site.world(u,v),mesh=T.warp(key,{v:[]}).v,hits=[];
+  for(let i=0;i<mesh.length;i+=24){
+   const [a,b,d]=[i,i+8,i+16].map(k=>Array.from(mesh.slice(k,k+3)));
+   const ax=b[0]-a[0],az=b[2]-a[2],bx=d[0]-a[0],bz=d[2]-a[2],det=ax*bz-az*bx;
+   if(det>=-1e-8)continue;
+   const x=point[0]-a[0],z=point[1]-a[2],s=(x*bz-z*bx)/det,t=(ax*z-az*x)/det;
+   if(s>=0&&t>=0&&s+t<=1)hits.push(a[1]+s*(b[1]-a[1])+t*(d[1]-a[1])-T.height(...point));
+  }
+  return hits.length?Math.max(...hits):null;
+ };
+ assert.equal(surface('zh38-east-deck',35,-2.1),null);
+ approx(surface('zh38-east-lawn',35,-2.1),.061,.014);
+ for(const [u,v] of [[32,-14.1],[35,3.2]]){
+  assert.equal(surface('zh38-east-lawn',u,v),null);
+  const top=surface('zh38-east-deck',u,v);
+  assert(top>.035&&top<.10,'The planar boards must clear the native ground without creating a step.');
+ }
+ for(const [key,u,v] of [['zh38-east-low-retaining-wall',29.22,3],['zhihua187-timber-seats',37.44,-15.3],['zhihua187-timber-seats',33.4,6.8]])
+  approx(surface(key,u,v),.515,.018);
+ assert.equal(surface('zh38-east-low-retaining-wall',31.25,-17.8),null);
+ assert.equal(surface('zh38-east-hedge',31.25,-18.7),null);
+ for(const [key,count] of [['zh38-east-lawn',2],['zh38-east-deck',1],['zh38-east-path',2],['zh38-east-low-retaining-wall',2],['zh38-east-hedge',2]]){
+  const rows=new Float32Array(count*28);
+  for(let i=0;i<count;i++)rows[i*28+21]=187;
+  const fitted=site.fit(key,rows);
+  assert.equal(fitted.count,1);assert.equal(fitted.data[21],187);assert.equal(fitted.spatial.length,5);
+  rows[21]=189;assert.throws(()=>site.fit(key,rows),/Unexpected Zhihua/);
+ }
+});

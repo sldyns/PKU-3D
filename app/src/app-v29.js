@@ -364,7 +364,18 @@ for(const [id,label,summary,approachId,from,to,otherBridge] of weixiuCrossings){
   bridge.pairedBridge=otherBridge;
  }
 }
-const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
+const promenades=Y.TeachingHealthWalk?.mapLines||[];
+for(const id of new Set(promenades.map(s=>s.id))){
+ const p=by.get(id).properties;
+ p.healthWalk=true;
+ p.aliases=[...(p.aliases||[]),'健康步道','健康跑道'];
+ p.summary=id===36?'路东的红色健康步道沿理科楼群向南，在计算机学院门前绕过树池。':'从二教西门沿红色步道向北，灰色导向砖铺在靠教学楼的一侧。';
+ p.routeApproach=Y.TeachingHealthWalk.arrival(id);
+ const reference={title:'教学区改造前后 · 北大总务部',url:'https://zwb.pku.edu.cn/zwdt/xwdt/50120zwb373614.htm'};
+ p.publicReferences=[reference,...(p.publicReferences||[])];
+ p.references=[reference,...(p.references||[])];
+}
+const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing||f.properties.healthWalk)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
 const planCrossings=selectable.filter(f=>f.properties.landmarkCrossing&&f.geometry.type==='LineString');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function say(s,ms=3000){$('status').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('status').textContent='',ms)}
@@ -383,7 +394,7 @@ const landmarkDescriptions=new Map([
  [178,'从五四路向北望，能看到文史楼西山墙和南檐。沿路走近，红檩下的绿色托臂上有浅色卷纹。'],
  [1117,'沿静园草坪西侧的小径，绕过低矮的常绿灌木，可以走到主碑前。主碑高四米，正面题字为陈云所书。']
 ]);
-function select(id,focus=false,restoreRoute=false){if(state.firstPerson)exitFirstPerson();const parent=by.get(+id)?.properties.supersededBy43;if(parent)id=bySource.get(parent).properties.pickId;if(by.get(+id)?.properties.id==='node/1422005424')id=bySource.get('way/226703926').properties.pickId;const f=by.get(+id);if(!f||f.properties.kind==='road'&&!f.properties.landmarkCrossing)return;setDetailCompact(false);selected=+id;state.selected=selected;syncLandmarkWalks(selected);const p=f.properties;state.selection=[p.centre[0],p.centre[1],Math.max(p.bounds[2]-p.bounds[0],p.bounds[3]-p.bounds[1])/2,0];if(state.isolate&&state.isolate!==selected)exitIsolate(false);$('detail').hidden=false;$('detail').scrollTop=0;$('environment').hidden=true;$('detail-category').textContent=p.category;$('detail-title').textContent=p.label;$('ne-view').hidden=p.id!=='way/33457546';$('detail-summary').textContent=landmarkDescriptions.get(selected)||p.architecture?.summary||p.summary||'';let facts=`<dt>平面来源</dt><dd>${p.footprintSource?esc(p.footprintSource):p.confidence==='user-located-form-approximate'?'使用者标注':p.candidate32?'卫星屋顶补绘 / 编号校图':p.precinct32?'当前地图与校图片区对应':p.heritage31?'具名地图点 / 地面影像':p.reviewed?'2026 影像描绘':'OpenStreetMap'}</dd>`;if(p.envelopeMetres)facts+=`<dt>外包尺寸</dt><dd>约 ${p.envelopeMetres.map(value=>Number(value.toFixed(1))).join(' × ')} 米</dd>`;if(p.kind==='building')facts+=`<dt>模型高度</dt><dd>${(p.modelEnvelopeHeight??p.height).toFixed(1)} 米</dd><dt>高度依据</dt><dd>${esc(p.heightSource)}</dd>`;if(p.mainBarFloors)facts+=`<dt>楼层</dt><dd>${esc(p.mainBarFloors.label)} <a href="${esc(p.mainBarFloors.source)}" target="_blank" rel="noopener">校方房源表 ↗</a></dd>`;if(landmarkDescriptions.has(selected)&&p.architecture?.summary)facts+=`<dt>建筑形制</dt><dd>${esc(p.architecture.summary)}</dd>`;$('detail-facts').innerHTML=facts;renderReferenceGallery(p);$('detail-note').textContent=p.scopeNote||'地图参考数据，未完成独立测绘复核。';$('detail-links').innerHTML=(p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.candidate32||p.precinct32?'查看定位依据':'查看原始地图要素'} ↗</a>`:'')+(developmentReferences?(p.references||[]):(p.publicReferences||[])).filter(r=>/^https?:\/\//.test(r.url||'')).slice(0,selected===866?3:2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>`).join('');$('detail-reference').textContent=developmentReferences&&p.kind==='building'?'参考照片不覆盖全部立面；高度、坡度和未见细部仍有拟合。外包尺寸不等于建筑面积。':'';$('isolate').disabled=!['building','pier','heritage','gate','sport'].includes(p.kind);$('isolate').hidden=$('isolate').disabled;$('place-views').hidden=$('isolate').disabled;if(!restoreRoute){setRouteDestination(selected);$('route-panel').hidden=true;}if(innerWidth<=650||focus)root.classList.add('catalog-hidden');if(focus)focusFeature(f);renderCatalog();drawPlan();if(engine)engine.shadowDirty=true;Y.placeAddress?.change(selected);return selected;}
+function select(id,focus=false,restoreRoute=false){if(state.firstPerson)exitFirstPerson();const parent=by.get(+id)?.properties.supersededBy43;if(parent)id=bySource.get(parent).properties.pickId;if(by.get(+id)?.properties.id==='node/1422005424')id=bySource.get('way/226703926').properties.pickId;const f=by.get(+id);if(!f||f.properties.kind==='road'&&!f.properties.landmarkCrossing&&!f.properties.healthWalk)return;setDetailCompact(false);selected=+id;state.selected=selected;syncLandmarkWalks(selected);const p=f.properties;state.selection=[p.centre[0],p.centre[1],Math.max(p.bounds[2]-p.bounds[0],p.bounds[3]-p.bounds[1])/2,0];if(state.isolate&&state.isolate!==selected)exitIsolate(false);$('detail').hidden=false;$('detail').scrollTop=0;$('environment').hidden=true;$('detail-category').textContent=p.category;$('detail-title').textContent=p.label;$('ne-view').hidden=p.id!=='way/33457546';$('detail-summary').textContent=landmarkDescriptions.get(selected)||p.architecture?.summary||p.summary||'';let facts=`<dt>平面来源</dt><dd>${p.footprintSource?esc(p.footprintSource):p.confidence==='user-located-form-approximate'?'使用者标注':p.candidate32?'卫星屋顶补绘 / 编号校图':p.precinct32?'当前地图与校图片区对应':p.heritage31?'具名地图点 / 地面影像':p.reviewed?'2026 影像描绘':'OpenStreetMap'}</dd>`;if(p.envelopeMetres)facts+=`<dt>外包尺寸</dt><dd>约 ${p.envelopeMetres.map(value=>Number(value.toFixed(1))).join(' × ')} 米</dd>`;if(p.kind==='building')facts+=`<dt>模型高度</dt><dd>${(p.modelEnvelopeHeight??p.height).toFixed(1)} 米</dd><dt>高度依据</dt><dd>${esc(p.heightSource)}</dd>`;if(p.mainBarFloors)facts+=`<dt>楼层</dt><dd>${esc(p.mainBarFloors.label)} <a href="${esc(p.mainBarFloors.source)}" target="_blank" rel="noopener">校方房源表 ↗</a></dd>`;if(landmarkDescriptions.has(selected)&&p.architecture?.summary)facts+=`<dt>建筑形制</dt><dd>${esc(p.architecture.summary)}</dd>`;$('detail-facts').innerHTML=facts;renderReferenceGallery(p);$('detail-note').textContent=p.scopeNote||'地图参考数据，未完成独立测绘复核。';$('detail-links').innerHTML=(p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.candidate32||p.precinct32?'查看定位依据':'查看原始地图要素'} ↗</a>`:'')+(developmentReferences?(p.references||[]):(p.publicReferences||[])).filter(r=>/^https?:\/\//.test(r.url||'')).slice(0,selected===866?3:2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>`).join('');$('detail-reference').textContent=developmentReferences&&p.kind==='building'?'参考照片不覆盖全部立面；高度、坡度和未见细部仍有拟合。外包尺寸不等于建筑面积。':'';$('isolate').disabled=!['building','pier','heritage','gate','sport'].includes(p.kind);$('isolate').hidden=$('isolate').disabled;$('place-views').hidden=$('isolate').disabled;if(!restoreRoute){setRouteDestination(selected);$('route-panel').hidden=true;}if(innerWidth<=650||focus)root.classList.add('catalog-hidden');if(focus)focusFeature(f);renderCatalog();drawPlan();if(engine)engine.shadowDirty=true;Y.placeAddress?.change(selected);return selected;}
 function closeDetail(){if($('detail').contains(document.activeElement))(mode==='3d'?canvas:$('catalog-toggle')).focus({preventScroll:true});setDetailCompact(false);selected=0;state.selected=0;$('detail').hidden=true;exitIsolate(false);renderCatalog();drawPlan();Y.placeAddress?.change();}
 function fitRegion(name){browseCamera.cancel();if(state.firstPerson)exitFirstPerson();orbit.fov=.8;const b=presets[name]||presets.campus;closeDetail();routePlaying=false;const cx=(b[0]+b[2])/2,cz=(b[1]+b[3])/2,w=b[2]-b[0],h=b[3]-b[1],aspect=innerWidth/innerHeight;planView.x=cx;planView.z=cz;const frame=mapFrame45();planView.w=Math.max(w*innerWidth/frame.w,h*innerWidth/frame.h)*1.07;orbit.target=[cx,Y.CampusTerrain?.height(cx,cz)||0,cz];orbit.elevation=1.13;orbit.yaw=0;
 // Fit the full precinct box in perspective, leaving room for top/bottom controls.
@@ -532,6 +543,10 @@ function drawPlanNow(){Y.Dorm45Basement338?.hide();if(mode==='3d')return;const v
    else paint.mark(id,'path',{d:path(g),fill,stroke,'fill-rule':'evenodd','stroke-width':kind==='road'?(publicMap?m*.8:Math.max(m*.6,p.width)):m*(active?2.2:.9),'stroke-linejoin':'round','data-id':p.pickId},null,title);
   }
  }
+ if(show)for(const [i,s] of promenades.entries()){
+  if(selected!==s.id && (publicMap||m>1.25))continue;
+  paint.mark('teaching-walk-'+i,'path',{d:path(s.geometry),fill:'none',stroke:'#a84f41','stroke-width':Math.max(1.56,m*.9),'stroke-linejoin':'round','data-id':s.id},null,'健康步道');
+ }
  let annotation=0;Y.Dorm45Basement338?.drawPlan({el:(tag,attrs)=>paint.mark('annotation-'+annotation++,tag,attrs),selected,state,show,metresPerPixel:m});
  if($('raw-overlay').checked)for(const f of D.rawFeatures)if(['building','sport'].includes(f.properties.kind))paint.mark(f.geometry,'path',{d:path(f.geometry),fill:'none',stroke:'#ce7455','stroke-width':m,'stroke-dasharray':`${4*m} ${3*m}`,'pointer-events':'none'});
  if(route){
@@ -587,6 +602,13 @@ function pointerMove(e){if(!pointers.has(e.pointerId)||!gesture)return;browseCam
 function planPlaceAt(q,metresPerPixel){
  // The span shares its footprint with the water or garden polygon below.
  let nearest=null,best=Infinity;
+ for(const s of promenades){
+  const pts=s.geometry.coordinates,radius=Math.max(.78,Math.min(2.5,metresPerPixel*2));
+  for(let i=1;i<pts.length;i++){
+   const d=F.distSegment(q,pts[i-1],pts[i]);
+   if(d<=radius&&d<best){best=d;nearest=by.get(s.id);}
+  }
+ }
  for(const f of planCrossings){
   const line=f.geometry.coordinates,radius=Math.max((f.properties.width||0)/2,Math.min(5,metresPerPixel*3));
   for(let i=1;i<line.length;i++){
@@ -758,6 +780,10 @@ function syncLandmarkWalks(id){
  side.setAttribute('aria-label',id===390?'从校景亭南坡石阶前看红湖题名石':id===842?'从朗润园东桥头步道看垂柳':id===1108?'沿慈济寺门前的柳岸步行':'从新太阳南侧台阶下行');
  const primary=$('walk-here');
  primary.textContent=id===1108?'到山门前':id===527||id===1120?'穿过石坊上桥':id===710?'走上西桥':garden?'从朗润桥进园':id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===144?'到鲁斯亭前':id===154?'沿竹径走近':id===838?'沿燕南路看园墙':id===1102?'到西岸看石鱼':id===1103?'到湖石前':id===1109?'从石阶进亭':id===1110?'过桥登岛':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ if(id===36||id===88){
+  stone.hidden=false;stone.textContent='沿健康步道走';
+  stone.setAttribute('aria-label','沿'+by.get(id).properties.label+'东侧的健康步道步行');
+ }
  if(id===248){
   stone.hidden=false;stone.textContent='从跑道看旗台';
   stone.setAttribute('aria-label','从五四体育场东直道看三杆旗台');
@@ -821,6 +847,7 @@ function courtGateApproach(id){
  return null;
 }
 function landmarkApproach(id,stone=false,south=false){
+ if((id===36||id===88)&&stone)return Y.TeachingHealthWalk.approach(id);
  if(id===248&&stone){
   const p=innerWidth/innerHeight<.85?[295.4,615.6]:[301.2,620.2];
   return {p,yaw:Math.atan2(320.8-p[0],p[1]-628.6),pitch:.16};
@@ -1051,7 +1078,7 @@ const placeWalkButtons={
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],
- 248:['nearby','flag-platform'],170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
+ 36:['nearby','health-walk'],88:['nearby','health-walk'],248:['nearby','flag-platform'],170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
  45:['plaza','carving'],143:['deck','shore'],144:['porch'],154:['garden','path'],92:['courtyard'],

@@ -15,6 +15,10 @@ const rules=[
 // outcrop beside the Stone Boat. Its individual root and lean are a visual fit.
 const boatWillow=800011;
 const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
+// Three existing teaching-area trees belong in the planting strip beside No. 2
+// Teaching Building. The 2023 ground photos and repeat imagery locate the
+// strip; individual stems are fitted to the sidewalk and west entrance.
+const teachingWestRoots=new Map([[813588,[224.12,398.86]],[813515,[225.14,407.83]],[814000,[225.70,424.65]]]);
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
 const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
 // The 2018 south-wall close-up shows a charcoal coping course and muted
@@ -62,7 +66,7 @@ function paint(key,rows){
  for(let i=0;i<rows.length;i+=28){
   if((key==='water3-bridge309-top-472'||key==='water3-bridge309-shell-472')&&rows[i+21]===472)rows.set(M.color('#bdb8aa'),i+16);
   if(yannanColour)rows.set(yannanColour,i+16);
-  if(key==='site-walk-yannan-guide')rows[i+19]=15;
+  if(key==='site-walk-yannan-guide'||key==='site-walk-health-88-guide')rows[i+19]=15;
   if(key==='teaching-court-bridge')rows[i+19]=16;
   if(wallFinish)rows[i+19]=wallFinish;
   if((key==='studentcenter195-side-stairs-north-box'||key==='new-sun-court-north-risers')&&rows[i+20]===24)rows[i+19]=9;
@@ -126,7 +130,7 @@ function bevelBox(r){
 function fitCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
  const indices=[];
- for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId||rows[i+21]===Y.KangqiaoBankPlants?.treeId)indices.push(i);
+ for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||teachingWestRoots.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId||rows[i+21]===Y.KangqiaoBankPlants?.treeId)indices.push(i);
  if(!indices.length)return null;
  const out=rows.slice(),bounds=spatial.slice(),changed=new Float32Array(indices.length*28);
  for(const [n,i] of indices.entries()){
@@ -134,6 +138,11 @@ function fitCrowns(key,rows,spatial,geometry){
   if(shape){
    const [yaw,sx,sz]=shape,h=rows[i+5];
    out.set(M.transform([rows[i+12],rows[i+13],rows[i+14]],[h*sx,h,h*sz],yaw),i);
+  }
+  const planting=teachingWestRoots.get(rows[i+21]);
+  if(planting){
+   const [x,z]=planting;
+   out[i+12]=x;out[i+13]=Y.Landscape42.elevation(x,z);out[i+14]=z;
   }
   if(rows[i+21]===islandBankTree.id){
    const [x,z]=islandBankTree.point,cos=Math.cos(islandBankTree.lean),sin=Math.sin(islandBankTree.lean);
@@ -1403,6 +1412,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry,spatial){
+ if(Y.ZhihuaEastCourt?.handles(key))return Y.ZhihuaEastCourt.fit(key,source);
  if(key==='box'){
   const removed=Y.LiandaSteleSeat?.oldRows(source)||[],west=Y.CampusTerrain?.westPlateRow(source)??-1;
   if(west>=0)removed.push(west);
@@ -2279,7 +2289,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  emitSnowUnderstory(engine,trees,understory,understoryRandom);
  Y.KangqiaoBankPlants?.emit(engine,understory);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
+ Y.TeachingHealthWalk?.emit(engine);
  for(const [index,[id,rings]] of data.pavements.entries()){
+  if(Y.TeachingHealthWalk?.replaces(id,rings[0]))continue;
   const surface=new G.Geometry();
   for(const tri of Y.Footprints.capTriangles(rings)){const xyz=tri.map(([x,z])=>[x,elevation(x,z)+.245,z]);surface.tri(...xyz,tri.map(([x,z])=>[z*.9984+x*.056,x*.9984-z*.056]));}
   if(surface.v.length)engine.add('site-walk-'+index,surface,identity,'#bcbab1',[55,id,0,0]);
@@ -2299,6 +2311,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  for(const f of fences){if(!f.campus||!['rubble','masonry'].includes(f.style))continue;const stone=f.style==='rubble';
   laid('site-wall-coping',caps,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a699':'#92958b',21,f.pickId||0,1.15);}
  Y.WusiTrackApron?.emit(engine);
+ Y.ZhihuaEastCourt?.emit(engine);
+ Y.WusiCourtFence?.emit(engine);
  Y.WusiCrowns?.emit(engine,trees,elevation);
  const geometry=new Map();
  for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};
@@ -2318,6 +2332,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
 }
 function treesWithForms(trees){
  return trees.map(t=>{
+  const planting=teachingWestRoots.get(t.id);
+  if(planting)return {...t,point:planting.slice(),basis:'二教西侧种植带见于2023年校方地面照片及多期影像。单株根位按红色跑道、路口及树带拟合，树种未实测。'};
   if(t.id===Y.KangqiaoBankPlants?.treeId)return Y.KangqiaoBankPlants.describe(t);
   if(t.id===islandBankTree.id)return {...t,point:islandBankTree.point.slice(),crownRadius:(t.crownRadius??t.height*.5)+t.height*Math.sin(islandBankTree.lean),
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
@@ -2350,5 +2366,5 @@ YY.SiteFabric.apply=function(base,patch){
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
-  campus:{...base.campus,network:YY.QiuPlazaRoutes?.extend(base.campus.network)??base.campus.network,registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+  campus:{...base.campus,fenceRuns:patch.wusiCourtFence?YY.WusiCourtFence.align(base.campus.fenceRuns):base.campus.fenceRuns,network:YY.QiuPlazaRoutes?.extend(base.campus.network)??base.campus.network,registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
 };

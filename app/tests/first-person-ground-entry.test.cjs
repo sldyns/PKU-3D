@@ -208,3 +208,20 @@ test('walkers enter the two Wusi courts through the gap in the drawn wire fence'
  for(let i=0;i<45;i++)walk.move(1,0,.05);
  assert.ok(walk.position[1]<z(x)-.28&&walk.position[1]>from[1]+1);
 });
+
+test('a visitor follows the drawn shoulder at curved roads and their square ends',()=>{
+ const points=[[240,0],[240,22],[260,22]],width=4;
+ const feature={properties:{kind:'road',width,bounds:[240,0,260,22]},geometry:{type:'LineString',coordinates:points}};
+ const {walk}=setup([{points,w:width}],[feature]);
+ const v=new Float32Array(Y.Geo.ribbon(points,width,.12).v),faces=[];
+ for(let i=0;i<v.length;i+=24)faces.push([0,8,16,0].map(j=>[v[i+j],v[i+j+2]]));
+ let hits=0,soil=0;
+ for(let x=237.13;x<263;x+=.47)for(let z=-1.87;z<24;z+=.43){
+  const p=[x,z],paved=faces.some(ring=>Y.Footprints.insideRing(p,ring));
+  const base=(Y.CampusTerrain?.height(x,z)||0)+(Y.Landscape42?.elevation(x,z)||0);
+  const expected=paved?.12:.02;
+  assert(Math.abs(walk.surface(x,z)-base-expected)<1e-6,`wrong support at ${p}`);
+  if(paved)hits++;else soil++;
+ }
+ assert(hits>500&&soil>500);
+});

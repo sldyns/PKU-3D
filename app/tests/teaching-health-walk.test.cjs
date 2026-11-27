@@ -1,0 +1,64 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const app=path.resolve(__dirname,'..'),read=name=>fs.readFileSync(path.join(app,name),'utf8');
+const c=vm.createContext({YY:{CAMPUS:JSON.parse(read('data/campus.json'))}});
+for(const mod of ['math','geometry','teaching-health-walk'])vm.runInContext(read('src/'+mod+'.js'),c);
+const walk=c.YY.TeachingHealthWalk, meshes=new Map();
+walk.emit({add:(k,g,m,col,meta)=>meshes.set(k,{g:g.v,meta})});
+function cuts(key,z) {
+ const {g}=meshes.get(key), xs=[];
+ for(let i=0;i<g.length;i+=24)for(let j=0;j<3;j++){
+  const a=i+j*8,b=i+((j+1)%3)*8;
+  if((g[a+2]>z)===(g[b+2]>z))continue;
+  xs.push(g[a]+(g[b]-g[a])*(z-g[a+2])/(g[b+2]-g[a+2]));
+ }
+ return xs.sort((a,b)=>a-b);
+}
+test('the three red sheets meet the local grade and keep the through roads open',()=>{
+ for(const [id,lo,hi] of walk.spans){
+  const key='site-walk-health-'+id+'-surface';
+  for(let z=lo+.17;z<hi;z+=.5){
+   const xs=cuts(key,z);
+   assert.ok(xs.length && Math.abs(xs.at(-1)-xs[0]-1.56)<1e-5);
+  }
+ }
+ for(const [id,z] of [[36,146],[36,368],[88,370]])assert.equal(cuts('site-walk-health-'+id+'-surface',z).length,0);
+ for(const [id,z] of [[36,313.99],[88,428.11]]){
+  const key='site-walk-health-'+id+'-surface',g=meshes.get(key).g;
+  const ys=[];
+  for(let i=0;i<g.length;i+=8)if(Math.abs(g[i+2]-z)<1.45)ys.push(g[i+1]);
+  assert.ok(ys.length && ys.every(h=>Math.abs(h-.145)<1e-6));
+  const view=walk.approach(id);const xs=cuts(key,view.p[1]);assert.ok(view.p[0]>xs[0]&&view.p[0]<xs.at(-1));
+ }
+ assert.equal(cuts('site-walk-health-88-guide',428.1).length,0);
+ assert.ok(cuts('site-walk-health-88-line',428.1).length>0);
+});
+test('east paving replaces the former narrow slabs and preserves the opposite sidewalk',()=>{
+ const survey=JSON.parse(read('data/site-survey.json'));
+ assert.deepEqual(survey.pavements.flatMap(([id,rings],i)=>walk.replaces(id,rings[0])?[i]:[]),[7,8,9,10,11,12,13,14,15]);
+ for(const [k,{g}] of meshes)for(let i=0;i<g.length;i+=24){
+  if(!k.endsWith('-edge'))assert.ok(g[i+4]>.97,k);
+  assert.ok(g.slice(i,i+24).every(Number.isFinite),k);
+ }
+});
+
+test('the west entrance remains open between both paved courts and the tree wells expose soil',()=>{
+ const g=meshes.get('site-walk-health-88-paving').g;
+ function covers(x,z){
+  for(let i=0;i<g.length;i+=24){
+   let sign=0,inside=true;
+   for(let j=0;j<3;j++){
+    const a=i+j*8,b=i+((j+1)%3)*8;
+    const side=(g[b]-g[a])*(z-g[a+2])-(g[b+2]-g[a+2])*(x-g[a]);
+    if(Math.abs(side)<1e-8)continue;
+    if(sign && Math.sign(side)!==sign)inside=false;
+    sign=Math.sign(side);
+   }
+   if(inside&&sign)return true;
+  }
+  return false;
+ }
+ assert.ok(covers(229.0,394.0)&&covers(233.0,447.0));
+ for(const p of [[224.12,398.86],[225.14,407.83],[225.9,388.9],[229.5,442.75],[231.0,428.1]])assert.equal(covers(...p),false);
+});

@@ -7,6 +7,45 @@ const hash=value=>require('node:crypto').createHash('sha256').update(JSON.string
 const survey=read(path.join(root,'data/weixiu-canopy.json'));
 const ctx=vm.createContext({YY:{},Float32Array,Map,Set});
 vm.runInContext(fs.readFileSync(path.join(root,'src/canopy-survey.js'),'utf8'),ctx);
+// Reconstruct the signed pre-promenade records while checking the exact
+// new values first. All other catalogue fields and native bytes still enter
+// the original Weixiu baselines below, including the last seven stands.
+const teaching=read(path.join(__dirname,'fixtures/teaching-tree-changes.json'));
+function historicalTrees(trees,stage){
+ assert.equal(trees.length,1453);
+ const tree=trees[teaching.treeIndex],reference=teaching.stages[stage];
+ assert.equal(tree.id,teaching.newId);assert.equal(hash(tree),reference.newTree);
+ const previous=trees.filter((_,i)=>i!==teaching.treeIndex).map(t=>{
+  const fit=stage==='relief'&&teaching.positions[t.id];
+  if(!fit)return t;
+  assert.deepEqual([...t.point],fit.new);assert.equal(t.basis,teaching.newBasis);
+  return {...t,point:fit.old,basis:teaching.oldBasis};
+ });
+ assert.equal(hash(previous),reference.trees);
+ return previous;
+}
+function historicalRoots(fits){
+ const updates=new Map(teaching.roots.map(r=>[r.id,r]));
+ const previous=[];
+ for(const fit of fits){
+  const update=updates.get(fit[0]);
+  if(!update){previous.push(fit);continue;}
+  assert.deepEqual(fit,update.new);updates.delete(fit[0]);
+  if(update.old)previous.push(update.old);
+ }
+ assert.equal(updates.size,0);
+ return previous;
+}
+function historicalWalls(walls){
+ const targets=new Set(Object.keys(teaching.walls).map(Number));
+ const previous=walls.filter(wall=>{
+  if(!Object.hasOwn(teaching.walls,wall.owner))return true;
+  assert.ok(targets.delete(wall.owner));assert.equal(hash(wall),teaching.walls[wall.owner]);
+  return false;
+ });
+ assert.equal(targets.size,0);
+ return previous;
+}
 const originals=read(path.join(scene,'manifest.json')).campus.trees;
 const layout=weixiu=>ctx.YY.CanopySurvey.layout({heights:[],crowns:[],weixiu},originals,()=>0);
 test('six registered Weixiu crown groups retain their evidence, unknown species and independent IDs',()=>{
@@ -28,9 +67,9 @@ test('six registered Weixiu crown groups retain their evidence, unknown species 
 });
 test('every fitted crown has a native lower-wood obstacle and terrain root contact after the relief bake',
  {skip:!fs.existsSync(path.join(scene,'relief-walkways.json'))},()=>{
- const walls=read(path.join(scene,'relief-walkways.json')).obstacles.regions;
- const trees=read(path.join(scene,'relief-effective.json')).campus.trees;
- const fits=read(path.join(scene,'relief-tree-roots.json')).roots;
+ const walls=historicalWalls(read(path.join(scene,'relief-walkways.json')).obstacles.regions);
+ const trees=historicalTrees(read(path.join(scene,'relief-effective.json')).campus.trees,'relief');
+ const fits=historicalRoots(read(path.join(scene,'relief-tree-roots.json')).roots);
  const allPrior=trees.slice(0,1445),allPriorIds=new Set(allPrior.map(tree=>tree.id));
  assert.equal(hash(allPrior),'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
  assert.equal(hash(fits.filter(fit=>allPriorIds.has(fit[0]))),'2d30e9c89bc44bde9adaa4d8ff6341abb55da5e5520cdcfadf0f154f30a65315');
@@ -53,9 +92,10 @@ test('every fitted crown has a native lower-wood obstacle and terrain root conta
 test('four source-located bank groups follow the 1,441 registered trees in their original order',()=>{
  const campus=read(path.join(root,'data/campus-canopy.json'));
  const plan=ctx.YY.CanopySurvey.layout({...campus,weixiu:survey},originals,()=>0);
- const registered=plan.trees.slice(0,1441);
+ const previous=historicalTrees(plan.trees,'canopy');
+ const registered=previous.slice(0,1441);
  assert.equal(hash(registered),'8a97af5d18bbc6b496d652ba35b3c2667e26bdcedc1ab5817f2ea9a4183080ca');
- const added=Array.from(plan.trees.slice(registered.length,1445));
+ const added=Array.from(previous.slice(registered.length,1445));
  const expected=[
   [870671,-591,-164,17,13.868],
   [870672,-573,-168,16,13.359],
@@ -143,8 +183,8 @@ for(const [stage,previousHash] of [
  test(stage+' retains the original instance and visibility bytes in all 78 tree buckets',
   {skip:!fs.existsSync(file)},()=>{
    const manifest=read(file),chunks=new Map();
-   assert.equal(manifest.campus.trees.length,1452);
-   assert.equal(hash(manifest.campus.trees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
+   const priorTrees=historicalTrees(manifest.campus.trees,stage);
+   assert.equal(hash(priorTrees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
    function bytes(ref){
     const meta=manifest.chunks[ref.chunk];
@@ -161,21 +201,41 @@ for(const [stage,previousHash] of [
     }
     return chunks.get(ref.chunk).subarray(ref.offset,ref.offset+4*ref.length);
    }
-   const previous=[],priorTen=[],addedParts=new Map(),standParts=[];
+   const previous=[],priorTen=[],full=[],addedParts=new Map(),standParts=[];
    const mature={1:[870681],2:[870683,870684,870686,870687],4:[870685],5:[870682]};
    for(const bucket of manifest.buckets){
     if(!bucket.key.startsWith('tree46-'))continue;
     const type=/^tree46-broad-(\d+)-(wood|light|shade)$/.exec(bucket.key);
     const standIds=(type&&mature[type[1]])||[];
     const bankIds=type?.[1]==='0'?[870672,870675]:type?.[1]==='5'?[870671,870673]:[];
-    if(!standIds.length&&!bankIds.length){
-     const record=[bucket.key,bucket.count,bucket.dataHash,bucket.spatialHash];
-     previous.push(record);priorTen.push(record);continue;
+    // Read both physical slices, even for a bucket with no changed trees.
+    // The signed whole-table digest also covers all 17 observed Weixiu groups.
+    let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
+    assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
+    assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    for(const change of teaching.stages[stage].patch[bucket.key]||[]){
+     const row=change.index;
+     assert.equal(data.readFloatLE(112*row+84),change.id);
+     if(change.id===teaching.newId){
+      assert.equal(row,count-1);
+      assert.equal(digest(data.subarray(112*row)),change.data);
+      assert.equal(digest(spatial.subarray(20*row)),change.spatial);
+      data=data.subarray(0,112*row);spatial=spatial.subarray(0,20*row);count--;
+      continue;
+     }
+     for(const [slot,prior,current] of change.changes){
+      const isSpatial=slot>=28,buf=isSpatial?spatial:data;
+      const offset=4*(row*(isSpatial?5:28)+slot-(isSpatial?28:0));
+      assert.equal(buf.readFloatLE(offset),current,bucket.key+' ID '+change.id+' field '+slot);
+      buf.writeFloatLE(prior,offset);
+     }
     }
-    const data=bytes(bucket.data),spatial=bytes(bucket.spatial);
-    assert.equal(data.length,bucket.count*28*4);assert.equal(spatial.length,bucket.count*5*4);
-    const tenCount=bucket.count-standIds.length,olderCount=tenCount-bankIds.length;
-    const record=count=>[bucket.key,count,digest(data.subarray(0,count*28*4)),digest(spatial.subarray(0,count*5*4))];
+    const record=n=>[bucket.key,n,digest(data.subarray(0,n*112)),digest(spatial.subarray(0,n*20))];
+    full.push(record(count));
+    if(!standIds.length&&!bankIds.length){
+     previous.push(full.at(-1));priorTen.push(full.at(-1));continue;
+    }
+    const tenCount=count-standIds.length,olderCount=tenCount-bankIds.length;
     for(const [i,id] of standIds.entries()){
      assert.equal(data.readFloatLE(4*((tenCount+i)*28+21)),id);
      if(stage==='relief'&&id===870684&&type[2]==='wood')assertNaturalRootContact(manifest,bucket,data.subarray((tenCount+i)*112),bytes);
@@ -187,6 +247,7 @@ for(const [stage,previousHash] of [
     }
     priorTen.push(record(tenCount));previous.push(record(olderCount));
    }
+   assert.equal(hash(full),teaching.stages[stage].retainedBuckets);
    assert.deepEqual([...addedParts.values()],[3,3,3,3]);
    assert.deepEqual(standParts.sort(),survey.trees.slice(10).flatMap(row=>[row.id,row.id,row.id]).sort());
    assert.equal(hash(priorTen),stage==='canopy'?'155e014a2bcd892fb149ecb11f9dc4a6fb5445cbb4688163e9b8829c6fbba88b':'60053feea1e4050598223afda850e59a7db62a28f64ae865bb04dead0474dba3');

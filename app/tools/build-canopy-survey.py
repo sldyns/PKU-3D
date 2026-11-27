@@ -191,6 +191,11 @@ def build(source, output):
                     and trees[int(k)].get('crownRadius'))
     crowns.append([template['id'], px, pz, round(float(np.median(core))*4)])
 
+    # The independent 2019 CHM and 2023/2025 leaf-on images agree on one
+    # small crown south of the west door of Teaching Building No. 2. Its
+    # stem is fitted to the planting bed. Reuse a locally observed form.
+    crowns.append([813588, 229.5, 442.75, 20, '二教西入口南翼在2019年冠高与2023、2025年影像均有树冠。根位按东侧种植点拟合，树种未测。'])
+
     # Litter and exposed soil are visible on the island walk. Use canopy
     # support to grade their estimated extent between the clearings and woods.
     # Four-bit weights at 2 m nodes are interpolated on the existing land mesh.
@@ -202,7 +207,7 @@ def build(source, output):
            'rows':zgrid.shape[0],'weights':''.join(format(int(n),'x') for n in np.rint(strength*15).flat)}
     doc={'version':1,'source':SOURCE,'acquisition':'2019-10-01','sourcePixelsSHA256':digest,
          'heights':sorted(heights),'crowns':crowns,'islandFloor':floor}
-    output.write_text(json.dumps(doc,separators=(',',':'))+'\n')
+    output.write_text(json.dumps(doc,separators=(',',':'),ensure_ascii=False)+'\n')
     print(f'{len(heights)} height fits, {len(crowns)} additional crown groups')
 
 if __name__ == '__main__':

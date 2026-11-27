@@ -2474,6 +2474,8 @@ class Engine{
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
    const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);
    if(siteFit){this.stats.instances+=siteFit.count-b.count;Object.assign(b,siteFit);}
+   const courtFence=key==='box'&&Y.WusiCourtFence?.fitBoxes(key,b.data,b.spatial,b.geometry);
+   if(courtFence){this.stats.instances+=courtFence.count-b.count;Object.assign(b,courtFence);}
    const crownFit=Y.SiteFabric?.fitCrowns(key,b.data,b.spatial,b.geometry);
    if(crownFit)Object.assign(b,crownFit);
    Y.SiteFabric?.paint(key,b.data);
