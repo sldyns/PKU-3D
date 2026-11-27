@@ -5,9 +5,13 @@ import json
 from pathlib import Path
 import unittest
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from scene_descriptor_script import scene_descriptor_expression
+
 BUILD = ROOT / 'app/build.py'
 SOURCE = ROOT / 'app/src/scene-package46.js'
 AUTHORITIES = [ROOT / 'app/build.py', SOURCE,
@@ -55,7 +59,8 @@ class DeferredRuntimeData(unittest.TestCase):
         # Data scripts run before the application, which must still expose values
         # at their original positions and release the temporary staging object.
         with tempfile.TemporaryDirectory() as folder:
-            scope = {**namespace, 'hashlib': hashlib, 'destination': Path(folder), 'runtime_data': []}
+            scope = {**namespace, 'hashlib': hashlib, 'destination': Path(folder), 'runtime_data': [],
+                     'scene_descriptor_expression': scene_descriptor_expression}
             exec(compile(ast.Module(body=[emit_helper], type_ignores=[]), str(BUILD), 'exec'), scope)
             emit = scope['emit_runtime_payload']
             sources = [('YY.CAMPUS', (ROOT / 'app/src/data.js').read_text()),
@@ -84,6 +89,28 @@ for(let i=0;i<input.sources.length;i++){
 vm.runInContext('assert.deepStrictEqual(YY.DATA.places,[]);assert.deepStrictEqual(YY.DATA.toWorld([2,7]),[2,7]);assert.equal(Object.keys(globalThis.__PKU_RUNTIME_DATA).length,0);delete globalThis.__PKU_RUNTIME_DATA;assert.equal(Object.hasOwn(globalThis,"__PKU_RUNTIME_DATA"),false);',realm);
 '''
             subprocess.run(['node', '-e', script], input=json.dumps({'sources': sources, 'adapters': adapters, 'scripts': scripts}), text=True, capture_output=True, check=True)
+
+    def test_descriptor_layouts_preserve_signed_zero_optional_fields_and_order(self):
+        first = '{"key":"廊","data":{"chunk":0,"offset":-0,"length":28},"spatial":null,"future":[5e-324]}'
+        second = '{"future":[],"data":{"length":4,"chunk":2,"offset":0,"extension":true},"key":"门"}'
+        payload = '{"meshes":[],"buckets":[' + ','.join([first, second] * 120) + '],"future":42}'
+        wire = scene_descriptor_expression(payload)
+        self.assertLess(len(wire), len(payload))
+        js = r"""
+const assert=require('node:assert/strict'),input=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const original=JSON.parse(input.original), restored=require('node:vm').runInThisContext(input.wire);
+assert.deepStrictEqual(restored,original);
+for(let i=0;i<original.buckets.length;i++){
+  assert.deepStrictEqual(Object.keys(restored.buckets[i]),Object.keys(original.buckets[i]));
+  assert.deepStrictEqual(Object.keys(restored.buckets[i].data),Object.keys(original.buckets[i].data));
+}
+assert(Object.is(restored.buckets[0].data.offset,-0));
+"""
+        subprocess.run(['node', '-e', js], input=json.dumps({'original': payload, 'wire': wire}),
+                       text=True, capture_output=True, check=True)
+        for raw in ['{"future":1}', '{"meshes":[null],"buckets":[]}',
+                    '{"meshes":[],"buckets":[{"__proto__":{}}]}', '{"meshes":[],"buckets":[]}']:
+            self.assertEqual(scene_descriptor_expression(raw), raw)
 
     def test_wrapper_fails_closed_before_emitting(self):
         def forbidden_emit(*args):

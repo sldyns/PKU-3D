@@ -5,6 +5,7 @@ import base64, gzip, hashlib, html, io, json, re, shutil, subprocess, sys
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R.parent / 'scripts'))
 from scene_codec_assets import codec_assets
+from scene_descriptor_script import scene_descriptor_expression
 from scene_startup_packs import build_startup_packs, approved_startup_codecs
 from publish import copy_artifact
 MAP_LINKS = {
@@ -234,6 +235,8 @@ runtime_data = []
 def emit_runtime_payload(name, payload):
     # Let the browser compile data-only scripts independently of application code.
     # Retain literal syntax: JSON.parse would add a large string allocation.
+    if name == 'YY.SCENE_PACKAGE46':
+        payload = scene_descriptor_expression(payload)
     key = json.dumps(name)
     source = '(globalThis.__PKU_RUNTIME_DATA ||= {})[' + key + ']=' + payload + ';'
     digest = hashlib.sha256(source.encode()).hexdigest()
