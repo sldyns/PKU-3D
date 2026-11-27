@@ -46,3 +46,25 @@ test('curved drive connects both edges to the real terrain and both edges of the
  const f=part('landing').g;near(height(f,-5.65,2),.475);near(height(f,-5.65,3.41),.475);
  assert.equal(height(f,-6,-2.3),-Infinity);assert.equal(P.collision('shaoyuan125-south-landing'),'solid');
 });
+test('the glass and its frame let a visitor turn from all three driveway tracks, then stop at the doors',()=>{
+ vm.runInContext(fs.readFileSync(path.join(src,'campus-terrain.js'),'utf8'),c);
+ const T=c.YY.CampusTerrain,walls=[];
+ for(const [key,{g}] of parts){
+  if(P.collision(key)!=='wall')continue;
+  for(let i=0;i<g.v.length;i+=8)walls.push(...g.v.slice(i,i+3));
+ }
+ T.registerDecks({obstacles:walls});
+ // Use the maintained terrain triangle/body intersection with the same radius
+ // and foot-to-eye interval as WalkNetwork. All samples here are on the landing.
+ const blocked=([x,z])=>T.wallHits(x,z,.475+.23,.475+1.68,.22);
+ for(const f of [.18,.5,.8]){
+  const z=-2.18+3.3*f;
+  const track=[[-8,z],[-7.72,z+(f>.6?0:.15)],[-7.28,Math.max(-.67,z+.34)],[-6.83,.07],[-6.1,.72],[-5.65,.84]];
+  for(let i=1;i<track.length;i++){
+   const [a,b]=track[i-1],[x,y]=track[i],n=Math.ceil(Math.hypot(x-a,y-b)/.025);
+   for(let j=0;j<=n;j++)assert.equal(blocked([a+(x-a)*j/n,b+(y-b)*j/n]),false);
+  }
+ }
+ assert.equal(blocked([-5.65,.24]),false);
+ assert.equal(blocked([-5.65,.06]),true);
+});

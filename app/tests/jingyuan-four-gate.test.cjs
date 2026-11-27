@@ -36,3 +36,21 @@ test('the threshold accepts feet while both solid side assemblies leave the phot
  assert(bounds('letters')[0][0]>1.44&&bounds('letters')[2][0]>bounds('board')[2][1]);
  assert.equal(gate.collisionPart(parts.get('beam').key),null);
 });
+
+test('rooted growth follows each outside pier, clearing the name boards and the centre opening',()=>{
+ const stems=parts.get('vine-stems'),leafNames=['vine-light','vine-shade'];
+ assert.equal(stems.g.plantSeasons,15);
+ const base=stems.g.v.filter((_,i)=>i%8===1);assert(Math.min(...base)<-.08);
+ const signRange=bounds('board')[0];
+ const stemsAndLeaves=[stems,...leafNames.map(k=>parts.get(k))];
+ for(const {key,g} of stemsAndLeaves){
+  assert.equal(gate.collisionPart(key),null);
+  for(let i=0;i<g.v.length;i+=8){
+   const [x,y,z]=g.v.slice(i,i+3);
+   assert(Math.abs(x)>1.66&&Math.abs(x)<2.8);
+   if(y>2.05&&y<2.92&&z>.54)assert(Math.abs(x)>signRange[1]+.008);
+  }
+ }
+ for(const n of leafNames){assert.equal(parts.get(n).g.plantSeasons,7);assert.equal(parts.get(n).params[0],45);}
+ assert(bounds('patina')[1][1]<2&&bounds('paint-dark')[1][0]>3.62);
+});

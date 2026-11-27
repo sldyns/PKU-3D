@@ -71,7 +71,7 @@ function emit(engine){
  }
  // On the recessed, south-facing diagonal of the mapped front the entrance
  // glazing clears the existing facade and meets the same top stone as the steps.
- const rear=[[-7.64,-.30],[-6.85,.02],[-4.12,.90],[-2.82,1.80],[-1.30,1.80]];
+ const rear=[[-7.64,-1.80],[-6.85,-1.10],[-4.12,.90],[-2.82,1.80],[-1.30,1.80]];
  for(let j=1;j<rear.length;j++){
   const [x0,z0]=rear[j-1],[x1,z1]=rear[j],count=j===2?3:2;
   const p=(t,y,off)=>[x0+(x1-x0)*t,y,z0+(z1-z0)*t+off];
