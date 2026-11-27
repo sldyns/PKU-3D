@@ -363,5 +363,45 @@ Object.assign(feature.properties,{centre:centre.slice(),rotation:angle,height:5.
  aliases:['慈济寺','花神庙','慈济寺山门','花神庙山门'],
  summary:'从南面石券门望向未名湖，宝相花纹绕着拱口。湖侧的蓝字门额从右向左题作“重修慈濟寺”。',
  scopeNote:'门身面阔 4.3 米、进深 3 米采用馆藏记录。屋脊、阶高和护栏位置按两侧照片拟合。'});
-Y.CijiGate={id,centre,angle,plan,local,level,warped,fitApron,fit,fitRow,emit,approach,tombApproach};
+/* The 2021 lakeside photograph shows both side aisles and the guard rail.
+ * The opposing site photograph shows a closed crossbar and a paved apron.
+ * Offsets fit those paved areas and the monument approach; they are not surveyed. */
+const westernLakeFork=plan(3.98,3.85);
+const tombVisitorStop=plan(2.11,-15.70);
+function visitorStop(id){
+ if(id===1108)return westernLakeFork;
+ if(id===1105)return tombVisitorStop;
+ return null;
+}
+function visitorEdge(edge){
+ const {source,points}=edge;
+ if(source!=='way/240825571'&&source!=='way/1098805616'&&source!=='way/1098805617')return false;
+ return [points[0],points.at(-1)].some(p=>p===westernLakeFork||p===tombVisitorStop);
+}
+function passage(edge){
+ const {source,points}=edge;
+ if(source!=='way/240825571'&&source!=='way/1098805616'&&source!=='way/1098805617')return null;
+ const southLake=source==='way/240825571';
+ const fork=southLake||source==='way/1098805616'?[22.154,-87.939]:[25.297,-68.342];
+ const first=points[0],last=points.at(-1);
+ const near=(p,q)=>Math.abs(p[0]-q[0])<.01&&Math.abs(p[1]-q[1])<.01;
+ if(!near(first,fork)&&!near(last,fork))return null;
+ const reversed=near(last,fork);
+ const outer=reversed?first:last,interior=points.slice(1,-1);
+ if(reversed)interior.reverse();
+ let line;
+ if(southLake){
+  const [u]=local(...outer);
+  const bends=u<0?[[-3.18,3.85],[-3.83,3.55],[-4.45,2.72]]:[[5.25,2.94],[6.40,.74],[8.15,.32]];
+  line=[westernLakeFork,...bends.map(q=>plan(...q)),...interior,outer];
+ }else if(source==='way/1098805616'){
+  if(!near(outer,[25.297,-68.342]))return null;
+  line=[westernLakeFork,...[[4.08,2.70],[4.08,-2.70],[3.79,-3.50],[3.01,-3.88],[2.03,-4.05]].map(q=>plan(...q)),...interior,tombVisitorStop];
+ }else{
+  line=[tombVisitorStop,plan(4.66,-16.19),plan(6.07,-17.75),...interior,outer];
+ }
+ return reversed?line.reverse():line;
+}
+
+Y.CijiGate={id,centre,angle,plan,local,passage,visitorStop,visitorEdge,level,warped,fitApron,fit,fitRow,emit,approach,tombApproach};
 })(YY);

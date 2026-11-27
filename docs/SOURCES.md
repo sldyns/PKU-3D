@@ -215,6 +215,8 @@ The June 2021 photograph from the lakeside shows a stone flight through Ciji Gat
 
 The center’s photograph of the August 16, 2024 visit shows the thickness of the pale tablet and its direct contact with the gray stone. Figure 5 in the September 10, 2025 People’s Daily feature, supplied by the PKU Edgar Snow research center, shows a single rough-hewn plinth, exposed earth and separate paving in front. Two frontal photographs give a face about 1.8 times as wide as it is high. The bilingual inscription faces the gate. Broad leaves cover the ground behind the stone, with breaks in the taller shrubs. The model fits their extent to the photographs and keeps the mapped trees in place. The plant species and individual stems are estimates. Absolute dimensions, the back of the plinth and the extent of the paving are photographic estimates. [PKU field visit](https://news.pku.edu.cn/info/7921/2809831.htm) · [People’s Daily figure 5 and image credit](https://ccess.pku.edu.cn/page2.34.html)
 
+The visitor route follows the paved space outside the gate railing and stops on the approach to the Snow memorial. The side passage and stopping position are fitted to photographs from both sides of the gate and the front of the memorial.
+
 The five characters were traced from the original-resolution lake-side photograph. The reproducible input digest and the five sampling windows are in `app/tools/bake-ciji-plaque.py`. [Credit and license](../DATA_LICENSE.md#ciji-temple-gate-inscription)
 
 ## Road and flagstone paving below Boya Pagoda

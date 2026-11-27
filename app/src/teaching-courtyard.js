@@ -18,11 +18,42 @@ const cutPolygons=strips.map(([a,b,c,d])=>[[a,c],[b,c],[b,d],[a,d]].map(([u,v])=
 const bounds=[0,1].map(i=>Math.min(...excavation.map(p=>p[i]))).concat([0,1].map(i=>Math.max(...excavation.map(p=>p[i]))));
 const floor=-2.98,rim=.17,bridge=.79,rise=(rim-floor)/18,going=.36,landing=1.52,stairFoot=27.6-(18*going+landing);
 const doorway=[8.55,17.05];
-Y.TeachingCourtyard={owner,feature,U,V,det,length,world,local,strips,cutPolygons,bounds,groundCut,doorway,floor,rim,bridge,rise,going,landing,stairFoot,
+// The photographed four-step return descends south inside the bridge outline.
+const bridgeStair={west:9.65,east:14.6,head:15.16,going:.4125,count:4,landingEnd:17.35};
+// The mapped footway, steps and exterior footway meet at the ends of the flight.
+const stairCentre=(bridgeStair.west+bridgeStair.east)/2;
+const entry=world(-3.33,12.5),head=world(stairCentre,bridgeStair.head-.035);
+const foot=world(stairCentre,bridgeStair.head+bridgeStair.count*bridgeStair.going);
+// The outer junction stays on the existing cross-path. Retain the old fork as a
+// bend of the western return so neither branch cuts across the planted strip.
+const [oldFork,east]=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825559').geometry.coordinates;
+const eastU=local(...east)[0],oldU=local(...oldFork)[0],along=(13.8-oldU)/(eastU-oldU);
+const junction=oldFork.map((n,i)=>n+along*(east[i]-n));
+const bridgeLegs=new Map([
+ ['way/1157605800',[{id:0,original:world(-3.33,16.80),line:[entry,world(2.5,12.5),world(6.5,14),world(stairCentre,14),head]}]],
+ ['way/1157605801',[{id:1,original:world(4.10,16.84),line:[head,foot]}]],
+ ['way/240825558',[
+  {id:2,original:world(8.55,16.88),line:[foot,world(stairCentre,bridgeStair.landingEnd+.35),world(14.3,21),world(14.3,25.5),world(14.1,35.5),junction]},
+  {id:3,original:oldFork,line:[junction,oldFork],keepFar:true}
+ ]],
+ ['way/240825559',[{id:4,original:oldFork,line:[junction],keepFar:true}]]
+]);
+const atHead=(leg,p)=>[leg.original,leg.line[0]].some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<.02);
+function sourceLeg(edge){
+ return bridgeLegs.get(edge.source)?.find(leg=>atHead(leg,edge.points[0])||atHead(leg,edge.points.at(-1)));
+}
+function bridgeLeg(edge){return sourceLeg(edge)?.id??-1;}
+function passage(edge){
+ const leg=sourceLeg(edge);if(!leg)return null;
+ const first=edge.points[0],last=edge.points.at(-1),reverse=!atHead(leg,first),points=leg.line.slice();
+ if(leg.keepFar)points.push(reverse?first:last);
+ return reverse?points.reverse():points;
+}
+Y.TeachingCourtyard={bridgeLeg,entry,passage,owner,feature,U,V,det,length,world,local,strips,cutPolygons,bounds,groundCut,doorway,bridgeStair,floor,rim,bridge,rise,going,landing,stairFoot,
  approach(){const p=world(7.0,28.45),q=world(7.0,stairFoot-2);return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.40};}};
 })(YY);
 (function teachingCourtModel(Y){'use strict';
-const {owner,feature,U,V,det,length,world,local,strips,doorway,floor,rim,bridge,rise,going,landing,stairFoot}=Y.TeachingCourtyard;
+const {owner,feature,U,V,det,length,world,local,strips,doorway,bridgeStair,floor,rim,bridge,rise,going,landing,stairFoot}=Y.TeachingCourtyard;
 const sections=new Map([['026-west-court-south-12',[1,2,false]],['026-cap-13',[1,2,true]],
  ['026-west-court-lintel-14',[0,1,false]],['026-cap-15',[0,1,true]],
  ['026-west-court-north-16',[-1,0,false]],['026-cap-17',[-1,0,true]]]);
@@ -98,8 +129,17 @@ function emit(engine){
   const dx=X-x,dz=Z-z,len=Math.hypot(dx,dz),nx=-dz/len,nz=dx/len;
   const a=Math.min(x,X),b=Math.max(x,X),c=Math.min(z,Z),d=Math.max(z,Z);
   const abutment=x===14.6&&X===14.6,high=abutment?rim-.10:rim+.18;
-  box(stone,a-.10,b+.10,c-.10,d+.10,floor-.12,high);
-  if(!abutment)box(cap,a-.16,b+.16,c-.16,d+.16,high,high+.10);
+  const stairLanding=z===bridgeStair.landingEnd&&Z===z;
+  if(stairLanding){
+   // The outer paving and stair share the exposed wall head. Keep the
+   // coping west of the opening; the rest of this wall sits below the foot.
+   box(stone,a-.10,bridgeStair.west,c-.10,d+.10,floor-.12,high);
+   box(cap,a-.16,bridgeStair.west,c-.16,d+.16,high,high+.10);
+   box(stone,bridgeStair.west,b+.10,c-.10,d+.10,floor-.12,rim-.10);
+  }else{
+   box(stone,a-.10,b+.10,c-.10,d+.10,floor-.12,high);
+   if(!abutment)box(cap,a-.16,b+.16,c-.16,d+.16,high,high+.10);
+  }
   const lampCount=len<3?0:Math.max(1,Math.round(len/6)),spacing=len/(lampCount||1);
   for(let i=0;i<lampCount;i++){const t=(i+.5)/lampCount,u=x+dx*t+nx*.31,v=z+dz*t+nz*.31;
    box(housing,u-.105,u+.105,v-.105,v+.105,floor+.003,floor+.028);
@@ -113,7 +153,13 @@ function emit(engine){
     floor+.02+(high-floor-.04)*j/rows+(j&&j<rows?(random()-.5)*.21:0)]);
    if(prev)for(let k=0;k<count;k++){
     const corners=[prev[k],prev[k+1],line[k+1],line[k]],cu=corners.reduce((n,p)=>n+p[0],0)/4,cy=corners.reduce((n,p)=>n+p[1],0)/4;
-    const pts=corners.map(([s,y])=>{s=cu+(s-cu)*.964;y=cy+(y-cy)*.954;return [x+dx*s/len+nx*.105,y,z+dz*s/len+nz*.105];});
+    const landingStone=stairLanding&&corners.some(([s])=>x+dx*s/len>=bridgeStair.west);
+    const pts=corners.map(([s,y])=>{
+     s=cu+(s-cu)*.964;y=cy+(y-cy)*.954;
+     const u=x+dx*s/len+nx*.105;
+     if(landingStone)y=floor+.02+(y-floor-.02)*(rim-.10-floor-.04)/(high-floor-.04);
+     return [u,y,z+dz*s/len+nz*.105];
+    });
     // Outline is clockwise in the map frame. The stone faces look into the well.
     const uv=pts.map(p=>[lampCount?((p[0]-x)*dx+(p[2]-z)*dz)/(len*spacing):0,p[1]-floor]);
     face(stones[Math.floor(random()*stones.length)],pts,uv);
@@ -165,7 +211,10 @@ function emit(engine){
  }
  const slab=group('bridge','#aaa9a7',55),fascia=group('bridge-fascia','#686966',24);
  function slabRun(a,b,c,d){box(fascia,a,b,c,d,bridge-.47,bridge-.035);top(slab,a,b,c,d,bridge);}
- slabRun(-6.12,5.0,9.70,15.22);slabRun(5.0,13.03,11.82,17.32);
+ const stair=bridgeStair,foot=stair.head+stair.going*stair.count;
+ slabRun(-6.12,5.0,9.70,15.22);
+ slabRun(5.0,stair.west,11.82,17.32);
+ slabRun(stair.west,stair.east,11.82,stair.head);
  // Join the two offset rectangles with a short return; the soffit stays clear.
  function railRun(a,c,b,d,y){
   const len=Math.hypot(b-a,d-c),n=Math.ceil(len/1.5);
@@ -174,9 +223,26 @@ function emit(engine){
   for(let i=0;i<=n;i++){const t=i/n,u=a+(b-a)*t,v=c+(d-c)*t;
    box(rail,u-.074,u+.074,v-.074,v+.074,y,y+1.01);}
  }
- for(const [a,c,b,d] of [[-.08,9.76,5.06,9.76],[5.06,9.76,5.06,11.88],[5.06,11.88,12.96,11.88],
-  [-.08,15.16,4.94,15.16],[4.94,15.16,4.94,17.26],[4.94,17.26,12.96,17.26]])railRun(a,c,b,d,bridge);
- for(let i=0;i<4;i++)box(tread,13.03+i*.4125,13.03+(i+1)*.4125,11.82,17.32,rim-.12,bridge-(i+1)*(bridge-rim)/4);
+ const endRail=stair.east-.07,openRail=stair.west+.07;
+ for(const [a,c,b,d] of [[-.08,9.76,5.06,9.76],[5.06,9.76,5.06,11.88],[5.06,11.88,endRail,11.88],
+  [endRail,11.88,endRail,stair.head],[-.08,15.16,4.94,15.16],[4.94,15.16,4.94,17.26],
+  [4.94,17.26,openRail,17.26],[openRail,17.26,openRail,stair.head]])railRun(a,c,b,d,bridge);
+ for(let i=0;i<stair.count;i++){
+  const v=stair.head+i*stair.going,y=bridge-(i+1)*(bridge-rim)/stair.count;
+  box(tread,stair.west,stair.east,v,v+stair.going,rim-.12,y);
+ }
+ // Carry the rigid foot 12 mm below the 10 mm higher paved lip to bridge float rounding.
+ box(tread,stair.west,stair.east,foot,stair.landingEnd+.012,rim-.12,rim);
+ // The outer cheek closes the east end down to the plaza. The west cheek
+ // carries the rail beside the raised deck, leaving the south landing open.
+ for(const [u,depth,end] of [[endRail,.94,rim+.94],[openRail,.30,bridge+.30]]){
+  const a=u-.07,b=u+.07,c=stair.head,d=stair.landingEnd;
+  const low=rim-.12,h=bridge+depth;
+  face(rail,[[a,low,c],[a,low,d],[a,end,d],[a,h,c]]);
+  face(rail,[[b,low,d],[b,low,c],[b,h,c],[b,end,d]]);
+  face(rail,[[a,h,c],[a,end,d],[b,end,d],[b,h,c]]);
+  face(rail,[[a,low,d],[b,low,d],[b,end,d],[a,end,d]]);
+ }
  // The metal stair and its grated stringer run along the north basement facade.
  const steel=group('steel-stair','#999e9c',29),gate=group('stair-guard','#9b9f9a',29);
  const first=19.65,step=.30,n=18,topY=rim+.22;
@@ -223,12 +289,32 @@ function emit(engine){
  }
  for(const [key,{g,colour,mat}] of groups)engine.add('teaching-court-'+key,g,base,colour,[mat,owner,0,0]);
  // Ground ribbons follow the TIN and blend into the two rigid landings.
- const paving=new G.Geometry(),grass=new G.Geometry(),at=(g,a,b,c,d,y)=>{
+ const paving=new G.Geometry(),grass=new G.Geometry(),soil=new G.Geometry(),at=(g,a,b,c,d,y)=>{
   const qs=[[a,c],[a,d],[b,d],[b,c]];face(g,qs.map(([u,v])=>{const [x,z]=world(u,v);return [x,y,z];}),qs);};
- at(paving,.02,8.35,27.6,29.25,.18);at(paving,8.35,12.6,17.35,38.9,.18);at(paving,12.6,14.6,17.35,24,.18);
- at(paving,14.6,21.5,12,24,.18);at(paving,21.5,45.8,8.4,12,.18);at(paving,14.6,47.2,24,25.8,.18);
+ // Across the court the light stone continues east of a long narrow planted strip.
+ // Keep the hedge opening at its south end and the existing path junction.
+ const bedWest=8.8,bedEast=10.9,bedStart=21.9,bedEnd=33.6,pathEast=19.9;
+ const pave=(a,b,c,d)=>at(paving,a,b,c,d,.18);
+ pave(.02,8.35,27.6,29.25);
+ for(const [a,b] of [[8.35,stair.west],[stair.west,12.6],[12.6,stair.east]]){
+  pave(a,b,stair.landingEnd,bedStart);
+ }
+ pave(stair.east,21.5,stair.landingEnd,bedStart);
+ // The short leg beyond the closed east parapet is planted, inside the stone rim.
+ at(soil,stair.east,21.5,12,stair.landingEnd,.158);
+ pave(21.5,45.8,8.4,12);
+ pave(8.35,bedWest,bedStart,bedEnd);
+ at(soil,bedWest,bedEast,bedStart,bedEnd,.158);
+ pave(bedEast,pathEast,bedStart,bedEnd);
+ pave(pathEast,21.5,bedStart,24);
+ pave(pathEast,47.2,24,25.8);
+ // The exposed cross-paving between the longitudinal bed and the canopy is
+ // visible in the May 2019 image. Its far boundary under crowns is uncertain.
+ pave(8.35,pathEast,bedEnd,37.3);
+ pave(10.9,16.3,37.3,39.28);
  at(grass,22.3,44.9,13.0,23.2,.13);
  engine.add('site-walk-teaching-court',paving,M.identity(),'#b1ada1',[55,owner,0,0]);
+ engine.add('teaching-court-bed-soil-upper',soil,M.identity(),'#615c45',[0,owner,0,0]);
  engine.add('teaching-court-upper-lawn',grass,M.identity(),'#889566',[0,owner,0,0]);
 }
 Y.TeachingCourtModel={sections,fitWall,fitWindow,emit};

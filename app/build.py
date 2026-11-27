@@ -9,6 +9,7 @@ from scene_meshopt_rebuild import approved_meshopt_pins, ensure_approved_meshopt
 from scene_descriptor_script import runtime_geometry_pages, scene_descriptor_expression
 from scene_startup_packs import build_startup_packs, approved_startup_codecs, rebuilt_chunk_pins
 from publish import copy_artifact
+from terrain_topology import terrain_topology_expression
 MAP_LINKS = {
     'satellite': ('卫星地图 ↗', 'https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https%3A%2F%2Fservices.arcgisonline.com%2FArcGIS%2Frest%2Fservices%2FWorld_Imagery%2FMapServer&center=116.304%2C39.992&level=17'),
     'standard': ('标准地图 ↗', 'https://www.openstreetmap.org/#map=17/39.992/116.304'),
@@ -320,7 +321,8 @@ for file in scripts:
         builder_data.append({'key': 'TerrainGroundFaces', 'file': name})
         source = ('YY.walkSupportFiles=' + json.dumps(walk_files, separators=(',', ':')) + ';\n'
                   + (R / 'src/walk-support.js').read_text() + '\n'
-                  + 'YY.CampusTerrain.configure(' + (R / 'data/campus-relief.json').read_text().strip() + ');'
+                  + 'YY.CampusTerrain.configure(' + terrain_topology_expression(
+                      (R / 'data/campus-relief.json').read_text().strip()) + ');'
                   + 'YY.CanopyBranches.configure(YY.SCENE_PACKAGE46?.campus?.trees,'
                     'YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));')
     if file == 'src/ground-reflection.js':

@@ -58,9 +58,9 @@ function resourceRibbon(g){
 const walkingGraphs=new WeakMap();
 function walkingGraph(graph){
  const fitted=Y.Water392Road316;
- if(!fitted||!graph||graph.gardenEdges)return graph;
+ if(!fitted||!graph||graph.polylineEdges)return graph;
  if(walkingGraphs.has(graph))return walkingGraphs.get(graph);
- const edges=graph.edges.slice(),costs=new Map(),gardenEdges=new Set(),movedNodes=new Map();
+ const edges=graph.edges.slice(),costs=new Map(),polylineEdges=new Set(),movedNodes=new Map();
  const checkpoint=resourceScreen();
  // The mapped gate way identifies its topological node. Move all incident
  // endpoints by node ID; distinct nodes may legitimately share coordinates.
@@ -70,6 +70,15 @@ function walkingGraph(graph){
    if(Math.hypot(p[0]-checkpoint.p[0],p[1]-checkpoint.p[1])<.001)movedNodes.set(id,checkpoint.centre);
   }
  }
+ // Fit the shared bridge nodes before updating any incident edge, including
+ // the closed indoor approach. Keep source geometries and edge IDs for the map.
+ const courtPaths=new Map();
+ for(const edge of graph.edges){
+  const line=Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge);if(!line)continue;
+  courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
+  if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
+  if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
+ }
  for(const edge of graph.edges){
   const porch=Y.ScienceOneForecourt?.passage(edge);
   if(porch){
@@ -78,14 +87,14 @@ function walkingGraph(graph){
    continue;
   }
   if(movedNodes.has(edge.a)||movedNodes.has(edge.b)){
-   const points=edge.points.slice();
+   const points=courtPaths.get(edge.id)||edge.points.slice();
    if(movedNodes.has(edge.a))points[0]=movedNodes.get(edge.a);
    if(movedNodes.has(edge.b))points[points.length-1]=movedNodes.get(edge.b);
    const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
    edges[edge.id]={...edge,points,length};costs.set(edge.id,length);
   }
   if(edge.source!==fitted.source.get(243)&&edge.source!==fitted.source.get(481))continue;
-  gardenEdges.add(edge.id);
+  polylineEdges.add(edge.id);
   for(const [id,centre,pass] of gardenPassages){
    if(fitted.source.get(id)!==edge.source)continue;
    const k=edge.points.findIndex(p=>Math.hypot(p[0]-centre[0],p[1]-centre[1])<.00001);
@@ -104,7 +113,7 @@ function walkingGraph(graph){
   const same=nodes.filter(n=>Math.hypot(n.p[0]-p[0],n.p[1]-p[1])<.00001);
   if(same.length>1)for(const n of same)forks.set(n.id,same);
  }
- const result={...graph,nodes,edges,gardenEdges,forks};walkingGraphs.set(graph,result);return result;
+ const result={...graph,nodes,edges,polylineEdges,forks};walkingGraphs.set(graph,result);return result;
 }
 // The west Weiming bridge (146) and its approach (147) meet on the same
 // source node. Independent Float32 triangulations leave a few micrometres

@@ -29,6 +29,7 @@
     "footprint-contact.test.cjs",
     "snow-mound.test.cjs",
     "teaching-courtyard.test.cjs",
+    "teaching-court-route.test.cjs",
     "place-history.test.cjs",
     "first-person.test.cjs",
     "first-person-ground-entry.test.cjs",

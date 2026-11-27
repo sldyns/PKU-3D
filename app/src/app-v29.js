@@ -562,7 +562,7 @@ const browseBridgeSources=new Set([
 ]);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
- if(browseBridgeSources.has(edge.source))return true;
+ if(Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
  // Beyond the last public tread this way continues through the closed facade.
  if(edge.source==='way/1157605799')return !!Y.BridgeGuides?.has(id);
  // Six metres of the long island walk meet the short bridge at a shared node.
@@ -583,15 +583,20 @@ function browseBridgeSpans(graph,route,edgeIds){
    station+=Math.hypot(b[0]-a[0],b[1]-a[1]);
    if(Math.hypot(b[0]-end[0],b[1]-end[1])<1e-6)break;
   }
-  if(browseBridgeEdge(graph,edgeIds[i]))spans.push([start,station]);
+  if(browseBridgeEdge(graph,edgeIds[i])){
+   const edge=graph.edges[edgeIds[i]],court=Y.TeachingCourtyard;
+   spans.push(Y.CijiGate?.visitorEdge(edge)?[start,station,'ciji']:court&&court.bridgeLeg(edge)>=0?[start,station,court.owner]:[start,station]);
+  }
  }
  return spans;
 }
 function browseRouteFloor(route,d,[x,z]){
  const terrain=Y.CampusTerrain;
  const ground=(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
- if(terrain?.walkFloor&&route.browseBridgeSpans?.some(([a,b])=>d>=a&&d<=b)){
-  const floor=terrain.walkFloor(x,z);
+ const span=route.browseBridgeSpans?.find(([a,b])=>d>=a&&d<=b);
+ if(span?.[2]==='ciji')return (walker ||= makeWalker()).surface(x,z);
+ if(terrain?.walkFloor&&span){
+  const floor=(span[2]&&terrain.courtFloor?.(span[2],x,z))??terrain.walkFloor(x,z);
   // A few exact endpoints belong to the centre of the ordinary paved road
   // beyond the last deck triangle. Match the walker's road surface there.
   return Number.isFinite(floor)?floor:ground+.12;
@@ -605,9 +610,12 @@ function planRoute(){
  const gym=to.properties.pickId===40&&Y.QiuPlazaRoutes?.apron;
  const forecourt=to.properties.pickId===846&&Y.QiuPlazaRoutes?.square;
  const bridgeHead=to.properties.id==='way/1101010410'&&to.geometry.coordinates[0];
- const target=gym||forecourt||bridgeHead||point(to);
+ const teachingEntry=to.properties.pickId===92&&Y.TeachingCourtyard?.entry;
+ const teachingOrigin=from.properties.pickId===92&&Y.TeachingCourtyard?.entry;
+ const origin=teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
+ const target=gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
- route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,point(from),arrivalId):Y.WalkNetwork.plan(campus,point(from),target);
+ route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):Y.WalkNetwork.plan(campus,origin,target);
  routePlaying=false;routeDistance=0;
  const progress=$('route-progress'),play=$('route-play'),status=$('route-status');
  progress.value=0;progress.disabled=play.disabled=true;state.routeEdges=new Set();
@@ -616,7 +624,7 @@ function planRoute(){
  else{
   const edgeIds=Y.Network.pathEdges(campus.network,route.nodeIds);
   state.routeEdges=new Set(Y.Network.routeEdges(campus.network,route));
-  const crossings=browseBridgeSpans(campus.network,route,edgeIds);
+  const crossings=browseBridgeSpans(Y.WalkNetwork.walkingGraph(campus.network),route,edgeIds);
   if(crossings.length)route.browseBridgeSpans=crossings;
   const end=route.points[route.points.length-1];
   const gap=Math.round(Math.hypot(target[0]-end[0],target[1]-end[1]));
@@ -628,6 +636,8 @@ function planRoute(){
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${gap} 米。`:
+   arrivalId===1108&&gap<1?'终点在慈济寺山门护栏外。':arrivalId===1105&&gap<1?'终点在斯诺墓碑前的铺地上。':
+   teachingEntry&&gap<1?'终点在二教庭院侧入口的桥面上。':
    bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
    (gym||forecourt)&&gap<1?'终点在体育馆北侧台阶前的广场。':
    `终点距${gym||forecourt?'广场入口':bridgeHead?'东南桥头':'地点中心'}约 ${gap} 米。`;

@@ -194,6 +194,8 @@ node_modules/
 !/app/src/lake-island-bridge-guide.js
 !/app/tests/lake-island-bridge-guide.test.cjs
 !/app/tools/red-lake-guides.cjs
+!/app/tools/teaching-court-guides.cjs
+!/app/tools/ciji-gate-guides.cjs
 !/app/tests/red-lake-guides.test.cjs
 !/app/tests/honghu-marker.test.cjs
 !/app/tests/pavilion-north-terrace.test.cjs
@@ -312,6 +314,7 @@ node_modules/
 !/app/tests/west-fish-reeds.test.cjs
 !/app/tests/west-fish-bank-contact.test.cjs
 !/app/tests/teaching-courtyard.test.cjs
+!/app/tests/teaching-court-route.test.cjs
 !/app/tools/bake-canopy-coverage.py
 !/app/assets/appearance/canopy-coverage.png
 !/app/assets/appearance/bark-broad.webp

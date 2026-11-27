@@ -38,7 +38,12 @@ module.exports=function groundFootings(probe,porticoTread){
     const frame=upright&&id===1340&&Math.abs(h-2.44)<.001&&Math.abs(m[13]-h/2-.12)<.001;
     const screen=upright&&id===0&&Math.abs(h-2.4)<.001&&Math.abs(m[13]-h/2-.16)<.001&&
      checkpoint.some(([x,z])=>Math.hypot(m[12]-x,m[14]-z)<10);
-    if(!frame&&!screen){
+    // Keep the two southeast pedestrian canopies and reader heads level. Their
+    // square posts and floor-standing cabinets extend down to the sloping paving.
+    const southeast=id===766&&material===29&&Math.abs(m[13]-h/2-.12)<.001&&(
+     Math.abs(h-2.95)<.001&&Math.abs(width-.13)<.001&&Math.abs(depth-.13)<.001||
+     Math.abs(h-1.06)<.001&&Math.abs(width-.21)<.001&&Math.abs(depth-1.10)<.001);
+    if(!frame&&!screen&&!southeast){
      if(Math.abs(m[13]-h/2-.16)>.001)continue;
      if(id===0&&material===10){
       const baseHeight=plinthHeights.get(Math.round(depth*1000));

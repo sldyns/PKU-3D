@@ -67,9 +67,9 @@ function routeNodes(g,s,t,allowed){
  for(let u=t.id;u!==-1;u=prev[u])ids.push(u);
  ids.reverse();
  let points=ids.map(i=>g.nodes[i].p.slice());
- if(g.gardenEdges){
+ if(g.polylineEdges){
   const edges=pathEdges(g,ids);
-  if(edges.some(id=>g.gardenEdges.has(id))){
+  if(edges.some(id=>g.polylineEdges.has(id))){
    points=[points[0]];
    for(let i=0;i<edges.length;i++){
     const edge=g.edges[edges[i]],line=edge.a===ids[i]?edge.points:edge.points.slice().reverse();

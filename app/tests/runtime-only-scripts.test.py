@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import unittest
 
 APP = Path(__file__).resolve().parents[1]
@@ -45,6 +46,49 @@ class RuntimeOnlyScripts(unittest.TestCase):
         baked_scripts = json.loads(subprocess.check_output(['node', '-e', script], text=True))
         self.assertEqual(cached_scripts, ['src/math.js', 'src/scene-v29.js'])
         self.assertEqual(baked_scripts, cached_scripts)
+
+
+
+class PublishedTerrainTopology(unittest.TestCase):
+    def encode(self, source):
+        sys.path.insert(0, str(APP.parent / 'scripts'))
+        try:
+            from terrain_topology import terrain_topology_expression
+            return terrain_topology_expression(source)
+        finally:
+            sys.path.pop(0)
+
+    def check_round_trip(self, source):
+        encoded = self.encode(source)
+        self.assertLess(len(encoded), len(source))
+        check = '''
+const vm = require('node:vm'), assert = require('node:assert/strict');
+const [plain, encoded] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const context = vm.createContext({});
+const actual = vm.runInContext('(' + encoded + ')', context);
+const expected = JSON.parse(plain);
+const got = new Uint32Array(actual.triangles);
+assert.equal(got.length, expected.triangles.length);
+assert(Buffer.from(got.buffer).equals(Buffer.from(new Uint32Array(expected.triangles).buffer)));
+delete actual.triangles;
+delete expected.triangles;
+assert(Object.is(actual.datum, expected.datum));
+assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)));
+'''
+        subprocess.run(['node', '-e', check], input=json.dumps([source, encoded]), text=True, check=True)
+        return encoded
+
+    def test_published_indices_preserve_the_ordered_campus_mesh(self):
+        self.check_round_trip((APP / 'data/campus-relief.json').read_text())
+
+    def test_32bit_deltas_and_legacy_arrays(self):
+        indices = [0xffffffff, 0, 65536, 0, 131071, 0xfffffffe] * 160 + [0xffffffff] * 600
+        source = '{"meta":{"triangles":[1,2,3]},"datum":-0.0,"triangles":' + json.dumps(indices) + '}'
+        encoded = self.check_round_trip(source)
+        self.assertIn('"meta":{"triangles":[1,2,3]},"datum":-0.0', encoded)
+        for value in ([], [0, 1, 2], [0, 1], [-1, 2, 3], [0, 1, 0x100000000], [1.5, 2, 3]):
+            source = json.dumps({'triangles': value})
+            self.assertEqual(self.encode(source), source)
 
 
 if __name__ == '__main__':

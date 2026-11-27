@@ -88,3 +88,41 @@ test('the southern stonework meets the offset road and the lawn at their respect
     close(y,floor(x,z)+cover,.012);
   }
 });
+
+test('visitors reach the outside of the Ciji enclosure and the Snow tablet forecourt in both directions', () => {
+  for(const file of ['network','walk-route-search','walk-network'])
+    vm.runInContext(read('src/'+file+'.js'),ctx,{filename:file});
+  const ways=new Set(['way/240825571','way/1098805616','way/1098805617']);
+  const roads=Y.CAMPUS.features.filter(f=>ways.has(f.properties.id));
+  const network=Y.Network.build(roads.map(f=>({points:f.geometry.coordinates,source:f.properties.id,
+    kind:f.properties.tags.highway,w:f.properties.width})));
+  vm.runInContext(read('src/water392-road316.js'),ctx,{filename:'water392-road316'});
+  const before=JSON.stringify(network),graph=Y.WalkNetwork.walkingGraph(network);
+  const fitted=graph.edges.filter(e=>G.visitorEdge(e)),distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  assert.equal(fitted.length,4);
+  const gate=G.visitorStop(1108),tomb=G.visitorStop(1105),lake=Y.CAMPUS.features.find(f=>f.properties.pickId===252);
+  for(const edge of fitted){
+    assert.ok(distance(graph.nodes[edge.a].p,edge.points[0])<1e-5);
+    assert.ok(distance(graph.nodes[edge.b].p,edge.points.at(-1))<1e-5);
+    for(const points of [edge.points,edge.points.slice().reverse()]){
+      const route=Y.WalkNetwork.plan({network},points[0],points.at(-1));
+      assert.ok(route&&!route.mapOnly);
+      assert.equal(route.points.length,points.length);
+      assert.ok(route.points.every((p,i)=>distance(p,points[i])<1e-5));
+      for(let station=0;station<route.length;station+=.10){
+        const p=Y.Network.sample(route.points,station).point,[u,v]=G.local(...p);
+        const outside=Math.hypot(Math.max(0,Math.abs(u)-3.05),Math.max(0,Math.abs(v)-2.74));
+        assert.ok(outside>.90);
+        assert.ok(!Y.Footprints.inside(p,lake.geometry));
+      }
+    }
+  }
+  for(const [start,end] of [[gate,tomb],[tomb,gate]]){
+    const r=Y.WalkNetwork.plan({network},start,end);
+    assert.ok(distance(r.points[0],start)<1e-5&&distance(r.points.at(-1),end)<1e-5);
+    assert.ok(r.length>20&&r.length<22);
+  }
+  const stone=Y.CAMPUS.features.find(f=>f.properties.pickId===1105);
+  assert.ok(distance(tomb,stone.properties.centre)>2.30);
+  assert.equal(JSON.stringify(network),before);
+});

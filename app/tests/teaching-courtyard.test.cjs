@@ -33,3 +33,58 @@ test('a covering ground triangle loses exactly the stepped well and retains the 
  const removed=c.strips.reduce((sum,[a,b,d,e])=>sum+(b-a)*(e-d)*c.det,0);
  assert.ok(Math.abs(original-removed-remaining)<.03);
 });
+test('only the south opening descends from the eastern bridge deck, with the court clear below',()=>{
+ const meshes=new Map(),tree=G.box();ctx.YY.Trees46={geometry:()=>({wood:tree,shade:tree,light:tree})};
+ ctx.YY.TeachingCourtModel.emit({add(key,g){meshes.set(key,g.v);}});
+ const s=c.bridgeStair;
+ function surface(key,u,v){
+  const mesh=meshes.get('teaching-court-'+key);let highest=-Infinity;
+  for(let i=0;i<mesh.length;i+=24){
+   const a=mesh.slice(i,i+3),b=mesh.slice(i+8,i+11),d=mesh.slice(i+16,i+19);
+   const area=(b[0]-a[0])*(d[2]-a[2])-(b[2]-a[2])*(d[0]-a[0]);
+   if(Math.abs(area)<1e-8)continue;
+   const dx=u-a[0],dz=v-a[2],f=(dx*(d[2]-a[2])-dz*(d[0]-a[0]))/area,
+    g=((b[0]-a[0])*dz-(b[2]-a[2])*dx)/area;
+   if(f>=-1e-6&&g>=-1e-6&&f+g<=1+1e-6)highest=Math.max(highest,a[1]+f*(b[1]-a[1])+g*(d[1]-a[1]));
+  }
+  return highest;
+ }
+ for(const u of [s.west+.4,(s.west+s.east)/2,s.east-.4]){
+  assert.equal(surface('bridge',u,s.head-.1),c.bridge);
+  for(let i=0;i<s.count;i++){
+   const v=s.head+(i+.5)*s.going;
+   assert.equal(surface('bridge',u,v),-Infinity);
+   assert.ok(Math.abs(surface('stairs',u,v)-(c.bridge-(c.bridge-c.rim)*(i+1)/s.count))<1e-6);
+   assert.equal(surface('deck',u,v),c.floor);
+   assert.equal(surface('rails',u,v),-Infinity);
+  }
+  assert.ok(Math.abs(surface('stairs',u,s.landingEnd+.005)-c.rim)<1e-6);
+  assert.ok(surface('retaining',u,s.landingEnd)<c.rim);
+ }
+ // The close-ended parapet spans the east face; the south parapet west of the opening stays.
+ for(const v of [12.2,14.3,16.2])assert.ok(surface('rails',s.east-.07,v)>c.bridge+.4);
+ assert.ok(surface('rails',8.5,17.26)>c.bridge+.8);
+ assert.equal(surface('stairs',s.east+.2,14.5),-Infinity);
+});
+test('the outer approach follows stone beside the planting and joins the original cross-path',()=>{
+ const patches=new Map(),tree=G.box();ctx.YY.Trees46={geometry:()=>({wood:tree,shade:tree,light:tree})};
+ ctx.YY.TeachingCourtModel.emit({add(key,g){
+  if(key==='site-walk-teaching-court'||key==='teaching-court-bed-soil-upper')patches.set(key,g.v);
+ }});
+ const stone=patches.get('site-walk-teaching-court'),soil=patches.get('teaching-court-bed-soil-upper');
+ function contains(mesh,u,v){
+  const [x,z]=c.world(u,v);
+  for(let i=0;i<mesh.length;i+=24){
+   const sides=[[0,8],[8,16],[16,0]].map(([a,b])=>(mesh[i+b]-mesh[i+a])*(z-mesh[i+a+2])-(mesh[i+b+2]-mesh[i+a+2])*(x-mesh[i+a]));
+   if(Math.min(...sides)>-1e-7||Math.max(...sides)<1e-7)return true;
+  }
+  return false;
+ }
+ for(const [u,v] of [[12.125,17.8],[14.3,21],[14.3,26],[14.1,35.5],[13.8,39.11],[9.8,35.5]]){
+  assert.ok(contains(stone,u,v));assert.ok(!contains(soil,u,v));
+ }
+ for(const [u,v] of [[9.7,23],[10.2,29],[9.2,33],[17,15]]){
+  assert.ok(contains(soil,u,v));assert.ok(!contains(stone,u,v));
+ }
+ assert.ok(t.isSurface('teaching-court-bed-soil-upper'));
+});
