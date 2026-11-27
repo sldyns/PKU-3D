@@ -42,6 +42,7 @@ function original(ref){
  const buf=originals.get(ref.chunk);return new Float32Array(buf.buffer,buf.byteOffset+ref.offset,ref.length);
 }
 function mesh(g){
+ if(g.v.length%24)throw Error('Incomplete site triangle stream ('+g.v.length+' vertex components)');
  const f=new Float32Array(g.v),raw=bytes(f),digest=hash(raw);
  if(meshIds.has(digest))return meshIds.get(digest);
  const unique=[],table=new Map(),index=[];
@@ -95,13 +96,23 @@ for(let i=0;i<base.buckets.length;i++){
  const b=base.buckets[i];
  if(b.key===Y.ScienceTwoSouthPorch.shellKey||Y.PavilionEaves.handles(b.key)||Y.AlumniBridgeSite.body(b.key)||Y.AlumniBridgeSite.shared.has(b.key)||Y.WestGateRoad?.sourceKeys.has(b.key)||Y.OldBiologyEntry.sourceKeys.has(b.key)||(b.key!=='v30-box'&&Y.QiuNorthSteps?.handles(b.key))||b.key==='v30-v9-painted-diamond'||Y.WenshiEave.keys.has(b.key)||b.key==='gate40-cap'||Y.CijiGate.warped.has(b.key)||Y.WestLakeFish.accepts(b.key)||Y.LinhuCourt.sourceKeys.has(b.key)||b.key.startsWith('047-')||Y.CentralLandmarks.tabletWingKeys.has(b.key)||b.key==='plane'||b.key.startsWith('heritage31-stone-paving307-')||b.key==='heritage31-inscription-rock307'||Y.NewSunCourt.sourceKeys.has(b.key)||Y.HallCourtRoof.wingSkins.has(b.key)||Y.BellPavilion.sourceKeys.has(b.key)||Y.LuceCourt.plinthKeys.has(b.key)||b.key==='v30-footprint-base-144'||Y.TeachingCourtModel.sections.has(b.key)||b.key.startsWith('studentcenter46-west-')||b.key==='studentcenter46-east-front-upper-box'||b.key==='studentcenter46-east-front-lower-box'||b.key==='studentcenter46-stair-bridge-box'||b.key.startsWith('studentcenter195-rails145-steel-')||b.key==='hall45-entry-box'||b.key==='hall45-band151-stone'||b.key==='v30-flat-roof-45-hall-wings'||b.key==='hall45-band151-plaque'||b.key==='hall-octagon-proportion178-glass'||/^(?:history240-shell-|080-(?:court|garden)|008-court-grass-floor|studentcenter195-side-stairs-boundary-box|studentcenter46-main-door-box|studentcenter195-main-door-bottom-box)/.test(b.key)){
   const m=base.meshes[b.mesh],unique=original(m.buffer);let v=unique;
-  if((b.key===Y.ScienceTwoSouthPorch.shellKey||Y.AlumniBridgeSite.body(b.key)||Y.WestGateRoad?.sourceKeys.has(b.key)||Y.CijiGate.warped.has(b.key)||b.key==='water-edge'||Y.WestLakeFish.bodyKeys.has(b.key)||Y.HallCourtRoof.wingSkins.has(b.key)||b.key==='studentcenter46-stair-bridge-box'||b.key==='v30-flat-roof-45-hall-wings'||b.key==='080-court-retaining-wall'||b.key.startsWith('080-garden-pool')||b.key.startsWith('studentcenter195-rails145-steel-'))&&m.indices){
+  if((b.key===Y.ScienceTwoSouthPorch.shellKey||Y.AlumniBridgeSite.body(b.key)||Y.WestGateRoad?.sourceKeys.has(b.key)||Y.CijiGate.warped.has(b.key)||b.key==='water-edge'||b.key==='water-252'||Y.WestLakeFish.bodyKeys.has(b.key)||Y.HallCourtRoof.wingSkins.has(b.key)||b.key==='studentcenter46-stair-bridge-box'||b.key==='v30-flat-roof-45-hall-wings'||b.key==='080-court-retaining-wall'||b.key.startsWith('080-garden-pool')||b.key.startsWith('studentcenter195-rails145-steel-'))&&m.indices){
    const buf=original(m.indices),I=m.indexType==='uint16'?Uint16Array:Uint32Array,ix=new I(buf.buffer,buf.byteOffset,m.vertexCount);
    v=new Float32Array(ix.length*8);for(let j=0;j<ix.length;j++)v.set(unique.subarray(ix[j]*8,ix[j]*8+8),j*8);
   }
   const g={v},rows=original(b.data);let fit=Y.CijiGate.fit(b.key,rows,g)||Y.WestLakeFish.fit(b.key,rows,g)||Y.LinhuCourt.fit(b.key,rows,g)||Y.StoneBoat.fit(b.key,rows)||S.fitMuseum(b.key,rows,g)||S.fitCourtyard(b.key,rows,g);
   if(Y.AlumniBridgeSite.shared.has(b.key))fit=Y.AlumniBridgeSite.fitShared(b.key,fit?.data||rows,fit?.spatial||original(b.spatial),fit?.geometry||g)||fit;
   if(fit){const info={mesh:fit.geometry===g?b.mesh:meshSubset(m,fit)};
+   if(b.key==='water-252'){
+    const added=fit.geometry.v.subarray(m.vertexCount*8);
+    if(!m.waterBounds||added.length%24||!added.length||hash(bytes(fit.geometry.v.subarray(0,m.vertexCount*8)))!==m.hash)
+     throw Error('The inlet must extend the complete original indexed lake');
+    const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+    for(let j=0;j<added.length;j+=8)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],added[j+k]);hi[k]=Math.max(hi[k],added[j+k]);}
+    const result=meshes[info.mesh-base.meshes.length];
+    result.waterBounds=[...lo.map((x,k)=>Math.min(x,m.waterBounds[k])),...hi.map((x,k)=>Math.max(x,m.waterBounds[k+3]))];
+    if(m.ranges)result.ranges=[...m.ranges,[m.vertexCount,added.length/8,...lo,...hi]];
+   }
    if(fit.qualityLods){info.lods=fit.qualityLods.map(mesh);info.qualityRole=fit.qualityRole;}
    siteFits.push([i,b.key,fit,info]);
   }

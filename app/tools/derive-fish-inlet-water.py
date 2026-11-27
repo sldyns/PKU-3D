@@ -53,6 +53,8 @@ class Scene:
         if mesh.get('indices'):
             index = self.view(mesh['indices'], '<u2' if mesh['indexType']=='uint16' else '<u4')
             xyz = xyz[index[:mesh['vertexCount']]]
+        if len(xyz)%3:
+            raise ValueError(f"{bucket['key']} has {len(xyz)} ordered vertices; expected complete triangles")
         for row in self.view(bucket['data']).reshape(-1, 28):
             matrix = row[:16].reshape(4, 4).T
             tri = (xyz@matrix[:3, :3].T + matrix[:3, 3]).reshape(-1, 3, 3)

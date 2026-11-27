@@ -119,3 +119,43 @@ test('both sides of every added shoreline edge straddle the modeled water surfac
   }
  }
 });
+test('the baked lake retains every ordered parent corner and its reflection bounds',t=>{
+ const dir=path.join(app,'assets/runtime-v46/scene'),source=path.join(dir,'manifest.json'),fitted=path.join(dir,'site-effective.json');
+ if(!fs.existsSync(source)||!fs.existsSync(fitted))return t.skip('prepared scene assets unavailable');
+ const crypto=require('node:crypto'),zlib=require('node:zlib'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+ function lake(file){
+  const scene=JSON.parse(fs.readFileSync(file)),bucket=scene.buckets.find(b=>b.key==='water-252'),mesh=scene.meshes[bucket.mesh];
+  const cache=new Map();
+  function bytes(ref){
+   const chunk=scene.chunks[ref.chunk];let data=cache.get(ref.chunk);
+   if(!data){
+    const unpacked=zlib.gunzipSync(fs.readFileSync(path.join(dir,chunk.file)));data=unpacked;
+    if(chunk.shuffle){data=Buffer.allocUnsafe(unpacked.length);let src=0;
+     for(let lane=0;lane<chunk.shuffle;lane++)for(let i=lane;i<data.length;i+=chunk.shuffle)data[i]=unpacked[src++];}
+    assert.equal(sha(data),chunk.sha256);cache.set(ref.chunk,data);
+   }
+   return data.subarray(ref.offset,ref.offset+ref.length*4);
+  }
+  assert.equal(mesh.vertexCount%3,0,'incomplete water triangles');
+  const unique=bytes(mesh.buffer);let stream=unique;
+  if(mesh.indices){
+   const idx=bytes(mesh.indices),wide=mesh.indexType==='uint32';stream=Buffer.alloc(mesh.vertexCount*32);
+   for(let i=0;i<mesh.vertexCount;i++){
+    const n=wide?idx.readUInt32LE(i*4):idx.readUInt16LE(i*2);unique.copy(stream,i*32,n*32,(n+1)*32);
+   }
+  }
+  assert.equal(sha(stream),mesh.hash);return {mesh,stream};
+ }
+ const old=lake(source),next=lake(fitted);
+ assert(old.mesh.indices,'the losslessly indexed parent is part of this regression');
+ assert(next.mesh.vertexCount>old.mesh.vertexCount);
+ assert.equal(sha(next.stream.subarray(0,old.stream.length)),old.mesh.hash);
+ assert.deepEqual(next.mesh.waterBounds,old.mesh.waterBounds);
+ const n=old.mesh.vertexCount;
+ let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+ for(let i=n;i<next.mesh.vertexCount;i++){
+  const x=next.stream.readFloatLE(i*32),y=next.stream.readFloatLE(i*32+4),z=next.stream.readFloatLE(i*32+8);
+  assert.equal(y,.5);x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
+ }
+ assert(x0>-152&&x1<-148&&z0>-132&&z1<-124);
+});
