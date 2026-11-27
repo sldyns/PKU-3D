@@ -75,3 +75,59 @@ test('mapped gate routes continue along the pebble paving and pass the basin on 
  assert.equal(L.guideHeight(...end,2,2.34),2.32);
  const last=points.at(-1);assert.ok(Math.abs(L.guideHeight(...last,2,2.34)-L.floorHeight(...last,2,2.34)-.032)<1e-8);
 });
+
+test('the original bamboo poles, branches and leaf sprays retreat together from the basin paving',()=>{
+ const woodKey='050-bamboo-entry-provisional-cyl8_1',wood=[],patches=[];
+ let woodMesh,leaves;
+ const engine={add(key,g,m,col,meta){
+  if(key===woodKey){woodMesh=g;wood.push(...m,0,0,0,1,...meta,0,0,1,1);}
+  if(key===L.bambooLeafKey)leaves=g;
+ }};
+ const builder=Object.assign(Object.create(Y.Builder.prototype),{e:engine,origin:[0,0,0],rotation:0,cache:{},anim:0});
+ const feature=Y.CAMPUS.features.find(f=>f.properties.id===Y.Building050.id);
+ Y.Building050.render(builder,feature,(k,g,col,mat,id)=>engine.add(k,g,Y.M.identity(),col,[mat,id,0,0]));
+ const rows=new Float32Array(wood),single=new Float32Array([...Y.M.identity(),0,0,0,1,3,154,0,0,0,0,1,1]);
+ const fitted=L.fit(woodKey,rows,woodMesh),foliage=L.fit(L.bambooLeafKey,single,leaves);
+ assert.equal(fitted.geometry,woodMesh);assert.equal(fitted.count,180);assert.equal(foliage.data,single);
+ assert.equal(foliage.geometry.v.length,leaves.v.length);assert.equal(leaves.v.length,30*70*6*8);
+ const stations=L.stations();
+ const edges=[-1,1].map(side=>stations.map(s=>[s.u+side*s.nx*(s.r+.093),s.v+side*s.nz*(s.r+.093)]));
+ // The apron is monotone in v at these stations. Intersect the outer kerb at the root's v.
+ const onPaving=(u,v)=>{
+  const limits=edges.map(line=>{
+   for(let i=line.length-1;i>0;i--){
+    const a=line[i],b=line[i-1];
+    if(v>=Math.min(a[1],b[1])&&v<=Math.max(a[1],b[1]))return a[0]+(v-a[1])*(b[0]-a[0])/(b[1]-a[1]);
+   }
+  });
+  return limits.every(Number.isFinite)&&u>=Math.min(...limits)&&u<=Math.max(...limits);
+ };
+ let oldOnPaving=0,moved=0;
+ for(let i=0;i<30;i++){
+  const root=i*6*28,dx=fitted.data[root+12]-rows[root+12],dz=fitted.data[root+14]-rows[root+14];
+  const original=L.local(rows[root+12],rows[root+14]),placed=L.local(fitted.data[root+12],fitted.data[root+14]);
+  oldOnPaving+=Number(onPaving(...original));assert.equal(onPaving(...placed),false);
+  if(Math.hypot(dx,dz)>.01)moved++;
+  for(let j=0;j<6*28;j++){
+   const k=j%28,expected=k===12?dx:k===14?dz:0;
+   assert.ok(Math.abs(fitted.data[root+j]-rows[root+j]-expected)<.00002);
+  }
+  const start=i*70*6*8;
+  for(let j=0;j<70*6*8;j++){
+   const expected=j%8===0?dx:j%8===2?dz:0;
+   assert.ok(Math.abs(foliage.geometry.v[start+j]-leaves.v[start+j]-expected)<.00002);
+  }
+ }
+ assert.equal(oldOnPaving,8);assert.equal(moved,8);
+ L.emit({add(k,g,m){if(k.startsWith('linhu-bamboo-'))patches.push({k,g,m});}});
+ const clumps=patches.filter(p=>p.k==='linhu-bamboo-culms');
+ assert.equal(clumps.length,12);
+ const first=clumps[0].m,uv=L.local(first[12],first[14]);
+ assert.ok(Math.hypot(uv[0]-12.502,uv[1]-8.351)<.00002);
+ for(const p of patches.filter((_,i)=>i<4))assert.deepEqual(Array.from(p.m),Array.from(first));
+ // Sample the actual base rings of all four culms in each shared patch.
+ for(const {g,m} of clumps)for(let j=0;j<g.v.length;j+=8){
+  const [x,y,z]=g.v.slice(j,j+3);if(Math.abs(y)>.002)continue;
+  assert.equal(onPaving(...L.local(m[0]*x+m[8]*z+m[12],m[2]*x+m[10]*z+m[14])),false);
+ }
+});

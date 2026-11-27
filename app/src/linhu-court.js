@@ -65,9 +65,35 @@ function emitGround(engine){
 }
 const stepKey='050-bamboo-entry-provisional-box',basinKey='050-bamboo-entry-provisional-entry-basin-profile';
 const doorKey='050-court-center-south-050-bamboo-door-box',postKey='050-court-center-south-cyl10_1';
-const sourceKeys=new Set([stepKey,basinKey,doorKey,postKey]);
+const bambooWoodKey='050-bamboo-entry-provisional-cyl8_1';
+const bambooLeafKey='050-bamboo-entry-provisional-050-bamboo-fine-leaves';
+const sourceKeys=new Set([stepKey,basinKey,doorKey,postKey,bambooWoodKey,bambooLeafKey]);
+// The 30 original culms are emitted in bed order, each with five branches
+// and 70 leaf quads. Only these eight roots intersect the stone apron or kerb.
+// Offsets follow the nearest outer kerb normal and leave room for adjacent stems.
+const bambooRetreats=[
+ [6,-.558,-.138],[9,-.627,-.114],[12,-.713,-.023],[13,-.639,-.020],
+ [21,.822,-.203],[24,.627,-.114],[27,.711,-.020],[28,.645,-.018]
+];
+function fitBamboo(key,rows,geometry){
+ const wood=key===bambooWoodKey;
+ const data=wood?rows.slice():rows;
+ const mesh=wood?geometry:{...geometry,v:new Float32Array(geometry.v)};
+ const stream=wood?data:mesh.v, stride=wood?28:8, offset=wood?12:0;
+ const perCulm=wood?6:70*6;
+ if(stream.length!==30*perCulm*stride)throw Error('Review the Linhuxuan culm, branch and leaf grouping');
+ const origin=world(0,0);
+ for(const [culm,du,dv] of bambooRetreats){
+  const target=world(du,dv),dx=target[0]-origin[0],dz=target[1]-origin[1];
+  for(let i=culm*perCulm*stride+offset,end=i+perCulm*stride;i<end;i+=stride){
+   stream[i]+=dx;stream[i+2]+=dz;
+  }
+ }
+ return {geometry:mesh,data,spatial:Y.Visibility.prepare(data,mesh),count:data.length/28};
+}
 function fit(key,rows,geometry){
  if(!sourceKeys.has(key))return null;
+ if(key===bambooWoodKey||key===bambooLeafKey)return fitBamboo(key,rows,geometry);
  let data=rows.slice();
  if(key===doorKey){
   // Keep the original lower leaves and opening returns. The photographed
@@ -188,7 +214,9 @@ function emitBamboo(engine){
  }
  // Mapped wings bound the two beds. Each patch shares its meshes across
  // clumps while preserving independent orientation, height and stem joints.
- for(const [u,v,h,rot] of [[12.7,8.4,.99,.35],[11.4,9.8,1.12,-.41],[12.5,11.9,1.03,.52],[11.7,13.4,1.16,-.12],[12.9,15.1,1.04,.66],[12.4,16.6,.91,-.7],
+ // This front-left clump shares wood and leaf transforms. Its outermost
+ // shoot clears the edging when the whole clump retreats 0.20 m.
+ for(const [u,v,h,rot] of [[12.502,8.351,.99,.35],[11.4,9.8,1.12,-.41],[12.5,11.9,1.03,.52],[11.7,13.4,1.16,-.12],[12.9,15.1,1.04,.66],[12.4,16.6,.91,-.7],
   [17.9,8.7,1.16,2.97],[18.8,10.1,1.04,2.67],[18.3,12.0,1.12,3.42],[18.5,14.1,1.06,2.80],[17.4,15.7,.96,3.46],[17.8,17.2,.89,2.91]]){
   const [x,z]=world(u,v),m=M.transform([x,Y.Landscape42.elevation(x,z)+.012,z],[h,h,h],rot);
   for(const [key,g,col,mat] of [['culms',stems,'#778666',24],['nodes',nodes,'#9b9e73',24],['shade',shade,'#4d7452',3],['light',sun,'#6f925a',3]]){
@@ -284,5 +312,5 @@ function approach(){
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.029};
 }
 function emit(engine){emitGround(engine);emitDoor(engine);emitBamboo(engine);emitFurniture(engine);}
-Y.LinhuCourt={world,local,floorHeight,guideHeight,visitorPath,stations,sourceKeys,stepKey,basinKey,fit,emit,approach,pineId,pinePoint};
+Y.LinhuCourt={world,local,floorHeight,guideHeight,visitorPath,stations,sourceKeys,stepKey,basinKey,bambooLeafKey,fit,emit,approach,pineId,pinePoint};
 })(YY);
