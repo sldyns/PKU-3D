@@ -477,7 +477,72 @@ function wallHits(x,z,low,high,radius){
  return false;
 }
 const museumConnector='history240-shell-history240-road-connector';
+// The western display plate is one shared box. Register its own draw mesh
+// so its original extent, material coordinates and outside datum survive.
+const westPlateKey='weixiu-west-ground-plate';
+const westPlate={x:-887.5,z:-170,width:745,depth:620,height:1.8};
+function westPlateRow(rows){
+ if(!rows)return -1;
+ for(let i=0;i<rows.length;i+=28){
+  if(rows[i+20]===13&&rows[i+21]===999999&&rows[i]===westPlate.width&&rows[i+10]===westPlate.depth&&
+     rows[i+12]===westPlate.x&&rows[i+14]===westPlate.z&&Math.abs(rows[i+5]-westPlate.height)<.00001)return i;
+ }
+ return -1;
+}
+function emitWestPlate(engine,rows){
+ const i=westPlateRow(rows);if(i<0)return;
+ engine.add(westPlateKey,Y.Geo.box(),rows.slice(i,i+16),'#e2e3d8',rows.slice(i+20,i+24),rows.slice(i+24,i+28));
+}
+function westPlateMesh(){
+ const {x,z,width,depth}=westPlate,right=x+width/2;
+ const lawn=Y.CAMPUS.features.find(f=>f.properties.id==='way/849765905');
+ const ring=lawn.geometry.coordinates[0],low=[];
+ for(let i=1;i<ring.length;i++){
+  const a=ring[i-1],b=ring[i];if(a[0]<=right)low.push(a);
+  if((a[0]<right)!==(b[0]<right)){
+   const t=(right-a[0])/(b[0]-a[0]);low.push([right,a[1]+(b[1]-a[1])*t]);
+  }
+ }
+ low.push(low[0]);
+ const rect=[[x-width/2,z-depth/2],[right,z-depth/2],[right,z+depth/2],[x-width/2,z+depth/2],[x-width/2,z-depth/2]];
+ const sink=Math.max(0,objectHeight(999999,x,z)),floor=.5-sink/westPlate.height;
+ const g=new Y.Geo.Geometry(),box=Y.Geo.box().v;
+ // Three outer walls and the original underside retain their exact corners.
+ for(let i=0;i<box.length;i+=24){if(box[i+3]<.9&&box[i+4]<.9)g.v.push(...box.slice(i,i+24));}
+ const local=(p,y)=>[(p[0]-x)/width,y,(p[1]-z)/depth];
+ for(const [rings,y] of [[[rect,low],.5],[[low],floor]]){
+  for(const tri of Y.Footprints.capTriangles(rings)){
+   const pts=tri.map(p=>local(p,y));
+   g.tri(...pts,pts.map(v=>[v[0]+.5,.5-v[2]]));
+  }
+ }
+ const edges=[],sign=Y.Footprints.area(low)>0;
+ for(let i=1;i<low.length;i++){
+  let a=low[i-1],b=low[i];
+  if(a[0]===right&&b[0]===right){edges.push(a,b);continue;}
+  if(!sign)[a,b]=[b,a];
+  g.quad(local(a,.5),local(a,floor),local(b,floor),local(b,.5));
+ }
+ // The mapped lawn reaches the eastern edge of this plate in one interval.
+ // Close all three lengths of its outer face at the matching top heights.
+ if(edges.length!==2)throw Error('Review the Weixiu garden boundary at the west plate edge');
+ const east=[rect[1],...edges.sort((a,b)=>a[1]-b[1]),rect[2]];
+ for(let i=1;i<east.length;i++){
+  const a=east[i],b=east[i-1],top=i===2?floor:.5;
+  const pts=[local(a,-.5),local(b,-.5),local(b,top),local(a,top)];
+  const uv=pts.map(p=>[.5-p[2],p[1]+.5]);
+  g.tri(pts[0],pts[1],pts[2],uv.slice(0,3));
+  g.tri(pts[0],pts[2],pts[3],[uv[0],uv[2],uv[3]]);
+ }
+ return {v:new Float32Array(g.v),detailWidth:0};
+}
+function exposeWeixiuBed(vertices){
+ const pond=Y.CAMPUS.features.find(f=>f.properties.id==='way/1030346272');if(!pond)return vertices;
+ const cutPolygons=Y.Footprints.capTriangles(pond.geometry.coordinates).map(tri=>tri.reverse());
+ return excavate(vertices,{bounds:pond.properties.bounds,cutPolygons});
+}
 function isSurface(key){
+ if(key===westPlateKey)return true;
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
  return key===Y.MinghePond?.bankKey||key==='water278-submerged-side'&&!!Y.KangqiaoChannel||key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-bed-soil-upper'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);
@@ -815,6 +880,7 @@ function closeWeimingBankReturns(source){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(key===westPlateKey)return westPlateMesh();
  if(key.startsWith('route-')){
   const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
   if(Y.WalkNetwork?.resourceRibbon)g=Y.WalkNetwork.resourceRibbon(g);
@@ -961,7 +1027,7 @@ function warp(key,g){
   }});
  }
  if(!out.length)throw Error('No terrain support for '+key);
- const v=new Float32Array(out);
+ const v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
  if(channelBank)channel.finishBank(v,height);
  return {v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
 }
@@ -994,6 +1060,7 @@ function copingHeight(beds,x,z,ax,az){
 function place(key,data,spatial,geom,changedMesh,fenceRuns){
  if(!limits)return;
  if(changedMesh){
+  if(key===westPlateKey)data[13]+=objectHeight(999999,data[12],data[14]);
   // Material changes belong to the baked instance record. Surface-colour runs
   // carry RGBA only and visibility is compiled from the actual material field.
   if(/^water3-bridge309-(?:(?:top|shell)-(?:527|528|529|710)|joint-(?:528|529)-)/.test(key))
@@ -1102,7 +1169,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={fittedPathTrunks,hasFittedPath:source=>fittedPathSources.has(source),fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,sculptedFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={westPlateRow,emitWestPlate,fittedPathTrunks,hasFittedPath:source=>fittedPathSources.has(source),fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,sculptedFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

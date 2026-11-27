@@ -1377,7 +1377,11 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry,spatial){
- if(key==='box'&&Y.LiandaSteleSeat)return withoutRows(source,geometry,spatial,Y.LiandaSteleSeat.oldRows(source));
+ if(key==='box'){
+  const removed=Y.LiandaSteleSeat?.oldRows(source)||[],west=Y.CampusTerrain?.westPlateRow(source)??-1;
+  if(west>=0)removed.push(west);
+  return withoutRows(source,geometry,spatial,removed);
+ }
  if(Y.ShaoyuanEastPortico?.screenKeys.has(key))return Y.ShaoyuanEastPortico.fit(key,source,geometry);
  if(Y.PhilosophyPorch?.handles(key))return Y.PhilosophyPorch.fit(key,source,geometry);
  if(key===Y.ScienceTwoSouthPorch?.shellKey)return Y.ScienceTwoSouthPorch.fitShell(key,source,geometry);
@@ -2115,8 +2119,9 @@ function emitOfficeGinkgoRail(engine,trees){
  }
 }
 
-function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,hillFloor){
+function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,hillFloor,genericBoxes){
  if(!data)return;
+ Y.CampusTerrain?.emitWestPlate(engine,genericBoxes||engine.buckets?.get('box')?.instances);
  const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
  emitWestGateStones(engine,boxes);
  emitWestGateFields(engine,boxes);

@@ -84,7 +84,7 @@ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.h
    h.c.exitFirstPerson();await settle();
   }
  });
-test('the southeast span is selectable from the directory, route list and its mapped width over water',()=>{
+function crossingDirectory(){
  const el=()=>({dataset:{},children:[],setAttribute(){},append(child){this.children.push(child);},replaceChildren(fragment){this.children=fragment.children;}});
  const elements={},document={createElement:el,createDocumentFragment:el};
  const c=vm.createContext({YY:{},document,filter:'园林',selected:0,$:id=>elements[id]||=(el()),select(id){c.selected=id;}});
@@ -92,6 +92,10 @@ test('the southeast span is selectable from the directory, route list and its ma
  vm.runInContext("const Y=YY,D=Y.CAMPUS,F=Y.Footprints,by=new Map(D.features.map(f=>[f.properties.pickId,f])),bySource=new Map(D.features.map(f=>[f.properties.id,f]));",c);
  const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b));
  vm.runInContext(part('const featured=','const landmarkDescriptions=')+part('function planPlaceAt(','function pointerUp(')+part('function routeOptions(','function setRouteDestination('),c);
+ return c;
+}
+test('the southeast span is selectable from the directory, route list and its mapped width over water',()=>{
+ const c=crossingDirectory();
  const bridge=c.YY.CAMPUS.features.find(f=>f.properties.pickId===472);
  assert.equal(bridge.properties.label,'朗润园东南桥');assert.equal(bridge.properties.category,'园林');
  c.$('search').value='园名石';c.renderCatalog();
@@ -105,6 +109,31 @@ test('the southeast span is selectable from the directory, route list and its ma
  assert.notEqual(c.planPlaceAt(along(.5,3),.1),bridge);
  assert.equal(c.planPlaceAt(along(.5,3),2),bridge);
  assert.notEqual(c.planPlaceAt(along(.5,6),100),bridge);
+});
+test('both Weixiu spans can be found and picked, and their walk starts on the approach from the outer bank',()=>{
+ const c=crossingDirectory(),features=c.YY.CAMPUS.features;
+ c.$('search').value='板桥';c.renderCatalog();c.routeOptions();
+ for(const [id,other,roadId,from,head] of [[921,943,922,1,0],[943,921,942,-2,-1]]){
+  const span=features.find(f=>f.properties.pickId===id);
+  const road=features.find(f=>f.properties.pickId===roadId).geometry.coordinates;
+  const p=span.properties,button=c.$('place-list').children.find(b=>b.dataset.place===id);
+  assert(button);button.onclick();assert.equal(c.selected,id);
+  assert.equal(p.pairedBridge,other);
+  assert(c.$('route-from').children.some(o=>o.value===other));
+  assert(c.$('route-to').children.some(o=>o.value===id));
+  assert.deepEqual(p.walkApproach.p,road.at(from));
+  const start=road.at(from),end=road.at(head);
+  assert(Math.abs(p.walkApproach.yaw-Math.atan2(end[0]-start[0],start[1]-end[1]))<1e-8);
+  const [a,b]=span.geometry.coordinates;
+  assert.equal(c.planPlaceAt([(a[0]+b[0])/2,(a[1]+b[1])/2],.1),span);
+ }
+ c.route=null;
+ vm.runInContext(app.slice(app.indexOf('function setRouteDestination('),app.indexOf('const browseBridgeSources=')),c);
+ const origin=c.$('route-from');origin.value='761';
+ c.setRouteDestination(943);c.offerPairedOrigin(943);assert.equal(origin.value,'921');
+ c.setRouteDestination(96);assert.equal(origin.value,'761');
+ c.setRouteDestination(921);c.offerPairedOrigin(921);origin.value='762';
+ c.setRouteDestination(96);assert.equal(origin.value,'762');
 });
 test('existing Langrun bridge URLs and offline visits keep their feature, entrance and unrelated settings',()=>{
  for(const [url,walk] of [

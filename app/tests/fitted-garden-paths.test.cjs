@@ -115,3 +115,43 @@ test('both overlapping garden entrances retain a single highlight and continuous
   }
  }
 });
+
+test('the two Weixiu bridges carry the native capsule on their drawn road facets and stop it at the water', {skip:!fs.existsSync(prepared)||!fs.existsSync(scene)},()=>{
+ const {campus}=JSON.parse(fs.readFileSync(scene));
+ T.registerDecks(JSON.parse(fs.readFileSync(prepared)));
+ const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus),sources=['way/1159153756','way/1159153759'];
+ const ways=Y.CAMPUS.features.filter(f=>sources.includes(f.properties.id));
+ assert.equal(ways.length,2);
+ for(const feature of ways){
+  const props=feature.properties,points=feature.geometry.coordinates;
+  assert.equal(props.tags.bridge,'yes');assert.equal(props.tags.layer,'1');
+  const road=Y.Geo.ribbon(points,props.width,.12);
+  const mesh=T.warp('roads-pond-ground-cut-5',Y.Landscape42.warp(road)).v;
+  let compared=0;
+  for(let k=0;k<mesh.length;k+=24){
+   const xs=[mesh[k],mesh[k+8],mesh[k+16]],zs=[mesh[k+2],mesh[k+10],mesh[k+18]];
+   if(Math.abs((xs[1]-xs[0])*(zs[2]-zs[0])-(xs[2]-xs[0])*(zs[1]-zs[0]))<.001)continue;
+   const x=xs.reduce((a,b)=>a+b)/3,z=zs.reduce((a,b)=>a+b)/3,top=(mesh[k+1]+mesh[k+9]+mesh[k+17])/3;
+   const floor=T.walkFloor(x,z,true);assert.notEqual(floor,null);
+   assert.ok(Math.abs(floor-top)<.00002);assert.equal(T.walkFloor(x,z,true,top-.04),null);
+   compared++;
+  }
+  assert.ok(compared>=3);
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   for(const away of [-3.25,3.25]){
+    const p=[(a[0]+b[0])/2-away*dz/length,(a[1]+b[1])/2+away*dx/length];
+    assert.equal(T.walkFloor(...p,true),null);assert.equal(walker.clear(p,.28),false);
+   }
+  }
+ }
+ const affected=new Set([1726,1730,1735,1736,1737,1803,1804]);
+ const edges=campus.network.edges.filter(e=>affected.has(e.id));assert.equal(edges.length,7);
+ for(const edge of edges)for(const path of [edge.points,edge.points.slice().reverse()]){
+  walker.position=path[0];walker.supportPoint=null;assert(walker.allowed(path[0]));
+  for(let i=1;i<path.length;i++){
+   const a=path[i-1],b=path[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.14);
+   for(let j=1;j<=n;j++)assert(walker.tryStep(a.map((v,k)=>v+(b[k]-v)*j/n)),String(edge.id));
+  }
+ }
+});

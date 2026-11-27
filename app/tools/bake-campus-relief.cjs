@@ -22,7 +22,7 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingyuan-four-gate.js'),read('src/haiyantang-display.js'),read('src/old-biology-entry.js'),read('src/shaoyuan-east-portico.js'),read('src/science1-west-entry15.js'),read('src/science-one-forecourt.js'),read('src/teaching-courtyard.js'),read('tools/teaching-court-guides.cjs'),read('tools/ciji-gate-guides.cjs'),read('src/science-two-south-porch.js'),read('src/philosophy-porch.js'),meshBounds.toString(),grid,flat,read('src/bridge-guides.js'),read('tools/west-bridge-guides.cjs'),read('tools/qiu-stair-guides.cjs'),read('tools/science-two-porch-guide.cjs'),read('tools/science-one-west-walk.cjs'),read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/perimeter335.js'),read('src/honghu-marker.js'),read('src/honghu-floor.js'),read('src/honghu-woodland.js'),read('src/pavilion-north-terrace.js'),read('src/pavilion-north-rail.js'),read('src/pavilion-eaves.js'),read('src/pavilion-north-planting.js'),read('src/lake-island-bridge-guide.js'),read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/pond-terrain-profile.js'),read('src/water244-details.js'),read('src/minghe-pond.js'),read('src/kangqiao-channel.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),read('src/water392-road316.js'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingyuan-four-gate.js'),read('src/haiyantang-display.js'),read('src/old-biology-entry.js'),read('src/shaoyuan-east-portico.js'),read('src/science1-west-entry15.js'),read('src/science-one-forecourt.js'),read('src/teaching-courtyard.js'),read('tools/teaching-court-guides.cjs'),read('tools/ciji-gate-guides.cjs'),read('tools/weixiu-bridge-surfaces.cjs'),read('src/science-two-south-porch.js'),read('src/philosophy-porch.js'),meshBounds.toString(),grid,flat,read('src/bridge-guides.js'),read('tools/west-bridge-guides.cjs'),read('tools/qiu-stair-guides.cjs'),read('tools/science-two-porch-guide.cjs'),read('tools/science-one-west-walk.cjs'),read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/perimeter335.js'),read('src/honghu-marker.js'),read('src/honghu-floor.js'),read('src/honghu-woodland.js'),read('src/pavilion-north-terrace.js'),read('src/pavilion-north-rail.js'),read('src/pavilion-eaves.js'),read('src/pavilion-north-planting.js'),read('src/lake-island-bridge-guide.js'),read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/pond-terrain-profile.js'),read('src/water244-details.js'),read('src/minghe-pond.js'),read('src/kangqiao-channel.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),read('src/water392-road316.js'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -407,6 +407,7 @@ for(const [id,source] of fittedPaths){
 }
 const pathBounds=[Math.min(...fittedPathBoxes.map(b=>b[0])),Math.min(...fittedPathBoxes.map(b=>b[1])),
                   Math.max(...fittedPathBoxes.map(b=>b[2])),Math.max(...fittedPathBoxes.map(b=>b[3]))];
+const weixiuBridgeSurface=require('./weixiu-bridge-surfaces.cjs')(Y);
 function collectWalkways(key,geometry,rows){
  collectLibraryEntry(key,geometry,rows);
  const xueyiSouth=key==='053-face-2-053-south-glazed-portal-box';
@@ -530,7 +531,8 @@ function collectWalkways(key,geometry,rows){
       [k,k+8,k+16].every(i=>v[i]*v[i]+v[i+2]*v[i+2]>.01)))continue;
    // Ordinary ribbons elsewhere share the planar campus TIN. At these two
    // older, locally sculpted sites they follow an independently tessellated relief.
-   if(path){
+   const weixiu=key.startsWith('roads-pond')&&weixiuBridgeSurface(v,k);
+   if(path&&!weixiu){
     const overlaps=(x0,z0,x1,z1)=>Math.max(v[k],v[k+8],v[k+16])>=x0&&Math.min(v[k],v[k+8],v[k+16])<=x1&&
      Math.max(v[k+2],v[k+10],v[k+18])>=z0&&Math.min(v[k+2],v[k+10],v[k+18])<=z1;
     if(!overlaps(-101,-205,-7,-115)&&!overlaps(hill[0]-19,hill[1]-19,hill[0]+19,hill[1]+19)&&
@@ -547,7 +549,7 @@ function collectWalkways(key,geometry,rows){
    if(floor&&(kind==='sheet'||kind==='water'?Math.abs(normal[1]):normal[1])>.25*Math.hypot(...normal)){
     if(mainStair)qiuNorthTreads.push(p);
     if(dryBank)collectDryBank(p,bankLevel);
-    else target.push(...p.map(pt=>walkVertex(walkways,pt)));
+    else (weixiu?walkways.crossings:target).push(...p.map(pt=>walkVertex(walkways,pt)));
    }
    // The north coping carries feet on its top only. Its exposed sides and
    // the masonry below stop the body; they do not form a stair on the bank.

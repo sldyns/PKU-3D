@@ -195,6 +195,7 @@ node_modules/
 !/app/tests/lake-island-bridge-guide.test.cjs
 !/app/tools/red-lake-guides.cjs
 !/app/tools/teaching-court-guides.cjs
+!/app/tools/weixiu-bridge-surfaces.cjs
 !/app/tools/ciji-gate-guides.cjs
 !/app/tests/red-lake-guides.test.cjs
 !/app/tests/honghu-marker.test.cjs

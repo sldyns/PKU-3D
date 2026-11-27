@@ -355,3 +355,9 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山墙的三列斜窗下扇有不同的外推角度。模型复现了相对开启程度，角度仍为估计。[现场照片](https://commons.wikimedia.org/wiki/File:Building_of_the_College_of_Life_Sciences,_Peking_University.jpg) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
 罗鸿、华庆设计的民主科学不锈钢雕塑于 1986 年落成。模型依据校史馆照片调整了 S 带正面向右侧的折转，以及下缘至基座之间可见的金属面。背面与板深仍为拟合。[北京大学校史馆](https://www.xsg.pku.edu.cn/details/1896.html)
+
+## 蔚秀园环岛水塘与两座板桥
+
+林明在 2022 年发表的回忆中记录了两条来路。东南侧的桥从东门方向通往前院，北侧的小桥通往后院。他后来重访时看到，两座原有石板桥都已改成可通车的钢筋混凝土板桥。站内使用方位作描述名。模型沿公开地图的道路中心线接到两岸，步行支撑采用可见路面的三角形。[林明《北大教授家庭影集中的蔚秀园，如一首田园诗》](https://news.pku.edu.cn/info/2901/819941.htm) · [东南侧桥](https://www.openstreetmap.org/way/1159153756) · [北侧桥](https://www.openstreetmap.org/way/1159153759)
+
+水塘平面沿公开地图的 C 形水边。北桥约 4.5 米的模型宽度与春季影像中的铺装边缘相符。东南桥的净宽、两座桥的板厚及水面高程仍待实测。北京大学 2024 年蔚秀园短片拍到了浅色栏板，画面的固定参照尚不足以确定是哪一座桥。[水塘平面](https://www.openstreetmap.org/way/1030346272) · [北京大学《燕园风物·蔚秀园》](https://xinwen.bjd.com.cn/content/s665995c8e4b064178156b79c.html)

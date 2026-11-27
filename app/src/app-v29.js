@@ -320,6 +320,28 @@ if(flatBridge){
  flatBridge.label='小平桥';flatBridge.landmarkCrossing=true;flatBridge.category='园林';
  flatBridge.summary='校友桥南侧的小平桥没有栏杆，两头接草地间的石板路。';
 }
+const weixiuPond=bySource.get('way/1030346272')?.properties;
+if(weixiuPond){
+ weixiuPond.label='蔚秀园环岛水塘';
+ weixiuPond.aliases=[...(weixiuPond.aliases||[]),'蔚秀园环岛小湖','蔚秀园荷塘'];
+ weixiuPond.summary='水塘环抱着蔚秀园前院。北侧水道较窄，一座板桥连到后院，另一座桥从岛的东南角通向东门。';
+}
+const weixiuCrossings=[
+ ['way/1159153756','蔚秀园东南侧板桥','从东门方向过桥，沿弯道走进蔚秀园前院。','way/1159153757',1,0,943],
+ ['way/1159153759','蔚秀园北侧板桥','从后院向南过桥，跨过狭窄的水道，进入前院。','way/1159153758',-2,-1,921]
+];
+for(const [id,label,summary,approachId,from,to,otherBridge] of weixiuCrossings){
+ const bridge=bySource.get(id)?.properties;
+ if(!bridge)continue;
+ bridge.label=label;bridge.category='园林';bridge.landmarkCrossing=true;bridge.summary=summary;
+ bridge.scopeNote='桥名按方位标注。林明回访时记下两座石板桥已改为钢筋混凝土板桥。桥宽与桥面高程按模型拟合。';
+ bridge.references=[...(bridge.references||[]),{title:'林明回忆蔚秀园 · 北京大学新闻网',url:'https://news.pku.edu.cn/info/2901/819941.htm'}];
+ const road=bySource.get(approachId)?.geometry.coordinates,p=road?.at(from),head=road?.at(to);
+ if(p&&head){
+  bridge.walkApproach={p,yaw:Math.atan2(head[0]-p[0],p[1]-head[1])};
+  bridge.pairedBridge=otherBridge;
+ }
+}
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
 const planCrossings=selectable.filter(f=>f.properties.landmarkCrossing&&f.geometry.type==='LineString');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -546,17 +568,34 @@ function planPlaceAt(q,metresPerPixel){
 }
 function pointerUp(e){const click=gesture&&!gesture.moved&&pointers.size===1;pointers.delete(e.pointerId);if(click&&ready&&!state.firstPerson){if(mode==='3d'){const id=engine.pick(e.clientX,e.clientY);if(by.has(id))select(id,false);}else{const v=planBox(),q=[v[0]+e.clientX/innerWidth*v[2],v[1]+e.clientY/innerHeight*v[3]];const hit=planPlaceAt(q,v[2]/innerWidth);if(hit)select(hit.properties.pickId,false);}}if(!pointers.size){gesture=null;root.classList.remove('dragging')}else{const a=[...pointers.values()][0];gesture={x:a.x,y:a.y,startX:a.x,startY:a.y,moved:true,button:0};}}
 for(const e of [canvas,svg]){e.addEventListener('pointerdown',pointerDown);e.addEventListener('pointermove',pointerMove);e.addEventListener('pointerup',pointerUp);e.addEventListener('pointercancel',()=>{gesture=null;pointers.clear();root.classList.remove('dragging')});e.addEventListener('contextmenu',e=>e.preventDefault());e.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false})}
-function routeOptions(){for(const sel of ['route-from','route-to']){const list=sel==='route-from'?selectable.filter(f=>f.properties.kind==='gate'):selectable;for(const f of list){const o=document.createElement('option');o.value=f.properties.pickId;o.textContent=f.properties.label;$(sel).append(o)}}}
+function routeOptions(){for(const sel of ['route-from','route-to']){const list=sel==='route-from'?selectable.filter(f=>f.properties.kind==='gate'||f.properties.pairedBridge):selectable;for(const f of list){const o=document.createElement('option');o.value=f.properties.pickId;o.textContent=f.properties.label;$(sel).append(o)}}}
 function setRouteDestination(id){
  const target=$('route-to'),next=String(id);
- if(target.value!==next&&route)clearRoute();
+ if(target.value!==next){
+  if(route)clearRoute();
+  restorePairedOrigin();
+ }
  target.value=next;
+}
+function restorePairedOrigin(){
+ const origin=$('route-from'),defaults=origin.dataset;
+ if(!defaults?.pairedOrigin)return;
+ if(origin.value===defaults.pairedOrigin)origin.value=defaults.previousOrigin;
+ delete defaults.pairedOrigin;delete defaults.previousOrigin;
+}
+function offerPairedOrigin(id){
+ const other=by.get(id)?.properties.pairedBridge,origin=$('route-from');
+ if(!other||route||origin.value===String(other))return;
+ origin.dataset.previousOrigin=origin.value;
+ origin.dataset.pairedOrigin=String(other);
+ origin.value=String(other);
 }
 // The walk mesh can contain two storeys at the same XZ. Only these mapped
 // single-level crossings and the short lake-island shore ramp were verified
 // against the floor reached from both directions.
 const browseBridgeSources=new Set([
  'way/272351545','way/835960151','way/873446767','way/970687416',
+ 'way/1159153756','way/1159153759',
  'way/1098805614','way/1098805615','way/1098805618','way/1101010410',
  'way/1151416998','way/1169804432','way/1192032404','way/1192032405','way/1192032408'
 ]);
@@ -613,8 +652,10 @@ function planRoute(){
  const bridgeHead=to.properties.id==='way/1101010410'&&to.geometry.coordinates[0];
  const teachingEntry=to.properties.pickId===92&&Y.TeachingCourtyard?.entry;
  const teachingOrigin=from.properties.pickId===92&&Y.TeachingCourtyard?.entry;
- const origin=from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
- const target=gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
+ const weixiuStart=from.properties.pairedBridge&&from.properties.walkApproach?.p;
+ const origin=weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
+ const weixiuEnd=to.properties.pairedBridge&&to.properties.walkApproach?.p;
+ const target=weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
  route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):Y.WalkNetwork.plan(campus,origin,target);
  routePlaying=false;routeDistance=0;
@@ -632,7 +673,7 @@ function planRoute(){
   const fromGate=from.properties.pickId===761?'从邱门内侧出发，':'';
   const crossesPlaza=Y.QiuPlazaRoutes&&[...state.routeEdges].some(id=>campus.network.edges[id].source===Y.QiuPlazaRoutes.source);
   if(Number.isInteger(route.arrivalOverlay))state.routeEdges.add(route.arrivalOverlay);
-  const road=crossesPlaza?'沿道路与广场铺面':'沿公开道路';
+  const road=from.properties.pairedBridge===to.properties.pickId?'沿桥面与岛上园路':crossesPlaza?'沿道路与广场铺面':'沿公开道路';
   const arrival=arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
@@ -640,6 +681,7 @@ function planRoute(){
    arrivalId===1108&&gap<1?'终点在慈济寺山门护栏外。':arrivalId===1105&&gap<1?'终点在斯诺墓碑前的铺地上。':
    gym&&gymLanding&&gap<1?'终点在体育馆北侧四十级台阶上方、玻璃门前的平台。':
    teachingEntry&&gap<1?'终点在二教庭院侧入口的桥面上。':
+   weixiuEnd&&gap<1?'终点在'+to.properties.label+'外侧的园路上。':
    bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
    (gym||forecourt)&&gap<1?'终点在体育馆北侧台阶前的广场。':
    `终点距${gym||forecourt?'广场入口':bridgeHead?'东南桥头':'地点中心'}约 ${gap} 米。`;
@@ -650,7 +692,7 @@ function planRoute(){
  drawPlan();
 }
 function moveAlong(){browseCamera.cancel();finishPanelOffset();if(!route)return;if(route.mapOnly&&state.firstPerson)exitFirstPerson();const p=Y.Network.sample(route.points,routeDistance);if(state.firstPerson){walker.follow(route,routeDistance);syncWalkPosition();}else if(mode==='3d'){orbit.fov=.8;orbit.target=[p.point[0],1+browseRouteFloor(route,routeDistance,p.point),p.point[1]];orbit.distance=125;orbit.elevation=.73;}else{planView.x=p.point[0];planView.z=p.point[1];planView.w=Math.min(planView.w,310);drawPlan();}$('route-progress').value=String(Math.round(routeDistance/route.length*1000));}
-function clearRoute(){if(state.firstPerson)exitFirstPerson();route=null;routePlaying=false;routeDistance=0;$('route-progress').value='0';state.routeEdges=new Set();$('route-status').textContent='选择校门和对象，查看公开道路网络。';$('route-progress').disabled=$('route-play').disabled=true;drawPlan();}
+function clearRoute(){if(state.firstPerson)exitFirstPerson();route=null;routePlaying=false;routeDistance=0;$('route-progress').value='0';state.routeEdges=new Set();$('route-status').textContent='选择起点和目的地。';$('route-progress').disabled=$('route-play').disabled=true;drawPlan();}
 function makeWalker(){
  return Y.WalkNetwork.createWalker(D,campus,{clock:()=>performance.now(),immediate:()=>browseMotion.matches});
 }
@@ -1011,8 +1053,8 @@ sourceMenu.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&sourceMenu.open){event.preventDefault();event.stopPropagation();sourceMenu.open=false;sourceMenu.querySelector('summary').focus();}
 });
 for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>openScenicView(button.dataset.view);
-$('animation').checked=animation;$('animation').onchange=()=>animation=$('animation').checked;$('route-open').onclick=()=>{if(state.firstPerson)exitFirstPerson();$('route-panel').hidden=false;$('environment').hidden=true;if(selected)setRouteDestination(selected)};$('route-plan').onclick=planRoute;$('route-clear').onclick=clearRoute;$('route-play').onclick=toggleTravel;$('route-progress').oninput=()=>{if(!route)return;const progress=+$('route-progress').value;pauseTravel();routeDistance=progress/1000*route.length;moveAlong();syncWalkUI()};
-for(const id of ['route-from','route-to'])$(id).onchange=clearRoute;
+$('animation').checked=animation;$('animation').onchange=()=>animation=$('animation').checked;$('route-open').onclick=()=>{if(state.firstPerson)exitFirstPerson();$('route-panel').hidden=false;$('environment').hidden=true;if(selected){setRouteDestination(selected);offerPairedOrigin(selected)}};$('route-plan').onclick=planRoute;$('route-clear').onclick=clearRoute;$('route-play').onclick=toggleTravel;$('route-progress').oninput=()=>{if(!route)return;const progress=+$('route-progress').value;pauseTravel();routeDistance=progress/1000*route.length;moveAlong();syncWalkUI()};
+for(const id of ['route-from','route-to'])$(id).onchange=()=>{if(id==='route-to')restorePairedOrigin();clearRoute();};
 const walkKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
 $('walk-view').onclick=toggleWalkView;
 window.addEventListener('keydown',e=>{

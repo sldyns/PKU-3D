@@ -782,3 +782,43 @@ test('small floating buttress caps meet planted soil at all three qualities and 
  touching.sample(soil,plane(.069),'island42-relief');
  assert.equal(touching.offsets().length,0);
 });
+
+test('Weixiu pond backing clears both bridge channels while the west plate keeps its surrounding datum',()=>{
+ const key='weixiu-west-ground-plate',g=Y.Geo.box();
+ const input=new Float32Array(56);input.set(Y.M.transform([-887.5,-1.1,-170],[745,1.8,620],0),28);
+ input.set([13,999999,0,0],48);input.set([0,0,1,1],52);input[21]=866;
+ assert.equal(T.westPlateRow(input),28);
+ const kept=Y.SiteFabric.fitCourtyard('box',input,g);assert.equal(kept.count,1);assert.deepEqual(kept.data,input.slice(0,28));
+ let count=0;
+ T.emitWestPlate({add(k,geom,m,col,meta){
+  assert.equal(k,key);assert.equal(col,'#e2e3d8');assert.equal(meta[1],999999);count++;
+  const output=T.warp(k,geom),row=input.slice(28),sp=Y.Visibility.prepare(row,output);
+  assert.ok(output.v instanceof Float32Array);assert.equal(Buffer.from(output.v.buffer,output.v.byteOffset,output.v.byteLength).length,output.v.length*4);
+  T.place(k,row,sp,output,true);assert.deepEqual(sp,Y.Visibility.prepare(row,output));
+  const surface=[];
+  for(let i=0;i<output.v.length;i+=24)if(output.v[i+4]>.999){
+   surface.push([0,8,16].map(j=>Y.M.apply(row,[...output.v.slice(i+j,i+j+3),1])));
+  }
+  function height(x,z){
+   for(const [a,b,c] of surface){
+    const bx=b[0]-a[0],bz=b[2]-a[2],cx=c[0]-a[0],cz=c[2]-a[2],det=bx*cz-bz*cx;
+    if(Math.abs(det)<1e-12)continue;
+    const u=((x-a[0])*cz-(z-a[2])*cx)/det,v=(bx*(z-a[2])-bz*(x-a[0]))/det;
+    if(u>=0&&v>=0&&u+v<=1)return a[1];
+   }
+   return NaN;
+  }
+  for(const [x,z] of [[-600,-265],[-541,-199],[-590,-248]])approx(height(x,z),-.20);
+  for(const [x,z] of [[-1230,-378],[-700,-280],[-518,44]])approx(height(x,z),T.height(-887.5,-170)-.20);
+ }},input);assert.equal(count,1);
+ const pond=Y.CAMPUS.features.find(f=>f.properties.pickId===866);
+ const source=Y.Footprints.surface(pond.geometry,-.2);
+ // Warp a rectangle with an actual outer piece as well as the eastern water edge.
+ const patch=Y.Footprints.surface({type:'Polygon',coordinates:[[[-545,-260],[-510,-260],[-510,-160],[-545,-160],[-545,-260]]]},-.2);
+ const east=T.warp('ground-plate-0-top-pond-ground-cut-0',patch);
+ assert.ok(east.v.length&&source.v.length);
+ for(let i=0;i<east.v.length;i+=24){
+  const centre=[(east.v[i]+east.v[i+8]+east.v[i+16])/3,(east.v[i+2]+east.v[i+10]+east.v[i+18])/3];
+  assert.ok(!Y.Footprints.insideRing(centre,pond.geometry.coordinates[0]));
+ }
+});
