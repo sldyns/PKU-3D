@@ -734,3 +734,23 @@ test('Xiaoping east paving fills only its dry outside corner and meets its exist
   assert.equal(T.walkFloor(a[0]+.1*boardNormal[1]-.7*boardNormal[0],a[1]-.1*boardNormal[0]-.7*boardNormal[1]),null);
  }finally{T.registerDecks([]);}
 });
+
+test('Kexue Road follows the screened cross-track photons between two unchanged classroom aprons',()=>{
+ const survey=JSON.parse(read('data/campus-laser-controls.json')).scienceRoad;
+ assert.deepEqual(survey.observations.map(r=>[r.extentSegment,r.role,r.points.length]),
+                  [[779903,'fit',5],[779904,'along-track-check',7]]);
+ const errors=survey.observations.map(r=>r.points.map(([x,z,h,layer])=>
+   h-grid.datum-T.height(x,z)-survey.surfaces[layer].offset).sort((a,b)=>a-b));
+ approx(errors[0][2],.173,.008);
+ approx(errors[1][3],-.020,.008);
+ for(const [x,z,h] of [[255.588852,123.517222,2.460],[257.297961,157.437715,3.248445],
+                        [226.698117,144.596055,2.859261],[286.605193,141.258063,2.841720]]){
+  approx(T.height(x,z),h,.00005);
+ }
+ const centre=[256.651655,142.927059],dir=[.99845127,-.05563321];
+ const height=(s,n)=>T.height(centre[0]+s*dir[0]-n*dir[1],centre[1]+s*dir[1]+n*dir[0]);
+ for(let s=-25;s<25;s+=.5)for(let n=-2.5;n<2.5;n+=.5){
+  assert(Math.abs(height(s+.5,n)-height(s,n))<.5*.054);
+  assert(Math.abs(height(s,n+.5)-height(s,n))<.5*.042);
+ }
+});

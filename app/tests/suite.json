@@ -56,6 +56,8 @@
     "route-zero-length46.test.cjs",
     "campus-arrivals.test.cjs",
     "science-two-south-porch.test.cjs",
+    "philosophy-porch.test.cjs",
+    "philosophy-plaque.test.cjs",
     "science-two-porch-guide.test.cjs",
     "scene-format194.test.cjs",
     "scene-simd237.test.cjs",

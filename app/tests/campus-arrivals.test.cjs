@@ -79,7 +79,37 @@ test('Science Two uses the south path from Southeast Gate Street and stops outsi
  assert.ok(dist(last,b)>3.43&&dist(last,b)<3.45);assert.ok(Math.abs(dist(a,last)+dist(last,b)-dist(a,b))<.001);
  assert.ok(Math.abs(dist(a,pose.p)+dist(pose.p,b)-dist(a,b))<.001);
  assert.ok(Math.abs(dist(a,pose.p)-35)<.002);assert.ok(Math.cos(pose.yaw)>.96);
+ const portrait=Y.CampusArrivals.approach(campus,26,390/844);
+ assert.ok(Math.abs(dist(a,portrait.p)+dist(portrait.p,b)-dist(a,b))<.001);
+ // Both outer plaque rows and the full 7.76 m stair fit the narrow view.
+ const width=2*Math.tan(1.05/2)*(320/844)*dist(portrait.p,[404.420,316.977]);
+ assert.ok(width>8.5&&portrait.pitch<.04);
  assert(!Y.Network.routeEdges(network,route).some(id=>network.edges[id].source==='way/1160812178'));
+});
+
+test('Philosophy visitors stop on the existing courtyard branch beside the offset west porch',()=>{
+ const hall=data.features.find(f=>f.properties.pickId===294);
+ const footway=roads.find(f=>f.properties.id==='way/1075644752');
+ const [tip,anchor]=footway.geometry.coordinates;
+ assert.equal(footway.properties.tags.highway,'footway');
+ assert(hall.geometry.coordinates[0].some(p=>dist(p,tip)<.001));
+ const route=Y.CampusArrivals.plan(campus,start,294),end=route.points.at(-1);
+ assert.equal(route.arrivalKind,'road');assert.equal(route.arrivalRoad,'哲学门西侧院道');
+ assert.equal(route.arrivalOverlay,9294);assert.ok(dist(route.points.at(-2),anchor)<.001);
+ assert.ok(Math.abs(dist(anchor,end)-28.7)<.001&&dist(tip,end)>4.5);
+ assert.ok(Math.abs(dist(anchor,end)+dist(end,tip)-dist(anchor,tip))<.001);
+ assert(!Y.Network.routeEdges(network,route).some(id=>{
+  const edge=network.edges[id];return edge.source===footway.properties.id&&[edge.a,edge.b].some(n=>dist(network.nodes[n].p,tip)<.001);
+ }));
+ const app=fs.readFileSync(path.join(src,'app-v29.js'),'utf8');
+ const c=vm.createContext({Y:{...Y,PhilosophyPorch:{approach:aspect=>({porch:aspect})}},campus,innerWidth:1200,innerHeight:800});
+ vm.runInContext(app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson(')),c);
+ for(const width of [1200,390]){
+  c.innerWidth=width;const pose=c.landmarkApproach(294);
+  assert.ok(Math.abs(dist(anchor,pose.p)+dist(pose.p,tip)-dist(anchor,tip))<.001);
+  assert.ok(Math.abs(dist(anchor,pose.p)-(width>600?18:12))<.001);
+  assert.equal(c.landmarkApproach(294,true).porch,width/800);
+ }
 });
 
 test('Chinese Department visitors stop on the mapped west courtyard footway before its building boundary',()=>{
@@ -100,14 +130,27 @@ test('Chinese Department visitors stop on the mapped west courtyard footway befo
 });
 
 test('baked overlays follow the same short public segments as the route points',()=>{
- const draws=[];Y.Geo={ribbon:(points,width,height)=>({points,width,height})};Y.Landscape42={warp:mesh=>mesh};Y.M={identity:()=>[]};
+ for(const file of ['math','geometry'])vm.runInContext(fs.readFileSync(path.join(src,file+'.js'),'utf8'),context);
+ const draws=[],ribbon=Y.Geo.ribbon;
+ Y.Geo.ribbon=(points,width,height)=>Object.assign(ribbon(points,width,height),{points,width,height});
+ Y.Landscape42={warp:mesh=>mesh};
  Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,params})},network);
- assert.equal(draws.length,9);
+ assert.equal(draws.length,10);
  for(const draw of draws){
   const overlay=draw.params[1]-950000,id=overlay-9000,route=Y.CampusArrivals.plan(campus,start,id);
   assert.equal(route.arrivalOverlay,overlay);assert.equal(draw.key,'route-'+overlay);
-  assert.equal(draw.params[0],17);assert.equal(draw.mesh.height,.32);assert.equal(draw.mesh.width,1.8);
-  const points=route.points.slice(-2);assert.deepEqual(Array.from(draw.mesh.points,p=>Array.from(p)),Array.from(points,p=>Array.from(p)));
+  assert.equal(draw.params[0],17);assert.equal(draw.mesh.height,id===294?.145:.32);assert.equal(draw.mesh.width,1.8);
+  const [junction,end]=route.points.slice(-2),points=draw.mesh.points;
+  assert.deepEqual(Array.from(points[0]),Array.from(junction));assert.deepEqual(Array.from(points.at(-1)),Array.from(end));
+  if(id===294){
+   assert.equal(points.length,4);assert.ok(Math.abs(dist(junction,points[1])-.91)<1e-6);
+   assert.ok(Math.abs(dist(points[1],points[2])-1.5)<1e-6);
+   const v=draw.mesh.v,dx=end[0]-junction[0],dz=end[1]-junction[1];
+   for(let i=0;i<v.length;i+=8){
+    const along=((v[i]-junction[0])*dx+(v[i+2]-junction[1])*dz)/dist(junction,end);
+    assert.equal(v[i+1],along<.911?.32:.145);
+   }
+  }else assert.equal(points.length,2);
  }
 });
 

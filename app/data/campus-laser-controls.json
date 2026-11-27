@@ -274,5 +274,55 @@
         ]
       }
     ]
+  },
+  "scienceRoad": {
+    "granule": "ATL03_20230705092844_02322006_007_01.h5",
+    "atl08Granule": "ATL08_20230705092844_02322006_007_01.h5",
+    "beam": "gt1l",
+    "parquetSHA256": "04f9653276531d4bf4b0126df71398858b199c36a4adda3931e70ce14948ea75",
+    "pointColumns": [
+      "x",
+      "z",
+      "egm2008",
+      "surfaceIndex",
+      "classifiedParquetRow0",
+      "atl03PhotonRow0",
+      "landConfidence"
+    ],
+    "surfaces": [
+      {
+        "bucket": "roads-pond-ground-cut-5",
+        "offset": 0.12
+      }
+    ],
+    "observations": [
+      {
+        "role": "fit",
+        "extentSegment": 779903,
+        "points": [
+          [256.733654,140.670819,48.086952,0,1306,25583143,4],
+          [256.66807,141.381493,47.53885,0,1307,25583146,3],
+          [256.665458,141.379761,48.092407,0,1308,25583147,4],
+          [256.598194,142.089115,47.903984,0,1309,25583153,4],
+          [256.529203,142.797567,48.076195,0,1310,25583155,4]
+        ]
+      },
+      {
+        "role": "along-track-check",
+        "extentSegment": 779904,
+        "points": [
+          [256.394916,144.216756,47.639206,0,1313,25583165,3],
+          [256.325517,144.924764,47.89992,0,1318,25583171,4],
+          [256.324831,144.92431,48.045166,0,1317,25583172,4],
+          [256.325488,144.924745,47.905964,0,1314,25583173,4],
+          [256.325615,144.924829,47.879044,0,1315,25583174,4],
+          [256.325019,144.924434,48.005474,0,1316,25583175,4],
+          [256.257545,145.633961,47.85293,0,1319,25583180,4]
+        ]
+      }
+    ],
+    "screen": "ATL08 class 1, ATL03 land confidence >=3, nominal quality; building clearance >11m, <6% high canopy within 7.5m; within both mapped road width and rendered road 38. Only 779903 supplies heights. 779904 is held out in full. One transverse crossing, no independent date on this pavement. Two extent-boundary returns assigned to different original ATL03 segments are excluded, so the fit and holdout share neither classified extents nor original segments.",
+    "rawPhotonSHA256": "afe1dbc5199d1ffbc9a5de60156e2d708f64d34ad570359c89b8ee352ed5e0ee",
+    "rawGeoidSHA256": "84cd5292e1e20d6f87e31dcf3d322d47d98154a00a0071a0909003d6dd33ae47"
   }
 }

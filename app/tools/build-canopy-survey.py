@@ -158,7 +158,11 @@ def build(source, output):
                    (-63,-157),(-75,-186),(-18,-141),(-89,-178),(-32,-137),
                    (-45,-177),(-21,-129),(-46,-133),(-65,-138),(-77,-134),
                    (-75,-147),(-81,-179),(-40,-122),(-55,-128),(-45,-167),
-                   (-70,-155),(-53,-174)]
+                   (-70,-155),(-53,-174),
+                   # West-facing slope opposite the stone fish. The public
+                   # summer tour resolves continuous foliage here. The local
+                   # nine-cell CHM median sets an 8 m crown in this opening.
+                   (-89,-167)]
     dz,dx=np.mgrid[-1.5:1.6:1.5,-1.5:1.6:1.5]
     for px,pz in island_groups:
         h=float(np.median(island_samples(px+dx,pz+dz)))

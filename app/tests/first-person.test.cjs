@@ -113,7 +113,7 @@ function navigationClock({gpuBusy=false}={}){
   document:{hidden:false,querySelectorAll:()=>[],addEventListener:(name,callback)=>events.set(name,callback)},
   window:{addEventListener:(name,callback)=>events.set(name,callback)},root:{querySelector:()=>null,classList:{contains:()=>true}},canvas:{width:800,height:600},
   requestAnimationFrame:()=>1,camera:()=>walk.camera(),$:()=>({hidden:true}),browseCamera:{step(){},cancel(){}},
-  syncWalkUI(){},syncWalkPosition(){},drawLabels(){},moveAlong(){},say(){}
+  syncWalkUI(){},syncWalkProgress(){},syncWalkPosition(){},drawLabels(){},moveAlong(){},say(){}
  });
  const helperStart=source.indexOf('/* Time-based orbit transitions.'),helperEnd=source.indexOf('/* Campus viewer */',helperStart);assert(helperStart>=0&&helperEnd>helperStart);
  vm.runInContext(source.slice(helperStart,helperEnd),context);
@@ -123,11 +123,19 @@ function navigationClock({gpuBusy=false}={}){
  engine.frameAvailable=vm.runInContext('({'+gate[0]+'}).frameAvailable',context);
  const start=source.indexOf('function tick(now){'),end=source.indexOf('\nasync function loadRenderResources',start);assert(start>=0&&end>start);
  vm.runInContext([
-  line('function pauseTravel(){'),line('function stopWalkInput(){'),
+  line('function pauseTravel(){'),line('function detachFromRoute(){'),line('function stopWalkInput(){'),
   line("window.addEventListener('blur'"),line("document.addEventListener('visibilitychange'"),source.slice(start,end)
  ].join('\n'),context);
  return {context,walk,step:now=>context.tick(now),emit:name=>events.get(name)(),get renders(){return renders;}};
 }
+
+test('sustained manual walking detaches from a route and updates its controls only once',()=>{
+ const f=navigationClock();let updates=0;
+ f.context.syncWalkUI=()=>{updates++;};
+ f.context.routePlaying=true;f.context.keys.add('KeyW');
+ for(let i=0;i<=60;i++)f.step(100+i*1000/60);
+ assert.equal(f.context.walkDetached,true);assert.equal(f.context.routePlaying,false);assert.equal(updates,1);
+});
 
 test('viewer navigation preserves one-second walking distance at 10, 15, 20 and 60 Hz',()=>{
  for(const hz of [10,15,20,60]){

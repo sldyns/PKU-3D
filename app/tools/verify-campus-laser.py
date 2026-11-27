@@ -68,12 +68,11 @@ def verify(directory):
     frame = json.loads((data / 'campus.json').read_text())['frame']
     samples = survey['samples'] + json.loads((data / 'boya-road-survey.json').read_text())['laser']
     samples += survey['shaoyuanRoad']['observations']
-    contact = {v['granule']:v for v in survey['hospitalServiceRoad']['passes']}
+    contact = [*survey['hospitalServiceRoad']['passes'],survey['scienceRoad']]
     total = 0
-    for granule in sorted({s['granule'] for s in samples}|contact.keys()):
+    for granule in sorted({s['granule'] for s in samples}|{v['granule'] for v in contact}):
         with h5py.File(directory / granule, 'r') as source:
-            if granule in contact:
-                visit=contact[granule]
+            for visit in (v for v in contact if v['granule']==granule):
                 total+=verify_ground_rows(source[visit['beam']],visit,frame)
             for sample in (s for s in samples if s['granule'] == granule):
                 beam = source[sample['beam']]
@@ -115,13 +114,14 @@ if __name__ == '__main__':
     parser.add_argument('--courier-products', type=Path, help='directory containing the archived passage photon parquets')
     parser.add_argument('--hospital-products', type=Path, help='directory containing the archived hospital service-road photon parquets')
     parser.add_argument('--southeast-product', type=Path, help='the archived Southeast Gate junction photon parquet')
+    parser.add_argument('--science-road-product', type=Path, help='the archived Kexue Road photon parquet')
     args = parser.parse_args()
-    if not args.directory and not args.wusi_product and not args.courier_products and not args.hospital_products and not args.southeast_product:
-        parser.error('provide an ATL03 directory, --wusi-product, --courier-products, --hospital-products or --southeast-product')
+    if not args.directory and not args.wusi_product and not args.courier_products and not args.hospital_products and not args.southeast_product and not args.science_road_product:
+        parser.error('provide an ATL03 directory, --wusi-product, --courier-products, --hospital-products, --southeast-product or --science-road-product')
     if args.directory:
         count, photons = verify(args.directory)
         print(f'Verified {count} ATL03 segments and {photons} photons')
-    if args.wusi_product or args.courier_products or args.hospital_products or args.southeast_product:
+    if args.wusi_product or args.courier_products or args.hospital_products or args.southeast_product or args.science_road_product:
         data = Path(__file__).resolve().parents[1] / 'data'
         survey = json.loads((data/'campus-laser-controls.json').read_text())
         frame = json.loads((data/'campus.json').read_text())['frame']
@@ -139,3 +139,6 @@ if __name__ == '__main__':
     if args.southeast_product:
         count=verify_classified_product(args.southeast_product,survey['southeastJunction'],frame)
         print(f'Verified {count} classified Southeast Gate junction photons')
+    if args.science_road_product:
+        count=verify_classified_product(args.science_road_product,survey['scienceRoad'],frame)
+        print(f'Verified {count} classified Kexue Road photons')

@@ -8,7 +8,8 @@ const sites=new Map([
  [10,{anchor:[81.9713,598.8548],road:1153752222,spur:1153752222,along:19,kind:'porch',spurEnd:[81.202,574.209],pitch:.34}],
  // Science Two's south footway meets a vertex of the registered stepped
  // wing. Finish on the path, 3.44 m before the wall and facing its porch.
- [26,{anchor:[408.128,358.752],road:33457361,spur:1160812178,spurEnd:[405.711,316.382],along:39,kind:'porch',camera:[406.135,323.809],look:[404.420,316.977],pitch:.18}],
+ [26,{anchor:[408.128,358.752],road:33457361,spur:1160812178,spurEnd:[405.711,316.382],along:39,kind:'porch',camera:[406.135,323.809],look:[404.420,316.977],pitch:.18,
+  portrait:{camera:[406.9195,337.567],look:[404.420,316.977],pitch:.015}}],
  // The east door of Courtyard 1 already touches the lawn road. In Courtyard
  // 4 only the inner hall is registered; keep its arrival on the outer road.
  [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.8645,128.489],pitch:.25}],
@@ -19,6 +20,12 @@ const sites=new Map([
  [170,{anchor:[-132.265,124.892],road:272360502,spur:1192032416,along:3.6,kind:'gate',camera:[-132.428,126.502],look:[-126.7305,126.4015],pitch:.16}],
  // The south footway of the old Biology Building reaches its columned porch.
  [188,{anchor:[144.802,107.359],road:272366717,spur:1159305383,spurEnd:[143.905,83.143],along:22.95,kind:'porch',camera:[144.519,99.715],look:[142.814,87.029],pitch:.24,portrait:{camera:[144.740,105.685],look:[142.814,87.029],pitch:.17}}],
+ // The north side of the Philosophy forecourt path ends at a footprint
+ // vertex, offset from the photographed west porch. This footway surface
+ // is 0.12 m above its terrain datum; keep the guide 0.025 m above it.
+ [294,{anchor:[137.184,-357.253],road:1151417005,spur:1075644752,spurEnd:[170.261,-361.117],along:28.7,kind:'road',roadName:'哲学门西侧院道',
+  camera:[155.0624,-359.3415],look:[170.8627,-354.3575],pitch:.13,
+  portrait:{camera:[149.1029,-358.6454],look:[170.8627,-354.3575],pitch:.11}}],
  // Humanities Building 6: the west courtyard footway ends on the OSM
  // footprint. Stop on its straight centre line, 1.83 m before the wall.
  [296,{anchor:[119.172,-459.017],road:1151417002,spur:1151417003,spurEnd:[155.332,-464.058],along:34.68,kind:'porch',look:[152.649,-459.707],pitch:.16}],
@@ -44,7 +51,7 @@ function station(graph,id){
  });
  const road=linkFor(site.road),spur=site.spur&&linkFor(site.spur,site.spurEnd);
  if(!road||(site.spur&&!spur))return null;
- const edge=graph.edges[road.edge],name=edge.name&&edge.name!=='校园道路'?edge.name:'校内步道';
+ const edge=graph.edges[road.edge],name=site.roadName||(edge.name&&edge.name!=='校园道路'?edge.name:'校内步道');
  let end=n.p;
  if(site.along){
   const toward=graph.nodes[spur.to].p,dx=toward[0]-n.p[0],dz=toward[1]-n.p[1],length=Math.hypot(dx,dz);
@@ -76,12 +83,28 @@ function approach(campus,id,aspect=Infinity){
  const p=(view.camera||(a.site.kind==='porch'?a.end:a.node.p)).slice(),q=view.look||a.site.spurEnd;
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:view.pitch};
 }
+function philosophyRibbon(start,end){
+ // The incoming courtyard guide is 0.32 m above the terrain datum.
+ // The right-angle turn overlaps half its 1.8 m width. Keep that whole
+ // corner level, then descend to the paving over the following 1.5 m.
+ const [dx,dz]=[end[0]-start[0],end[1]-start[1]],length=Math.hypot(dx,dz);
+ const at=d=>[start[0]+d*dx/length,start[1]+d*dz/length];
+ const mesh=Y.Geo.ribbon([start,at(.91),at(2.41),end],1.8,.145);
+ for(let i=0;i<mesh.v.length;i+=8){
+  const along=((mesh.v[i]-start[0])*dx+(mesh.v[i+2]-start[1])*dz)/length;
+  if(along<.911)mesh.v[i+1]=.32;
+ }
+ return mesh;
+}
 function emit(engine,graph){
  if(!graph)return;
  for(const [id,site] of sites){
   if(!site.along)continue;
   const a=station(graph,id);if(a?.overlay==null)continue;
-  const surface=id===188&&Y.OldBiologyEntry?Y.OldBiologyEntry.routeRibbon(a.node.p,a.end):Y.Geo.ribbon([a.node.p,a.end],1.8,.32);
+  let surface;
+  if(id===294)surface=philosophyRibbon(a.node.p,a.end);
+  else if(id===188&&Y.OldBiologyEntry)surface=Y.OldBiologyEntry.routeRibbon(a.node.p,a.end);
+  else surface=Y.Geo.ribbon([a.node.p,a.end],1.8,.32);
   const ribbon=Y.Landscape42.warp(surface);
   engine.add('route-'+a.overlay,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+a.overlay,0,0]);
  }

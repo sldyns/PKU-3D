@@ -662,6 +662,38 @@ def fit_southeast_junction(spec, features, survey):
     return displace_surface(clipped,delta,west,north,1,tolerance=1)
 
 
+def fit_science_road(spec, features, survey):
+    """Calibrate one transverse laser crossing of Kexue Road between two fixed halls."""
+    fit = next(r['points'] for r in survey['observations'] if r['role']=='fit')
+    line = shape(features[38]['geometry'])
+    centre = np.median(np.asarray(fit)[:,:2],axis=0)
+    station = line.project(Point(centre))
+    centre = np.asarray(line.interpolate(station).coords[0])
+    axis = np.asarray(line.interpolate(station+1).coords[0])-centre
+    axis /= np.linalg.norm(axis)
+    normal = np.array([-axis[1],axis[0]])
+    west,north = np.floor(centre-26).astype(int)
+    xx,zz = np.meshgrid(np.arange(west,west+54),np.arange(north,north+54))
+    bounds = (west,north,xx.max(),zz.max())
+    soil = local_height_sampler(spec,bounds)
+    residuals = [100*(h-spec['datum']-survey['surfaces'][layer]['offset'])-soil(x,z)
+                 for x,z,h,layer,*_ in fit]
+    # Only one footprint crosses the street. Use the lower quartile of the
+    # measured correction and retain the existing crown and longitudinal grade.
+    shift = np.quantile(residuals,.25)
+    along = (xx-centre[0])*axis[0]+(zz-centre[1])*axis[1]
+    across = (xx-centre[0])*normal[0]+(zz-centre[1])*normal[1]
+    half_width = features[38]['properties']['width']/2
+    longitudinal = 1-smooth((abs(along)-1)/20)
+    lateral = 1-smooth((abs(across)-half_width-1)/11)
+    fixed = unary_union([shape(f['geometry']) for f in features.values()
+                         if f['properties']['kind']=='building' and shape(f['geometry']).intersects(box(*bounds))])
+    clearance = np.maximum(0,polygon_distance(fixed,shapely_points(xx,zz))-2)
+    delta = np.rint(np.minimum(shift*longitudinal*lateral,5*clearance))
+    clipped = cut_survey_boundary(spec,delta,west,north,1)
+    return displace_surface(clipped,delta,west,north,1,tolerance=1)
+
+
 def fit_wusi_ground(spec, features, survey):
     """Fit the open ground track on Wusi Road west of Wenshi and Geosciences halls."""
 
@@ -979,6 +1011,8 @@ def derive(campus, sources, output, receipt):
     metrics['hospitalServiceRoadMaxFitErrorCM']=hospital_error
     spec,southeast_error=fit_southeast_junction(spec,features,controls['southeastJunction'])
     metrics['southeastJunctionMaxFitErrorCM']=southeast_error
+    spec,science_error=fit_science_road(spec,features,controls['scienceRoad'])
+    metrics['scienceRoadMaxFitErrorCM']=science_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

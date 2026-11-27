@@ -667,6 +667,11 @@ function syncLandmarkWalks(id){
  if(id===392)primary.textContent='沿池岸园路走';
  const arrivalKind=Y.CampusArrivals?.kind(id);
  if(arrivalKind)primary.textContent={gate:'从静园草坪看院门',junction:'从静园东路看四院',road:'从校内道路走近',porch:'走到门廊前'}[arrivalKind];
+ if(id===294){
+  primary.textContent='从西侧院道看哲学门';
+  stone.hidden=!Y.PhilosophyPorch;stone.textContent='从石阶走近哲学门';
+  stone.setAttribute('aria-label','从哲学门前的铺地走上石阶');
+ }
  if(id===40)primary.textContent='从北广场登台阶';
  if(id===846)primary.textContent='从东侧通道看北广场';
  if(id===761)primary.textContent='从广场看伸缩门';
@@ -754,6 +759,7 @@ function landmarkApproach(id,stone=false,south=false){
   const p=[centre[0]+5.7*Math.sin(r),centre[1]+5.7*Math.cos(r)];
   return {p,yaw:Math.atan2(centre[0]-p[0],p[1]-centre[1]),pitch:.16};
  }
+ if(id===294&&stone&&Y.PhilosophyPorch)return Y.PhilosophyPorch.approach(innerWidth/innerHeight);
  if(Y.CampusArrivals?.has(id)){
   const approach=Y.CampusArrivals.approach(campus,id,innerWidth/innerHeight);
   if(approach)return approach;
@@ -888,13 +894,22 @@ function syncWalkUI(){
  label('walk-mode',routePlaying?'沿路步行':hasRoute&&!walkDetached?(done?'已到附近道路':'已暂停'):'自由步行');
  const distance=$('walk-distance'),showDistance=hasRoute&&!walkDetached;
  if(distance.hidden===showDistance)distance.hidden=!showDistance;
- if(showDistance)label('walk-distance',`${Math.round(routeDistance)} / ${Math.round(route.length)} m`);
+ syncWalkProgress();
  const third=state.walkView==='third';$('walk-view').setAttribute('aria-pressed',String(third));
  label('route-play',routePlaying?'暂停步行':done?'再走一遍':'开始步行');
- $('route-progress').value=route?.length>0?String(Math.round(routeDistance/route.length*1000)):'0';
  if(state.firstPerson){label('view-hint',`${third?'第三人称':'第一人称'} · WASD 移动 · Shift 加速 · V 切换视角`);canvas.setAttribute('aria-label',`${third?'第三人称':'第一人称'}校园漫游，WASD 或方向键移动，Shift 加速，拖动环顾，V 切换视角，Esc 退出`);}
 }
+function syncWalkProgress(){
+ const distance=$('walk-distance'),progress=$('route-progress');
+ if(!distance.hidden&&route){
+  const text=`${Math.round(routeDistance)} / ${Math.round(route.length)} m`;
+  if(distance.textContent!==text)distance.textContent=text;
+ }
+ const value=route?.length>0?String(Math.round(routeDistance/route.length*1000)):'0';
+ if(progress.value!==value)progress.value=value;
+}
 function pauseTravel(){routePlaying=false;syncWalkUI();}
+function detachFromRoute(){if(routePlaying||!walkDetached){walkDetached=true;pauseTravel();}}
 function stopWalkInput(){lastInput=null;keys.clear();document.querySelectorAll('[data-walk-key]').forEach(b=>b.classList.remove('pressed'));pauseTravel();}
 function toggleTravel(){
  if(!route||route.mapOnly||route.length<=0)return;
@@ -911,7 +926,7 @@ const placeWalkButtons={
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],
- 170:['gate'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
+ 170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
  45:['plaza','carving'],143:['deck','shore'],144:['porch'],154:['garden'],92:['courtyard'],
@@ -949,7 +964,7 @@ for(const [slot,button] of ['walk-here','walk-stone','walk-south','walk-north-ta
 }
 $('walk-exit').onclick=exitFirstPerson;$('walk-pause').onclick=toggleTravel;
 for(const button of document.querySelectorAll('[data-walk-key]')){
- button.addEventListener('pointerdown',e=>{if(!state.firstPerson)return;e.preventDefault();pauseTravel();walkDetached=true;button.setPointerCapture(e.pointerId);keys.add(button.dataset.walkKey);button.classList.add('pressed');syncWalkUI();});
+ button.addEventListener('pointerdown',e=>{if(!state.firstPerson)return;e.preventDefault();detachFromRoute();button.setPointerCapture(e.pointerId);keys.add(button.dataset.walkKey);button.classList.add('pressed');});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,()=>{keys.delete(button.dataset.walkKey);button.classList.remove('pressed');});
 }
 $('show-people').onchange=()=>{state.people=$('show-people').checked;};
@@ -999,14 +1014,14 @@ function tick(now){
  const inputDt=lastInput===null?0:Math.min(.16,Math.max(0,(now-lastInput)/1000));lastInput=now;
  if(state.firstPerson){
   walker.moving=false;
-  if(root.querySelector('dialog[open]'))pauseTravel();
+  if(routePlaying&&root.querySelector('dialog[open]'))pauseTravel();
   const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  if(inputDt>0&&(forward||side)){walkDetached=true;pauseTravel();let remaining=inputDt;while(remaining>0){const step=Math.min(.05,remaining);walker.move(forward,side,step,keys.has('ShiftLeft')||keys.has('ShiftRight'));remaining-=step;}syncWalkPosition();}
+  if(inputDt>0&&(forward||side)){detachFromRoute();let remaining=inputDt;while(remaining>0){const step=Math.min(.05,remaining);walker.move(forward,side,step,keys.has('ShiftLeft')||keys.has('ShiftRight'));remaining-=step;}syncWalkPosition();}
  }
  if(inputDt>0&&routePlaying&&route){
   if(state.firstPerson){let remaining=inputDt;while(remaining>0&&routeDistance<route.length){const step=Math.min(.05,remaining),next=Math.min(route.length,routeDistance+step*2.1);if(!walker.follow(route,next,step)){pauseTravel();say('前方道路经过建筑或尚不支持步行的下沉庭院、台阶，已停下');break;}routeDistance=next;remaining-=step;}syncWalkPosition();}
   else{routeDistance=Math.min(route.length,routeDistance+inputDt*18);moveAlong();}
-  if(routeDistance>=route.length)pauseTravel();else if(state.firstPerson&&routePlaying)syncWalkUI();
+  if(routeDistance>=route.length)pauseTravel();else if(state.firstPerson&&routePlaying)syncWalkProgress();
  }
  // Hardware follows display cadence; the engine still bounds GPU work to two frames.
  if(mode==='3d'&&!engine.frameAvailable())return;

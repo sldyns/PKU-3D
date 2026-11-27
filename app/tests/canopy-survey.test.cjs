@@ -46,3 +46,24 @@ test('lake bookmark reconstructs a north-bank path eye near the surface with an 
  assert.ok(Math.min(...pathLine.slice(1).map((b,i)=>distanceTo(pathLine[i],b)))<.1);
  assert.ok(eye[1]>=1.65&&eye[1]<=2.3);assert.ok(fov>.45&&fov<.65);assert.ok(elevation<0);
 });
+
+test('the western island shoulder uses one local eight-metre crown clear of the shore path',()=>{
+ const survey=JSON.parse(fs.readFileSync(path.join(app,'data/campus-canopy.json'),'utf8'));
+ const target=[-89.5924,-168.1319];
+ const nearby=survey.crowns.filter(([,x,z])=>Math.hypot(x-target[0],z-target[1])<4);
+ assert.deepEqual(nearby,[[800017,-89,-167,32]]);
+ // Survey IDs are positional. The new island crown follows the retained grove.
+ assert.deepEqual(survey.crowns[544],[800001,-53,-174,48]);
+ assert.equal(survey.crowns.indexOf(nearby[0]),545);
+ const [,x,z]=nearby[0];
+ const campus=JSON.parse(fs.readFileSync(path.join(app,'data/campus.json'),'utf8'));
+ const pathFeature=campus.features.find(f=>f.properties.id==='way/304218700');
+ const points=pathFeature.geometry.coordinates;
+ let edgeDistance=Infinity;
+ for(let i=1;i<points.length;i++){
+  const [ax,az]=points[i-1],[bx,bz]=points[i],dx=bx-ax,dz=bz-az;
+  const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
+  edgeDistance=Math.min(edgeDistance,Math.hypot(x-ax-t*dx,z-az-t*dz)-Math.max(1.5,pathFeature.properties.width/2));
+ }
+ assert.ok(edgeDistance>2.7);
+});

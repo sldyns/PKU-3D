@@ -14,7 +14,7 @@ function session(entry){
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
  const pose={p:[1,2],yaw:.2,pitch:.1};
- const Y={PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([144,195,134,45,390,472,842].map(id=>[id,{properties:{kind:'building'}}]));
+ const Y={PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([144,195,134,45,294,390,472,842].map(id=>[id,{properties:{kind:'building'}}]));
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
@@ -76,7 +76,7 @@ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.h
    }
    h.c.exitFirstPerson();await settle();
   }
-  for(const [id,button,token] of [[472,'walk-here','bridge'],[472,'walk-stone','rock'],[842,'walk-south','willow'],[195,'walk-north-tablet','north-inscription']]){
+  for(const [id,button,token] of [[294,'walk-here','road'],[294,'walk-stone','porch'],[472,'walk-here','bridge'],[472,'walk-stone','rock'],[842,'walk-south','willow'],[195,'walk-north-tablet','north-inscription']]){
    h.c.select(id);await settle();assert.equal(fourth.hidden,id!==195);
    if(id===195)assert.equal(fourth.textContent,'北侧语录碑');
    h.el(button).onclick();await settle();

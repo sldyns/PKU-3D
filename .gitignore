@@ -196,6 +196,8 @@ node_modules/
 !/app/tests/pavilion-north-terrace.test.cjs
 !/app/tests/pavilion-eaves.test.cjs
 !/app/tests/science-two-south-porch.test.cjs
+!/app/tests/philosophy-porch.test.cjs
+!/app/tests/philosophy-plaque.test.cjs
 !/app/tests/science-two-porch-guide.test.cjs
 !/app/tests/pavilion-north-rail.test.cjs
 !/app/tests/pavilion-north-terrace-walk.test.cjs

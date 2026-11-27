@@ -1365,6 +1365,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.PhilosophyPorch?.handles(key))return Y.PhilosophyPorch.fit(key,source,geometry);
  if(key===Y.ScienceTwoSouthPorch?.shellKey)return Y.ScienceTwoSouthPorch.fitShell(key,source,geometry);
  if(Y.PavilionEaves?.handles(key))return Y.PavilionEaves.fit(key,source,geometry);
  if(Y.AlumniBridgeSite?.body(key))return Y.AlumniBridgeSite.fitBody(key,source,geometry);
