@@ -1,6 +1,6 @@
 'use strict';
-// The public path enters the stair from the plaza and ends at a graph junction
-// on the upper flight. The same OSM way continues through the closed facade.
+// Fit only the public plaza, flights and exterior stop. The full mapped
+// continuation through the glass retains its original closed access.
 const source='way/1157605799',plaza=[426.601,436.388],lastPublic=[427.754,455.674];
 const halfWidth=.9,clearance=.20;
 function clip(poly,side){
@@ -24,11 +24,11 @@ function compile(graph,treads,gradedGuide,point){
  const station=(x,z)=>(x-origin[0])*forward[0]+(z-origin[1])*forward[1];
  const across=(x,z)=>(x-origin[0])*forward[1]-(z-origin[1])*forward[0];
  const first=station(...plaza),last=station(...lastPublic);
- const edges=graph.edges.filter(e=>e.source===source&&e.points.length===2&&e.points.every(p=>{
+ const edges=graph.edges.filter(e=>e.source===source&&e.points.length===2&&(e.qiuLanding||e.points.every(p=>{
   const s=station(...p);return s>=first-.005&&s<=last+.005;
- })).map(e=>{
+ }))).map(e=>{
   const [a,b]=e.points.slice().sort((a,b)=>station(...a)-station(...b)),dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-  return {id:e.id,a,b,n:[-dz/len,dx/len]};
+  return {id:e.id,landing:!!e.qiuLanding,a,b,n:[-dz/len,dx/len]};
  }).sort((u,v)=>station(...u.a)-station(...v.a));
  if(!edges.length)return {};
  if(!treads?.length)throw Error('Missing north stair support for Qiu Gymnasium');
@@ -43,7 +43,12 @@ function compile(graph,treads,gradedGuide,point){
    const factor=halfWidth/(nx*e.n[0]+nz*e.n[1]);
    return [[p[0]+nx*factor,0,p[1]+nz*factor],[p[0]-nx*factor,0,p[1]-nz*factor]];
   }
-  const near=end(e.a,i&&edges[i-1]),far=end(e.b,edges[i+1]);
+  // Preserve the existing strip and its original end cap at the old last
+  // public junction. Begin the extension at that exact same pair of vertices.
+  const prev=i&&edges[i-1],next=edges[i+1];
+  const near=e.landing&&prev?[[e.a[0]+prev.n[0]*halfWidth,0,e.a[1]+prev.n[1]*halfWidth],
+   [e.a[0]-prev.n[0]*halfWidth,0,e.a[1]-prev.n[1]*halfWidth]]:end(e.a,prev);
+  const far=end(e.b,next?.landing?null:next);
   const strip=[near[0],far[0],far[1],near[1]],cross=strip.map(p=>across(p[0],p[2]));
   const minX=Math.min(...cross),maxX=Math.max(...cross);
   const along=p=>station(p[0],p[2]),starts=strip.map(along),low=Math.min(...starts),high=Math.max(...starts);

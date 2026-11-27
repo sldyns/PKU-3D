@@ -1037,7 +1037,9 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    const soil=Y.KangqiaoChannel?.sectionAt(x,z);
    if(Number.isFinite(soil)){data[i+13]=soil-.006;altered=true;continue;}
   }
-  let dy;
+  // The portal's mapped anchor is the Economics Bridge landing itself. Its
+  // legacy heritage rows already contain the generic ten-centimetre lift.
+  let dy=id===1120?objectHeight(id,x,z)-.10:undefined;
   if(key==='teaching-court-bamboo-upper-culms'||key==='teaching-court-bamboo-upper-leaves')dy=height(x,z);
   if(key==='office-ginkgo-pierced-stone-rail'){
    // The bay is modelled around the tree centre for shared instancing.

@@ -11,6 +11,15 @@ const base=-.28,rise=.16,tread=.4,mid=1.35,top=40*rise,depth=40*tread+mid,door=2
 const prefix='v30-qiu36-',clipped='v30-clipped-40-qiu-#beb9ad|10|0';
 const shared=new Set(['v30-box','v30-cyl8_1','v30-plane']);
 function point(across,along){return [toe[0]+ux*across-uz*along,toe[1]+uz*across+ux*along];}
+// The end of the public walk is on the level terrace, in front of the glass.
+function landingOn(points){
+ if(points.length!==2)return null;
+ const station=p=>-(p[0]-toe[0])*uz+(p[1]-toe[1])*ux;
+ const [a,b]=points.map(station),stop=door-1.35;
+ if(Math.min(a,b)>=stop||Math.max(a,b)<=door)return null;
+ const f=(stop-a)/(b-a);
+ return {from:a<b?0:1,p:points[0].map((v,i)=>v+f*(points[1][i]-v))};
+}
 function frame(across,along,y,w,h,d){
  const [x,z]=point(across,along);return Y.M.transform([x,y,z],[w,h,d],angle);
 }
@@ -42,6 +51,22 @@ function alignment(face){
  return new Float32Array([ex[0],0,ex[1],0,0,1,0,0,ez[0],0,ez[1],0,dest[0]-p[0],base,dest[1]-p[1],1]);
 }
 const railMatrix=alignment(false),faceMatrix=alignment(true);
+// The photographed north canopy is narrower than the upper curtain wall.
+// The inherited 61-unit canopy spans a 60-unit stair. Adjust its span and
+// the spacing of the support axes, keeping each rib and tie section rigid.
+// The two rear corners align with bays 4 and 20 of the 24 upper lights.
+const canopyWidth=46*16/24,canopyScale=canopyWidth/(width*61/60);
+function fitCanopy(key,rows,i,matrix){
+ if(key===prefix+'canopy-glass'||key===prefix+'canopy-crossbar'){
+  matrix[0]*=canopyScale;
+  matrix[2]*=canopyScale;
+ }else if(key===prefix+'canopy-rib'||(key==='v30-cyl8_1'&&rows[i+20]===37&&sharedPart(key,rows,i)==='face')){
+  const across=(matrix[12]-toe[0])*ux+(matrix[14]-toe[1])*uz;
+  const shift=across*(canopyScale-1);
+  matrix[12]+=ux*shift;
+  matrix[14]+=uz*shift;
+ }
+}
 function stepCentre(number){return (number-.5)*tread+(number>20?mid:0);}
 // The original adapter packed the first nine steps into a footprint-clipped
 // material mesh. Reuse their stone and UVs while restoring the photographed
@@ -72,7 +97,10 @@ function fit(key,source,geometry,prior){
   }else if(key===prefix+'top-landing'){
    const back=door+.24;
    matrix=frame(0,(back+depth)/2,base+top/2,width,top,back-depth+.02);
-  }else matrix=Y.M.multiply(part==='rail'?railMatrix:faceMatrix,rows.subarray(i,i+16));
+  }else{
+   matrix=Y.M.multiply(part==='rail'?railMatrix:faceMatrix,rows.subarray(i,i+16));
+   if(part==='face')fitCanopy(key,rows,i,matrix);
+  }
   data.set(matrix,i);
  }
  if(!data)return prior||null;
@@ -127,5 +155,5 @@ function emit(engine){
  add('qiu-north-return',0,(front+back)/2,9.65,49,19.30,back-front,'#b9bfbb',24);
  Y.QiuNorthFacade.upperGlass(add,door);
 }
-Y.QiuNorthSteps={approach,point,handles,fit,emit,collisionPart,westFrame:()=>frame(-width/2,0,base,1,1,1)};
+Y.QiuNorthSteps={approach,point,landingOn,handles,fit,emit,collisionPart,westFrame:()=>frame(-width/2,0,base,1,1,1)};
 })(YY);

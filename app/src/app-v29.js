@@ -607,12 +607,13 @@ function planRoute(){
  if(!campus)return;
  const from=by.get(+$('route-from').value),to=by.get(+$('route-to').value);
  if(!from||!to)return;
- const gym=to.properties.pickId===40&&Y.QiuPlazaRoutes?.apron;
+ const gymLanding=(from.properties.pickId===40||to.properties.pickId===40)&&Y.QiuPlazaRoutes?.landing?.(campus.network);
+ const gym=to.properties.pickId===40&&(gymLanding||Y.QiuPlazaRoutes?.apron);
  const forecourt=to.properties.pickId===846&&Y.QiuPlazaRoutes?.square;
  const bridgeHead=to.properties.id==='way/1101010410'&&to.geometry.coordinates[0];
  const teachingEntry=to.properties.pickId===92&&Y.TeachingCourtyard?.entry;
  const teachingOrigin=from.properties.pickId===92&&Y.TeachingCourtyard?.entry;
- const origin=teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
+ const origin=from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
  const target=gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
  route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):Y.WalkNetwork.plan(campus,origin,target);
@@ -637,6 +638,7 @@ function planRoute(){
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${gap} 米。`:
    arrivalId===1108&&gap<1?'终点在慈济寺山门护栏外。':arrivalId===1105&&gap<1?'终点在斯诺墓碑前的铺地上。':
+   gym&&gymLanding&&gap<1?'终点在体育馆北侧四十级台阶上方、玻璃门前的平台。':
    teachingEntry&&gap<1?'终点在二教庭院侧入口的桥面上。':
    bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
    (gym||forecourt)&&gap<1?'终点在体育馆北侧台阶前的广场。':

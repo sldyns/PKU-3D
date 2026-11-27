@@ -80,6 +80,9 @@ function walkingGraph(graph){
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
  }
  for(const edge of graph.edges){
+  // A route ending on the Qiu terrace must retain the fitted bends of its
+  // entire approach, so its final sample and deck span end at the same metre.
+  if(edge.qiuLanding)polylineEdges.add(edge.id);
   const porch=Y.ScienceOneForecourt?.passage(edge);
   if(porch){
    const points=porch.points,length=points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);

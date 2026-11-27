@@ -52,3 +52,23 @@ test('the closed continuation and unrelated multilayer court receive no guide',(
  assert.deepEqual(compile({edges:graph.edges.slice(2)},[],()=>{throw Error('unexpected');},point),{});
  assert.throws(()=>compile(graph,[],raw,point),/Missing north stair support/);
 });
+test('both orientations add only the walkable prefix of the mapped indoor continuation',()=>{
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/qiu-plaza-routes.js'),'utf8'),{YY:Y});
+ for(const reversed of [false,true]){
+  const pts=reversed?[door,last]:[last,door],length=Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1]);
+  const original={edges:[{id:0,a:0,b:1,source:way,points:pts,length,kind:'steps'}],
+   nodes:pts.map((p,id)=>({id,p,links:[{to:1-id,edge:0,cost:length}]}))};
+  const before=JSON.stringify(original),fitted=Y.QiuPlazaRoutes.extend(original),spur=fitted.edges.at(-1);
+  assert.strictEqual(fitted.edges[0],original.edges[0]);
+  assert.strictEqual(Y.QiuPlazaRoutes.extend(fitted),fitted);
+  assert.equal(JSON.stringify(original),before);
+  assert.equal(spur.source,way);assert.equal(spur.kind,'steps');assert(spur.qiuLanding);
+  assert.equal(spur.a,reversed?1:0);assert.equal(spur.b,2);assert.equal(fitted.nodes[2].links.length,1);
+  assert(Math.abs(station(Y.QiuPlazaRoutes.landing(fitted))-25)<1e-8);
+  const grades=[...tread(14,17.35,8),...tread(17.35,26.60,9)];
+  const guides=compile(fitted,grades,()=>[],point);assert.deepEqual(Object.keys(guides),['1']);
+  const mid=spur.points[0].map((a,i)=>(a+spur.points[1][i])/2);
+  assert.equal(surface(guides[1],...mid),9);
+  const beyond=spur.points[1].map((v,i)=>v+.3*forward[i]);assert.equal(surface(guides[1],...beyond),null);
+ }
+});

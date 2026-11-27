@@ -58,6 +58,47 @@ test('both banks meet their mapped roads and the southern gate meets two distinc
  }
  assert.ok(risers.length>=24&&Math.max(...risers)>1.67);
 });
+test('the two portal jambs and their feet meet the actual south-landing faces',()=>{
+ const env=vm.createContext({YY:{...Y},Float32Array,Set,Map,atob});
+ for(const name of ['heritage-data','legacy/landmarks','heritage-v31','heritage-v33','stone1120-details'])
+  vm.runInContext(read('src/'+name+'.js'),env,{filename:name});
+ const scene=env.YY,emitted=[];
+ const b=Object.assign(Object.create(scene.Builder.prototype),{
+  cache:{},origin:[0,0,0],rotation:0,id:0,anim:0,
+  signs:new Map([['letters_断桥残雪#716c59',[0,0,1,1]]]),
+  e:{add(key,geom,m,colour,meta){
+   const row=new Float32Array(28);row.set(m);row.set(meta,20);
+   const bounds=Y.Visibility.prepare(row,geom);
+   T.place(key,row,bounds,geom,false);
+   assert.ok(Math.abs(bounds[1]-Y.Visibility.prepare(row,geom)[1])<1e-6);
+   emitted.push({key,m:row});
+  }}
+ });
+ const feature=scene.CAMPUS.features.find(f=>f.properties.pickId===1120);
+ scene.Heritage31.render(b,feature);
+ const dy=T.objectHeight(1120,...feature.properties.centre);
+ const boxes=emitted.filter(r=>r.key==='box');
+ const bottom=boxes.filter(({m})=>Math.abs(m[5]-3.50)<.001||Math.abs(m[5]-.24)<.001);
+ assert.equal(bottom.length,4);
+ const faces=['water3-bridge309-top-527','water3-bridge309-top-529','water3-bridge309-joint-529-1'].map(fit);
+ for(const {m} of bottom){
+  for(const u of [-.5,0,.5])for(const v of [-.5,0,.5]){
+   const [x,y,z]=Y.M.apply(m,[u,-.5,v,1]),hits=[];
+   for(const tri of faces)for(let k=0;k<tri.length;k+=24){
+    const ax=tri[k],az=tri[k+2],ux=tri[k+8]-ax,uz=tri[k+10]-az,vx=tri[k+16]-ax,vz=tri[k+18]-az,det=ux*vz-vx*uz;
+    if(Math.abs(det)<1e-7)continue;
+    const s=((x-ax)*vz-(z-az)*vx)/det,t=(ux*(z-az)-uz*(x-ax))/det;
+    if(s>=-1e-5&&t>=-1e-5&&s+t<=1.00001)hits.push(tri[k+1]+s*(tri[k+9]-tri[k+1])+t*(tri[k+17]-tri[k+1]));
+   }
+   assert.ok(hits.length&&Math.abs(y-Math.max(...hits))<.0001,'the rendered foot meets its support triangle');
+  }
+ }
+ assert.equal(emitted.length,13);
+ const label=emitted.find(r=>r.key==='plane'),lintel=emitted.find(r=>r.key==='snow1120-lintel-infill');
+ assert.ok(label&&lintel);
+ assert.ok(Math.abs(label.m[13]-dy-3.16)<1e-6);
+ assert.ok(Math.abs(lintel.m[13]-label.m[13]-.1775)<1e-6);
+});
 test('the guided ribbon follows every section, including both tops at a stair edge',()=>{
  const p=bridges.plans.get(527),q=(t,s)=>p.point(t,s,.32),r=new Y.Geo.Geometry();
  r.quad(q(0,-.9),q(0,.9),q(p.L,.9),q(p.L,-.9));

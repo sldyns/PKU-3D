@@ -16,10 +16,35 @@ function junction(graph,ref){
  }
  return null;
 }
+const stairWay='way/1157605799',landingCache=new WeakMap();
+function landing(graph){
+ if(!graph)return null;
+ if(!landingCache.has(graph))landingCache.set(graph,graph.edges.find(e=>e.qiuLanding)?.points.at(-1)||null);
+ return landingCache.get(graph);
+}
+function extendLanding(graph){
+ const model=Y.QiuNorthSteps;
+ if(!model||landing(graph))return graph;
+ for(const e of graph.edges){
+  if(e.source!==stairWay)continue;
+  const stop=model.landingOn(e.points);if(!stop)continue;
+  // Keep the complete mapped continuation and its indoor access mask. Only
+  // the new dead-end shares the exact exterior prefix up to the terrace.
+  const start=graph.nodes[stop.from===0?e.a:e.b],id=graph.nodes.length,edgeId=graph.edges.length;
+  const length=Math.hypot(start.p[0]-stop.p[0],start.p[1]-stop.p[1]);
+  const link={...e,id:edgeId,a:start.id,b:id,points:[start.p,stop.p],length,qiuLanding:true};
+  const nodes=graph.nodes.slice();
+  nodes[start.id]={...start,links:[...start.links,{to:id,edge:edgeId,cost:length}]};
+  nodes.push({id,p:stop.p,links:[{to:start.id,edge:edgeId,cost:length}]});
+  return {...graph,nodes,edges:[...graph.edges,link]};
+ }
+ return graph;
+}
 function extend(graph){
- if(!graph||graph.edges.some(e=>e.source===source))return graph;
+ if(!graph)return graph;
+ if(graph.edges.some(e=>e.source===source))return extendLanding(graph);
  const a=junction(graph,gateRoad),b=junction(graph,parkingRoad);
- if(!a||!b)return graph;
+ if(!a||!b)return extendLanding(graph);
  const nodes=graph.nodes.slice(),edges=graph.edges.slice();
  for(const n of [a,b])nodes[n.id]={...n,links:n.links.slice()};
  let prev=nodes[a.id];
@@ -34,12 +59,12 @@ function extend(graph){
   next.links.push({to:prev.id,edge:edge.id,cost:length});
   prev=next;
  }
- return {...graph,nodes,edges};
+ return extendLanding({...graph,nodes,edges});
 }
 function emit(engine,graph){
  if(!graph)return;
  for(const e of graph.edges){
-  if(e.source!==source)continue;
+  if(e.source!==source&&!e.qiuLanding)continue;
   const ribbon=Y.Landscape42.warp(Y.Geo.ribbon(e.points,1.8,.32));
   engine.add('route-'+e.id,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+e.id,0,0]);
  }
@@ -60,5 +85,5 @@ function approach(aspect=1.5){
  const q=portrait?[471.59,450.99]:[471.59,452.60];
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:portrait?-.055:-.025};
 }
-Y.QiuPlazaRoutes={extend,emit,source,gateFootprint,approach,apron:parkingRoad.p,square:[426.601,436.388]};
+Y.QiuPlazaRoutes={extend,landing,emit,source,gateFootprint,approach,apron:parkingRoad.p,square:[426.601,436.388]};
 })(YY);

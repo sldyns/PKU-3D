@@ -49,3 +49,48 @@ test('glass fills keep the same envelope, with independent 24-light and three-co
  Y.QiuNorthSteps.emit({add(k,g,m,c,meta){if(k.startsWith('qiu-north-glaz')||k==='qiu-north-upper-glass')captured.push([k,meta[1]]);}});
  assert.equal(captured.length,rows.length);assert.ok(captured.every(r=>r[1]===40));
 });
+
+test('the north canopy span follows its glass, three crossbars and thirteen pairs of ribs and ties',()=>{
+ const Y=load(),stairs=Y.QiuNorthSteps,cube=Y.Geo.box(),across=stairs.point(1,0),toe=stairs.point(0,0);
+ const unit=[across[0]-toe[0],across[1]-toe[1]];
+ function u(m){return (m[12]-toe[0])*unit[0]+(m[14]-toe[1])*unit[1];}
+ function row(m,mat,tier,owner=40){
+  const r=new Float32Array(28);r.set(m);r.set([mat,owner,0,tier],20);return r;
+ }
+ // Frozen entrance transforms before north-stair registration.
+ const dx=-.9989083,dz=.0467147,lateral=47.43367/60,centre=[431.11862,481.26999];
+ function box(x,width,height,depth){
+  return [dx*width*lateral,0,dz*width*lateral,0,0,height,0,0,-dz*depth,0,dx*depth,0,
+   centre[0]+dx*lateral*x,11.85,centre[1]+dz*lateral*x,1];
+ }
+ function fit(k,r){
+  const a=stairs.fit(k,r,cube);
+  assert.deepEqual(a.spatial,Y.Visibility.prepare(a.data,cube));
+  assert.deepEqual(a.data.subarray(16),r.subarray(16));return a.data;
+ }
+ const ribAt=[],rodAt=[];
+ for(const key of ['canopy-glass','canopy-crossbar']){
+  const m=fit('v30-qiu36-'+key,row(box(0,61,.12,5),28,1.15));
+  close(Math.hypot(m[0],m[2]),46*16/24,.00015);close(u(m),0,.00015);
+ }
+ for(let x=-30;x<=30;x+=5){
+  const rr=row(box(x,.15,.24,5.1),37,1.18);
+  const tie=row(box(x,.09,.1,.08),37,1.2);tie[5]=-2.90;tie[4]=-.13152;tie[6]=-2.81224;
+  const rib=fit('v30-qiu36-canopy-rib',rr),rod=fit('v30-cyl8_1',tie);
+  const oldRib=fit('v30-qiu36-entry-mullion',rr),oldRod=fit('v30-qiu36-entry-mullion',tie);
+  for(const [m,old] of [[rib,oldRib],[rod,oldRod]]){
+   assert.deepEqual(m.subarray(0,12),old.subarray(0,12));
+   close(m[13],old[13]);close((m[12]-old[12])*unit[1]-(m[14]-old[14])*unit[0],0,.00008);
+  }
+  close(u(rib),u(rod),.0001);ribAt.push(u(rib));rodAt.push(u(rod));
+ }
+ close(Math.abs(ribAt.at(-1)-ribAt[0]),46*16/24*60/61,.0001);
+ for(const s of [0,12])assert.ok(Math.abs(rodAt[s])<46*16/24/2-.15);
+ // Shared rods of other owners and independent stair handrails keep their
+ // section and registration. The lower glazing remains the collision face.
+ const bystander=row(box(30,.09,.24,.08),37,1.2,41);
+ assert.equal(stairs.fit('v30-cyl8_1',bystander,cube),null);
+ const r=row(box(30,.09,.24,.08),37,1);assert.equal(stairs.collisionPart('v30-cyl8_1',r,0),'wall');
+ assert.equal(stairs.collisionPart('v30-qiu36-canopy-glass',r,0),null);
+ assert.equal(stairs.collisionPart('v30-qiu36-entry-glazing',r,0),'wall');
+});
