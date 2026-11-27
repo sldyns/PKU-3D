@@ -191,7 +191,10 @@ node_modules/
 !/app/tools/red-lake-guides.cjs
 !/app/tests/red-lake-guides.test.cjs
 !/app/tests/honghu-marker.test.cjs
+!/app/tests/honghu-floor.test.cjs
+!/app/tests/honghu-woodland.test.cjs
 !/app/tests/honghu-south-steps-walk.test.cjs
+!/app/tests/honghu-road-edge.test.cjs
 !/app/tools/qiu-stair-guides.cjs
 !/app/tests/qiu-stair-guides.test.cjs
 !/app/tests/kangqiao-channel.test.cjs
@@ -205,6 +208,7 @@ node_modules/
 !app/tests/research2-atrium338.test.cjs
 !/app/tests/assets-roundtrip.test.py
 
+!/app/tests/place-history.test.cjs
 !/app/tests/first-person.test.cjs
 !/app/tests/panel-layout-transition.test.cjs
 

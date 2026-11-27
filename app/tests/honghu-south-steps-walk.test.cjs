@@ -39,21 +39,39 @@ test('the seven south treads join the hill in both directions, including beside 
 test('the high outer stone edge rejects an oversize sideways step while the lower edge admits it',{skip:!present},()=>{
  // Near the front of this same slab the hillside is lower, exposing its waist.
  // Both start and target are in unobstructed ground-plan space.
- const a=P(2.24,-.71),b=P(2.24,-.58),w=start(a);
+ const a=P(2.20,-.71),b=P(2.20,-.58),w=start(a);
  assert(w.allowed(a)&&w.allowed(b));
  const rise=w.surface(...b)-w.surface(...a);assert(rise>.32&&rise<.36);
  assert.equal(w.tryStep(b),false);assert(Math.hypot(w.position[0]-a[0],w.position[1]-a[1])<.001);
  const reverse=start(b);assert.equal(reverse.tryStep(a),false);
- for(const sign of [-1,1]){
-  const near=P(2.59,sign*1.65),far=P(2.59,-sign*1.65);
+ // At the back of this slab the lower right edge opens onto soil. The
+ // trees obstruct the left shoulder here. The next slab clears both sides.
+ const lower=[P(2.59,.05),P(2.59,3.35)],across=[P(3.15,-1.65),P(3.15,1.65)];
+ const lowRise=w.surface(...P(2.59,.58))-w.surface(...P(2.59,.71));
+ assert(lowRise>.10&&lowRise<.15);
+ for(const [near,far] of [lower,across]){
   assert(walk(start(near),far).gap<.001);
+  assert(walk(start(far),near).gap<.001);
  }
 });
 test('the stone bearing the lake name stops a visitor from both sides',{skip:!present},()=>{
- const marker=H.footprint();
+ const marker=H.footprint(),angle=-Math.PI/12;
+ // A 15-degree turn clears both trunks while retaining the 1.8 m approach
+ // on each side of the stone. The last attempted step meets its visible face.
  for(const sign of [-1,1]){
-  const w=start(P(.69-sign*1.8,-1.09));
-  const goal=P(.69+sign*1.8,-1.09),end=walk(w,goal);
+  const along=sign*1.8*Math.cos(angle),across=sign*1.8*Math.sin(angle);
+  const w=start(P(.69-along,-1.09-across));
+  const goal=P(.69+along,-1.09+across),end=walk(w,goal);
   assert(end.gap>1.95&&end.gap<2.6);assert(!Y.Footprints.inside(w.position,marker));
+ }
+});
+test('the two former starting points overlap the measured lower trunk and the visitor chooses clear ground',{skip:!present},()=>{
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,{network:graph});
+ for(const p of [P(2.24,-.71),P(2.49,-1.09)]){
+  const feet=w.surface(...p);
+  assert(T.wallHits(...p,feet+.23,feet+1.68,.22));
+  assert(!Y.Footprints.inside(p,H.footprint()));
+  assert(w.enterNearby(p));
+  assert(Math.hypot(w.position[0]-p[0],w.position[1]-p[1])>.001);
  }
 });

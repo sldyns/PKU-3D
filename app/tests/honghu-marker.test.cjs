@@ -43,11 +43,33 @@ test('The lower seven stone treads have uphill landings with continuous centre a
  assert.equal(steps.length,7);assert.equal(mesh.p[1],390);
  for(const [i,step] of steps.entries()){
   const faces=tops.filter(t=>t.every(([x,y])=>Math.abs(y-step.height-.018*x)<1e-6));
-  assert.equal(faces.length,6);
+  assert.equal(faces.length,[12,10,11,6,6,6,6][i]);
   for(const x of [-.46,0,.46])for(const f of [.1,.5,.9]){
    const q=[x,-(step.start+(step.end-step.start)*f)];
    assert(faces.some(t=>{const ring=t.map(p=>[p[0],p[2]]);return Y.Footprints.insideRing(q,ring.concat([ring[0]]));}));
   }
   if(i){assert.equal(step.start,steps[i-1].end);assert(step.height-steps[i-1].height<.25);}
  }
+});
+
+test('the near treads have individual arrises and the third toe has a sheltered break over two small stones',()=>{
+ const mesh=parts.get('honghu-south-stone-treads'),steps=H.steps(),t=triangles(mesh);
+ const ids=t.map((_,i)=>mesh.v[i*24+7]);
+ for(let i=0;i<t.length;i++){
+  const start=i*24,tag=ids[i];
+  assert([0,1,2].includes(tag));
+  for(const j of [0,8,16]){assert.equal(mesh.v[start+j+6],-11);assert.equal(mesh.v[start+j+7],tag);}
+  assert(Math.hypot(...Y.M.cross(Y.M.sub(t[i][1],t[i][0]),Y.M.sub(t[i][2],t[i][0])))>1e-10);
+ }
+ const fronts=steps.slice(0,3).map(step=>{
+  const pts=t.flat().filter(([x,y,z])=>Math.abs(y-step.height-.018*x)<1e-8&&-z-step.start<.12);
+  return pts.filter(([x])=>x>-.50&&x<.50).map(p=>-p[2]-step.start);
+ });
+ for(const [i,z] of fronts.entries())assert(Math.max(...z)-Math.min(...z)>(i===1?.004:.010),'the second nose is squarer than its neighbours');
+ const pockets=t.filter((v,i)=>ids[i]===1&&v.every(([x,y,z])=>x<-.25&&-z>1.50&&y>steps[1].height-.02));
+ assert(pockets.some(([a,b,c])=>Y.M.norm(Y.M.cross(Y.M.sub(b,a),Y.M.sub(c,a)))[1]<-.25),'fracture should turn downward under the left toe');
+ const seams=t.filter((v,i)=>ids[i]===2).flat();
+ for(const [x,y] of seams)assert(y-steps[1].height-.018*x<.013,'dark seam stays within thirteen millimetres of its bed');
+ const low=t.filter(v=>v.every(([x,y,z])=>-z>1.44&&-z<1.54&&y<steps[1].height+.064&&x<.05)).flat();
+ for(const [min,max] of [[-.52,-.43],[-.38,.04]])assert(low.some(([x,y])=>x>min&&x<max&&y-steps[1].height-.018*x>.02));
 });

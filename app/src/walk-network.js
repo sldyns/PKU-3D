@@ -170,11 +170,18 @@ function createWalker(D,campus,options={}){
  for(const f of D.features){
   const q=f.properties;
   if(!['road','landscape','sport'].includes(q.kind)||q.supersededBy43||terrain?.hasFittedPath?.(q.id))continue;
-  if(fitted&&fitted.source.has(q.pickId)&&fitted.source.get(q.pickId)===q.id){
+  let mesh;
+  if(q.pickId===482&&q.id==='way/1101010421'&&f.geometry.type==='LineString'){
+   // Red Lake Road links two garden junctions. Its drawn bends join the
+   // neighbouring ribbon edges directly; a round distance cap covers soil.
+   mesh=Y.Geo.ribbon(f.geometry.coordinates,q.width,.12);
+  }else if(fitted&&fitted.source.has(q.pickId)&&fitted.source.get(q.pickId)===q.id){
    // Older walk packets and procedural scenes use the same fitted ribbons
    // as the renderer. The west perimeter also passes the Red Lake ground cut.
-   let mesh=fitted.roadGeometry(f);
+   mesh=fitted.roadGeometry(f);
    if(Y.Honghu242)mesh=Y.Honghu242.descriptor.clip(mesh);
+  }
+  if(mesh){
    for(let i=0;i<mesh.v.length;i+=24){
     const ring=[0,8,16].map(j=>[mesh.v[i+j],mesh.v[i+j+2]]);
     addPavedFace(ring);

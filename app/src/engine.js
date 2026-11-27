@@ -1325,8 +1325,22 @@ void main(){
    vec3 soil=mix(vec3(.37,.33,.23),vec3(.53,.47,.32),.56*fleck+.44*mottle);
    base=mix(base,soil,cover);
   }
+  if(vId==390.&&vUV.y< -100.){
+   vec2 local=vec2(vUV.x,vUV.y+128.);
+   if(local.x> -2.&&local.x<4.3&&abs(local.y)<3.5){
+    // Work in the stair frame. Sub-metre irregularity follows the soil edge
+    // continuously across triangle boundaries on the native mound.
+    float fleck=filteredNoise(local*4.17+vec2(2.3,7.8)),mottle=noise(local*1.27+vec2(4.,8.9));
+    vec2 edge=local+vec2(.15*(fleck-.5),.53*(mottle-.5)+.17*(fleck-.5));
+    vec2 left=(edge-vec2(1.,-1.50))/vec2(2.65,1.50);
+    vec2 right=(edge-vec2(2.03,1.04))/vec2(1.65,.77);
+    float soilCover=max(smoothstep(0.,.54,1.-dot(left,left)),.74*smoothstep(0.,.54,1.-dot(right,right)));
+    vec3 soil=mix(vec3(.34,.31,.245),vec3(.51,.47,.355),.46*fleck+.54*mottle);
+    base=mix(base,soil,soilCover*(.82+.14*fleck));
+   }
+  }
   vec2 groundA=mat2(.8,-.6,.6,.8)*vWorld.xz,groundB=mat2(.9238795,.3826834,-.3826834,.9238795)*vWorld.xz;base*=.76+.09*noise(groundA*.035)+.045*noise(groundB*.21);if(uSeason>2.5)base=vec3(.86,.89,.88);if(uSeason>1.5&&uSeason<2.5)base*=vec3(1.05,1.,.92);}
- if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(mat==3.&&(vId==849.||vId==842.)&&vUV.y< -2.){
+ if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(mat==3.&&(vId==849.||vId==842.||vId==390.)&&vUV.y< -2.){
    float dry=filteredNoise(vWorld.xz*4.1);
    if(vUV.y< -6.)base=mix(vec3(.37,.31,.19),vec3(.72,.56,.26),dry)*(uSeason==2.?1.:.82);
    else if(uSeason>1.5)base=mix(vec3(.43,.40,.27),vec3(.67,.61,.41),dry);

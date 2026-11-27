@@ -38,6 +38,21 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
  }
 }
 void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+ if(mat==10.&&vId==390.&&abs(vUV.x+11.)<.25){
+  // The near risers show coarse mottled fracture under a lighter rubbed
+  // arris. The chipped toe shelters a much darker pocket on the third step.
+  bool face=vUV.y>.5,recess=vUV.y>1.5;
+  base*=recess?.71:(face?.86:1.);
+  if(dist<35.){
+   // The atlas already supplies the mineral grains. Add only decimetre-scale
+   // weathering; use a local origin to keep the noise hash off large coordinates.
+   vec2 rock=vWorld.xz-vec2(-296.,-314.)+vec2(.31,.88)*vWorld.y;
+   vec2 axis=mat2(.81,.59,-.59,.81)*rock;
+   float warp=filteredNoise(axis.yx*2.1+vec2(2.7,8.3));
+   float mottle=filteredNoise(axis*vec2(3.7,5.1)+vec2(.82,-.49)*warp)-.5;
+   base*=1.+(1.-smoothstep(18.,35.,dist))*(face?.27:.12)*mottle;
+  }
+ }
  if(mat==62.){
   // Three unlettered patches in the university tablet photo retain a
   // correlated neighbour at 6 mm and little correlation by 25 mm. Rotate the

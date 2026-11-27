@@ -478,7 +478,62 @@ function emitBridgeForsythia(engine,bridgeX,bridgeZ,owner){
   engine.add('site-forsythia-flowers',flowers,matrix,'#efbc32',[38,owner,0,0]);
  }
 }
-function emitIslandPath(engine){
+// Multi-stem waterside shrubs, with open twig networks through winter.
+function shoreShrub(variant){
+ const wood=new G.Geometry(),leaves=new G.Geometry(),grass=new G.Geometry(),litter=new G.Geometry(),r=M.rng(84977+variant*71);
+ function stem(a,b,lo,hi){
+  const axis=M.norm(M.sub(b,a)),u=M.norm(M.cross(axis,[0,0,1])),v=M.cross(axis,u);
+  const offsets=[u,v,M.mul(u,-1),M.mul(v,-1)];
+  const at=(p,d,w)=>M.add(p,M.mul(d,w));
+  for(let k=0;k<4;k++){const c=offsets[k],d=offsets[(k+1)%4];wood.quad(at(a,c,lo),at(a,d,lo),at(b,d,hi),at(b,c,hi));}
+ }
+ function spray(p,angle,span){
+  const along=[Math.cos(angle),.29,Math.sin(angle)],across=[-Math.sin(angle),.22,Math.cos(angle)];
+  // Narrow folded blades grow on staggered sides of each outer spray.
+  // True outlines keep the fine heads readable where a path passes the shrub.
+  for(let k=0;k<7;k++){
+   const sign=k%2?1:-1,t=.13+k*.12,base=M.add(p,M.mul(along,span*(t-.52)*1.5));
+   const axis=M.norm(M.add(M.mul(along,.49+t*.25),M.mul(across,sign*(1-t*.43))));
+   const width=M.norm(M.cross(axis,[0,1,0])),len=span*(.34+.13*r()),w=len*(.16+.047*r());
+   const tip=M.add(base,M.mul(axis,len)),mid=M.add(base,M.mul(axis,len*.47)),ridge=M.add(mid,[0,w*.28,0]);
+   const left=M.add(mid,M.mul(width,w)),right=M.add(mid,M.mul(width,-w));
+   const fore=M.add(base,M.mul(axis,len*.78)),fl=M.add(fore,M.mul(width,w*.51)),fr=M.add(fore,M.mul(width,-w*.51));
+   const nl=M.norm(M.cross(M.sub(left,base),M.sub(ridge,base))),nr=M.norm(M.cross(M.sub(ridge,base),M.sub(right,base)));
+   const nm=M.norm(M.add(nl,nr)),edge=[base,left,fl,tip,fr,right],uv=[[.5,0],[0,.47],[.24,.78],[.5,1],[.76,.78],[1,.47]],normals=[nm,nl,nl,nm,nr,nr];
+   // Adjacent triangles share authored positions, smooth shading and UVs.
+   // Keep all six facets while allowing the existing lossless indexer to reuse them.
+   for(let j=0;j<edge.length;j++){const l=(j+1)%edge.length;
+    leaves.tri(edge[j],edge[l],ridge,[uv[j],uv[l],[.5,.47]],[normals[j],normals[l],nm]);}
+  }
+ }
+ for(let j=0;j<11;j++){
+  const a=j*2.39996+r()*.7,dx=Math.cos(a),dz=Math.sin(a),h=.58+r()*.5,reach=.20+r()*.39;
+  const root=[dx*(.08+r()*.13),0,dz*(.08+r()*.13)],joint=[dx*reach*.75,h*.52,dz*reach*.75],tip=[dx*reach,h,dz*reach];
+  stem(root,joint,.013,.006);stem(joint,tip,.006,.0018);
+  for(let k=0;k<5;k++){
+   const side=j%2===k%2?1:-1,t=.13+k*.173,start=M.lerp(joint,tip,t),angle=a+side*(.62+r()*.66),d=.14+r()*.16;
+   const end=[start[0]+Math.cos(angle)*d,start[1]+.11+.12*r(),start[2]+Math.sin(angle)*d];
+   stem(start,end,.0033,.0010);spray(end,angle,.12+r()*.055);spray(M.lerp(start,end,.61),angle+side*.95,.085+r()*.052);
+  }
+ }
+ // Each grass blade tapers and bends twice, so grazing light and the reflected
+ // silhouette vary continuously from root to tip.
+ for(let j=0;j<32;j++){
+  const a=r()*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a),length=.43+r()*.70,reach=.09+r()*.36;
+  const x=(r()-.5)*.40,z=(r()-.5)*.37,w=.011+r()*.016;
+  const pair=(t,h,size)=>[[x+dx*t+dz*size,h,z+dz*t-dx*size],[x+dx*t-dz*size,h,z+dz*t+dx*size]];
+  const root=pair(0,0,w*.67),mid=pair(reach*.36,length*.60,w),bend=pair(reach*.76,length*.86,w*.51);
+  grass.quad(root[0],root[1],mid[1],mid[0]);grass.quad(mid[0],mid[1],bend[1],bend[0]);grass.tri(bend[0],bend[1],[x+dx*reach,length*.88,z+dz*reach]);
+ }
+ for(let i=0;i<34;i++){
+  const x=(r()-.5)*.85,z=(r()-.5)*.8,a=r()*Math.PI*2,l=.025+r()*.065,w=.014+r()*.028,dx=Math.cos(a),dz=Math.sin(a),y=.004+r()*.006;
+  const start=[x-dx*l,y,z-dz*l],end=[x+dx*l,y*.56,z+dz*l],crease=[x,y+.013,z];
+  const lft=[x-dz*w,y*.75,z+dx*w],rgt=[x+dz*w,y*.5,z-dx*w];
+  litter.tri(start,lft,crease);litter.tri(lft,end,crease);litter.tri(end,rgt,crease);litter.tri(rgt,start,crease);
+ }
+ return {wood,leaves,grass,litter};
+}
+function emitIslandPath(engine,clusters,broadLeaves){
  const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/304218700');
  if(!road)return;
  // The 16 November walk shows irregular laid stone between the island entrance
@@ -540,11 +595,11 @@ function emitIslandPath(engine){
  const add=(name,g,color)=>engine.add('site-walk-island-path-'+name,g,M.identity(),color,[10,road.properties.pickId,0,0]);
  add('joints',mortar,'#787d71');
  for(const [i,g] of stones.entries())add(String(i),g,['#a9aca2','#939e97','#a7a69a'][i]);
- emitIslandVerge(engine,vertex,total,half);
+ emitIslandVerge(engine,vertex,total,half,clusters,broadLeaves);
 }
 // Fit the two distinct sides visible in consecutive ground photographs. The
 // 30 m road itself supplies the stations, width and orientation in both builds.
-function emitIslandVerge(engine,vertex,total,half){
+function emitIslandVerge(engine,vertex,total,half,clusters,broadLeaves){
  const island=Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531');
  const boat=Y.CAMPUS.features.find(f=>f.properties.id==='way/272349094');
  if(!island||!boat)return;
@@ -623,63 +678,6 @@ function emitIslandVerge(engine,vertex,total,half){
     bankRand()*Math.PI,rockColours[Math.floor(bankRand()*4)],10);
   }
  }
- // Multi-stem waterside shrubs, with open twig networks through winter.
- function shrub(variant){
-  const wood=new G.Geometry(),leaves=new G.Geometry(),grass=new G.Geometry(),litter=new G.Geometry(),r=M.rng(84977+variant*71);
-  function stem(a,b,lo,hi){
-   const axis=M.norm(M.sub(b,a)),u=M.norm(M.cross(axis,[0,0,1])),v=M.cross(axis,u);
-   const offsets=[u,v,M.mul(u,-1),M.mul(v,-1)];
-   const at=(p,d,w)=>M.add(p,M.mul(d,w));
-   for(let k=0;k<4;k++){const c=offsets[k],d=offsets[(k+1)%4];wood.quad(at(a,c,lo),at(a,d,lo),at(b,d,hi),at(b,c,hi));}
-  }
-  function spray(p,angle,span){
-   const along=[Math.cos(angle),.29,Math.sin(angle)],across=[-Math.sin(angle),.22,Math.cos(angle)];
-   // Narrow folded blades grow on staggered sides of each outer spray.
-   // True outlines keep the fine heads readable where a path passes the shrub.
-   for(let k=0;k<7;k++){
-    const sign=k%2?1:-1,t=.13+k*.12,base=M.add(p,M.mul(along,span*(t-.52)*1.5));
-    const axis=M.norm(M.add(M.mul(along,.49+t*.25),M.mul(across,sign*(1-t*.43))));
-    const width=M.norm(M.cross(axis,[0,1,0])),len=span*(.34+.13*r()),w=len*(.16+.047*r());
-    const tip=M.add(base,M.mul(axis,len)),mid=M.add(base,M.mul(axis,len*.47)),ridge=M.add(mid,[0,w*.28,0]);
-    const left=M.add(mid,M.mul(width,w)),right=M.add(mid,M.mul(width,-w));
-    const fore=M.add(base,M.mul(axis,len*.78)),fl=M.add(fore,M.mul(width,w*.51)),fr=M.add(fore,M.mul(width,-w*.51));
-    const nl=M.norm(M.cross(M.sub(left,base),M.sub(ridge,base))),nr=M.norm(M.cross(M.sub(ridge,base),M.sub(right,base)));
-    const nm=M.norm(M.add(nl,nr)),edge=[base,left,fl,tip,fr,right],uv=[[.5,0],[0,.47],[.24,.78],[.5,1],[.76,.78],[1,.47]],normals=[nm,nl,nl,nm,nr,nr];
-    // Adjacent triangles share authored positions, smooth shading and UVs.
-    // Keep all six facets while allowing the existing lossless indexer to reuse them.
-    for(let j=0;j<edge.length;j++){const l=(j+1)%edge.length;
-     leaves.tri(edge[j],edge[l],ridge,[uv[j],uv[l],[.5,.47]],[normals[j],normals[l],nm]);}
-   }
-  }
-  for(let j=0;j<11;j++){
-   const a=j*2.39996+r()*.7,dx=Math.cos(a),dz=Math.sin(a),h=.58+r()*.5,reach=.20+r()*.39;
-   const root=[dx*(.08+r()*.13),0,dz*(.08+r()*.13)],joint=[dx*reach*.75,h*.52,dz*reach*.75],tip=[dx*reach,h,dz*reach];
-   stem(root,joint,.013,.006);stem(joint,tip,.006,.0018);
-   for(let k=0;k<5;k++){
-    const side=j%2===k%2?1:-1,t=.13+k*.173,start=M.lerp(joint,tip,t),angle=a+side*(.62+r()*.66),d=.14+r()*.16;
-    const end=[start[0]+Math.cos(angle)*d,start[1]+.11+.12*r(),start[2]+Math.sin(angle)*d];
-    stem(start,end,.0033,.0010);spray(end,angle,.12+r()*.055);spray(M.lerp(start,end,.61),angle+side*.95,.085+r()*.052);
-   }
-  }
-  // Each grass blade tapers and bends twice, so grazing light and the reflected
-  // silhouette vary continuously from root to tip.
-  for(let j=0;j<32;j++){
-   const a=r()*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a),length=.43+r()*.70,reach=.09+r()*.36;
-   const x=(r()-.5)*.40,z=(r()-.5)*.37,w=.011+r()*.016;
-   const pair=(t,h,size)=>[[x+dx*t+dz*size,h,z+dz*t-dx*size],[x+dx*t-dz*size,h,z+dz*t+dx*size]];
-   const root=pair(0,0,w*.67),mid=pair(reach*.36,length*.60,w),bend=pair(reach*.76,length*.86,w*.51);
-   grass.quad(root[0],root[1],mid[1],mid[0]);grass.quad(mid[0],mid[1],bend[1],bend[0]);grass.tri(bend[0],bend[1],[x+dx*reach,length*.88,z+dz*reach]);
-  }
-  for(let i=0;i<34;i++){
-   const x=(r()-.5)*.85,z=(r()-.5)*.8,a=r()*Math.PI*2,l=.025+r()*.065,w=.014+r()*.028,dx=Math.cos(a),dz=Math.sin(a),y=.004+r()*.006;
-   const start=[x-dx*l,y,z-dz*l],end=[x+dx*l,y*.56,z+dz*l],crease=[x,y+.013,z];
-   const lft=[x-dz*w,y*.75,z+dx*w],rgt=[x+dz*w,y*.5,z-dx*w];
-   litter.tri(start,lft,crease);litter.tri(lft,end,crease);litter.tri(end,rgt,crease);litter.tri(rgt,start,crease);
-  }
-  return {wood,leaves,grass,litter};
- }
- const clusters=[shrub(0),shrub(1),shrub(2)];
- const broadLeaves=Y.LangrunGarden?.broadSprays();
  Y.LangrunGarden?.plantShoulder(engine,clusters,rocks,broadLeaves);
  Y.LangrunCrossings?.dressBanks(engine,clusters);
  Y.QianlongStele?.plantHill(engine,clusters,broadLeaves);
@@ -1987,7 +1985,7 @@ function emitWusiFrontage(engine,trees){
  engine.add('site-walk-wusi-frontage',pavement,M.identity(),'#b5aea0',[55,31,0,0]);
  engine.add('site-walk-wusi-edging',edge,M.identity(),'#a6a095',[24,31,0,0]);
 }
-function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network){
+function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,hillFloor){
  if(!data)return;
  const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
  emitWestGateStones(engine,boxes);
@@ -2025,7 +2023,14 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network)
    engine.add('weiming-stone-'+name,stoneFacets(name),frame,colour,[38,pickId,0,0]);
  }
  emitIslandBridge(engine);
- emitIslandPath(engine);
+ const hill=Y.HonghuFloor&&engine.buckets?.get(Y.HonghuFloor.hillKey)?.geometry;
+ if(!hillFloor&&hill)hillFloor=Y.HonghuFloor.sampler(hill.v,hill.indices);
+ const shoreClusters=[0,1,2].map(shoreShrub),broadLeaves=Y.LangrunGarden?.broadSprays();
+ if(hillFloor){
+  Y.HonghuWoodland.emit(engine,hillFloor);
+  Y.HonghuFloor.emit(engine,shoreClusters,broadLeaves,hillFloor);
+ }
+ emitIslandPath(engine,shoreClusters,broadLeaves);
  emitIslandBough(engine,trees.find(t=>t.id===islandBankTree.id));
  emitScienceEntrance(engine);
  emitMuseumGarden(engine);

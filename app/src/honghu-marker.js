@@ -96,34 +96,82 @@ function inscription(){
  }
  return g;
 }
+// Fractions across each photographed lower arris. The next three columns are
+// the plan setback, bevel width and vertical loss in metres. Dimensions are
+// fits; the more distant fronts retain only the two original corner breaks.
+const nearEdges=[
+ [[0,.082,0,.019],[.045,.035,.018,.027],[.17,.014,.026,.016],[.34,.003,.034,.022],
+  [.42,.022,.018,.034],[.49,.008,.027,.015],[.69,.006,.020,.018],[.86,.021,.017,.011],[.96,.010,.023,.018],[1,.058,0,.020]],
+ [[0,.064,0,.021],[.028,.013,.014,.022],[.19,.007,.017,.014],[.37,.002,.019,.008],
+  [.57,.009,.020,.012],[.72,.008,.017,.022],[.93,.015,.021,.013],[1,.049,0,.019]],
+ [[0,.073,0,.017],[.051,.025,.016,.028],[.15,.008,.018,.019],[.24,.004,.013,.014],
+  [.39,.012,.027,.016],[.54,.006,.020,.012],[.74,.013,.024,.021],[.93,.004,.014,.014],[1,.052,0,.020]]
+];
 function treadEdges(i){
  const a=stations[i],b=stations[i+1],L=left[i],R=right[i],lip=[.024,.036,.019,.031,.024,.029,.023][i];
- const ring=[[L+.066,-a],[R-.048,-a],[R,-a-.043],[right[i+1],-b],[left[i+1],-b],[L,-a-.075]];
- return {ring,lip};
+ const front=nearEdges[i]||[[0,.075,0,.70*lip],[.066/(R-L),0,lip,.70*lip],
+                            [1-.048/(R-L),0,lip,.70*lip],[1,.043,0,.70*lip]];
+ const rim=front.map(([t,back,bevel,drop])=>[L+t*(R-L),-a-back,bevel,drop]);
+ // Continue under the next irregular nose, including its clipped corners.
+ const end=i<stations.length-2?b+.09:b;
+ rim.push([right[i+1],-end,0,.015],[left[i+1],-end,0,.015]);
+ return rim;
 }
-const ends=stations.slice(1).flatMap((_,i)=>{
- const {ring,lip}=treadEdges(i);
- return ring.flatMap(([x,z],j)=>[point(-z,x),point(-z+(j<2?lip:0),x)]);
-});
+const ends=stations.slice(1).flatMap((_,i)=>treadEdges(i).flatMap(
+ ([x,z,bevel])=>[point(-z,x),point(-z+bevel,x)]));
 const xs=ends.map(p=>p[0]),zs=ends.map(p=>p[1]);
 const stepBounds=Object.freeze([Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]);
 function stairMesh(){
- const g=new Y.Geo.Geometry();
- for(const [i,step] of steps().entries()){
-  const a=step.start,b=step.end,h=step.height,L=left[i],R=right[i];
-  // A worn front arris and unequal side breaks retain a flat walkable centre.
-  const {ring,lip}=treadEdges(i);
-  const top=ring.map(([x,z],j)=>[x,h+.018*x,z-(j<2?lip:0)]);
-  const edge=ring.map(([x,z])=>[x,h+.018*x-lip*.70,z]);
-  const low=ring.map(([x,z])=>[x,Y.Landscape42.elevation(...point(-z,x))-.12,z]);
-  const centre=(L+R)/2,mid=[centre,h+.018*centre,-(a+b)/2];
-  for(let j=0;j<ring.length;j++){const k=(j+1)%ring.length;
-   g.tri(mid,top[j],top[k]);
-   if(j===3&&i<stations.length-2)continue; // Behind the next stone.
-   g.quad(edge[j],edge[k],top[k],top[j]);
-   g.quad(low[j],low[k],edge[k],edge[j]);
+ const g=new Y.Geo.Geometry(),treads=steps();
+ // Stone material 10 uses this opt-in only on the photographed stairs: worn
+ // tops (0), coarse fracture faces (1) and the underside of the broken toe (2).
+ const uv=[0,1,2].map(tag=>Array(3).fill([-11,tag]));
+ const tri=(a,b,c,tag)=>g.tri(a,b,c,uv[tag]);
+ const strip=(a,b,c,d,tag)=>{tri(a,b,c,tag);tri(a,c,d,tag);};
+ for(const [i,step] of treads.entries()){
+  const rim=treadEdges(i),back=rim.length-2,h=step.height;
+  const top=[],edge=[],waist=[],base=[],low=[];
+  for(const [j,[x,z,bevel,drop]] of rim.entries()){
+   const y=h+.018*x,bed=i?treads[i-1].height+.018*x:Y.Landscape42.elevation(...point(-z,x));
+   const chipped=i===2&&j<back?Math.max(0,1-Math.abs((x+.55)/.145)):0;
+   const shift=.045*chipped,depth=.048*chipped;
+   top.push([x,y,z-bevel]);edge.push([x,y-drop,z]);
+   // The left underside of the third tread breaks back above the small
+   // packing stones; the square left upright of the tread below does not.
+   waist.push([x,bed+.004+.057*chipped,z]);
+   base.push([x+shift,bed+.001+.24*depth,z-depth]);
+   low.push([x+shift,Y.Landscape42.elevation(...point(-z,x))-.12,z-depth]);
+  }
+  const x=(left[i]+right[i])/2,mid=[x,h+.018*x,-(step.start+step.end)/2];
+  for(let j=0;j<rim.length;j++){
+   const k=(j+1)%rim.length;
+   tri(mid,top[j],top[k],0);
+   if(j===back&&i<treads.length-1)continue;
+   strip(edge[j],edge[k],top[k],top[j],0);
+   if(i===2&&(base[j][2]<edge[j][2]||base[k][2]<edge[k][2])){
+    strip(waist[j],waist[k],edge[k],edge[j],1);
+    strip(base[j],base[k],waist[k],waist[j],1);
+    strip(low[j],low[k],base[k],base[j],j<back?2:1);
+   }else{
+    strip(low[j],low[k],edge[k],edge[j],1);
+   }
   }
  }
+ // A thin flake and a smaller angular chip lie just below the broken toe.
+ // Bury their low edges in the second tread so they meet its surface.
+ function chip(plan,peak){
+  const base=treads[1].height,head=[peak[0],base+.018*peak[0]+peak[2],-peak[1]];
+  const edge=plan.map(([x,station,rise])=>[x,base+.018*x+rise,-station]);
+  for(let j=0;j<edge.length;j++){
+   const a=edge[j],b=edge[(j+1)%edge.length];
+   tri(head,a,b,1);
+   strip([a[0],base+.018*a[0]-.006,a[2]],[b[0],base+.018*b[0]-.006,b[2]],b,a,1);
+  }
+ }
+ chip([[-.480,1.509,.006],[-.452,1.473,.017],[-.375,1.450,.031],[-.244,1.457,.026],
+       [-.187,1.474,.018],[-.079,1.466,.025],[.014,1.487,.016],[.037,1.523,.012],
+       [-.289,1.538,.040],[-.442,1.538,.029]],[-.372,1.509,.054]);
+ chip([[-.51,1.495,.002],[-.47,1.481,.005],[-.437,1.494,.003],[-.456,1.522,.011],[-.50,1.516,.006]],[-.478,1.504,.023]);
  return g;
 }
 function emit(engine){

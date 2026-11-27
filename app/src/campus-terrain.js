@@ -531,6 +531,15 @@ function metricDrawMesh(geometry,key){
    const a=cover[at]+fx*(cover[at+1]-cover[at]),b=cover[at+columns]+fx*(cover[at+columns+1]-cover[at+columns]);
    v[i+6]=(a+fz*(b-a))/15;v[i+7]=-16;
   }
+ }else if(key===Y.HonghuFloor?.hillKey){
+  for(let i=0;i<v.length;i+=8){
+   const x=v[i],z=v[i+2];
+   // Interpolate metre coordinates. Interpolating soil weights instead stretches
+   // the boundaries along the long native triangles of this radial hillside.
+   if(x>-316&&x<-276&&z>-351&&z<-310){
+    const [uphill,right]=Y.HonghuFloor.local(x,z);v[i+6]=uphill;v[i+7]=right-128;
+   }else{v[i+6]=0;v[i+7]=0;}
+  }
  }else for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
  return {...geometry,v};
 }

@@ -32,7 +32,13 @@ test('actual app init requests preparation only for enabled nonisolated people, 
   const calls=[],created=[],state={people,isolate},nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},classList:{toggle(){},contains(){return false}},hidden:false});return nodes.get(id)},canvas={},root=node('root');let disposed=0,warmed=0;
   class Engine{constructor(c,options){assert.equal(c,canvas);assert.equal(options.deferPrograms,true);created.push(this)}resize(){}compilePrograms(...args){calls.push(args)}dispose(){}}
   const Y={SceneCache46:{warmup(){warmed++;return{dispose(){disposed++}}}},SCENE_PACKAGE46:{},Engine,Pedestrians46:{create(e,c,s){assert.equal(e,created[0]);assert.equal(s,state);return{}}}};
-  const noop=()=>{},ctx=vm.createContext({YY:{},qualityPreset:'high',performance,Y,state,canvas,root,$:node,renderCatalog:noop,routeOptions:noop,credit:noop,URLSearchParams,location:{search:''},scenicViews:{lake:{}},syncLightControls:noop,openScenicView:noop,localStorage:{getItem(){return null}},innerWidth:1440,innerHeight:1000,syncDisclosure:noop,fitRegion:noop,renderGeneration:0,engine:null,loadRenderResources:async()=>({}),campus:null,ready:false,lastVisualKey:'',last:1,lastDraw:1,D:{features:[]},window:{},orbit:{},planView:{},mode:'3d',select:noop,changeMode:noop,developmentReferences:false,frameRequest:1,cancelAnimationFrame:noop,requestAnimationFrame(){return 2},tick:noop,console:{error(e){throw e}}});
+  const noop=()=>{},location={href:'https://campus.example/',search:''};
+  const browser={location,addEventListener:noop};
+  const ctx=vm.createContext({YY:Y,qualityPreset:'high',performance,Y,state,canvas,root,$:node,renderCatalog:noop,routeOptions:noop,credit:noop,URL,URLSearchParams,queueMicrotask,location,scenicViews:{lake:{}},syncLightControls:noop,openScenicView:noop,localStorage:{getItem(){return null}},innerWidth:1440,innerHeight:1000,syncDisclosure:noop,fitRegion:noop,renderGeneration:0,engine:null,loadRenderResources:async()=>({}),campus:null,ready:false,lastVisualKey:'',last:1,lastDraw:1,D:{features:[]},window:browser,orbit:{},planView:{},mode:'3d',select:noop,changeMode:noop,developmentReferences:false,frameRequest:1,cancelAnimationFrame:noop,requestAnimationFrame(){return 2},tick:noop,console:{error(e){throw e}}});
+  vm.runInContext(fs.readFileSync(path.join(appRoot,'src/place-history.js'),'utf8'),ctx);
+  const addressStart=src.indexOf('function restorePlaceAddress(');
+  assert(addressStart>=0&&addressStart<start);
+  vm.runInContext(src.slice(addressStart,start),ctx);
   const helperStart=src.indexOf('/* Time-based orbit transitions.'),helperEnd=src.indexOf('/* Campus viewer */',helperStart);assert(helperStart>=0&&helperEnd>helperStart);
   vm.runInContext(src.slice(helperStart,helperEnd),ctx);
   for(const name of ['panelLayoutOffset','finishPanelOffset','syncHighCPUControl']){const line=src.split('\n').find(s=>s.startsWith('function '+name+'('));assert(line);vm.runInContext(line,ctx);}

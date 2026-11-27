@@ -118,13 +118,16 @@ test('a context recovery applies the walking bookmark on the first published sce
   root:{dataset:{}},state:{},window:{},D:{features:[]},canvas:{},campus:undefined,
   qualityPreset:'high',innerWidth:864,innerHeight:678,renderGeneration:0,frameRequest:0,
   orbit:{},planView:{},developmentReferences:false,URLSearchParams,
-  location:{search:'?place=195&walk=inscription'},by:new Map([[195,{}]]),
+  location:{search:'?place=195&walk=inscription'},by:new Map([[195,{}]]),selected:0,
+  openPlaceWalk:(_id,visit)=>visits.push(visit),
   select:id=>visits.push(id),landmarkApproach:(id,close)=>({id,close}),
   enterFirstPerson:(_,p)=>visits.push(p.close?'inscription':'stairs'),
   finishPanelOffset:noop,syncHighCPUControl:noop,fitRegion:noop,changeMode:noop,
   loadRenderResources:async()=>({trees:[]}),cancelAnimationFrame:noop,requestAnimationFrame:noop,
   tick:noop,$:()=>({}),console:{error:e=>{throw e}}
  });
+ vm.runInContext(app.slice(app.indexOf('function restorePlaceAddress('),app.indexOf('Y.placeAddress=Y.PlaceHistory.create(')),context);
+ context.Y.placeAddress={start:()=>context.restorePlaceAddress(new URLSearchParams(context.location.search),true)};
  vm.runInContext(init,context);
  await context.init(true);
  assert.equal(context.root.dataset.ready,'true');
