@@ -758,6 +758,10 @@ function syncLandmarkWalks(id){
  side.setAttribute('aria-label',id===390?'从校景亭南坡石阶前看红湖题名石':id===842?'从朗润园东桥头步道看垂柳':id===1108?'沿慈济寺门前的柳岸步行':'从新太阳南侧台阶下行');
  const primary=$('walk-here');
  primary.textContent=id===1108?'到山门前':id===527||id===1120?'穿过石坊上桥':id===710?'走上西桥':garden?'从朗润桥进园':id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===144?'到鲁斯亭前':id===154?'沿竹径走近':id===838?'沿燕南路看园墙':id===1102?'到西岸看石鱼':id===1103?'到湖石前':id===1109?'从石阶进亭':id===1110?'过桥登岛':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ if(id===248){
+  stone.hidden=false;stone.textContent='从跑道看旗台';
+  stone.setAttribute('aria-label','从五四体育场东直道看三杆旗台');
+ }
  if(id===1121){
   primary.textContent='沿西门路走';
   stone.hidden=false;stone.textContent='走到康桥';
@@ -817,6 +821,10 @@ function courtGateApproach(id){
  return null;
 }
 function landmarkApproach(id,stone=false,south=false){
+ if(id===248&&stone){
+  const p=innerWidth/innerHeight<.85?[295.4,615.6]:[301.2,620.2];
+  return {p,yaw:Math.atan2(320.8-p[0],p[1]-628.6),pitch:.16};
+ }
  const frontage=(id===847||id===1116)&&by.get(id)?.properties.westRoadView;
  if(frontage)return innerWidth/innerHeight<.85?frontage.portrait:frontage.landscape;
  if(id===1131||id===298){
@@ -1043,7 +1051,7 @@ const placeWalkButtons={
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],
- 170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
+ 248:['nearby','flag-platform'],170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
  45:['plaza','carving'],143:['deck','shore'],144:['porch'],154:['garden','path'],92:['courtyard'],

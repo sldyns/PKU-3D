@@ -569,3 +569,62 @@ test('the short southwest Shaohai planting pairs four low crowns with twig bases
  assert.equal(wood.length,4);
  assert.deepEqual(leaves,wood);
 });
+
+test('the east straight flag platform carries three concentric pole shoes on one level surface',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map,Math}),y=scope.YY;
+ for(const file of ['math','geometry','visibility','wusi-track-apron','campus-terrain','site-fabric'])vm.runInContext(read('src/'+file+'.js'),scope);
+ y.CAMPUS={features:JSON.parse(read('data/campus.json')).features.filter(f=>f.properties.pickId===248)};
+ y.Landscape42={elevation:()=>0};
+ const centre=[320.8,628.6];
+ const t=y.CampusTerrain;t.configure(JSON.parse(read('data/campus-relief.json')));
+ const surfaceHeight=y.WusiTrackApron.heightAt;
+ const grade=surfaceHeight(...centre,t.objectHeight);
+ assert.ok(Math.abs(grade-6.4576)<.0001);
+ y.WusiTrackApron.heightAt=(x,z,getHeight)=>{
+  assert.ok(Math.hypot(x-centre[0],z-centre[1])<.0001);
+  assert.equal(getHeight,t.objectHeight);return surfaceHeight(x,z,getHeight);
+ };
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const pieces=new Map();
+ y.SiteFabric.emit({add(key,g,matrix,colour,meta){
+  if(!key.startsWith('wusi248-flag-'))return;
+  assert.equal(meta[1],248);
+  assert.equal(meta[0],key.endsWith('metal')?29:10);
+  const row=new Float32Array(28);row.set(matrix);row.set(meta,20);
+  t.place(key,row,y.Visibility.prepare(row,g),g);
+  const xyz=[];
+  for(let i=0;i<g.v.length;i+=8)xyz.push(y.M.apply(row,[...g.v.slice(i,i+3),1]).slice(0,3));
+  pieces.set(key.slice('wusi248-flag-'.length),{v:g.v,row,xyz});
+ }},[],[]);
+ assert.equal(pieces.size,3);
+ const cap=pieces.get('cap'),metal=pieces.get('metal'),top=grade+.40;
+ assert.equal(cap.xyz.length,6);
+ assert.ok(cap.xyz.every(p=>Math.abs(p[1]-top)<.00001));
+ const dx=cap.xyz[1][0]-cap.xyz[0][0],dz=cap.xyz[1][2]-cap.xyz[0][2];
+ assert.ok(Math.abs(Math.hypot(dx,dz)-11.4)<.00001&&Math.abs(dx/dz-.05/.99875)<1e-7);
+ assert.ok(Math.abs(Math.hypot(cap.xyz[2][0]-cap.xyz[1][0],cap.xyz[2][2]-cap.xyz[1][2])-2.4)<.00001);
+ const at=(depth,along)=>y.M.apply(cap.row,[depth,0,along,1]);
+ const surfaces=cap.xyz.flat();
+ surfaces.obstacles=[...pieces.get('sides').xyz,...metal.xyz].flat();
+ t.registerDecks(surfaces);
+ for(const [along,h] of [[-4.07,11.3],[0,12.2],[4.07,11.3]]){
+  const [x,,z]=at(0,along),rings=new Map();
+  for(let i=0;i<metal.v.length;i+=8){
+   const radius=Math.hypot(metal.v[i],metal.v[i+2]-along);
+   if(radius>.319)continue;
+   const key=metal.v[i+1]-.40;rings.set(key,Math.max(radius,rings.get(key)||0));
+  }
+  assert.ok(Math.abs(Math.max(...rings.keys())-h)<.00001);
+  assert.deepEqual([...new Set([...rings.values()].map(r=>Math.round(r*1000)))].sort((a,b)=>a-b),[34,165,315]);
+  assert.ok(Math.abs(t.walkFloor(x,z)-top)<.00001);
+  assert.ok(t.wallHits(x,z,top+.23,top+1.68,.22));
+ }
+ const testHit=(d,s,feet)=>{const [x,,z]=at(d,s);return t.wallHits(x,z,feet+.23,feet+1.68,.22);};
+ for(const side of [-1,1]){
+  assert.ok(testHit(side*1.25,1,grade));
+  assert.ok(testHit(.6,side*5.76,grade));
+  assert.equal(testHit(side*1.55,1,grade),false);
+  assert.equal(testHit(.6,side*6.04,grade),false);
+ }
+ assert.equal(testHit(.65,1,top),false);
+});

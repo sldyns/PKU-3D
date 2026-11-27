@@ -168,6 +168,14 @@ function filterTrees(key,rows,spatial){
 // Consecutive runs of mapped northern rail segments repeat the common opaque
 // end post. Retain distinct transforms, metadata and non-consecutive records.
 function filterPosts(key,rows,spatial){
+ // The 2006 photograph shows this labelled round tier. Later west-road
+ // photographs show the sculpture directly on a single rectangular block.
+ if(key==='plane'||key==='cyl32_1'){
+  const removed=[];
+  for(let i=0;i<rows.length;i+=28)if(rows[i+21]===1116)removed.push(i);
+  const fit=withoutRows(rows,null,spatial,removed);
+  return fit&&{data:fit.data,spatial:fit.spatial,count:fit.count};
+ }
  if(key==='cyl8_1'){
   if(!data)return null;
   // The legacy court emits 64 eight-millimetre-radius white strand segments per rim.
@@ -2048,6 +2056,43 @@ function emitWusiFrontage(engine,trees){
 // Rodin's white-cord sections retain 84%, 77%, 62% and 49% of their upper
 // radius. Two May 2026 match photographs show the long upper loops, short
 // lower diamonds and a deeper hanging length on the installed Five-Four goals.
+// The east straight's flag platform is registered to the track and the
+// adjacent courts. Its three visible shoes share the level stone cap.
+function emitWusiFlagPlatform(engine){
+ if(!Y.CAMPUS.features.some(f=>f.properties.pickId===248&&f.properties.id==='way/783033430'))return;
+ const pose=M.transform([320.8,0,628.6],[1,1,1],Math.atan2(.05,.99875));
+ const cap=new G.Geometry(),sides=new G.Geometry(),metal=new G.Geometry();
+ const top=.40,outline=[[-1.2,-5.7],[-1.2,5.7],[1.2,5.7],[1.2,-5.7]];
+ const corners=h=>outline.map(([x,z])=>[x,h,z]);
+ const upper=corners(top),bottom=corners(-.12);
+ cap.quad(...upper);
+ for(let i=0;i<4;i++){
+  const j=(i+1)%4;sides.quad(bottom[i],bottom[j],upper[j],upper[i]);
+ }
+ // Each drum has a short vertical band and an exposed annular shoulder.
+ // Share the radial normals around the silver sides, keeping the lips sharp.
+ const count=20;
+ const round=Array.from({length:count},(_,i)=>[Math.cos(2*Math.PI*i/count),Math.sin(2*Math.PI*i/count)]);
+ for(const z of [-4.07,0,4.07]){
+  const rise=z===0?12.2:11.3;
+  const profile=[[.315,0],[.315,.084],[.165,.084],[.165,.192],[.082,.192],[.034,rise]];
+  const vertex=([r,h],[cx,cz])=>[r*cx,top+h,z+r*cz];
+  for(let k=1;k<profile.length;k++){
+   const lo=profile[k-1],hi=profile[k],dr=hi[0]-lo[0],dy=hi[1]-lo[1];
+   const normal=([cx,cz])=>M.norm([dy*cx,-dr,dy*cz]);
+   for(let i=0;i<count;i++){
+    const a=round[i],b=round[(i+1)%count],na=normal(a),nb=normal(b);
+    const p=vertex(lo,a),q=vertex(lo,b),s=vertex(hi,a),t=vertex(hi,b);
+    metal.tri(q,p,s,undefined,[nb,na,na]);metal.tri(q,s,t,undefined,[nb,na,nb]);
+    if(k===profile.length-1)metal.tri([0,top+rise,z],t,s);
+   }
+  }
+ }
+ engine.add('wusi248-flag-cap',cap,pose,'#bba5a4',[10,248,0,0]);
+ engine.add('wusi248-flag-sides',sides,pose,'#585458',[10,248,0,0]);
+ engine.add('wusi248-flag-metal',metal,pose,'#c2c6c9',[29,248,0,0]);
+}
+
 function emitWusiBasketNets(engine){
  const court=Y.CAMPUS.features.find(f=>f.properties.pickId===289&&f.properties.id==='way/880624094');
  if(!court)return;
@@ -2187,6 +2232,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.AlumniBridgeSite?.emit(engine);
  emitOfficeGinkgoRail(engine,trees);
  emitWusiBasketNets(engine);
+ emitWusiFlagPlatform(engine);
  emitOfficeGinkgoWood(engine,trees);
  Y.KangqiaoChannel?.emit(engine);
  Y.JingchunRoadShoulder?.emit(engine);
@@ -2252,6 +2298,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  for(const [id,line] of data.curbs)for(let i=1;i<line.length;i++)laid('site-kerb',caps,line[i-1],line[i],(x,z)=>elevation(x,z)+.183,.14,.139,'#aaa99e',21,id,.93);
  for(const f of fences){if(!f.campus||!['rubble','masonry'].includes(f.style))continue;const stone=f.style==='rubble';
   laid('site-wall-coping',caps,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a699':'#92958b',21,f.pickId||0,1.15);}
+ Y.WusiTrackApron?.emit(engine);
  Y.WusiCrowns?.emit(engine,trees,elevation);
  const geometry=new Map();
  for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};

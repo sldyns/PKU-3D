@@ -359,6 +359,8 @@ node_modules/
 
 !/app/src/vertex-uv.js
 !/app/src/kaiyuan-xiezhi.js
+!/app/src/wusi-track-apron.js
+!/app/tests/wusi-track-apron.test.cjs
 !/app/src/weixiu-east-range.js
 !/app/src/sackler-sundial.js
 !/app/tests/kaiyuan-xiezhi.test.cjs

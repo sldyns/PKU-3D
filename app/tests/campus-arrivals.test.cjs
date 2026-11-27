@@ -216,6 +216,8 @@ test('the Zhibeizi precinct surrounds its surviving courtyard and stops on the w
  const garden=get(847),p=garden.properties,stop=p.walkApproach.p,inside=q=>local.YY.Footprints.inside(q,garden.geometry);
  assert.equal(p.precinctOutline,true);
  assert(inside(p.centre)&&!inside(p.westRoadView.landscape.p)&&!inside(p.westRoadView.portrait.p));
+ assert.deepEqual(Array.from(p.westRoadView.portrait.p),[348.168,487]);
+ assert(Math.abs(p.westRoadView.portrait.yaw-1.078509)<1e-6);
  assert(p.focusObservation46.yaw<0&&p.focusObservation46.elevation>0);
  assert.deepEqual(Array.from(p.bounds),[366.314,449.301,394.412,494.015]);
  assert(inside(p.centre)&&!inside(get(1116).properties.centre)&&!inside(stop));

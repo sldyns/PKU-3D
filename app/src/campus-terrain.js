@@ -880,6 +880,10 @@ function closeWeimingBankReturns(source){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(Y.WusiTrackApron?.handles(key)){
+  const mesh=Y.WusiTrackApron.surface(key,objectHeight);
+  return {v:new Float32Array(mesh.v),detailWidth:0};
+ }
  if(key===westPlateKey)return westPlateMesh();
  if(key.startsWith('route-')){
   const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
@@ -1079,7 +1083,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(data[i+21]===1116&&Y.LaoziWestGate){
    // The raw heritage generator already adds a ten-centimetre lift.
    statueDatum??=Y.LaoziWestGate.datum(height);
-   Y.LaoziWestGate.fitRow(data,i);data[i+13]+=statueDatum-.10;
+   Y.LaoziWestGate.fitRow(key,data,i);data[i+13]+=statueDatum-.10;
    spatial.set(Y.Visibility.prepare(data.subarray(i,i+28),geom),j);continue;
   }
   if(key==='plane'&&data[i+21]===1105&&Y.SnowMemorial?.fitLegacyLabel(data,i))altered=true;
@@ -1113,6 +1117,8 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   // The portal's mapped anchor is the Economics Bridge landing itself. Its
   // legacy heritage rows already contain the generic ten-centimetre lift.
   let dy=id===1120?objectHeight(id,x,z)-.10:undefined;
+  // The pole shoes and the dressed slab are a single level installation.
+  if(key.startsWith('wusi248-flag-'))dy=Y.WusiTrackApron?.heightAt(x,z,objectHeight)??height(x,z)+.02;
   if(key==='teaching-court-bamboo-upper-culms'||key==='teaching-court-bamboo-upper-leaves')dy=height(x,z);
   if(key==='office-ginkgo-pierced-stone-rail'){
    // The bay is modelled around the tree centre for shared instancing.

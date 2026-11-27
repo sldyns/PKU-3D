@@ -830,20 +830,48 @@ test('Laozi shares one photographed west-wall placement across the plinth, pick 
  const y=local.YY,terrain=y.CampusTerrain,feature=y.CAMPUS.features.find(f=>f.properties.pickId===1116);
  const original=Array.from(feature.properties.centre),mesh={v:new Float32Array([-0.5,0,-0.5,0,1,0,0,0, .5,1,.5,0,1,0,1,1])};
  terrain.configure(grid);
- const trials=[1116,1104].flatMap(id=>[1.62,0,0,0, 0,.16,0,0, 0,0,1.35,0, ...[original[0],.10,original[1]],1, 1,1,1,1,10,id,0,0,0,0,1,1]);
+ const trials=[1116,1104].flatMap(id=>[1.62,0,0,0, 0,.16,0,0, 0,0,1.35,0, ...[original[0],.18,original[1]],1, 1,1,1,1,10,id,0,0,0,0,1,1]);
  function apply(){const data=new Float32Array(trials),spatial=y.Visibility.prepare(data,mesh);terrain.place('box',data,spatial,mesh,false);return{data,spatial};}
  const old=apply();load('laozi-west-gate');
  const placed=apply(),p=feature.properties;
  assert.deepEqual(Array.from(p.centre),[366.258,479.078]);
  assert(p.westRoadView.landscape.p[0]<p.centre[0]&&p.westRoadView.portrait.p[0]<p.centre[0]);
+ assert.deepEqual(Array.from(p.westRoadView.portrait.p),[348.168,487]);
+ assert(Math.abs(p.westRoadView.portrait.yaw-1.078509)<1e-6);
  assert(p.focusObservation46.bounds[2]<475.564&&p.focusObservation46.bounds[5]>p.centre[1]);
  assert(y.Footprints.inside(p.centre,feature.geometry)&&!y.Footprints.inside(original,feature.geometry));
  approx(placed.data[12],p.centre[0]);approx(placed.data[14],p.centre[1]);
- approx(placed.data[13],terrain.objectHeight(1116,...p.centre));approx(placed.data[13],6.04015,.001);
- approx(Math.hypot(placed.data[8],placed.data[10]),1.35);assert(placed.data[8]<-1.34);
+ approx(placed.data[13]-placed.data[5]/2,terrain.objectHeight(1116,...p.centre));
+ approx(p.height,3.58);approx(p.width,1.35);
+ approx(placed.data[5],1.18);approx(Math.hypot(placed.data[0],placed.data[2]),1.35);
+ approx(Math.hypot(placed.data[8],placed.data[10]),.78);assert(placed.data[8]<-.77);
  assert.deepEqual(Array.from(placed.data.slice(28)),Array.from(old.data.slice(28)));
  assert.deepEqual(Array.from(placed.spatial.slice(5)),Array.from(old.spatial.slice(5)));
  assert.deepEqual(Array.from(placed.spatial.slice(0,5)),Array.from(y.Visibility.prepare(placed.data,mesh).slice(0,5)));
  assert(p.bounds[0]<p.centre[0]&&p.bounds[2]>p.centre[0]);
  assert(Math.hypot(p.walkApproach.p[0]-p.centre[0],p.walkApproach.p[1]-p.centre[1])>3);
+});
+
+test('west-road statue removes only the historic cylindrical tier and its label',()=>{
+ const rows=new Float32Array(3*28),bounds=new Float32Array(3*5);
+ for(let i=0;i<3;i++){rows[i*28+21]=[1115,1116,1117][i];bounds[i*5]=i+3;}
+ for(const key of ['plane','cyl32_1']){
+  const fit=Y.SiteFabric.filterPosts(key,rows,bounds);
+  assert.equal(fit.count,2);assert.deepEqual([...fit.data],[...rows.slice(0,28),...rows.slice(56)]);
+  assert.deepEqual([...fit.spatial],[...bounds.slice(0,5),...bounds.slice(10)]);
+  assert.equal(Y.SiteFabric.filterPosts(key,fit.data,fit.spatial),null);
+ }
+ assert.equal(Y.SiteFabric.filterPosts('sphereSmooth',rows,bounds),null);
+});
+
+test('the Wusi track apron retains its ordered vertices in the native relief bake',()=>{
+ vm.runInContext(read('src/wusi-track-apron.js'),c);
+ for(const key of ['site-walk-wusi-track-apron','site-walk-wusi-track-insets']){
+  const expected=new Float32Array(Y.WusiTrackApron.surface(key,T.objectHeight).v);
+  const {v,detailWidth}=T.warp(key,{v:expected});
+  assert.ok(v instanceof Float32Array);
+  assert.equal(detailWidth,0);
+  assert.ok(expected.length>0);
+  assert.deepEqual(Buffer.from(v.buffer,v.byteOffset,v.byteLength),Buffer.from(expected.buffer));
+ }
 });

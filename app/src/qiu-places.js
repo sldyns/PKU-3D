@@ -36,7 +36,7 @@
   const look=(point,target)=>({p:point,yaw:Math.atan2(target[0]-point[0],point[1]-target[1]),pitch:.035});
   p.westRoadView={
    landscape:look([358.0,476.713],[367.10,476.65]),
-   portrait:look([363.236,462],[368.52,477.0])
+   portrait:{p:[348.168,487],yaw:1.078509,pitch:.035}
   };
   p.footprintSource='OpenStreetMap 具名院墙，北京大学房管部文物资料';
   p.url='https://www.openstreetmap.org/way/880624098';
