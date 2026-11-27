@@ -2011,6 +2011,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network)
  Y.AlumniBridgeSite?.emit(engine);
  Y.KangqiaoChannel?.emit(engine);
  Y.JingchunRoadShoulder?.emit(engine);
+ Y.HonghuMarker?.emit(engine);
  Y.LuceCourt?.emit(engine);
  Y.LangrunGarden?.emit(engine);
  Y.LangrunCrossings?.emit(engine);

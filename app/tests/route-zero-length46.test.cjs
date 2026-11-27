@@ -206,3 +206,33 @@ test('only the island walk section sharing a node with the short bridge uses its
   }
  }
 });
+
+test('shared highlight geometry never contributes a travel step or a directional restriction',()=>{
+ const h=setup(),N=h.Y.Network,g=h.network;
+ const start=g.edges[0],bridge=g.edges[1],extra=g.edges[2];
+ bridge.source='way/835960151';
+ // The two garden entries share their visible strip with a second graph edge.
+ const ordered=N.routeEdges;
+ N.routeEdges=(graph,route)=>[...ordered(graph,route),extra.id];
+ h.ctx.campus.walkAccess=[extra.id*4+3];
+ h.plan(3);
+ assert.deepEqual(Array.from(h.ctx.route.nodeIds),[start.a,start.b,bridge.b]);
+ assert.deepEqual(Array.from(h.ctx.state.routeEdges),[start.id,bridge.id,extra.id]);
+ assert.deepEqual(Array.from(h.ctx.route.browseBridgeSpans,span=>Array.from(span)),[[10,20]]);
+ assert.equal(h.ctx.route.mapOnly,undefined);
+ h.elements['route-from'].value='3';h.plan(1);
+ assert.deepEqual(Array.from(h.ctx.route.browseBridgeSpans,span=>Array.from(span)),[[0,10]]);
+});
+
+test('Qiu north stair camera follows only the registered public part of the flight',()=>{
+ const h=setup();
+ for(const edge of h.network.edges)edge.source='way/1157605799';
+ const fitted=h.network.edges[1].id;
+ h.Y.BridgeGuides={has:id=>id===fitted};
+ h.Y.CampusTerrain={height:()=>1,walkFloor:()=>9.93};
+ h.plan(3);
+ assert.deepEqual(Array.from(h.ctx.route.browseBridgeSpans,span=>Array.from(span)),[[10,20]]);
+ for(const [distance,expected] of [[5,2],[15,10.93]]){
+  h.ctx.routeDistance=distance;h.move();assert.equal(h.orbit.target[1],expected);
+ }
+});

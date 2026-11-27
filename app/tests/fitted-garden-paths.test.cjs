@@ -96,3 +96,22 @@ test('guided playback uses the dry shoulders in either direction and highlights 
   }
  }
 });
+
+test('both overlapping garden entrances retain a single highlight and continuous bridge playback',{skip:!fs.existsSync(scene)},()=>{
+ const {campus}=JSON.parse(read('assets/runtime-v46/scene/relief-effective.json'));
+ const g=Y.WalkNetwork.walkingGraph(campus.network);
+ scope.Y=Y;
+ vm.runInContext(visitor.slice(visitor.indexOf('const browseBridgeSources='),visitor.indexOf('function planRoute(')),scope);
+ for(const [entry,bridgeId,otherEnd,shared] of [[1181,696,644,690],[1188,393,376,694]]){
+  const entrance=g.edges[entry];
+  const start=entry===1181?entrance.b:entrance.a;
+  for(const [a,b] of [[start,otherEnd],[otherEnd,start]]){
+   const r=Y.Network.routeNodes(g,g.nodes[a],g.nodes[b]),physical=Y.Network.pathEdges(g,r.nodeIds);
+   assert(physical.includes(bridgeId)&&physical.includes(entry)&&!physical.includes(shared));
+   const highlights=Y.Network.routeEdges(g,r);
+   assert.equal(highlights.length,physical.length+1);assert.equal(highlights.at(-1),shared);
+   const spans=scope.browseBridgeSpans(g,r,physical);
+   assert(spans.some(([lo,hi])=>hi>lo&&lo>=0&&hi<=r.length+1e-7));
+  }
+ }
+});

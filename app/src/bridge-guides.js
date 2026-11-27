@@ -12,5 +12,5 @@ function fit(key){
  }
  return {v:new Float32Array(g.v)};
 }
-Y.BridgeGuides={fit,install:(next,unpack)=>{guides=next||{};decode=unpack;}};
+Y.BridgeGuides={fit,has:id=>Object.hasOwn(guides,id),install:(next,unpack)=>{guides=next||{};decode=unpack;}};
 })(YY);

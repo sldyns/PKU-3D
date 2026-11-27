@@ -215,10 +215,15 @@ function createWalker(D,campus,options={}){
   return soil==null?ground(x,z):Math.max(soil,(sampleHeight?.(x,z)||0)+.02);
  };
  const stepFloor=(walker,q)=>{
-  if(!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
+  const rim=Y.HonghuMarker?.stepBounds;
+  const southStair=rim&&(inBounds(...q,.20,rim)||inBounds(...walker.position,.20,rim));
+  if(!southStair&&!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
   if(!terrain)return;
-  const from=walker.supportHeight(),flight=Y.NewSunBridge?.inFlight(...q),next=surface(...q,from+(flight ? .32 : .26));
-  if(!Number.isFinite(next)||Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+(flight ? .30 : .23),next+1.68,.22))return null;
+  const from=walker.supportHeight(),flight=Y.NewSunBridge?.inFlight(...q);
+  // The hillside continues under the exposed stone waist. Test the finished
+  // tread before a sideways step so the hidden soil cannot carry the feet.
+  const next=surface(...q,southStair?Infinity:from+(flight ? .32 : .26));
+  if(!Number.isFinite(next)||southStair&&next-from>.26||Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+(flight ? .30 : .23),next+1.68,.22))return null;
   return next;
  };
  const cameraBlocked=(q,y)=>terrain?.wallHits(q[0],q[1],y-.10,y+.10,.14);
@@ -268,7 +273,7 @@ function plan(campus,start,end){
   cachedFlags.set(campus.walkAccess,flags);
  }
  const allowed=(edge,from)=>(flags[edge]&(g.edges[edge].a===from?1:2))===0;
- if(N.routeEdges(g,original).every((edge,i)=>allowed(edge,original.nodeIds[i])))return original;
+ if(N.pathEdges(g,original.nodeIds).every((edge,i)=>allowed(edge,original.nodeIds[i])))return original;
  const starts=nearby(g,a,start).filter(({n})=>n.links.some(l=>allowed(l.edge,n.id)));
  const ends=nearby(g,b,end).filter(({n})=>n.links.some(l=>allowed(l.edge,l.to)));
  const pairs=[];

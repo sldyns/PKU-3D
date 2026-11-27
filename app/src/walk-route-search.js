@@ -37,6 +37,10 @@ class RouteQueue {
   return first;
  }
 }
+// One traversed edge per node pair. Shared garden highlight meshes have no travel direction.
+function pathEdges(g,nodeIds){
+ return nodeIds.slice(1).map((id,i)=>g.nodes[nodeIds[i]].links.find(link=>link.to===id).edge);
+}
 function route(g,start,end,allowed){
  const s=Y.Network.nearest(g,start),t=Y.Network.nearest(g,end);
  if(!s||!t)return null;
@@ -64,16 +68,16 @@ function routeNodes(g,s,t,allowed){
  ids.reverse();
  let points=ids.map(i=>g.nodes[i].p.slice());
  if(g.gardenEdges){
-  const links=ids.slice(1).map((id,i)=>g.nodes[ids[i]].links.find(l=>l.to===id));
-  if(links.some(l=>g.gardenEdges.has(l.edge))){
+  const edges=pathEdges(g,ids);
+  if(edges.some(id=>g.gardenEdges.has(id))){
    points=[points[0]];
-   for(let i=0;i<links.length;i++){
-    const edge=g.edges[links[i].edge],line=edge.a===ids[i]?edge.points:edge.points.slice().reverse();
+   for(let i=0;i<edges.length;i++){
+    const edge=g.edges[edges[i]],line=edge.a===ids[i]?edge.points:edge.points.slice().reverse();
     for(let j=1;j<line.length;j++)points.push(line[j].slice());
    }
   }
  }
  return{points,nodeIds:ids,length:cost[t.id],distanceNote:'公开路网平面长度，未核验实际通行'};
 }
-Y.Network.route=route;Y.Network.routeNodes=routeNodes;
+Y.Network.pathEdges=pathEdges;Y.Network.route=route;Y.Network.routeNodes=routeNodes;
 })(YY);

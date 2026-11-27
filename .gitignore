@@ -188,6 +188,12 @@ node_modules/
 !/app/tests/west-bridge-guides.test.cjs
 !/app/src/lake-island-bridge-guide.js
 !/app/tests/lake-island-bridge-guide.test.cjs
+!/app/tools/red-lake-guides.cjs
+!/app/tests/red-lake-guides.test.cjs
+!/app/tests/honghu-marker.test.cjs
+!/app/tests/honghu-south-steps-walk.test.cjs
+!/app/tools/qiu-stair-guides.cjs
+!/app/tests/qiu-stair-guides.test.cjs
 !/app/tests/kangqiao-channel.test.cjs
 !/app/tests/langrun-porch-walk.test.cjs
 !/app/tests/union338.test.cjs
