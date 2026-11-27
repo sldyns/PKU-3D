@@ -236,3 +236,17 @@ test('Qiu north stair camera follows only the registered public part of the flig
   h.ctx.routeDistance=distance;h.move();assert.equal(h.orbit.target[1],expected);
  }
 });
+
+
+test('Weixiu east-bank arrival card gives the distance from the road end to the house',()=>{
+ const h=setup();
+ for(const name of ['data','weixiu-east-range'])vm.runInContext(fs.readFileSync(path.join(src,name+'.js'),'utf8'),h.ctx);
+ const site=h.Y.WeixiuEastRange.feature,road=h.Y.CAMPUS.features.find(f=>f.properties.pickId===917);
+ h.by.set(917,road);h.by.set(1347,site);h.elements['route-from'].value='917';
+ h.ctx.campus.network=h.Y.Network.build([{points:road.geometry.coordinates,w:4.5}]);
+ h.plan(1347);
+ const stop=h.ctx.route.points.at(-1),p=site.properties;
+ assert.deepEqual(Array.from(stop),Array.from(p.routeApproach));
+ const metres=Math.hypot(stop[0]-p.centre[0],stop[1]-p.centre[1]);assert.ok(metres>14.89&&metres<14.91);
+ assert.match(h.elements['route-status'].textContent,/约 144 米，终点在东岸园路北端，距长屋中心约 15 米。/);
+});

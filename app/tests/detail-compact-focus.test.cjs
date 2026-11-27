@@ -20,7 +20,7 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  vm.runInContext(source.slice(source.indexOf('/* Time-based orbit transitions.'),source.indexOf('/* Campus viewer */')),c);
  if(weixiuCards){
   const campus=JSON.parse(fs.readFileSync(path.join(root,'app/data/campus.json')));
-  for(const f of campus.features.filter(f=>f.properties.pickId>=861&&f.properties.pickId<=865)){
+  for(const f of campus.features.filter(f=>f.properties.pickId>=861&&f.properties.pickId<=866)){
    c.by.set(f.properties.pickId,f);c.bySource.set(f.properties.id,f);
   }
   vm.runInContext(source.slice(source.indexOf('const flatBridge='),source.indexOf('const selectable=')),c);
@@ -158,4 +158,12 @@ test('the public Weixiu cards identify the two main bars and link the university
  }
  assert.match(el('detail-links').innerHTML,/3341831\.htm/);
  for(const id of [861,862,865])assert.match(c.by.get(id).properties.label,/未核名/);
+});
+
+test('the public pond details show all three field references',()=>{
+ const {c,el}=fixture({weixiuCards:true});c.select(866);
+ const p=c.by.get(866).properties,links=el('detail-links').innerHTML;
+ assert.equal(p.publicReferences.length,3);
+ for(const reference of p.publicReferences)assert.ok(links.includes(reference.url),reference.title);
+ assert.match(el('detail-note').textContent,/2017/);
 });
