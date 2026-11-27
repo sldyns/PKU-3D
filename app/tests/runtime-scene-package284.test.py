@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from scene_descriptor_script import scene_descriptor_expression
+from scene_descriptor_script import runtime_geometry_pages, scene_descriptor_expression
 
 BUILD = ROOT / 'app/build.py'
 SOURCE = ROOT / 'app/src/scene-package46.js'
@@ -118,6 +118,36 @@ assert(Object.is(restored.buckets[0].data.offset,-0));
         for source in ['YY.WRONG={};', 'YY.CAMPUS={}bad;', 'YY.CAMPUS={']:
             with self.assertRaises(ValueError):
                 data_assignment(source, 'YY.CAMPUS', forbidden_emit)
+
+class GeometryPages(unittest.TestCase):
+    def test_page_guards_survive_changed_missing_and_replaced_meshes(self):
+        rows = [
+            {'key': f'瓦面-{i}', 'hash': f'{i:064x}', 'vertices': 60, 'unique': 40}
+            for i in range(50)
+        ]
+        plans = [rows[:15], rows[15:]]
+        meshes = [{'hash': r['hash'], 'vertexCount': 60, 'uniqueVertexCount': 40} for r in rows]
+        meshes[2]['hash'] = 'f' * 64
+        meshes[5]['uniqueVertexCount'] = 33
+        del meshes[6]['uniqueVertexCount']
+        scene = {'meshes': meshes, 'buckets': [{'key': r['key'], 'mesh': i}
+                                               for i, r in enumerate(rows) if i != 11]}
+        source = 'const P=Y.Engine.prototype,plans=' + json.dumps(plans) + ';globalThis.observed=plans;'
+        compiled = runtime_geometry_pages(source, scene)
+        self.assertLess(len(compiled.encode()), len(source.encode()))
+        script = """
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const {scene, compiled, plans} = JSON.parse(fs.readFileSync(0, 'utf8'));
+const env = {Y:{Engine:class {}}, __PKU_RUNTIME_DATA:{'YY.SCENE_PACKAGE46':scene}};
+vm.runInNewContext(compiled, env);
+scene.meshes[0].hash = 'replaced';
+scene.buckets.reverse();
+delete env.__PKU_RUNTIME_DATA;
+assert.deepStrictEqual(JSON.parse(JSON.stringify(env.observed)), plans);
+"""
+        subprocess.run(['node', '-e', script], check=True, text=True,
+                       input=json.dumps({'scene': scene, 'compiled': compiled, 'plans': plans}))
+
 
 class Projection(unittest.TestCase):
     def test_javascript_number_semantics(self):

@@ -5,7 +5,7 @@ import base64, gzip, hashlib, html, io, json, re, shutil, subprocess, sys
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R.parent / 'scripts'))
 from scene_codec_assets import codec_assets
-from scene_descriptor_script import scene_descriptor_expression
+from scene_descriptor_script import runtime_geometry_pages, scene_descriptor_expression
 from scene_startup_packs import build_startup_packs, approved_startup_codecs
 from publish import copy_artifact
 MAP_LINKS = {
@@ -249,6 +249,8 @@ def emit_runtime_payload(name, payload):
 asset_scripts = {'src/assets.js', 'src/materials.js', 'src/reference-gallery.js', 'src/scene-package46.js'}
 for file in scripts:
     source = (R / file).read_text()
+    if file == 'src/engine.js':
+        source = runtime_geometry_pages(source, scene_manifest)
     if file in ('src/data.js', 'src/architecture-data.js'):
         source = runtime_data_assignment(source, 'YY.CAMPUS' if file == 'src/data.js' else 'YY.ARCHIVE', emit_runtime_payload)
     source, data_asset = runtime_builder_data(file, source)

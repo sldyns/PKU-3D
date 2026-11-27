@@ -56,3 +56,57 @@ def scene_descriptor_expression(payload):
 
     expression = RESTORE + '(' + literal(scene) + ',' + literal(fields) + ')'
     return expression if len(expression.encode('utf-8')) < len(payload.encode('utf-8')) else payload
+
+
+def runtime_geometry_pages(source, scene):
+    """Share immutable page expectations with the release's preloaded mesh table."""
+    marker = 'const P=Y.Engine.prototype,plans='
+    if source.count(marker) != 1:
+        return source
+    start = source.index(marker) + len(marker)
+    try:
+        plans, length = json.JSONDecoder().raw_decode(source[start:])
+    except json.JSONDecodeError:
+        return source
+    meshes = scene['meshes']
+    by_key = {bucket['key']: (i, meshes[bucket['mesh']])
+              for i, bucket in enumerate(scene['buckets'])}
+    encoded = []
+    for plan in plans:
+        rows = []
+        for row in plan:
+            if tuple(row) != ('key', 'hash', 'vertices', 'unique'):
+                return source
+            key = row['key']
+            expected = [row['hash'], row['vertices'], row['unique']]
+            if key in by_key:
+                index, mesh = by_key[key]
+                if expected == [mesh.get('hash'), mesh.get('vertexCount'), mesh.get('uniqueVertexCount')]:
+                    rows.append(index)
+                    continue
+                key = index
+            # A changed mesh must keep its original acceptance criteria.
+            rows.append([key, *expected])
+        encoded.append(rows)
+    # Capture primitive values before the viewer receives the manifest. Later
+    # scene edits, alternative manifests and context recovery still compare to
+    # the original authored expectations. No mesh or bucket object is retained.
+    restore = """((scene, pages) => {
+  for (const page of pages) {
+    for (let i = 0; i < page.length; i++) {
+      const row = page[i];
+      if (typeof row === 'number') {
+        const bucket = scene.buckets[row], mesh = scene.meshes[bucket.mesh];
+        page[i] = {key: bucket.key, hash: mesh.hash, vertices: mesh.vertexCount, unique: mesh.uniqueVertexCount};
+      } else {
+        const [ref, hash, vertices, unique] = row;
+        page[i] = {key: typeof ref === 'number' ? scene.buckets[ref].key : ref, hash, vertices, unique};
+      }
+    }
+  }
+  return pages;
+})(globalThis.__PKU_RUNTIME_DATA['YY.SCENE_PACKAGE46'],"""
+    expression = restore + json.dumps(encoded, ensure_ascii=False, separators=(',', ':')) + ')'
+    if len(expression.encode()) >= len(source[start:start + length].encode()):
+        return source
+    return source[:start] + expression + source[start + length:]
