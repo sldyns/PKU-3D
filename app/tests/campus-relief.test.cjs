@@ -822,3 +822,28 @@ test('Weixiu pond backing clears both bridge channels while the west plate keeps
   assert.ok(!Y.Footprints.insideRing(centre,pond.geometry.coordinates[0]));
  }
 });
+
+test('Laozi shares one photographed west-wall placement across the plinth, pick shape and culling',()=>{
+ const local=vm.createContext({YY:{},Float32Array,Set,Map,Math,atob});
+ const load=name=>vm.runInContext(read('src/'+name+'.js'),local);
+ for(const name of ['data','math','geometry','footprints','visibility','campus-terrain'])load(name);
+ const y=local.YY,terrain=y.CampusTerrain,feature=y.CAMPUS.features.find(f=>f.properties.pickId===1116);
+ const original=Array.from(feature.properties.centre),mesh={v:new Float32Array([-0.5,0,-0.5,0,1,0,0,0, .5,1,.5,0,1,0,1,1])};
+ terrain.configure(grid);
+ const trials=[1116,1104].flatMap(id=>[1.62,0,0,0, 0,.16,0,0, 0,0,1.35,0, ...[original[0],.10,original[1]],1, 1,1,1,1,10,id,0,0,0,0,1,1]);
+ function apply(){const data=new Float32Array(trials),spatial=y.Visibility.prepare(data,mesh);terrain.place('box',data,spatial,mesh,false);return{data,spatial};}
+ const old=apply();load('laozi-west-gate');
+ const placed=apply(),p=feature.properties;
+ assert.deepEqual(Array.from(p.centre),[366.258,479.078]);
+ assert(p.westRoadView.landscape.p[0]<p.centre[0]&&p.westRoadView.portrait.p[0]<p.centre[0]);
+ assert(p.focusObservation46.bounds[2]<475.564&&p.focusObservation46.bounds[5]>p.centre[1]);
+ assert(y.Footprints.inside(p.centre,feature.geometry)&&!y.Footprints.inside(original,feature.geometry));
+ approx(placed.data[12],p.centre[0]);approx(placed.data[14],p.centre[1]);
+ approx(placed.data[13],terrain.objectHeight(1116,...p.centre));approx(placed.data[13],6.04015,.001);
+ approx(Math.hypot(placed.data[8],placed.data[10]),1.35);assert(placed.data[8]<-1.34);
+ assert.deepEqual(Array.from(placed.data.slice(28)),Array.from(old.data.slice(28)));
+ assert.deepEqual(Array.from(placed.spatial.slice(5)),Array.from(old.spatial.slice(5)));
+ assert.deepEqual(Array.from(placed.spatial.slice(0,5)),Array.from(y.Visibility.prepare(placed.data,mesh).slice(0,5)));
+ assert(p.bounds[0]<p.centre[0]&&p.bounds[2]>p.centre[0]);
+ assert(Math.hypot(p.walkApproach.p[0]-p.centre[0],p.walkApproach.p[1]-p.centre[1])>3);
+});

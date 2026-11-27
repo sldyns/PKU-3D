@@ -31,6 +31,10 @@ test('every fitted crown has a native lower-wood obstacle and terrain root conta
  const walls=read(path.join(scene,'relief-walkways.json')).obstacles.regions;
  const trees=read(path.join(scene,'relief-effective.json')).campus.trees;
  const fits=read(path.join(scene,'relief-tree-roots.json')).roots;
+ const allPrior=trees.slice(0,1445),allPriorIds=new Set(allPrior.map(tree=>tree.id));
+ assert.equal(hash(allPrior),'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
+ assert.equal(hash(fits.filter(fit=>allPriorIds.has(fit[0]))),'2d30e9c89bc44bde9adaa4d8ff6341abb55da5e5520cdcfadf0f154f30a65315');
+ assert.equal(hash(walls.filter(wall=>allPriorIds.has(wall.owner))),'bc90992f45b6f9f6fe27088e3c1f6a31132bfbf8d6e058f8d45b4d2f5941e9f9');
  const previous=trees.slice(0,1441),previousIds=new Set(previous.map(tree=>tree.id));
  assert.equal(hash(previous),'239816d91d4376c2ac7dcba97c5c9f476746cb626462911ec300bb3c753ac37b');
  assert.equal(hash(fits.filter(fit=>previousIds.has(fit[0]))),'ba2e98234525b529791c894c39a92228554f478a4288e20bd8f8e0cb8fb5193a');
@@ -39,7 +43,10 @@ test('every fitted crown has a native lower-wood obstacle and terrain root conta
   assert.ok(trees.some(tree=>tree.id===row.id&&tree.observationKey===row.observationKey));
   const owned=walls.filter(region=>region.owner===row.id);
   assert.equal(owned.length,1);assert.ok(owned[0].mesh.indexCount>=3);
-  assert.ok(fits.some(fit=>fit[0]===row.id));
+  const fitted=fits.some(fit=>fit[0]===row.id);
+  // The fitter omits a naturally seated root when every sector needs zero shift.
+  // The relief mesh test below checks its five terminal rings directly on the soil.
+  assert.equal(fitted,row.id!==870684);
  }
 });
 
@@ -48,7 +55,7 @@ test('four source-located bank groups follow the 1,441 registered trees in their
  const plan=ctx.YY.CanopySurvey.layout({...campus,weixiu:survey},originals,()=>0);
  const registered=plan.trees.slice(0,1441);
  assert.equal(hash(registered),'8a97af5d18bbc6b496d652ba35b3c2667e26bdcedc1ab5817f2ea9a4183080ca');
- const added=Array.from(plan.trees.slice(registered.length));
+ const added=Array.from(plan.trees.slice(registered.length,1445));
  const expected=[
   [870671,-591,-164,17,13.868],
   [870672,-573,-168,16,13.359],
@@ -70,9 +77,63 @@ test('four source-located bank groups follow the 1,441 registered trees in their
   assert.deepEqual([site.tile.column,site.tile.row,...site.tile.pixel],[Math.floor(u/256),Math.floor(v/256),u%256,v%256]);
   assert.deepEqual(Object.keys(site.imageAbsoluteAccuracyM).sort(),row.evidence.filter(k=>k.startsWith('sat')).sort());
  }
- assert.equal(new Set(survey.trees.slice(6).map(row=>row.template)).size,4);
+ assert.equal(new Set(survey.trees.slice(6,10).map(row=>row.template)).size,4);
  assert.ok(!plan.trees.some(tree=>tree.id===870674));
 });
+
+test('seven mature-stand shapes preserve ten existing evidence records and use the same two verified stand boundaries',()=>{
+ const additions=survey.trees.slice(10);
+ assert.equal(hash(survey.trees.slice(0,10)),'cd0fa1f73271ff6b92381085d7b28e3e84165b7aceaee61a3f8728f50f04a64a');
+ assert.deepEqual(additions.map(row=>row.id),[870681,870682,870683,870684,870685,870686,870687]);
+ assert.deepEqual(additions.map(row=>row.height),[13,16,15,14,15,16,10]);
+ assert.deepEqual(additions.map(row=>row.siteObservation.name),['岛内亭院东侧林分',...Array(6).fill('西南外岸林分')]);
+ const groups=layout(survey).trees.slice(-7);
+ for(const [i,row] of additions.entries()){
+  assert.equal(groups[i].species,null);assert.equal(groups[i].rootUncertaintyM,5);
+  assert.equal(groups[i].id,row.id);assert.ok(row.evidence.includes('sat20230914'));
+  assert.ok(row.siteObservation.rootBasis);assert.deepEqual([...groups[i].point],row.point);
+ }
+});
+
+// Intersect this naturally seated High root's actual terminal vertices with the
+// same two cut lawns and base plate read by the independent ground audit.
+function assertNaturalRootContact(manifest,wood,instance,bytes){
+ function mesh(bucket){
+  const m=manifest.meshes[bucket.mesh],v=bytes(m.buffer),idx=m.indices&&bytes(m.indices);
+  const vertex=i=>idx?(m.indexType==='uint16'?idx.readUInt16LE(2*i):idx.readUInt32LE(4*i)):i;
+  return {m,v,vertex};
+ }
+ const pos=(v,i,row)=>[0,1,2].map(axis=>row[12+axis]+[0,1,2].reduce((s,k)=>s+v.readFloatLE(4*(8*i+k))*row[4*k+axis],0));
+ const row=b=>Array.from({length:28},(_,k)=>b.readFloatLE(4*k));
+ const w=mesh(wood),tree=row(instance),probes=[],seen=new Set();
+ assert.equal(tree[21],870684);assert.deepEqual([tree[19]+64,...tree.slice(24,28)],[0,0,0,0,0]);
+ for(let i=0;i<w.m.vertexCount;i++){
+  const j=w.vertex(i);if(seen.has(j))continue;seen.add(j);
+  const tag=w.v.readFloatLE(4*(8*j+6)),tip=w.v.readFloatLE(4*(8*j+7));
+  if(tag>.5&&tag<16&&tip>1.5)probes.push({sector:Math.round(tag)-1,p:pos(w.v,j,tree),floor:-Infinity});
+ }
+ const surfaces=['lawn-850-water866-cut','lawn-858-water866-cut','weixiu-west-ground-plate'];
+ for(const key of surfaces){
+  const b=manifest.buckets.find(v=>v.key===key),ground=mesh(b),data=bytes(b.data);
+  for(let n=0;n<b.count;n++){
+   const transform=row(data.subarray(112*n));
+   for(let i=0;i<ground.m.vertexCount;i+=3){
+    const [a,c,d]=[0,1,2].map(k=>pos(ground.v,ground.vertex(i+k),transform));
+    const ux=c[0]-a[0],uz=c[2]-a[2],vx=d[0]-a[0],vz=d[2]-a[2],det=ux*vz-uz*vx;
+    if(Math.abs(det)<1e-8)continue;
+    for(const pt of probes){
+     const x=pt.p[0]-a[0],z=pt.p[2]-a[2],u=(x*vz-z*vx)/det,v=(z*ux-x*uz)/det;
+     if(u>=0&&v>=0&&u+v<=1)pt.floor=Math.max(pt.floor,a[1]+u*(c[1]-a[1])+v*(d[1]-a[1]));
+    }
+   }
+  }
+ }
+ assert.ok(probes.length>=15&&probes.every(q=>Number.isFinite(q.floor)));
+ for(let k=0;k<5;k++){
+  const gap=Math.min(...probes.filter(q=>q.sector===k).map(q=>q.p[1]-q.floor));
+  assert.ok(gap>=-.034&&gap<=.018,'terminal sector '+k+' has unsupported clearance '+gap);
+ }
+}
 
 for(const [stage,previousHash] of [
  ['canopy','99ca5d4d02e6f7e431a50a63bfda6039158e070874d841d954b6eb484218cc61'],
@@ -82,6 +143,8 @@ for(const [stage,previousHash] of [
  test(stage+' retains the original instance and visibility bytes in all 78 tree buckets',
   {skip:!fs.existsSync(file)},()=>{
    const manifest=read(file),chunks=new Map();
+   assert.equal(manifest.campus.trees.length,1452);
+   assert.equal(hash(manifest.campus.trees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
    function bytes(ref){
     const meta=manifest.chunks[ref.chunk];
@@ -98,21 +161,35 @@ for(const [stage,previousHash] of [
     }
     return chunks.get(ref.chunk).subarray(ref.offset,ref.offset+4*ref.length);
    }
-   const previous=[],addedParts=new Map();
+   const previous=[],priorTen=[],addedParts=new Map(),standParts=[];
+   const mature={1:[870681],2:[870683,870684,870686,870687],4:[870685],5:[870682]};
    for(const bucket of manifest.buckets){
     if(!bucket.key.startsWith('tree46-'))continue;
-    const match=/^tree46-broad-(0|5)-(wood|light|shade)$/.exec(bucket.key);
-    if(!match){previous.push([bucket.key,bucket.count,bucket.dataHash,bucket.spatialHash]);continue;}
-    const expected=match[1]==='0'?[870672,870675]:[870671,870673];
-    const count=bucket.count-expected.length,data=bytes(bucket.data),spatial=bytes(bucket.spatial);
+    const type=/^tree46-broad-(\d+)-(wood|light|shade)$/.exec(bucket.key);
+    const standIds=(type&&mature[type[1]])||[];
+    const bankIds=type?.[1]==='0'?[870672,870675]:type?.[1]==='5'?[870671,870673]:[];
+    if(!standIds.length&&!bankIds.length){
+     const record=[bucket.key,bucket.count,bucket.dataHash,bucket.spatialHash];
+     previous.push(record);priorTen.push(record);continue;
+    }
+    const data=bytes(bucket.data),spatial=bytes(bucket.spatial);
     assert.equal(data.length,bucket.count*28*4);assert.equal(spatial.length,bucket.count*5*4);
-    for(const [i,id] of expected.entries()){
-     assert.equal(data.readFloatLE(4*((count+i)*28+21)),id);
+    const tenCount=bucket.count-standIds.length,olderCount=tenCount-bankIds.length;
+    const record=count=>[bucket.key,count,digest(data.subarray(0,count*28*4)),digest(spatial.subarray(0,count*5*4))];
+    for(const [i,id] of standIds.entries()){
+     assert.equal(data.readFloatLE(4*((tenCount+i)*28+21)),id);
+     if(stage==='relief'&&id===870684&&type[2]==='wood')assertNaturalRootContact(manifest,bucket,data.subarray((tenCount+i)*112),bytes);
+     standParts.push(id);
+    }
+    for(const [i,id] of bankIds.entries()){
+     assert.equal(data.readFloatLE(4*((olderCount+i)*28+21)),id);
      addedParts.set(id,(addedParts.get(id)||0)+1);
     }
-    previous.push([bucket.key,count,digest(data.subarray(0,count*28*4)),digest(spatial.subarray(0,count*5*4))]);
+    priorTen.push(record(tenCount));previous.push(record(olderCount));
    }
    assert.deepEqual([...addedParts.values()],[3,3,3,3]);
+   assert.deepEqual(standParts.sort(),survey.trees.slice(10).flatMap(row=>[row.id,row.id,row.id]).sort());
+   assert.equal(hash(priorTen),stage==='canopy'?'155e014a2bcd892fb149ecb11f9dc4a6fb5445cbb4688163e9b8829c6fbba88b':'60053feea1e4050598223afda850e59a7db62a28f64ae865bb04dead0474dba3');
    assert.equal(previous.length,78);assert.equal(hash(previous),previousHash);
   });
 }

@@ -490,7 +490,13 @@ function applyEnvironment(){
  syncLightControls();if(engine)engine.shadowDirty=true;
 }
 function frontAngle(f){if(Number.isFinite(f.properties.frontAngle46))return f.properties.frontAngle46;if(Number.isFinite(f.properties.frontAngle44))return f.properties.frontAngle44;if(f.properties.id===Y.Building018?.id){const b=Y.Building018,e=b.entrance,p=b.world(e.u,e.v),q=b.world(e.u,e.v+1);return Math.atan2(q[0]-p[0],q[1]-p[1]);}if(f.properties.id===Y.Building019?.id){const b=Y.Building019,e=b.entrances[0],p=b.world(e.u,e.v),q=b.world(e.u-1,e.v);return Math.atan2(q[0]-p[0],q[1]-p[1]);}if(f.properties.id==='way/240832248')return Math.PI+.0467;if(f.properties.id==='way/445012606')return -Math.PI/2+.0467;if(f.properties.architecture?.strategy==='qiu')return Math.PI+.046732;if(f.properties.gate33)return f.properties.rotation||0;if(f.properties.heritage31)return f.properties.rotation||0;if(f.properties.architecture?.strategy==='teaching3')return Math.PI;if(f.properties.architecture?.strategy==='hall')return .879;return YY.ARCHIVE?.legacy[String(f.properties.legacyId)]?.r||0;}
-function focusFeatureImmediate(f){if(state.firstPerson)exitFirstPerson();orbit.fov=.8;const b=bounds(f),h=f.properties.height,aspect=innerWidth/innerHeight;planView.x=(b[0]+b[2])/2;planView.z=(b[1]+b[3])/2;planView.w=Math.max(110,b[2]-b[0]+65,(b[3]-b[1]+65)*aspect);orbit.target=[...point(f).slice(0,1),h*.42+((Y.Landscape42?.elevation(...point(f))||0)+(Y.CampusTerrain?.objectHeight(f.properties.pickId,...point(f))||0)),point(f)[1]];const radius=f.properties.displayRadius||Math.max(b[2]-b[0],b[3]-b[1]);orbit.distance=Math.max(f.properties.kind==='heritage'?5:32,radius*2.05,h*2.7)*(innerWidth<=650?2.5:1);orbit.elevation=.62;orbit.yaw=frontAngle(f)-.48;drawPlan();}
+function focusFeatureImmediate(f){if(state.firstPerson)exitFirstPerson();orbit.fov=.8;const b=bounds(f),h=f.properties.height,aspect=innerWidth/innerHeight;planView.x=(b[0]+b[2])/2;planView.z=(b[1]+b[3])/2;planView.w=Math.max(110,b[2]-b[0]+65,(b[3]-b[1]+65)*aspect);orbit.target=[...point(f).slice(0,1),h*.42+((Y.Landscape42?.elevation(...point(f))||0)+(Y.CampusTerrain?.objectHeight(f.properties.pickId,...point(f))||0)),point(f)[1]];const radius=f.properties.displayRadius||Math.max(b[2]-b[0],b[3]-b[1]);orbit.distance=Math.max(f.properties.kind==='heritage'?5:32,radius*2.05,h*2.7)*(innerWidth<=650?2.5:1);orbit.elevation=.62;orbit.yaw=frontAngle(f)-.48;
+ const facade=f.properties.focusObservation46&&frontObservation46(f,'focusObservation46');
+ if(facade){
+  orbit.target=[...facade.target];orbit.target[1]+=Y.CampusTerrain?.objectHeight(f.properties.pickId,...point(f))||0;
+  orbit.elevation=facade.elevation;orbit.yaw=facade.yaw;fitArchitectureView(f,facade.bounds);
+ }
+ drawPlan();}
 function changeMode(next){browseCamera.cancel();finishPanelOffset();if(Y.ASSETS.externalMaps&&Y.ASSETS.mapLinks[next]){window.open(Y.ASSETS.mapLinks[next],'_blank','noopener');return;}if(state.firstPerson)exitFirstPerson();if(next===mode)return;setDetailCompact(false);routePlaying=false;if(state.isolate)exitIsolate(true);if(mode==='3d'){planView.x=orbit.target[0];planView.z=orbit.target[2];planView.w=Math.max(70,orbit.distance*2*Math.tan((orbit.fov??.8)/2)*innerWidth/innerHeight);}else if(next==='3d'){orbit.fov=.8;orbit.elevation=Math.max(.18,orbit.elevation);orbit.target=[planView.x,Y.CampusTerrain?.height(planView.x,planView.z)||0,planView.z];orbit.distance=planView.w/(2*Math.tan(.4)*innerWidth/innerHeight);}
  mode=next;syncDefaultLabels();canvas.hidden=mode!=='3d';svg.toggleAttribute('hidden',mode==='3d');$('labels').hidden=mode!=='3d';$('map-options').hidden=mode==='3d';$('overlay').checked=mode==='plan';$('raw-overlay').checked=false;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));$('view-hint').textContent=mode==='3d'?'左键拖动旋转 · 右键拖动平移 · 滚轮缩放':'左键拖动平移 · 滚轮缩放 · 点击建筑查看';credit();drawPlan();}
 function credit(){$('map-credit').innerHTML=mode==='satellite'?'影像 © Esri / Vantor / Earthstar':'数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://github.com/sldyns/PKU-3D/blob/main/DATA_LICENSE.md" target="_blank" rel="noopener">ODbL</a>'; }
@@ -510,10 +516,11 @@ const planDrawing=new Y.PlanDrawing(svg,el);
 function drawPlan(){if(mode==='3d'||planQueued)return;planQueued=true;requestAnimationFrame(()=>{planQueued=false;drawPlanNow();});}
 function drawPlanNow(){Y.Dorm45Basement338?.hide();if(mode==='3d')return;const v=planBox(),m=planView.w/innerWidth;svg.setAttribute('viewBox',v.join(' '));const publicMap=mode==='satellite'||mode==='standard',plainMap=publicMap&&!$('overlay').checked&&!$('raw-overlay').checked&&!route;if(plainMap&&plainMapMode===mode)return;plainMapMode=plainMap?mode:null;const paint=planDrawing;paint.begin();if(publicMap){for(const a of D.peripheryImagery||[]){const r=a.rect;paint.mark('image-'+a.id,'image',{href:Y.ASSETS.periphery[a.id][mode],x:r[0],y:r[1],width:r[2],height:r[3],preserveAspectRatio:'none'});}let r=D.imagery.rect;paint.mark('image-base','image',{href:Y.ASSETS[mode],x:r[0],y:r[1],width:r[2],height:r[3],preserveAspectRatio:'none'});}const show=$('overlay').checked||mode==='plan';
  if(show){
-  const fills={boundary:'#dce4d5',landscape:'#b4c79d',water:'#83b5bd',sport:'#acc79f',road:'none',building:'#d4c9b7',pier:'#bba78c',gate:'#a36d50',heritage:'#ba885d'};
+  const fills={boundary:'#dce4d5',landscape:'#b4c79d',precinct:'#d7ddbf',water:'#83b5bd',sport:'#acc79f',road:'none',building:'#d4c9b7',pier:'#bba78c',gate:'#a36d50',heritage:'#ba885d'};
   const layers=new Map(Object.keys(fills).map(kind=>[kind,[]]));
   for(const feature of D.features){
    const p=feature.properties,b=p.bounds;
+   if(p.kind==='precinct'&&!p.precinctOutline)continue;
    if(!p.supersededBy43&&b[2]>=v[0]&&b[0]<=v[0]+v[2]&&b[3]>=v[1]&&b[1]<=v[1]+v[3])layers.get(p.kind)?.push(feature);
   }
   for(const [kind,features] of layers)for(const {properties:p,geometry:g} of features){
@@ -684,7 +691,7 @@ function planRoute(){
  const teachingOrigin=from.properties.pickId===92&&Y.TeachingCourtyard?.entry;
  const weixiuStart=from.properties.pairedBridge&&from.properties.walkApproach?.p;
  const local=to.properties.localOrigin;
- const origin=local?.id===from.properties.pickId?local.p:weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
+ const origin=local?.id===from.properties.pickId?local.p:from.properties.routeOrigin||weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
  const weixiuEnd=to.properties.pairedBridge&&to.properties.walkApproach?.p;
  const target=to.properties.routeApproach||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
@@ -710,6 +717,7 @@ function planRoute(){
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${centreGap} 米。`:
+   arrivalId===847&&gap<1?'终点在治贝子园西门外的邱德拔路上。':
    arrivalId===1108&&gap<1?'终点在慈济寺山门护栏外。':arrivalId===1105&&gap<1?'终点在斯诺墓碑前的铺地上。':
    gym&&gymLanding&&gap<1?'终点在体育馆北侧四十级台阶上方、玻璃门前的平台。':
    teachingEntry&&gap<1?'终点在二教庭院侧入口的桥面上。':
@@ -788,6 +796,7 @@ function syncLandmarkWalks(id){
  if(id===1117)primary.textContent='沿静园小径看纪念碑';
  if(id===170)primary.textContent='到六院西门前';
  if(id===188)primary.textContent='从文史路看南门廊';
+ if(id===847)primary.textContent='从邱德拔路看西门';
  if(id===1105)primary.textContent='从山门登坡看斯诺墓';
  if(id===54||id===762)primary.textContent='到门前看抱鼓石';
  if(id===Y.QianlongStele?.feature.properties.pickId)primary.textContent='从山脚看诗碑';
@@ -808,6 +817,8 @@ function courtGateApproach(id){
  return null;
 }
 function landmarkApproach(id,stone=false,south=false){
+ const frontage=(id===847||id===1116)&&by.get(id)?.properties.westRoadView;
+ if(frontage)return innerWidth/innerHeight<.85?frontage.portrait:frontage.landscape;
  if(id===1131||id===298){
   const alumni=id===1131,road=by.get(alumni?300:297).geometry.coordinates;
   const a=alumni?road.at(-1):road[0],b=alumni?road.at(-2):road[1];

@@ -216,6 +216,9 @@ node_modules/
 !/app/tests/honghu-road-edge.test.cjs
 !/app/tools/qiu-stair-guides.cjs
 !/app/tests/qiu-stair-guides.test.cjs
+!/app/tests/zhibeizi-west-frontage.test.cjs
+!/app/src/zhibeizi-wall-fields.js
+!/app/src/zhibeizi-west-frontage.js
 !/app/tests/kangqiao-channel.test.cjs
 !/app/tests/langrun-porch-walk.test.cjs
 !/app/tests/union338.test.cjs
@@ -369,4 +372,7 @@ node_modules/
 
 !/app/data/campus-land-reflection-cells.json
 
+!/app/tools/zhibeizi-gable-foot.cjs
+!/app/tests/zhibeizi-gable-foot.test.cjs
 !/app/tests/haiyantang-display.test.cjs
+!/app/src/laozi-west-gate.js

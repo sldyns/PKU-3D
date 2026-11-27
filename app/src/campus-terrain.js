@@ -134,7 +134,7 @@ function walkHeight(x,z){
  }
  return t?t.dx*x+t.dz*z+t.constant:0;
 }
-function objectHeight(id,x,z){return anchors.get(id)??height(x,z);}
+function objectHeight(id,x,z){return id===1116&&Y.LaoziWestGate?Y.LaoziWestGate.datum(height):anchors.get(id)??height(x,z);}
 // The public strip runs from the east forecourt to the closed bronze doors.
 // The gate leaves and canopy piers lie beyond its inner and side limits.
 const libraryEntryBounds=[29.42,148.65,44.20,156.35];
@@ -1074,8 +1074,14 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  const lawnTree=key.startsWith('teaching-court-tree-lawn-'),gardenPlanting=key.startsWith('linhu-bamboo-')||key.startsWith('linhu-garden-');
  const coping=key==='site-wall-coping',beds=coping&&fenceRuns?copingBeds(fenceRuns):null;
  if(key==='v30-cyl8_1')Y.LuceCourt?.fitWindows(key,data);
- let altered=key==='island42-relief'&&!!islandGrade;
+ let statueDatum,altered=key==='island42-relief'&&!!islandGrade;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(data[i+21]===1116&&Y.LaoziWestGate){
+   // The raw heritage generator already adds a ten-centimetre lift.
+   statueDatum??=Y.LaoziWestGate.datum(height);
+   Y.LaoziWestGate.fitRow(data,i);data[i+13]+=statueDatum-.10;
+   spatial.set(Y.Visibility.prepare(data.subarray(i,i+28),geom),j);continue;
+  }
   if(key==='plane'&&data[i+21]===1105&&Y.SnowMemorial?.fitLegacyLabel(data,i))altered=true;
   if(key==='box'&&data[i+21]===1105&&Y.SnowMemorial){
    Y.SnowMemorial.fitLegacyBox(data,i);altered=true;

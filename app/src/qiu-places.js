@@ -1,4 +1,4 @@
-/* Place records for the registered north entrance and its two street gates. */
+/* Place records around the Qiudeba gymnasium. */
 (function(Y){'use strict';
  const north=Y.CAMPUS.features.find(f=>f.properties.id==='node/380742837').properties;
  north.label='邱门（邱德拔北广场东侧）';
@@ -18,5 +18,38 @@
  if(plaza){
   plaza.architecture={...plaza.architecture,summary:'理科五号楼东侧的石铺通道通往体育馆北广场。两道深色纵带沿通道延伸，阶前铺面带有折纹。'};
   plaza.scopeNote='铺面范围和纹样依据卫星影像与校方照片拟合。临时停车设施随使用安排变化。';
+ }
+
+ const garden=Y.CAMPUS.features.find(f=>f.properties.id==='precinct/78');
+ if(garden){
+  // OSM way/880624098 is the present compound wall. The old estate was larger.
+  const ring=[[366.314,450.589],[368.500,494.015],[394.412,492.727],[392.234,449.301],[366.314,450.589]];
+  garden.geometry={type:'Polygon',coordinates:[ring]};
+  const p=garden.properties;
+  p.bounds=[366.314,449.301,394.412,494.015];
+  p.centre=[380.363,471.658];
+  p.precinctOutline=true;
+  p.frontAngle46=-.96;
+  // The western facade faces the crossing road. Aim between the red doorway and white statue.
+  const facade={target:[367.10,2.05,476.64],bounds:[365.48,0,471.7,369.1,5.10,481.6],yaw:-.89,elevation:.18};
+  p.focusObservation46=facade;p.frontObservation46=facade;
+  const look=(point,target)=>({p:point,yaw:Math.atan2(target[0]-point[0],point[1]-target[1]),pitch:.035});
+  p.westRoadView={
+   landscape:look([358.0,476.713],[367.10,476.65]),
+   portrait:look([363.236,462],[368.52,477.0])
+  };
+  p.footprintSource='OpenStreetMap 具名院墙，北京大学房管部文物资料';
+  p.url='https://www.openstreetmap.org/way/880624098';
+  p.scopeNote='地图沿现存院墙标出两进合院。清代园地范围更广。老子塑像位于院外，可单独选看。';
+  p.architecture={...p.architecture,summary:'第四教学楼以东、邱德拔体育馆以西，治贝子园的灰砖院落沿南北轴线展开。2024 年修缮后，这里重新用作会议场所，设有北厅、中厅和南厅。'};
+  p.publicReferences=[
+   {title:'北京大学房管部 · 治贝子园',url:'https://fdcb.pku.edu.cn/yyww/wwxx/1d0478eae08a43408631fa4d44533fac.htm'},
+   {title:'北京大学 · 会议场所交付与院落实景',url:'https://news.pku.edu.cn/info/7921/2809061.htm'}
+  ];
+  p.references=[...p.publicReferences,{title:'北京大学 · 2025 年燕园文物巡查',url:'https://news.pku.edu.cn/info/7921/2791741.htm'}];
+  // The west-road junction faces the photographed door. Keep the walker on this mapped road.
+  const stop=[364.247,476.338];
+  p.routeOrigin=p.routeApproach=stop;
+  p.walkApproach={p:stop,yaw:Math.atan2(367.571-stop[0],stop[1]-475.564),pitch:.15};
  }
 })(YY);

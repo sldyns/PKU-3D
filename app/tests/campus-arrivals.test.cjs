@@ -205,3 +205,32 @@ test('Shaoyuan 7 reaches the south ramp around the outer end of the planters',()
   assert(Math.abs(offset)<.10);assert(dist(last,pose.p)>12);
  }
 });
+
+test('the Zhibeizi precinct surrounds its surviving courtyard and stops on the west road',()=>{
+ const local=vm.createContext({YY:{CAMPUS:structuredClone(data)}});
+ // Gate references are supplied before the place records in the running viewer.
+ local.YY.CAMPUS.features.find(q=>q.properties.id==='node/10729924621').properties.references=[];
+ const get=id=>local.YY.CAMPUS.features.find(q=>q.properties.pickId===id);
+ const original=[290,291,292,1116].map(id=>JSON.stringify(get(id)));
+ for(const name of ['footprints','qiu-places'])vm.runInContext(fs.readFileSync(path.join(src,name+'.js'),'utf8'),local);
+ const garden=get(847),p=garden.properties,stop=p.walkApproach.p,inside=q=>local.YY.Footprints.inside(q,garden.geometry);
+ assert.equal(p.precinctOutline,true);
+ assert(inside(p.centre)&&!inside(p.westRoadView.landscape.p)&&!inside(p.westRoadView.portrait.p));
+ assert(p.focusObservation46.yaw<0&&p.focusObservation46.elevation>0);
+ assert.deepEqual(Array.from(p.bounds),[366.314,449.301,394.412,494.015]);
+ assert(inside(p.centre)&&!inside(get(1116).properties.centre)&&!inside(stop));
+ for(const id of [290,291,292])assert(get(id).geometry.coordinates[0].every(inside));
+ assert.deepEqual([290,291,292,1116].map(id=>JSON.stringify(get(id))),original);
+ assert(Math.abs(p.walkApproach.yaw-Math.atan2(367.571-stop[0],stop[1]-475.564))<1e-9);
+ assert.deepEqual(Array.from(p.routeOrigin),Array.from(stop));
+ assert.deepEqual(Array.from(p.routeApproach),Array.from(stop));
+ const node=network.nodes.find(n=>dist(n.p,stop)<.002);assert(node);
+ assert(node.links.some(l=>network.edges[l.edge].source==='way/595592769'));
+ for(const gate of [get(762),get(764)]){
+  for(const [a,b] of [[gate.properties.centre,stop],[stop,gate.properties.centre]]){
+   const route=Y.WalkNetwork.plan(campus,a,b);assert(route&&!route.mapOnly&&route.length>0);
+   assert.equal(route.nodeIds[a===stop?0:route.nodeIds.length-1],node.id);
+   assert(route.points.every(q=>!inside(q)));
+  }
+ }
+});

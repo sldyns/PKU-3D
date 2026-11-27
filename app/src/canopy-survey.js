@@ -85,6 +85,7 @@ function buildFallback(engine,build){
  const plan=layout(Y.CanopySurvey.survey,campus.trees,Y.Landscape42.elevation);
  const network=Y.QiuPlazaRoutes?.extend(campus.network)??campus.network;
  if(Y.SiteFabric)Y.SiteFabric.emit(engine,plan.trees,campus.fenceRuns,undefined,undefined,undefined,network);
+ Y.ZhibeiziWestFrontage?.emit(engine);
  for(const site of [Y.SacklerSundial,Y.AlumniSpring,Y.QianlongStele,Y.KaiyuanXiezhi,Y.WeixiuEastRange])if(site)campus.registry.set(site.feature.properties.pickId,site.feature);
  Y.CanopyBranches?.configure(Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
  engine.canopyPlan={...plan,fenceRuns:campus.fenceRuns};
