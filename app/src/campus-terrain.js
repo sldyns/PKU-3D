@@ -156,6 +156,7 @@ function porticoTread(rows,i){
  return nearest>=0&&nearest<4&&Math.abs(tread-nearest)<.001?nearest:-1;
 }
 function fitPorticoRamp(key,geometry,row){
+ if(key===Y.ShaoyuanEastPortico?.rampKey)return Y.ShaoyuanEastPortico.fitRamp(key,geometry,row,height,objectHeight(125,row[12],row[14]));
  if(key!=='shaoyuan125-entry164-north-ramp'||row.length!==28||row[21]!==125||row[20]!==10)return null;
  const v=new Float32Array(geometry.v),anchor=objectHeight(125,row[12],row[14]);
  for(let i=0;i<v.length;i+=24){
@@ -183,7 +184,7 @@ function fitPorticoSign(key,rows,i){
  if(board){rows.set(Y.M.color('#523936'),i+16);rows[i+20]=29;}
  return true;
 }
-Y.ShaoyuanPortico={walkArea:{pickId:125,ring:porticoRing.map(porticoWorld)},world:porticoWorld,
+Y.ShaoyuanPortico={walkArea:{pickId:125,ring:(Y.ShaoyuanEastPortico?.ring()||porticoRing).map(porticoWorld)},world:porticoWorld,
  paving:porticoPaving,tread:porticoTread,fitRamp:fitPorticoRamp};
 function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
@@ -197,7 +198,7 @@ const fittedPathTrunks=new Set([850085,850113,850123]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
- Y.CampusTerrain.langrunPorches=surfaceMesh?.langrunPorches||[];
+ Y.CampusTerrain.buildingPorches=surfaceMesh?.buildingPorches||surfaceMesh?.langrunPorches||[];
  fittedPathSources=new Set(surfaceMesh?.fittedPathSources||[]);
  sculptedGround=(surfaceMesh?.sculpted||[]).map(source=>({...source,data:null}));
  fineWallBins.clear();wallBins.clear();wallRegions.clear();
@@ -951,7 +952,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===26&&Y.ScienceTwoSouthPorch?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===390&&Y.PavilionEaves?.fitFrame(key,data,i))altered=true;
-  if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
+  if(data[i+21]===125&&(fitPorticoSign(key,data,i)||Y.ShaoyuanEastPortico?.fitRow(key,data,i)))altered=true;
   if(data[i+21]===45){
    if(Y.HallStageRoof?.fitFrame(key,data,i))altered=true;
    if(Y.HallCourtRoof?.shared.has(key)&&Y.HallCourtRoof.fitRow(key,data,i))altered=true;

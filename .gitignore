@@ -181,6 +181,7 @@ node_modules/
 !/app/tests/qiu-roof338.test.cjs
 !/app/tests/qiu-north-facade.test.cjs
 !/app/tests/jingyuan-three-entry.test.cjs
+!/app/tests/jingyuan-four-gate.test.cjs
 !/app/tests/old-biology-entry.test.cjs
 !/app/tests/west-gate-road.test.cjs
 !/app/tests/alumni-bridge-walk.test.cjs
@@ -197,6 +198,7 @@ node_modules/
 !/app/tests/pavilion-eaves.test.cjs
 !/app/tests/science-two-south-porch.test.cjs
 !/app/tests/philosophy-porch.test.cjs
+!/app/tests/shaoyuan-east-portico.test.cjs
 !/app/tests/philosophy-plaque.test.cjs
 !/app/tests/science-two-porch-guide.test.cjs
 !/app/tests/pavilion-north-rail.test.cjs
@@ -338,6 +340,7 @@ node_modules/
 !/app/src/vertex-uv.js
 !/app/src/sackler-sundial.js
 !/app/tests/sackler-sundial.test.cjs
+!/app/tests/sackler-south-steps.test.cjs
 !/app/src/qianlong-poem-stele.js
 !/app/tests/qianlong-poem-stele.test.cjs
 !/app/tests/bell-pavilion.test.cjs

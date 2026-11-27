@@ -10,15 +10,19 @@ const sites=new Map([
  // wing. Finish on the path, 3.44 m before the wall and facing its porch.
  [26,{anchor:[408.128,358.752],road:33457361,spur:1160812178,spurEnd:[405.711,316.382],along:39,kind:'porch',camera:[406.135,323.809],look:[404.420,316.977],pitch:.18,
   portrait:{camera:[406.9195,337.567],look:[404.420,316.977],pitch:.015}}],
+ // The mapped footway terminates on the museum apron, directly below the south flight.
+ [106,{anchor:[-355.852,-238.569],road:1009051991,kind:'porch',roadName:'博物馆南侧步道',
+  camera:[-355.714,-231.61],look:[-357.55,-244.33],pitch:.10,
+  portrait:{camera:[-355.696,-230.70],look:[-357.55,-244.33],pitch:.095}}],
  // Linhuxuan's photographed garden path continues from the end of its OSM
  // footway and passes around the existing basin to the foot of the stairs.
  [154,{anchor:[-103.228,-19.098],road:272355335,kind:'garden'}],
- // The east door of Courtyard 1 already touches the lawn road. In Courtyard
- // 4 only the inner hall is registered; keep its arrival on the outer road.
+ // The east door of Courtyard 1 already touches the lawn road.
+ // Courtyard 4 faces west, 4.73 m in from the opposite lawn road.
  [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.8645,128.489],pitch:.25}],
  [166,{anchor:[-199.512,179.687],road:272360501,spur:1192032412,along:1.35,kind:'gate',camera:[-198.05,180.76],look:[-202.9625,180.7607],pitch:.17}],
  [167,{anchor:[-197.958,233.916],road:272360501,spur:1192032413,along:.85,kind:'gate',camera:[-196.38,232.48],look:[-200.442,232.422],pitch:.23,portrait:{camera:[-196.4,223],look:[-200.442,232.3],pitch:.105}}],
- [168,{anchor:[-129.669,231.94],road:272360502,spur:1192032414,along:0,kind:'junction',camera:[-131.12,231.94],look:[-124.94,231.88],pitch:.13}],
+ [168,{anchor:[-129.669,231.94],road:272360502,spur:1192032414,along:3.10,kind:'gate',camera:[-131.12,231.94],look:[-124.941,231.910],pitch:.17,portrait:{camera:[-130.00,226.1],look:[-124.941,231.910],pitch:.13}}],
  [169,{anchor:[-130.958,178.899],road:272360502,spur:1192032415,along:3.4,kind:'gate',look:[-125.837,178.899],pitch:.23}],
  [170,{anchor:[-132.265,124.892],road:272360502,spur:1192032416,along:3.6,kind:'gate',camera:[-132.428,126.502],look:[-126.7305,126.4015],pitch:.16}],
  // The south footway of the old Biology Building reaches its columned porch.
@@ -96,7 +100,7 @@ function approach(campus,id,aspect=Infinity){
  const p=(view.camera||(a.site.kind==='porch'?a.end:a.node.p)).slice(),q=view.look||a.site.spurEnd;
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:view.pitch};
 }
-function philosophyRibbon(start,end){
+function courtyardRibbon(start,end){
  // The incoming courtyard guide is 0.32 m above the terrain datum.
  // The right-angle turn overlaps half its 1.8 m width. Keep that whole
  // corner level, then descend to the paving over the following 1.5 m.
@@ -116,7 +120,7 @@ function emit(engine,graph){
   const a=station(graph,id);if(a?.overlay==null)continue;
   let surface;
   if(a.gardenPath)surface=Y.Geo.ribbon(a.gardenPath,.64,0);
-  else if(id===294)surface=philosophyRibbon(a.node.p,a.end);
+  else if(id===168||id===294)surface=courtyardRibbon(a.node.p,a.end);
   else if(id===188&&Y.OldBiologyEntry)surface=Y.OldBiologyEntry.routeRibbon(a.node.p,a.end);
   else surface=Y.Geo.ribbon([a.node.p,a.end],1.8,.32);
   const ribbon=a.gardenPath?surface:Y.Landscape42.warp(surface);

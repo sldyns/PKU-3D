@@ -2162,7 +2162,7 @@ class Engine{
   if(!textureState||textureState[slot]!==target||textureState[slot+1]!==texture){gl.bindTexture(target,texture);if(textureState){textureState[slot]=target;textureState[slot+1]=texture;}}
   const units=p.samplerUnits||(p.samplerUnits=Object.create(null));if(units[name]!==unit){gl.uniform1i(p.u[name],unit);units[name]=unit;}
  }
- target(w,h,depthOnly=false,hdr=false){
+ target(w,h,depthOnly=false,hdr=false,sampleDepth=false){
   const g=this.gl,t={f:null,tex:null,depth:null,w,h};
   try{
    t.f=g.createFramebuffer();if(!t.f)throw Error('Framebuffer allocation failed');g.bindFramebuffer(g.FRAMEBUFFER,t.f);
@@ -2171,7 +2171,16 @@ class Engine{
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,depthOnly?g.NEAREST:g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,depthOnly?g.NEAREST:g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
    if(depthOnly){g.texParameteri(g.TEXTURE_2D,g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_COMPARE_FUNC,g.LEQUAL);}
    g.framebufferTexture2D(g.FRAMEBUFFER,depthOnly?g.DEPTH_ATTACHMENT:g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t.tex,0);
-   if(depthOnly){g.drawBuffers([g.NONE]);g.readBuffer(g.NONE);}else{
+   if(depthOnly){g.drawBuffers([g.NONE]);g.readBuffer(g.NONE);}
+   else if(sampleDepth){
+    // The resolved scene samples depth in the contact shader. Install its final
+    // attachment directly so resize never allocates an unused full-size buffer.
+    t.depthTexture=true;t.depth=g.createTexture();if(!t.depth)throw Error('Depth-texture allocation failed');
+    g.bindTexture(g.TEXTURE_2D,t.depth);g.texImage2D(g.TEXTURE_2D,0,g.DEPTH_COMPONENT24,w,h,0,g.DEPTH_COMPONENT,g.UNSIGNED_INT,null);
+    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+    g.framebufferTexture2D(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.TEXTURE_2D,t.depth,0);
+   }else{
     t.depth=g.createRenderbuffer();if(!t.depth)throw Error('Depth allocation failed');g.bindRenderbuffer(g.RENDERBUFFER,t.depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT24,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,t.depth);
    }
    if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Framebuffer initialization failed');
@@ -2179,11 +2188,8 @@ class Engine{
   }catch(error){this.disposeTarget(t);throw error;}finally{g.bindFramebuffer(g.FRAMEBUFFER,null);}
  }
  colorDepthTarget(w,h){
-  const t=this.target(w,h,false,this.hdr),g=this.gl;
+  const t=this.target(w,h,false,this.hdr,true),g=this.gl;
   try{
-   g.deleteRenderbuffer(t.depth);t.depth=null;t.depthTexture=true;
-   t.depth=g.createTexture();if(!t.depth)throw Error('Depth-texture allocation failed');g.bindTexture(g.TEXTURE_2D,t.depth);g.texImage2D(g.TEXTURE_2D,0,g.DEPTH_COMPONENT24,w,h,0,g.DEPTH_COMPONENT,g.UNSIGNED_INT,null);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-   g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.framebufferTexture2D(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.TEXTURE_2D,t.depth,0);if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Depth-texture framebuffer incomplete');
    t.msF=g.createFramebuffer();if(!t.msF)throw Error('Multisample framebuffer allocation failed');g.bindFramebuffer(g.FRAMEBUFFER,t.msF);
    t.msColor=g.createRenderbuffer();if(!t.msColor)throw Error('Multisample color allocation failed');g.bindRenderbuffer(g.RENDERBUFFER,t.msColor);g.renderbufferStorageMultisample(g.RENDERBUFFER,this.msaaSamples,this.hdr?g.RGBA16F:g.RGBA8,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.RENDERBUFFER,t.msColor);
    t.msDepth=g.createRenderbuffer();if(!t.msDepth)throw Error('Multisample depth allocation failed');g.bindRenderbuffer(g.RENDERBUFFER,t.msDepth);g.renderbufferStorageMultisample(g.RENDERBUFFER,this.msaaSamples,g.DEPTH_COMPONENT24,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,t.msDepth);

@@ -16,7 +16,7 @@ test('each courtyard ends on its own lawn-side approach outside the threshold',(
   const route=Y.CampusArrivals.plan(campus,start,id),n=network.nodes[route.nodeIds.at(-1)];
   const spur=n.links.map(l=>network.edges[l.edge]).find(e=>e.source==='way/'+(1192032411+id-165));assert(spur);
   const lawnSide=id<=167?'静园西路':'静园东路';assert.equal(route.arrivalRoad,lawnSide);
-  assert.equal(route.arrivalKind,id===168?'junction':'gate');
+  assert.equal(route.arrivalKind,'gate');
   const end=route.points.at(-1),inner=network.nodes[spur.a===n.id?spur.b:spur.a].p;
   assert(dist(end,n.p)<4&&dist(end,inner)>23);
   assert(Math.abs(dist(n.p,end)+dist(end,inner)-dist(n.p,inner))<1e-8);
@@ -135,14 +135,14 @@ test('baked overlays follow the same short public segments as the route points',
  Y.Geo.ribbon=(points,width,height)=>Object.assign(ribbon(points,width,height),{points,width,height});
  Y.Landscape42={warp:mesh=>mesh};
  Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,params})},network);
- assert.equal(draws.length,10);
+ assert.equal(draws.length,11);
  for(const draw of draws){
   const overlay=draw.params[1]-950000,id=overlay-9000,route=Y.CampusArrivals.plan(campus,start,id);
   assert.equal(route.arrivalOverlay,overlay);assert.equal(draw.key,'route-'+overlay);
-  assert.equal(draw.params[0],17);assert.equal(draw.mesh.height,id===294?.145:.32);assert.equal(draw.mesh.width,1.8);
+  assert.equal(draw.params[0],17);assert.equal(draw.mesh.height,id===168||id===294?.145:.32);assert.equal(draw.mesh.width,1.8);
   const [junction,end]=route.points.slice(-2),points=draw.mesh.points;
   assert.deepEqual(Array.from(points[0]),Array.from(junction));assert.deepEqual(Array.from(points.at(-1)),Array.from(end));
-  if(id===294){
+  if(id===168||id===294){
    assert.equal(points.length,4);assert.ok(Math.abs(dist(junction,points[1])-.91)<1e-6);
    assert.ok(Math.abs(dist(points[1],points[2])-1.5)<1e-6);
    const v=draw.mesh.v,dx=end[0]-junction[0],dz=end[1]-junction[1];
@@ -167,7 +167,7 @@ test('narrow Courtyard 3 entry looks back at the gate from the paved road should
  const offset=Math.abs(dx*(portrait.p[1]-a[1])-dz*(portrait.p[0]-a[0]))/Math.hypot(dx,dz);
  assert(offset<2); // The mapped walkway is four metres wide.
  assert(Math.abs(portrait.yaw-Math.atan2(-200.442-portrait.p[0],portrait.p[1]-232.3))<1e-9);
- assert.deepEqual(Array.from(browser.landmarkApproach(168).p),Array.from(Y.CampusArrivals.approach(campus,168).p));
+ assert.deepEqual(Array.from(browser.landmarkApproach(168).p),Array.from(Y.CampusArrivals.approach(campus,168,.46).p));
  browser.innerWidth=1200;browser.innerHeight=720;
  assert.deepEqual(Array.from(browser.landmarkApproach(167).p),Array.from(Y.CampusArrivals.approach(campus,167).p));
 });

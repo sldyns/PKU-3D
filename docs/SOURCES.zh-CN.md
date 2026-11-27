@@ -167,7 +167,7 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 北大基建工程部 2018 年 12 月的正面和斜向照片显示，横匾位于石屏一侧，门前铺浅色石材，临街有一块深色石边围合的草坪。模型按外侧门柱校准横匾的位置，并将前场接到勺园路西缘。该入口的 World Imagery 记录对应 2026 年 1 月 11 日的 WorldView-2 影像，源分辨率 0.5 米，标称平面精度 8.47 米。道路配准、草坪轮廓和石边高度均为估算。[北大竣工实拍](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159255.htm) · [入口处影像元数据](https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/10/query?geometry=116.30033506%2C39.98911801&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE%2CSRC_RES%2CSRC_ACC%2CSRC_DESC%2CNICE_NAME&returnGeometry=false&f=json)
 
-2024 年 1 月，勺园 7、8 号楼完成新一轮改造。竣工报道所附照片为室内空间。模型沿用拟合的四级前阶和北侧通道，级数、尺寸和改造后的室外布置仍待近年实景核实。实拍中的南侧宽弧形坡道、内退门洞和部分窗墙分格还需校准。步行高度取自铺石、坡道和平台的实际渲染表面，抵达闭合的玻璃门即止。[北大改造工程竣工报道](https://jjgcb.pku.edu.cn/gcdt/1059jjgcb161792.htm)
+2024 年 1 月，勺园 7、8 号楼完成新一轮改造。竣工报道所附照片为室内空间。模型沿用拟合的四级前阶和北侧通道，级数、尺寸和改造后的室外布置仍待近年实景核实。2018 年竣工照片可辨东门廊南半开敞，花格沿侧面折入，里面是深色框玻璃门。南侧宽弧形车道从铺地升至廊下。模型据此拟合前屏的开口比例、门前平台及车道，门洞进深、坡长、纵坡和窗墙分格仍为估计。步行高度取自铺石、坡道和平台的实际渲染表面，抵达闭合的玻璃门即止。[北大改造工程竣工报道](https://jjgcb.pku.edu.cn/gcdt/1059jjgcb161792.htm)
 
 2020 年 4 月 10 日的 ICESat-2 地面光子沿勺园路西侧经过七号楼。按现有路宽，第一段的 17 个光子位于路带内，EGM2008 高程中位数为 46.005 米。南面约 58 米处的 35 个光子位于西侧边带，中位数为 46.198 米。两段之间的 28 个光子留作复核。2021 年和 2022 年另有两次回波经过门前更靠西的位置，该处受树冠和建筑影响，仅用于对照。2026 年冬季卫星图用于辨认道路与停车带。七、八号楼沿用原有相对楼座高差，邻近地面在观测带以外的过渡为模型拟合。[逐段观测与原始行号](../app/data/campus-laser-controls.json) · [NASA 光子高程产品](https://nsidc.org/data/atl03/versions/7) · [NASA 陆地分类产品](https://nsidc.org/data/atl08/versions/7)
 
@@ -290,7 +290,9 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 ### 静园、河仁苑与北部园路
 
-静园一至六院的六条支路连着草坪两侧的静园西路和静园东路。航片用于核对院落顺序、朝向和支路位置。三院东门按北大基建工程部的修缮照片补绘。2017 年 4 月 1 日的照片可读右侧“三院”木牌，可辨门钹、门枕、木门槛和两扇门的姿态。2021 年发布的照片也拍到两扇全开。模型采用较早照片中的一开一掩，开度和构件尺寸为拟合值。四院的游览线停在静园东路的支路口。[北大静园文物记录](https://fdcb.pku.edu.cn/yyww/wwxx/97255ef594f441ff918644642c5877f9.htm) · [基建工程部修缮照片](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159265.htm) · [燕京学堂现场照片](https://yenching.pku.edu.cn/info/1039/3850.htm)
+静园一至六院的六条支路连着草坪两侧的静园西路和静园东路。航片用于核对院落顺序、朝向和支路位置。三院东门按北大基建工程部的修缮照片补绘。2017 年 4 月 1 日的照片可读右侧“三院”木牌，可辨门钹、门枕、木门槛和两扇门的姿态。2021 年发布的照片也拍到两扇全开。模型采用较早照片中的一开一掩，开度和构件尺寸为拟合值。[北大静园文物记录](https://fdcb.pku.edu.cn/yyww/wwxx/97255ef594f441ff918644642c5877f9.htm) · [基建工程部修缮照片](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159265.htm) · [燕京学堂现场照片](https://yenching.pku.edu.cn/info/1039/3850.htm)
+
+燕京学堂的四院西门照片中，右侧木牌题“四院”，两侧灰砖垛托起筒瓦檐，敞开的朱门下有红色门槛和两座浅色石门枕。模型用既有支路与南北两翼西端连线的交点定位门轴，从静园东路沿支路向东 3.1 米停在槛外。构件尺寸、色调和门扇开度按照片拟合，左侧浅色院牌可辨红色圆形校徽和“北京大学燕京学堂”。[燕京学堂四院西门照片](https://yenchingacademy.pku.edu.cn/info/1040/4633.htm) · [OSM 支路](https://www.openstreetmap.org/way/1192032414) · [OSM 四院轮廓](https://www.openstreetmap.org/way/272364822)
 
 河仁苑 19、21 号楼的两条既有支路，从同一院内路口分别通向两座楼的门廊。游览线沿各自支路止于廊前。朗润园 12 号楼、科维理所、两座温室与思善苑的模型游览线停在各自附近的校内道路，保留末点到地点中心的距离。科维理所的访客指引将入口方向定位在 12、13 号公寓之间，思善苑的到访说明可核对校内曲径方向。[河仁苑北向支路](https://www.openstreetmap.org/way/1153752222) · [南向支路](https://www.openstreetmap.org/way/1153752223) · [科维理所访客指引](https://kiaa.pku.edu.cn/Visitor_Info/Location.htm) · [思善苑到访说明](https://cswrc.pku.edu.cn/zxdt/skgzslyczxl/50253cswrc563001.htm)
 
@@ -319,3 +321,5 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 北京大学校友会和北大英文新闻网记载校友桥为三孔石拱桥，长 15 米、宽 4 米。地图上横贯两岸的道路记录约 22.5 米，包含桥头与两端接路。三孔桥身和石栏按校方尺寸与冬季影像定位，桥台接至地图两岸。近照可辨栏柱卷头、上下石枋及开孔栏板。雕花细部、各段标高和桥台埋深为拟合。[校友会记录](https://www.pku.org.cn/info/1210/5380.htm) · [校方桥身与栏板照片](https://newsen.pku.edu.cn/news_events/news/campus/11912.html) · [两岸间的道路记录](https://www.openstreetmap.org/way/835960151)
 
 2023 年 1 月的街景可见资源楼出入口两侧的铁屏、低栏和落在铺地上的柱脚。模型按实际绘出的地面接长两侧铁屏的十二根立柱和门框外柱，虚拟步行路线经过模型中的栏间开口。照片无法确定基础埋深或现行通行安排。[2023 年 1 月街景](https://mapsv0.bdimg.com/?qt=pr3d&fovy=65&quality=80&width=1024&height=768&panoid=0900220012230111092806714AL&heading=27&pitch=8) · [围界资料登记](development/perimeter.md)
+
+北京大学的校园导览记载了拾级进入赛克勒考古与艺术博物馆的路线，香港教育大学 2025 年 11 月到访照片可辨架高的南门廊和门扇。模型中的步道抵达南阶前的石铺地，可沿五级踏面走至闭合的内门。步行高度取自实际绘制的石面，踏步尺寸与外门开启角度按照片拟合。[北大校园导览](https://news.pku.edu.cn/xwzh/adce177884b348059e0ce2fac799de37.htm) · [香港教育大学到访照片](https://giet-equity.eduhk.hk/news-and-events/news/eduhk-delegation-visits-peking-university-for-academic-exchange) · [南侧步道地图记录](https://www.openstreetmap.org/way/1009051991)

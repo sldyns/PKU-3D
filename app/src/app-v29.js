@@ -617,7 +617,7 @@ function planRoute(){
   const crossesPlaza=Y.QiuPlazaRoutes&&[...state.routeEdges].some(id=>campus.network.edges[id].source===Y.QiuPlazaRoutes.source);
   if(Number.isInteger(route.arrivalOverlay))state.routeEdges.add(route.arrivalOverlay);
   const road=crossesPlaza?'沿道路与广场铺面':'沿公开道路';
-  const arrival=route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
+  const arrival=arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${gap} 米。`:
@@ -667,6 +667,7 @@ function syncLandmarkWalks(id){
  if(id===392)primary.textContent='沿池岸园路走';
  const arrivalKind=Y.CampusArrivals?.kind(id);
  if(arrivalKind)primary.textContent={gate:'从静园草坪看院门',junction:'从静园东路看四院',road:'从校内道路走近',porch:'走到门廊前',garden:'沿竹径走近'}[arrivalKind];
+ if(id===106)primary.textContent='从南侧步道走上石阶';
  if(id===154){
   stone.hidden=!Y.LinhuCourt?.visitorPath;stone.textContent='从竹径入口走';
   stone.setAttribute('aria-label','从园外步道尽头进入临湖轩竹径');
@@ -820,8 +821,8 @@ function landmarkApproach(id,stone=false,south=false){
  }else if(id===57){
   // Face up the centre of the paved link from its junction with the pond path.
   p=[-360.57706,9.33080];q=[-350.94073,.39473];pitch=.08;
- }else if(id===125&&Y.ShaoyuanPortico){
-  p=Y.ShaoyuanPortico.world([8.9,10.4]);q=Y.ShaoyuanPortico.world([5.8,2.1]);pitch=.02;
+ }else if(id===125&&Y.ShaoyuanEastPortico){
+  ({p,q,pitch}=Y.ShaoyuanEastPortico.approach);
  }else if(id===1102){
   const [x,z]=by.get(id).properties.centre;
   p=[x-11.4,z+7.2];q=[x,z];pitch=-.102;
@@ -959,7 +960,7 @@ function openPlaceWalk(id,visit){
  else if(id===195&&visit==='court')approach=Y.NewSunCourt.approach();
  else if(id===195&&visit==='north-inscription')approach=landmarkApproach(id,visit);
  else if(id===390&&visit==='north-slope'&&YY.PavilionNorthTerrace)approach=YY.PavilionNorthTerrace.approach();
- else if(visit==='nearby'||visit===placeWalkButton(id,0))approach=landmarkApproach(id);
+ else if(visit==='nearby'||visit===placeWalkButton(id,0)||(id===168&&visit==='junction'))approach=landmarkApproach(id);
  else if(visit===placeWalkButton(id,1)){
   if(id===Y.AlumniSpring?.feature.properties.pickId){$('season').value='3';applyEnvironment();}
   approach=landmarkApproach(id,true);

@@ -161,7 +161,7 @@ function createWalker(D,campus,options={}){
    solids.push(footprintObstacle({type:'Polygon',coordinates:[Y.NewSunTablet.bedRing(site)]},'planter'));
   }
  }
- const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46,Y.TeachingCourtyard,Y.CentennialPorch,Y.ShaoyuanPortico,Y.LibraryEastEntry,Y.ScienceTwoSouthPorch].map(q=>q?.walkArea||q?.groundCut).concat(terrain?.langrunPorches||[]).filter(Boolean).map(c=>{
+ const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46,Y.TeachingCourtyard,Y.CentennialPorch,Y.ShaoyuanPortico,Y.LibraryEastEntry,Y.ScienceTwoSouthPorch].map(q=>q?.walkArea||q?.groundCut).concat(terrain?.buildingPorches||[]).filter(Boolean).map(c=>{
   const cut=footprintObstacle({type:'Polygon',coordinates:[c.excavationRing||c.ring]},'excavation');
   cut.owner=c.pickId;return cut;
  });

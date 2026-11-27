@@ -1365,6 +1365,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry){
+ if(Y.ShaoyuanEastPortico?.screenKeys.has(key))return Y.ShaoyuanEastPortico.fit(key,source,geometry);
  if(Y.PhilosophyPorch?.handles(key))return Y.PhilosophyPorch.fit(key,source,geometry);
  if(key===Y.ScienceTwoSouthPorch?.shellKey)return Y.ScienceTwoSouthPorch.fitShell(key,source,geometry);
  if(Y.PavilionEaves?.handles(key))return Y.PavilionEaves.fit(key,source,geometry);
@@ -1998,6 +1999,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  emitEastGateTablet(engine);
  emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
  emitShaoyuanApron(engine);
+ Y.ShaoyuanEastPortico?.emit(engine);
  Y.WenshiEave?.emit(engine);
  Y.YannanRoadside?.emit(engine);
  Y.QiuNorthPlaza?.emit(engine);
@@ -2008,6 +2010,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
  Y.JingyuanThreeEntry?.emit(engine);
+ Y.JingyuanFourGate?.emit(engine);
  Y.OldBiologyEntry?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);
  Y.WestGateRoad?.emit(engine);
