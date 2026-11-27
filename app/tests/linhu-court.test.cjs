@@ -102,11 +102,43 @@ test('the original bamboo poles, branches and leaf sprays retreat together from 
   });
   return limits.every(Number.isFinite)&&u>=Math.min(...limits)&&u<=Math.max(...limits);
  };
- let oldOnPaving=0,moved=0;
+ // Retain the entire base polygon, including the side of the pole closest to stone.
+ const boundary=[...edges[0],...edges[1].slice().reverse()];
+ function worldRing(points,m){
+  return points.map(([x,y,z])=>L.local(m[0]*x+m[4]*y+m[8]*z+m[12],m[2]*x+m[6]*y+m[10]*z+m[14]));
+ }
+ function clearance(ring){
+  const center=ring.reduce((a,p)=>[a[0]+p[0]/ring.length,a[1]+p[1]/ring.length],[0,0]);
+  ring.sort((a,b)=>Math.atan2(a[1]-center[1],a[0]-center[0])-Math.atan2(b[1]-center[1],b[0]-center[0]));
+  if(ring.some(p=>onPaving(...p)))return 0;
+  const cross=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+  const distance=(p,a,b)=>{
+   const x=b[0]-a[0],z=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*z)/(x*x+z*z||1)));
+   return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*z);
+  };
+  let net=Infinity;
+  for(const [i,a] of ring.entries())for(const [j,c] of boundary.entries()){
+   const b=ring[(i+1)%ring.length],d=boundary[(j+1)%boundary.length];
+   if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return 0;
+   net=Math.min(net,distance(a,c,d),distance(c,a,b));
+  }
+  return net;
+ }
+ function baseVertices(g,accept){
+  const points=new Map();
+  for(let i=0;i<g.v.length;i+=8){
+   const v=g.v.slice(i,i+3);if(accept(...v))points.set(v.map(p=>p.toFixed(6)).join(','),v);
+  }
+  return [...points.values()];
+ }
+ const poleRing=baseVertices(woodMesh,(x,y,z)=>y===0&&Math.hypot(x,z)>.9);
+ let oldOnPaving=0,oldRingHits=0,moved=0,checked=0;
  for(let i=0;i<30;i++){
   const root=i*6*28,dx=fitted.data[root+12]-rows[root+12],dz=fitted.data[root+14]-rows[root+14];
   const original=L.local(rows[root+12],rows[root+14]),placed=L.local(fitted.data[root+12],fitted.data[root+14]);
   oldOnPaving+=Number(onPaving(...original));assert.equal(onPaving(...placed),false);
+  oldRingHits+=Number(clearance(worldRing(poleRing,rows.subarray(root,root+16)))===0);
+  assert.ok(clearance(worldRing(poleRing,fitted.data.subarray(root,root+16)))>.045);checked++;
   if(Math.hypot(dx,dz)>.01)moved++;
   for(let j=0;j<6*28;j++){
    const k=j%28,expected=k===12?dx:k===14?dz:0;
@@ -118,16 +150,21 @@ test('the original bamboo poles, branches and leaf sprays retreat together from 
    assert.ok(Math.abs(foliage.geometry.v[start+j]-leaves.v[start+j]-expected)<.00002);
   }
  }
- assert.equal(oldOnPaving,8);assert.equal(moved,8);
+ assert.equal(oldOnPaving,8);assert.equal(oldRingHits,10);assert.equal(moved,10);
  L.emit({add(k,g,m){if(k.startsWith('linhu-bamboo-'))patches.push({k,g,m});}});
  const clumps=patches.filter(p=>p.k==='linhu-bamboo-culms');
  assert.equal(clumps.length,12);
  const first=clumps[0].m,uv=L.local(first[12],first[14]);
  assert.ok(Math.hypot(uv[0]-12.502,uv[1]-8.351)<.00002);
  for(const p of patches.filter((_,i)=>i<4))assert.deepEqual(Array.from(p.m),Array.from(first));
- // Sample the actual base rings of all four culms in each shared patch.
- for(const {g,m} of clumps)for(let j=0;j<g.v.length;j+=8){
-  const [x,y,z]=g.v.slice(j,j+3);if(Math.abs(y)>.002)continue;
-  assert.equal(onPaving(...L.local(m[0]*x+m[8]*z+m[12],m[2]*x+m[10]*z+m[14])),false);
+ const shoots=[];
+ for(const point of baseVertices(clumps[0].g,(x,y,z)=>Math.abs(y)<.008)){
+  const group=shoots.find(g=>Math.hypot(g[0][0]-point[0],g[0][2]-point[2])<.051);
+  if(group)group.push(point);else shoots.push([point]);
  }
+ assert.equal(shoots.length,4);
+ for(const {m} of clumps)for(const ring of shoots){
+  assert.ok(clearance(worldRing(ring,m))>.045);checked++;
+ }
+ assert.equal(checked,78);
 });

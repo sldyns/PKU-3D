@@ -69,11 +69,11 @@ const bambooWoodKey='050-bamboo-entry-provisional-cyl8_1';
 const bambooLeafKey='050-bamboo-entry-provisional-050-bamboo-fine-leaves';
 const sourceKeys=new Set([stepKey,basinKey,doorKey,postKey,bambooWoodKey,bambooLeafKey]);
 // The 30 original culms are emitted in bed order, each with five branches
-// and 70 leaf quads. Only these eight roots intersect the stone apron or kerb.
+// and 70 leaf quads. Ten of their base rings intersect the stone apron or kerb.
 // Offsets follow the nearest outer kerb normal and leave room for adjacent stems.
 const bambooRetreats=[
- [6,-.558,-.138],[9,-.627,-.114],[12,-.713,-.023],[13,-.639,-.020],
- [21,.822,-.203],[24,.627,-.114],[27,.711,-.020],[28,.645,-.018]
+ [6,-.558,-.138],[9,-.627,-.114],[10,-.064,-.009],[12,-.713,-.023],[13,-.639,-.020],
+ [21,.822,-.203],[24,.627,-.114],[25,.064,-.009],[27,.711,-.020],[28,.645,-.018]
 ];
 function fitBamboo(key,rows,geometry){
  const wood=key===bambooWoodKey;
