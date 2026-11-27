@@ -1,0 +1,170 @@
+{
+  "sources": {
+    "canopy2019": {
+      "date": "2019",
+      "url": "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+    },
+    "sat20200803": {
+      "date": "20200803",
+      "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2021_r17/MapServer/4/query?geometry=116.29737%2C39.99412&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json"
+    },
+    "sat20250423": {
+      "date": "20250423",
+      "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2025_r12/MapServer/4/query?geometry=116.29737%2C39.99412&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json"
+    },
+    "sat20260111": {
+      "date": "20260111",
+      "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r11/MapServer/4/query?geometry=116.29737%2C39.99412&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json"
+    },
+    "sat20220205": {
+      "date": "20220205",
+      "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2023_r11/MapServer/4/query?geometry=116.29737%2C39.99412&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=false&f=json"
+    }
+  },
+  "trees": [
+    {
+      "id": 870661,
+      "template": 800034,
+      "observationKey": 8708661,
+      "point": [
+        -552.746,
+        -177.449
+      ],
+      "height": 13.0,
+      "templateScale": 12.62726,
+      "crownDiameter": 9.999,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20260111",
+        "sat20220205"
+      ],
+      "range": [
+        8,
+        13
+      ],
+      "rootUncertainty": 4.0
+    },
+    {
+      "id": 870662,
+      "template": 800461,
+      "observationKey": 8708662,
+      "point": [
+        -538.086,
+        -173.799
+      ],
+      "height": 15.0,
+      "templateScale": 14.64048,
+      "crownDiameter": 11.156,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20260111",
+        "sat20220205"
+      ],
+      "range": [
+        8,
+        13
+      ],
+      "rootUncertainty": 4.0
+    },
+    {
+      "id": 870663,
+      "template": 800016,
+      "observationKey": 8708663,
+      "point": [
+        -626.049,
+        -252.286
+      ],
+      "height": 13.0,
+      "templateScale": 12.46503,
+      "crownDiameter": 12.794,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20260111",
+        "sat20220205"
+      ],
+      "range": [
+        11,
+        17
+      ],
+      "rootUncertainty": 4.0
+    },
+    {
+      "id": 870664,
+      "template": 800016,
+      "observationKey": 8708664,
+      "point": [
+        -554.121,
+        -271.908
+      ],
+      "height": 12.0,
+      "templateScale": 11.50618,
+      "crownDiameter": 11.809,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20260111",
+        "sat20220205"
+      ],
+      "range": [
+        10,
+        16
+      ],
+      "rootUncertainty": 4.0
+    },
+    {
+      "id": 870665,
+      "template": 800060,
+      "observationKey": 8708665,
+      "point": [
+        -638.2,
+        -231.4
+      ],
+      "height": 12,
+      "templateScale": 11.51691,
+      "crownDiameter": 9.998,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20260111",
+        "sat20220205"
+      ],
+      "range": [
+        9,
+        11
+      ],
+      "rootUncertainty": 5
+    },
+    {
+      "id": 870666,
+      "template": 813003,
+      "observationKey": 8708666,
+      "point": [
+        -655.8,
+        -181.8
+      ],
+      "height": 18,
+      "templateScale": 17.34313,
+      "crownDiameter": 15.996,
+      "evidence": [
+        "canopy2019",
+        "sat20200803",
+        "sat20250423",
+        "sat20260111",
+        "sat20220205"
+      ],
+      "range": [
+        14,
+        18
+      ],
+      "rootUncertainty": 8
+    }
+  ]
+}

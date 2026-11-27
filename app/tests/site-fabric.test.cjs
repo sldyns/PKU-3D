@@ -498,3 +498,40 @@ test('the ringed office ginkgo alone has two low forks and retains its root and 
   assert.deepEqual(wood.subarray(newCut),base.subarray(oldCut));
  }
 });
+
+test('Weixiu No. 29 has a terrain-following public parking surface east of the annex',()=>{
+ const scope=vm.createContext({YY:{},Float32Array,Set,Map,Math});
+ for(const file of ['math','geometry','site-fabric','campus-terrain'])vm.runInContext(read('src/'+file+'.js'),scope);
+ const y=scope.YY,t=y.CampusTerrain,campus=JSON.parse(read('data/campus.json'));
+ y.CAMPUS={features:campus.features.filter(f=>f.properties.pickId===864)};
+ y.Landscape42={elevation:()=>0};
+ t.configure(JSON.parse(read('data/campus-relief.json')));
+ y.SiteFabric.configure({roofFactors:[],pavements:[],stepRuns:[],curbs:[],willows:[]},{});
+ const contacts=[];let draws=0,area=0;
+ y.SiteFabric.emit({add(key,g,matrix,colour,meta){
+  if(key!=='site-walk-weixiu29-parking')return;
+  draws++;
+  assert.equal(meta[0],55);
+  assert.equal(meta[1],0,'the shared parking surface must not select the apartment');
+  const v=t.warp(key,g).v;
+  for(let i=0;i<v.length;i+=24){
+   const dx=v[i+8]-v[i],dz=v[i+10]-v[i+2],ex=v[i+16]-v[i],ez=v[i+18]-v[i+2];
+   const faceArea=(dz*ex-dx*ez)/2;assert.ok(faceArea>0);area+=faceArea;
+   for(const j of [i,i+8,i+16]){
+    assert.ok(v[j]>-539&&v[j]<-525&&v[j+2]>=-335&&v[j+2]<-311);
+    assert.ok(Math.abs(v[j+1]-t.height(v[j],v[j+2])-.092)<.0001);
+    contacts.push(v[j],v[j+1],v[j+2]);
+   }
+  }
+ }},[],[]);
+ assert.equal(draws,1);
+ assert.ok(area>230&&area<235);
+ // Use the walking plane queries on the emitted triangles, including near
+ // both ends and the cut into the eastern side of the court.
+ contacts.crossingEnd=0;t.registerDecks(contacts);
+ for(const [x,z] of [[-533,-333],[-529,-325],[-534,-314]]){
+  assert.ok(Math.abs(t.walkFloor(x,z)-(t.height(x,z)+.092))<.0001);
+  assert.equal(t.walkFloor(x,z,true),null);
+ }
+ assert.equal(t.walkFloor(-526,-314),null);
+});

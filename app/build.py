@@ -290,7 +290,8 @@ for file in scripts:
     if file == 'src/reference-gallery.js':
         source = 'YY.REFERENCE_GALLERY={images:{},places:{}};'
     if file == 'assets/runtime-v46/scene/canopy-layout.js':
-        source = 'YY.CanopySurvey.survey=' + (R / 'data/campus-canopy.json').read_text().strip() + ';'
+        # Keep the same merged observations as the baked cache in source recovery.
+        source = source.split('\nYY.SCENE_PACKAGE46=', 1)[0]
     if file == 'assets/runtime-v46/scene/site-layout.js':
         # The prepared scene already contains the sign mesh. Load outlines on demand
         # only if the source builder reconstructs the campus.

@@ -271,6 +271,8 @@ node_modules/
 !/app/tools/build-canopy-survey.py
 !/app/tools/bake-canopy-cache.cjs
 !/app/data/campus-canopy.json
+!/app/data/weixiu-canopy.json
+!/app/tests/weixiu-canopy.test.cjs
 !/app/tests/canopy-survey.test.cjs
 
 !/app/data/site-survey.json

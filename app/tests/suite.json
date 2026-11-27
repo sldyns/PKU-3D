@@ -1,6 +1,7 @@
 {
   "runtimeAndModelTests": [
     "canopy-survey.test.cjs",
+    "weixiu-canopy.test.cjs",
     "haiyantang-display.test.cjs",
     "site-fabric.test.cjs",
     "wenshi-eave.test.cjs",

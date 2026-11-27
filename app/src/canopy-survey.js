@@ -12,6 +12,27 @@ function layout(survey,trees,elevation){
    zone:'canopy-survey',zoneLabel:'卫星树冠覆盖区',basis:'2019 年卫星树冠高度推断的冠群，树干位置与树种为景观近似'};
   f.extra.push({id,x,y:elevation(x,z),z,height});return t;
  });
+ // Repeat-imagery crowns outside the campus CHM window retain independent IDs
+ // and optical canopy-height estimates. The template is a shape, not a species record.
+ const observedIds=new Set(added.map(t=>t.id));
+ for(const row of survey.weixiu?.trees||[]){
+  const {id,template,point,height,templateScale,crownDiameter,evidence,rootUncertainty}=row;
+  if(!Number.isInteger(id)||id<870000||id>=880000||byId.has(id)||observedIds.has(id))
+   throw Error('Invalid observed canopy identifier');
+  if(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)||
+     !(height>0&&templateScale>0&&crownDiameter>0&&rootUncertainty>0)||
+     !Array.isArray(evidence)||!evidence.length||evidence.some(key=>!survey.weixiu.sources[key]))
+   throw Error('Invalid observed canopy evidence');
+  const f=original(template),[x,z]=point;
+  if(!['broad','spreading'].includes(f.source.type))throw Error('Unexpected observed canopy form');
+  observedIds.add(id);
+  f.extra.push({id,x,y:elevation(x,z),z,height:templateScale});
+  added.push({id,point,height,type:f.source.type,crownRadius:crownDiameter/2,
+   trunkRadius:(f.source.trunkRadius||f.source.height*.027)*templateScale/f.source.height,
+   species:null,rootUncertaintyM:rootUncertainty,observationKey:row.observationKey,
+   zone:'weixiu-observed',zoneLabel:'蔚秀园池岸树冠',rootEvidence:evidence,
+   basis:'多季影像支持阔叶冠域，树高取自光学冠高模型。树根位置按冠域拟合，单株树种未定。'});
+ }
  const adjusted=trees.map(t=>{const f=fits.get(t.id);if(!f||f.height===t.height)return t;const scale=f.height/t.height;return {...t,height:f.height,crownRadius:(t.crownRadius??t.height*.5)*scale,trunkRadius:(t.trunkRadius||t.height*.027)*scale,basis:'原有树带落点，冠层高度参考 2019 年卫星估计；单株树高与树种为景观近似'};});
  return {fits,trees:adjusted.concat(added)};
 }

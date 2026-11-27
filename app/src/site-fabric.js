@@ -1982,6 +1982,24 @@ function emitMuseumGarden(engine){
  }
 }
 
+// East of No. 29, the same parking court is visible in four dated images.
+// The 2026 street-office photos identify the small rectangular pavers. Only
+// the open part common to the images is fitted; the canopy hides the margins.
+function emitWeixiuParking(engine){
+ const building=Y.CAMPUS.features.find(f=>f.properties.id==='way/876533983');
+ if(!building)return;
+ const outline=[[-537.6,-334.0],[-531.1,-335.0],[-526.7,-332.3],[-525.8,-327.1],
+  [-526.0,-321.1],[-530.4,-314.0],[-533.1,-312.1],[-536.9,-311.8],[-538.1,-315.0]];
+ const mesh=G.polygon(outline,.092);
+ // Material 55 expects .60 x .30 UV units per module. Here three units per
+ // metre fit the small staggered field visible in the two finished views.
+ for(let i=0;i<mesh.v.length;i+=8){
+  mesh.v[i+6]=(mesh.v[i]+538)*3;
+  mesh.v[i+7]=(mesh.v[i+2]+335)*3;
+ }
+ engine.add('site-walk-weixiu29-parking',mesh,M.identity(),'#b9b3a7',[55,0,0,0]);
+}
+
 function emitWusiFrontage(engine,trees){
  const road=Y.CAMPUS.features.find(f=>f.properties.pickId===31);
  if(!road)return;
@@ -2128,6 +2146,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.BoyaWindows?.emit(engine,boxes);
  emitEastGateTablet(engine);
  emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
+ emitWeixiuParking(engine);
  const shaoyuanPaving=emitShaoyuanApron(engine);
  Y.ShaoyuanEastPortico?.emit(engine);
  Y.WenshiEave?.emit(engine);

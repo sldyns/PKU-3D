@@ -6,7 +6,7 @@ const features=JSON.parse(fs.readFileSync(root+'/app/data/campus.json')).feature
 const feature=features.find(f=>f.properties.pickId===195);
 const M=require(root+'/app/src/math.js');
 function line(s,n){const q=s.split('\n').find(x=>x.startsWith('function '+n+'('));assert(q,n);return q;}
-function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true}={}){
+function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true,weixiuCards=false}={}){
  const elements=new Map(),reads=[];let c,now=0;
  const parents={'detail-category':'detail','detail-title':'detail','detail-overview':'detail','detail-summary':'detail-overview','focus':'detail-overview','isolate':'detail-overview','detail-expand':'detail','detail-information':'detail','walk-here':'detail-information','show-plan':'detail-information','route-open':'detail-information','reference-gallery':'detail-information','detail-facts':'detail-information','detail-links':'detail-information','detail-note':'detail-information','detail-reference':'detail-information','front-view':'detail','side-view':'detail','back-view':'detail','roof-view':'detail','ne-view':'detail','detail-close':'detail','isolation-exit':'isolation-banner','walk-exit':'walk-hud','walk-start':'map-controls'};
  function el(id){if(!elements.has(id)){const classes=new Set();const e={id,hidden:false,scrollTop:0,attrs:{},value:'',style:{},classList:{contains:k=>classes.has(k),add:(...keys)=>keys.forEach(k=>classes.add(k)),remove:(...keys)=>keys.forEach(k=>classes.delete(k)),toggle(k,on){if(on===undefined)on=!classes.has(k);on?classes.add(k):classes.delete(k);return on}},setAttribute(k,v){this.attrs[k]=String(v)},toggleAttribute(k,on){if(k==='hidden')this.hidden=on;on?this.attrs[k]='':delete this.attrs[k]},focus(){if(visible(this))c.document.activeElement=this},getClientRects(){return visible(this)?[this.getBoundingClientRect()]:[]},contains(n){while(n){if(n===this)return true;n=parents[n.id]?el(parents[n.id]):null}return false},getBoundingClientRect(){if(id==='detail'){const compact=this.classList.contains('detail-compact');reads.push({compact,overviewHidden:el('detail-overview').hidden,informationHidden:el('detail-information').hidden});return{top:compact?height-65-compactHeight:height*.47,left:width-344}}return{bottom:123,top:height-40}}};elements.set(id,e)}return elements.get(id)}
@@ -18,6 +18,13 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  c={YY:{},Math,Number,Array,performance:{now:()=>now},innerWidth:width,innerHeight:height,selected:195,by:new Map(features.map(f=>[f.properties.pickId,structuredClone(f)])),bySource:new Map(),state,orbit:{target:[20,0,30],distance:2250,yaw:0,elevation:1.05},planView:{},mode:'3d',root:el('app'),canvas:el('scene'),svg:el('plan'),$:el,document:{activeElement:null,querySelector:()=>({getBoundingClientRect:()=>({bottom:123})}),querySelectorAll:()=>[]},drawPlan(){},renderCatalog(){},renderReferenceGallery(){},credit(){},say(){},developmentReferences:false,esc:x=>String(x),bounds:f=>f.properties.bounds,point:f=>f.properties.centre,engine:{shadowDirty:false,resize(){}},window:{open(){}},route:null,routeDistance:0,routePlaying:false,keys:new Set(),lastInput:null,isolationBackup:null,ready:true,campus:{network:{}},walker:{enter:()=>true,enterNearby:()=>true,placeApproach:()=>null},walkBackup:null,walkDetached:false,syncWalkPosition(){},presets:{campus:[0,0,100,100]},D:{features},mapFrame45:()=>({w:width,h:height})};
  c.Y=c.YY;c.Y.M=M;c.Y.ASSETS={externalMaps:false};c.root.classList.add('catalog-hidden');el('detail-expand').hidden=true;el('detail-expand').attrs['aria-expanded']='true';vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('/* Time-based orbit transitions.'),source.indexOf('/* Campus viewer */')),c);
+ if(weixiuCards){
+  const campus=JSON.parse(fs.readFileSync(path.join(root,'app/data/campus.json')));
+  for(const f of campus.features.filter(f=>f.properties.pickId>=861&&f.properties.pickId<=865)){
+   c.by.set(f.properties.pickId,f);c.bySource.set(f.properties.id,f);
+  }
+  vm.runInContext(source.slice(source.indexOf('const flatBridge='),source.indexOf('const selectable=')),c);
+ }
  const descriptions=source.indexOf('const landmarkDescriptions=');
  if(descriptions>=0)vm.runInContext(source.slice(descriptions,source.indexOf('function select(',descriptions)),c);
  vm.runInContext(line(source,'panelLayoutOffset'),c);c.panelOffset=new c.Y.PanelOffset(c.panelLayoutOffset());vm.runInContext(line(source,'finishPanelOffset'),c);
@@ -135,4 +142,20 @@ test('390px catalog hides restored route and environment panels while retaining 
  assert.equal(el('route-to').value,'96');assert.equal(el('route-panel').hidden,true);
  assert.equal(c.route,null);assert.equal(c.routeDistance,0);assert.equal(c.state.routeEdges.size,0);
  assert.equal(el('route-progress').value,'0');
+});
+
+test('the public Weixiu cards identify the two main bars and link the university map',()=>{
+ const {c,el}=fixture({weixiuCards:true});
+ for(const [id,number,neighbour] of [[863,27,26],[864,29,24]]){
+  const p=c.by.get(id).properties;
+  c.select(id);
+  assert.equal(el('detail-title').textContent,'蔚秀园'+number+'号楼');
+  assert.ok(el('detail-summary').textContent.includes(neighbour+'号楼'));
+  assert.ok(el('detail-summary').textContent.includes('28号楼'));
+  assert.ok(el('detail-facts').innerHTML.includes(p.architecture.summary));
+  assert.match(el('detail-links').innerHTML,/isd\.pku\.edu\.cn[^"]+\.pdf/);
+  assert.ok(p.aliases.some(a=>a.includes('未核名')));
+ }
+ assert.match(el('detail-links').innerHTML,/3341831\.htm/);
+ for(const id of [861,862,865])assert.match(c.by.get(id).properties.label,/未核名/);
 });

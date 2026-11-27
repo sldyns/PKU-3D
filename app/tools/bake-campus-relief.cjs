@@ -7,6 +7,7 @@ const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=rea
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math,atob});
 for(const f of ['data','math','geometry','models','footprints','network','water392-road316','walk-network','honghu-marker','honghu-floor','honghu-woodland','pavilion-north-terrace','pavilion-north-rail','pavilion-eaves','pavilion-north-planting','architecture-v30','building050-v46','qianlong-poem-stele','snow-memorial','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','vertex-uv','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','bell-pavilion','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingyuan-four-gate','haiyantang-display','old-biology-entry','shaoyuan-east-portico','science1-west-entry15','science-one-forecourt','science-two-south-porch','philosophy-porch','qiu-plaza-routes','site-fabric','canopy-branches','pond-terrain-profile','water244-details','minghe-pond','kangqiao-channel','bridge-guides','lake-island-bridge-guide','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
+const observedTrunks=new Set(manifest.campus.trees.filter(t=>t.zone==='weixiu-observed').map(t=>t.id));
 const scienceOneWest=require('./science-one-west-walk.cjs');
 // The original gate module also edits display features. Load its renderer in
 // isolation to read the checkpoint opening for the two prepared route strips.
@@ -448,7 +449,7 @@ function collectWalkways(key,geometry,rows){
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
-  if(pavilionPosts&&owner!==1109||gardenTree&&!T.fittedPathTrunks.has(owner))continue;
+  if(pavilionPosts&&owner!==1109||gardenTree&&!T.fittedPathTrunks.has(owner)&&!observedTrunks.has(owner))continue;
   if(philosophyPart&&owner!==294)continue;
   // The dining-hall canopy, piers and glazing share this box bucket. Only
   // its five broad tread slabs and matching deeper landing carry pedestrians.

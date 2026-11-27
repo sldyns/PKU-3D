@@ -2,7 +2,10 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto'),zlib=require('node:zlib');
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'assets/runtime-v46/scene');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
-const base=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'))),source=read('data/campus-canopy.json'),survey=JSON.parse(source);
+const base=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json')));
+const survey=JSON.parse(read('data/campus-canopy.json'));
+survey.weixiu=JSON.parse(read('data/weixiu-canopy.json'));
+const source=JSON.stringify(survey);
 const c=vm.createContext({YY:{},Float32Array,Map,Set});for(const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','canopy-survey'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file+'.js'});
 const api=c.YY.CanopySurvey,plan=api.layout(survey,base.campus.trees,c.YY.Landscape42.elevation),parts=[],records=[],decoded=new Map();let bytes=0,instances=0,triangles=0;
 function unpack(index){if(decoded.has(index))return decoded.get(index);const ch=base.chunks[index],packed=fs.readFileSync(path.join(dir,ch.file)),input=zlib.gunzipSync(packed);let raw=input;
@@ -15,7 +18,7 @@ for(let i=0;i<base.buckets.length;i++){
  const d=append(result.data),s=append(result.spatial),n=result.count-b.count;instances+=n;triangles+=n*base.meshes[b.mesh].vertexCount/3;
  records.push([i,{key:b.key,count:result.count,data:d.ref,spatial:s.ref,dataHash:d.hash,spatialHash:s.hash}]);
 }
-if(!records.length||instances!==3*survey.crowns.length||bytes>2*1024*1024)throw Error('Incomplete or oversized tree instance cache');
+if(!records.length||instances!==3*(survey.crowns.length+survey.weixiu.trees.length)||bytes>2*1024*1024)throw Error('Incomplete or oversized tree instance cache');
 const raw=Buffer.concat(parts),compressed=zlib.gzipSync(raw,{level:9}),digest=hash(compressed),key=digest.slice(0,24),file='chunk-'+key+'.bin.gz',fallback='chunk-'+key+'.js';
 const chunk={key,file,fallback,kind:'instances',bytes:compressed.length,rawBytes:raw.length,shuffle:0,sha256:hash(raw)};
 const sourceHash=hash([base.sourceHash,hash(source),hash(read('src/canopy-survey.js')),chunk.sha256].join(':'));

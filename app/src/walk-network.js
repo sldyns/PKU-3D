@@ -194,7 +194,7 @@ function createWalker(D,campus,options={}){
  // The solid core also keeps a procedural visitor or a graph snap out of
  // these trunks when the prepared root and stem triangles are unavailable.
  for(const tree of campus.trees||[]){
-  if(!terrain?.fittedPathTrunks?.has(tree.id))continue;
+  if(!terrain?.fittedPathTrunks?.has(tree.id)&&tree.zone!=='weixiu-observed')continue;
   const [x,z]=tree.point,ring=[];
   for(let i=0;i<10;i++){
    const a=i*Math.PI/5;
