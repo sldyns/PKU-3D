@@ -838,6 +838,7 @@ function emitNorthBankReeds(engine){
    }
   }
  }
+ return clumps;
 }
 function emitBoyaPaving(engine){
  const paving=data.boyaPaving;
@@ -2080,8 +2081,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
   const m=M.transform([t.point[0],y,t.point[1]],[h,h,h],yaw);
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
  }
- emitNorthBankReeds(engine);
- Y.WestLakeFish?.emit(engine);
+ const reedClumps=emitNorthBankReeds(engine);
+ Y.WestLakeFish?.emit(engine,reedClumps);
  Y.SacklerSundial?.emit(engine);
  Y.QianlongStele?.emit(engine);
 }

@@ -9,9 +9,12 @@ test('mapped bank field uploads original metric samples and resolves the current
  const {e,image}=upload(field);assert.equal(e.shoreId,876);assert.equal(image.bytes.length,field.width*field.height*2);assert.equal(image.width,512);assert.equal(image.height,384);
  const campus=JSON.parse(fs.readFileSync(path.join(root,'data/campus.json'),'utf8')),ring=campus.features.find(f=>f.properties.id===field.feature).geometry.coordinates[0];
  const [xmin,zmin,xscale,zscale]=field.bounds,stepX=1/(xscale*field.width),stepZ=1/(zscale*field.height);
- // Samples nearest actual mapped bank vertices must remain within one texel.
+ // All untouched stretches still use the mapped bank. Two local areas now
+ // draw a different interface: the channel cut and the exposed west shoal.
  const tolerance=Math.hypot(stepX,stepZ)/2+field.range/255;
- for(const [x,z]of ring){const col=Math.floor((x-xmin)*xscale*field.width),row=Math.floor((z-zmin)*zscale*field.height);assert.ok(image.bytes[2*(row*field.width+col)]/255*field.range<=tolerance);}
+ for(const [x,z]of ring){
+  if((x>=-92&&x<=-70&&z>=-197.9&&z<=-191)||(x>=-157&&x<=-140&&z>=-146&&z<=-112))continue;
+  const col=Math.floor((x-xmin)*xscale*field.width),row=Math.floor((z-zmin)*zscale*field.height);assert.ok(image.bytes[2*(row*field.width+col)]/255*field.range<=tolerance);}
  assert.ok(image.bytes.some(v=>v===255),'open water retains the saturated, unchanged range');
 });
 test('missing water detail retains a complete neutral fallback texture',()=>{
@@ -27,4 +30,22 @@ test('upwind open-water distance distinguishes the island lee from the unobstruc
  assert.ok(Math.abs(fetch(-8,-155)-7.4)<4);
  assert.ok(Math.abs(fetch(32,-165)-47.7)<4);
  assert.equal(fetch(76,-176),64);
+});
+
+test('the island channel and west shoal drive distance and exposure at real wet texels',()=>{
+ const bank=upload(field).image.bytes, packet=field.fetch, packed=Buffer.from(packet.rle,'base64');
+ const exposure=[];
+ for(let i=0;i<packed.length;i+=2)for(let n=0;n<packed[i];n++)exposure.push(packed[i+1]);
+ const [west,north,sx,sz]=field.bounds;
+ function texel(x,z,w,h){return Math.floor((x-west)*sx*w)+w*Math.floor((z-north)*sz*h);}
+ function distance(x,z){return field.range/255*bank[2*texel(x,z,field.width,field.height)];}
+ function fetch(x,z){return packet.metres/255*exposure[texel(x,z,packet.width,packet.height)];}
+ // The bridge cut exposes water through the old outline. Near the straight
+ // south lip the closest bank is 0.274 m from this texel centre.
+ assert.ok(Math.abs(distance(-78.889,-191.274)-.274)<.02);
+ assert.ok(distance(-84.516,-194.432)>2.9);
+ // Independent intersections with cooked soil at lake level and with the
+ // actual bridge channel, at the centres of the 128 × 96 upwind samples.
+ assert.ok(Math.abs(fetch(-142.941,-135.876)-4.024)<.13);
+ assert.ok(Math.abs(fetch(-61.076,-187.342)-30.068)<.13);
 });

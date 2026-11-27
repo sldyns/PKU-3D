@@ -367,9 +367,73 @@ function fit(key,source,geometry){
  if(!(v instanceof Float32Array))geometry={v:new Float32Array(v)};
  return {geometry,data,spatial:Y.Visibility.prepare(data,geometry),count:1};
 }
+// Two fitted patches occupy pockets on one side of the exposed headland. The
+// archive close-up shows lodged straw, while the summer and autumn accounts
+// place reeds and their pale seed heads on this same spit beside the fish.
+function emitShoreReeds(engine,template,soil,rocks,gravel,origin){
+ const v=template.v,baseVertices=[],roots=[];
+ for(let i=0;i<v.length;i+=8){
+  if(v[i+1]!==-.5||v[i+7]!==-12)continue;
+  const p=[v[i],v[i+2]];
+  if(baseVertices.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<.00001))continue;
+  baseVertices.push(p);
+  let stem=roots.find(group=>Math.hypot(group[0][0]-p[0],group[0][1]-p[1])<.018);
+  if(!stem)roots.push(stem=[]);
+  stem.push(p);
+ }
+ const upright={...template,plantSeasons:7},winter=new G.Geometry(),r=M.rng(1102252);
+ winter.plantSeasons=8;
+ function surface(mesh,x,z){
+  let y=-Infinity;
+  for(let i=0;i<mesh.v.length;i+=24){
+   const u=mesh.v,ax=u[i],az=u[i+2],bx=u[i+8]-ax,bz=u[i+10]-az,cx=u[i+16]-ax,cz=u[i+18]-az;
+   const det=bx*cz-bz*cx;
+   if(Math.abs(det)<1e-9)continue;
+   const b=((x-ax)*cz-(z-az)*cx)/det,c=(bx*(z-az)-bz*(x-ax))/det;
+   if(b>=-.00001&&c>=-.00001&&b+c<=1.00001)y=Math.max(y,u[i+1]+b*(u[i+9]-u[i+1])+c*(u[i+17]-u[i+1]));
+  }
+  return y;
+ }
+ function straw(a,b,lo,hi){
+  const tangent=M.norm(M.sub(b,a)),u=M.norm(M.cross(tangent,[0,0,1])),v=M.cross(tangent,u);
+  const ring=Array.from({length:4},(_,j)=>M.add(M.mul(u,Math.cos(j*Math.PI/2)),M.mul(v,Math.sin(j*Math.PI/2))));
+  const uv=[[1,-12],[1,-12],[1,-12]];
+  for(let i=0;i<4;i++){
+   const j=(i+1)%4,p=M.add(a,M.mul(ring[i],lo)),q=M.add(a,M.mul(ring[j],lo));
+   const s=M.add(b,M.mul(ring[i],hi)),t=M.add(b,M.mul(ring[j],hi));
+   winter.tri(p,q,t,uv);winter.tri(p,t,s,uv);
+  }
+ }
+ const patches=[[-9.78,4.28,.59,1.20,.93],[-6.53,2.11,.52,1.03,2.55]];
+ for(const [x,z,w,h,angle] of patches){
+  const ground=surface(soil,x,z),m=M.transform([centre[0]+x,0,centre[1]+z],[w,h,w],angle);
+  const d=.08,gx=(surface(soil,x+d,z)-surface(soil,x-d,z))/(2*d),gz=(surface(soil,x,z+d)-surface(soil,x,z-d))/(2*d);
+  m[1]=m[0]*gx+m[2]*gz;m[9]=m[8]*gx+m[10]*gz;
+  const xz=([u,v])=>[x+m[0]*u+m[8]*v,z+m[2]*u+m[10]*v];
+  // Every corner of every basal ring must enter the actually drawn earth.
+  let contact=ground;
+  for(const [u,v] of baseVertices){
+   const [px,pz]=xz([u,v]);contact=Math.min(contact,surface(soil,px,pz)-m[1]*u-m[9]*v);
+  }
+  m[13]=contact+.5*h-.008;
+  engine.add('west-fish-reed-culms',upright,m,'#82965b',[3,252,1,0]);
+  for(const [i,ring] of roots.entries()){
+   const foot=xz([ring.reduce((s,p)=>s+p[0],0)/ring.length,ring.reduce((s,p)=>s+p[1],0)/ring.length]);
+   const y=surface(soil,...foot),root=[foot[0],y-.008,foot[1]],a=.30+r()*1.42;
+   const dx=Math.cos(a),dz=Math.sin(a),reach=.26+.49*r();
+   const elbow=[root[0]+.048*dx,y+.13+.23*r(),root[2]+.048*dz];
+   if(i%4===0){straw(root,elbow,.006,.004);continue;}
+   const ex=root[0]+dx*reach,ez=root[2]+dz*reach;
+   const top=Math.max(surface(soil,ex,ez),surface(rocks,ex,ez),surface(gravel,ex,ez),.5);
+   const end=[ex,top+.008+.036*r(),ez];
+   straw(root,elbow,.006,.0045);straw(elbow,end,.0045,.002);
+  }
+ }
+ engine.add('west-fish-reed-winter-straw',winter,origin,'#bba774',[3,252,0,0]);
+}
 // North is negative z in the campus frame. The headland leaves open water
 // between its toe and the small support beneath the fish.
-function emit(engine){
+function emit(engine,reeds){
  emitBankEdge(engine);
  const soil=new G.Geometry(),stone=new G.Geometry(),gravel=new G.Geometry();
  const rand=M.rng(9706378),water=.5,owner=252;
@@ -449,9 +513,12 @@ function emit(engine){
   for(let j=form;j<19;j+=2){
    const i=1+(j%6),f=.14+.65*rand(),off=(rand()-.5)*1.37,a=cross(i,off),b=cross(i+1,off);
    const xyz=a.map((n,k)=>n+(b[k]-n)*f),h=.7+.45*rand();
-   engine.add('west-fish-bank-grass-'+form,g,M.transform([centre[0]+xyz[0],xyz[1]+.5*h-.045,centre[1]+xyz[2]],[h,h,h],rand()*tau),'#9b9863',[3,owner,1,0]);
+   const yaw=rand()*tau;
+   if(reeds&&(j===3||j===7||j===9))continue;
+   engine.add('west-fish-bank-grass-'+form,g,M.transform([centre[0]+xyz[0],xyz[1]+.5*h-.045,centre[1]+xyz[2]],[h,h,h],yaw),'#9b9863',[3,owner,1,0]);
   }
  }
+ if(reeds)emitShoreReeds(engine,reeds[1],soil,stone,gravel,origin);
 }
 Y.WestLakeFish={accepts,bodyKeys,fit,emit};
 })(YY);

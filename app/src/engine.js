@@ -1569,8 +1569,8 @@ void main(){
    float facing=clamp(viewFacing,0.,1.);
    // Air/water Schlick reflectance (IOR 1.333); preserve planar image detail.
    f=.0204+.9796*pow(1.-facing,5.);
-   // Artistic optical thickness from mapped OUTER-bank distance, not depth
-   // or surveyed bathymetry. Other lake/island banks retain the open-water case.
+   // Optical thickness follows distance to the exposed lake banks, including
+   // the island bridge channel and the west shoal. It is a shading estimate.
    float opticalThickness=mix(.25,2.8,smoothstep(.15,7.,bankDistance));
    // Snell's transmitted cosine stays >= .661; no grazing-angle singularity.
    float transmittedCos=sqrt(max(.4375,1.-.5625*(1.-facing*facing)));

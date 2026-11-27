@@ -36,7 +36,7 @@ test('north-campus destinations use inside road nodes, leaving the outside green
   assert.deepEqual(Array.from(route.points.at(-1)),Array.from(end.p));
   const pose=Y.CampusArrivals.approach(campus,id);assert(dist(pose.p,end.p)<.01);
  }
- for(const id of [22,26,399]){assert(!Y.CampusArrivals.has(id));assert.equal(Y.CampusArrivals.plan(campus,start,id),null);}
+ for(const id of [22,399]){assert(!Y.CampusArrivals.has(id));assert.equal(Y.CampusArrivals.plan(campus,start,id),null);}
  const outside=Y.Network.nearest(network,f(22).centre);assert.equal(Y.CampusArrivals.plan(campus,outside.p,283),null);
 });
 
@@ -52,7 +52,7 @@ test('Heren courtyard paths follow the door-facing half of each existing OSM way
   assert.deepEqual(Array.from(pose.p),Array.from(end));
   assert.ok(Math.abs(pose.yaw-Math.atan2(door[0]-end[0],end[1]-door[1]))<.001);
  }
- assert.equal(Y.CampusArrivals.kind(26),undefined);
+ assert.equal(Y.CampusArrivals.kind(399),undefined);
 });
 
 test('old Biology visitors approach the south porch along the mapped Wenshi Road footway',()=>{
@@ -66,6 +66,20 @@ test('old Biology visitors approach the south porch along the mapped Wenshi Road
   assert.ok(Math.abs(dist(node.p,pose.p)+dist(pose.p,door)-dist(node.p,door))<.001);
   assert.ok(dist(door,pose.p)>(aspect<.8?22:16));
  }
+});
+
+test('Science Two uses the south path from Southeast Gate Street and stops outside the stepped wing',()=>{
+ vm.runInContext(fs.readFileSync(path.join(src,'science-link35-data.js'),'utf8'),context);
+ const pathLine=roads.find(f=>f.properties.id==='way/1160812178'),[a,b]=pathLine.geometry.coordinates;
+ const wing=Y.SCIENCE_LINK35.geometry.coordinates.find(poly=>poly[0].some(p=>dist(p,b)<.001));
+ assert(wing);assert.equal(pathLine.properties.tags.highway,'path');assert.equal(pathLine.geometry.coordinates.length,2);
+ const route=Y.CampusArrivals.plan(campus,start,26),last=route.points.at(-1),pose=Y.CampusArrivals.approach(campus,26);
+ assert.equal(route.arrivalRoad,'东南门内大街');assert.equal(route.arrivalKind,'porch');assert.equal(route.arrivalOverlay,9026);
+ assert.ok(dist(a,route.points.at(-2))<.001);assert.ok(Math.abs(dist(a,last)-39)<.001);
+ assert.ok(dist(last,b)>3.43&&dist(last,b)<3.45);assert.ok(Math.abs(dist(a,last)+dist(last,b)-dist(a,b))<.001);
+ assert.ok(Math.abs(dist(a,pose.p)+dist(pose.p,b)-dist(a,b))<.001);
+ assert.ok(Math.abs(dist(a,pose.p)-35)<.002);assert.ok(Math.cos(pose.yaw)>.96);
+ assert(!Y.Network.routeEdges(network,route).some(id=>network.edges[id].source==='way/1160812178'));
 });
 
 test('Chinese Department visitors stop on the mapped west courtyard footway before its building boundary',()=>{
@@ -88,7 +102,7 @@ test('Chinese Department visitors stop on the mapped west courtyard footway befo
 test('baked overlays follow the same short public segments as the route points',()=>{
  const draws=[];Y.Geo={ribbon:(points,width,height)=>({points,width,height})};Y.Landscape42={warp:mesh=>mesh};Y.M={identity:()=>[]};
  Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,params})},network);
- assert.equal(draws.length,8);
+ assert.equal(draws.length,9);
  for(const draw of draws){
   const overlay=draw.params[1]-950000,id=overlay-9000,route=Y.CampusArrivals.plan(campus,start,id);
   assert.equal(route.arrivalOverlay,overlay);assert.equal(draw.key,'route-'+overlay);

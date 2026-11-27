@@ -69,6 +69,7 @@ node_modules/
 !/app/tools/build-campus-horizon.py
 !/app/tools/bake-campus-shelter.cjs
 !/app/tools/build-water-detail.py
+!/app/tools/water-bank-contours.cjs
 !/app/tools/audit-entrance-renderers.cjs
 !/app/tools/check-shadow-receiver.cjs
 !/app/tools/shared-pages208-layout.cjs
@@ -294,6 +295,8 @@ node_modules/
 !/app/tests/roof-courses.test.cjs
 !/app/tests/stone-boat.test.cjs
 !/app/tests/west-lake-fish.test.cjs
+!/app/tests/west-fish-reeds.test.cjs
+!/app/tests/west-fish-bank-contact.test.cjs
 !/app/tests/teaching-courtyard.test.cjs
 !/app/tools/bake-canopy-coverage.py
 !/app/assets/appearance/canopy-coverage.png

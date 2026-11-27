@@ -1,13 +1,13 @@
-"""Bake a compact metric distance field from the mapped Weiming Lake outline.
+"""Bake distance to the exposed lake banks and upwind open-water length.
 
-This describes distance to the mapped outer bank, not surveyed water depth.
-The generated field does not change the water mesh or infer submerged features.
+These drive optical thickness and ripples. They do not measure water depth.
 """
 from pathlib import Path
 import base64
 import hashlib
 import json
 import math
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'src/water-detail.js'
@@ -26,64 +26,95 @@ def rle(raw):
     return base64.b64encode(packed).decode()
 
 
-def scan_intervals(ring, z):
-    cuts = sorted(a[0] + (z-a[1]) * (b[0]-a[0]) / (b[1]-a[1])
-                  for a, b in zip(ring, ring[1:] + ring[:1]) if (a[1] > z) != (b[1] > z))
-    return list(zip(cuts[::2], cuts[1::2]))
+def edges(ring):
+    return [(a, b) for a, b in zip(ring, ring[1:]) if a != b]
 
 
-def wind_fetch(ring, island, bounds, width=128, height=96):
-    # Trace upwind until the nearest bank for the primary ripple spectrum.
-    # Rotate to (along wind, across wind) so intersection distances are
-    # continuous metric lengths, including concavities and the island channel.
+def inside(point, segments):
+    x, z = point
+    return sum((a[1] > z) != (b[1] > z)
+               and x < a[0] + (z-a[1])*(b[0]-a[0])/(b[1]-a[1])
+               for a, b in segments) % 2 == 1
+
+
+def visible_banks(lake, channel, soils):
+    # Split overlapping outlines at their crossings. Only an edge with
+    # visible water on one side and land on the other is a physical bank.
+    water = [edges(lake), edges(channel)]
+    rings = water + soils
+    segments = [edge for ring in rings for edge in ring]
+
+    def wet(p):
+        return any(inside(p, r) for r in water) and not any(inside(p, r) for r in soils)
+
+    result = {}
+    for a, b in segments:
+        x, z = a
+        dx, dz = b[0]-x, b[1]-z
+        length = math.hypot(dx, dz)
+        stops = {0.0, 1.0}
+        for c, d in segments:
+            if (max(a[0], b[0]) < min(c[0], d[0]) or min(a[0], b[0]) > max(c[0], d[0]) or
+                max(a[1], b[1]) < min(c[1], d[1]) or min(a[1], b[1]) > max(c[1], d[1])):
+                continue
+            ex, ez = d[0]-c[0], d[1]-c[1]
+            qx, qz = c[0]-x, c[1]-z
+            det = dx*ez-dz*ex
+            if abs(det) > 1.e-10:
+                t, u = (qx*ez-qz*ex)/det, (qx*dz-qz*dx)/det
+                if 0 < t < 1 and -.00000001 <= u <= 1.00000001:
+                    stops.add(t)
+            elif abs(qx*dz-qz*dx) < 1.e-9:
+                for v in (c,d):
+                    t = ((v[0]-x)*dx + (v[1]-z)*dz)/(length*length)
+                    if 0 < t < 1:
+                        stops.add(t)
+        stops = sorted(stops)
+        for start, end in zip(stops, stops[1:]):
+            if (end-start)*length < 1.e-6:
+                continue
+            t = (start+end)/2
+            mx, mz = x+t*dx, z+t*dz
+            nx, nz = -dz/length*1.e-6, dx/length*1.e-6
+            if wet((mx+nx, mz+nz)) == wet((mx-nx, mz-nz)):
+                continue
+            p, q = [(round(x+v*dx, 7), round(z+v*dz, 7)) for v in (start,end)]
+            result[tuple(sorted((p,q)))] = (p,q)
+    return list(result.values())
+
+
+def wind_fetch(segments, bounds, width=128, height=96):
     xmin, zmin, xmax, zmax = bounds
     dx, dz = 8 / math.hypot(8, 3), 3 / math.hypot(8, 3)
     def rotate(x, z):
         return (x*dx+z*dz, -x*dz+z*dx)
-    outer, inner = [[rotate(x, z) for x, z in r] for r in (ring, island)]
-    channel = [rotate(x, z) for x, z in [(-92,-197.9),(-70,-197.9),(-70,-191),(-92,-191)]]
-    # A series of 3 m bilinear samples suffices for a maximum 64 m fetch.
+    coast = [(rotate(*a),rotate(*b)) for a,b in segments]
     pixels = bytearray()
     for row in range(height):
         z = zmin + (row+.5)*(zmax-zmin)/height
         for col in range(width):
             x = xmin + (col+.5)*(xmax-xmin)/width
-            along, cross = rotate(x, z)
-            water = scan_intervals(outer, cross)
-            islands = scan_intervals(inner, cross)
-            channels = scan_intervals(channel, cross)
-            cuts = sorted({v for ring_spans in (water, islands, channels)
-                           for interval in ring_spans for v in interval})
-            last_land, distance = None, 0.
-            for lo, hi in zip(cuts, cuts[1:]):
-                mid = (lo+hi)/2
-                def inside(spans):
-                    return any(a < mid < b for a,b in spans)
-                if not inside(water) or (inside(islands) and not inside(channels)):
-                    last_land = hi
-                elif lo <= along <= hi:
-                    distance = along - (last_land if last_land is not None else cuts[0])
-                    break
+            along, cross = rotate(x,z)
+            cuts = sorted(a[0]+(cross-a[1])*(b[0]-a[0])/(b[1]-a[1])
+                          for a,b in coast if (a[1] > cross) != (b[1] > cross))
+            distance = next((along-lo for lo,hi in zip(cuts[::2],cuts[1::2]) if lo <= along <= hi),0.)
             pixels.append(round(min(1., distance/64.)*255))
     return dict(width=width, height=height, metres=64, rle=rle(pixels))
 
 
 def build():
-    source_script = (ROOT / 'src/data.js').read_text()
-    if not source_script.startswith('YY.CAMPUS='):
-        raise ValueError('Review the published campus data format before baking water detail')
-    campus = json.JSONDecoder().raw_decode(source_script[len('YY.CAMPUS='):])[0]
-    lake = next(f for f in campus['features'] if f['properties']['id'] == 'way/838526031')
-    ring = lake['geometry']['coordinates'][0]
-    island = next(f for f in campus['features'] if f['properties']['id'] == 'precinct/531')['geometry']['coordinates'][0]
-    source = hashlib.sha256(json.dumps([ring, island, WIDTH, HEIGHT, RANGE], separators=(',', ':')).encode() + Path(__file__).read_bytes()).hexdigest()
+    outlines = subprocess.check_output(['node', str(ROOT/'tools/water-bank-contours.cjs')])
+    source = hashlib.sha256(outlines + Path(__file__).read_bytes()).hexdigest()
     if OUTPUT.exists() and f'"sourceHash":"{source}"' in OUTPUT.read_text():
         return
+    data = json.loads(outlines)
+    ring = data['lake']
+    bank_edges = visible_banks(ring, data['channel'], data['banks'])
     xmin, zmin = min(p[0] for p in ring) - RANGE, min(p[1] for p in ring) - RANGE
     xmax, zmax = max(p[0] for p in ring) + RANGE, max(p[1] for p in ring) + RANGE
     sx, sz = (xmax-xmin)/WIDTH, (zmax-zmin)/HEIGHT
     field = [RANGE*RANGE] * (WIDTH*HEIGHT)
-    for a, b in zip(ring, ring[1:] + ring[:1]):
+    for a, b in bank_edges:
         dx, dz = b[0]-a[0], b[1]-a[1]
         length = dx*dx + dz*dz
         if not length:
@@ -100,12 +131,12 @@ def build():
                 if d < field[i]:
                     field[i] = d
     raw = bytes(round(math.sqrt(d)/RANGE*255) for d in field)
-    exposure = wind_fetch(ring, island, (xmin, zmin, xmax, zmax))
-    data = dict(sourceHash=source, feature='way/838526031', width=WIDTH, height=HEIGHT, range=RANGE,
+    exposure = wind_fetch(bank_edges, (xmin, zmin, xmax, zmax))
+    data = dict(sourceHash=source, feature=data['feature'], width=WIDTH, height=HEIGHT, range=RANGE,
                 bounds=[xmin,zmin,1/(xmax-xmin),1/(zmax-zmin)], rle=rle(raw), fetch=exposure)
-    OUTPUT.write_text('// Generated from the mapped lake and island outlines by tools/build-water-detail.py.\n'
+    OUTPUT.write_text('// Generated from the lake mesh outline, bridge channel and exposed west-bank soil by tools/build-water-detail.py.\n'
                       'YY.WATER_SHORE='+json.dumps(data,separators=(',',':'))+';\n')
-    print('Baked outer-bank distance and directional open-water fetch.')
+    print('Baked exposed-bank distance and directional open-water fetch.')
 
 
 if __name__ == '__main__':

@@ -6,6 +6,9 @@ const sites=new Map([
  // halves of the through footway have the same OSM way ID.
  [9,{anchor:[81.9713,598.8548],road:1153752222,spur:1153752223,along:19,kind:'porch',spurEnd:[82.748,623.7365],pitch:.34}],
  [10,{anchor:[81.9713,598.8548],road:1153752222,spur:1153752222,along:19,kind:'porch',spurEnd:[81.202,574.209],pitch:.34}],
+ // Science Two's south footway meets a vertex of the registered stepped
+ // wing. Finish on the path, 3.44 m before the wall and facing its porch.
+ [26,{anchor:[408.128,358.752],road:33457361,spur:1160812178,spurEnd:[405.711,316.382],along:39,kind:'porch',camera:[406.135,323.809],look:[404.420,316.977],pitch:.18}],
  // The east door of Courtyard 1 already touches the lawn road. In Courtyard
  // 4 only the inner hall is registered; keep its arrival on the outer road.
  [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.8645,128.489],pitch:.25}],

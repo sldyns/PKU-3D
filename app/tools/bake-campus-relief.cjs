@@ -290,18 +290,46 @@ function isCourtSlab(rows,i){
  return top!==undefined&&Math.hypot(rows[i],rows[i+2])>4&&Math.hypot(rows[i+8],rows[i+10])>4&&
   Math.abs(rows[i+13]+rows[i+5]*.5-T.objectHeight(owner,rows[i+12],rows[i+14])-top)<.002;
 }
-// Shore dirt can extend beyond the mapped water polygon. Only its dry top
-// can support a walker there. Detached rocks and the fish plinth stay outside.
+// The low shoulder on the landward side of the stone fish can sit below the
+// modelled lake level without being covered by its finite water surface.
+function fishLakeProjection(){
+ const bucket=manifest.buckets.find(b=>b.key==='water-252'),rows=view(bucket.data),v=sourceMesh(bucket.mesh).v,faces=[];
+ for(let m=0;m<rows.length;m+=28){
+  const matrix=rows.subarray(m,m+16);
+  for(let i=0;i<v.length;i+=24){
+   const ring=[0,8,16].map(k=>{const p=Y.M.apply(matrix,[v[i+k],v[i+k+1],v[i+k+2],1]);return [p[0],p[2]];});
+   const [a,b,c]=ring,det=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+   if(Math.abs(det)<1e-8)continue;
+   if(det<0)ring.reverse();
+   faces.push({ring,x0:Math.min(a[0],b[0],c[0]),x1:Math.max(a[0],b[0],c[0]),z0:Math.min(a[1],b[1],c[1]),z1:Math.max(a[1],b[1],c[1])});
+  }
+ }
+ return faces;
+}
+let fishLakeFaces;
 function collectDryBank(triangle,level){
- const dry=[];let a=triangle[triangle.length-1];
+ const dry=[],low=[];let a=triangle[triangle.length-1];
  for(const b of triangle){
   if((a[1]>level)!==(b[1]>level)){
-   const t=(level-a[1])/(b[1]-a[1]);dry.push(a.map((n,k)=>n+t*(b[k]-n)));
+   const t=(level-a[1])/(b[1]-a[1]),edge=a.map((n,k)=>n+t*(b[k]-n));
+   dry.push(edge);low.push(edge);
   }
-  if(b[1]>level)dry.push(b);
-  a=b;
+  (b[1]>level?dry:low).push(b);a=b;
  }
  for(let i=2;i<dry.length;i++)walkways.crossings.push(...[dry[0],dry[i-1],dry[i]].map(v=>walkVertex(walkways,v)));
+ if(low.length<3)return;
+ // The existing dry crossing stays the sole water exception. Register the
+ // rest as ordinary paving only where the rendered water triangles are absent.
+ const xs=low.map(p=>p[0]),zs=low.map(p=>p[2]),x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+ fishLakeFaces??=fishLakeProjection();
+ const rings=fishLakeFaces.filter(f=>f.x1>=x0&&f.x0<=x1&&f.z1>=z0&&f.z0<=z1).map(f=>f.ring);
+ for(let j=2;j<low.length;j++){
+  const tri=[low[0],low[j-1],low[j]];
+  if(!rings.length){walkways.paving.push(...tri.map(p=>walkVertex(walkways,p)));continue;}
+  const v=new Float32Array(tri.flatMap(([x,y,z])=>[x,y,z,0,1,0,0,0]));
+  const land=T.cutFootprint(v,{bounds:[x0,z0,x1,z1],cutPolygons:rings});
+  for(let k=0;k<land.length;k+=8)walkways.paving.push(walkVertex(walkways,land.subarray(k,k+3)));
+ }
 }
 // Register the existing eastern apron, stone treads and upper landing. The
 // entrance occupies only a small part of the library's mapped building ring.

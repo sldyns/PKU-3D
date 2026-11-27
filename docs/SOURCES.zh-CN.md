@@ -117,6 +117,8 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 2026 年 1 月 11 日的 WorldView-2 影像可辨石鱼西侧伸入浅水的岸头。该点的源影像采样间距为 0.30 米，标称水平精度为 8.47 米。模型沿现有湖岸线拟合土坡与石滩，以当地水面裁出干燥可走的部分。岸石、草簇的位置、底座埋深和常年水线为近似。[该位置的影像元数据](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r07/MapServer/4/query?f=json&where=1%3D1&outFields=SRC_DATE2%2CNICE_DESC%2CSRC_DESC%2CSAMP_RES%2CSRC_ACC&geometry=%7B%22spatialReference%22%3A+%7B%22wkid%22%3A+4326%7D%2C+%22x%22%3A+116.30234010003853%2C+%22y%22%3A+39.99322859999364%7D&returnGeometry=false&geometryType=esriGeometryPoint&spatialRel=esriSpatialRelIntersects)
 
+北大 2024 年的秋季记录和 2026 年的夏季记录都提到石鱼旁小洲的芦苇。模型沿土滩种了两片芦苇，鱼身前方保留开敞水面。秆高、数量和冬季折秆的位置为拟合。近岸水色与波纹沿湖面和出水土岸的交线过渡，岛北桥下的水道也参与计算。光学厚度是着色估计，湖底深度缺乏实测。[2024 年秋季记录](https://news.pku.edu.cn/info/2991/270471.htm) · [2026 年夏季记录](https://news.pku.edu.cn/info/2991/2630401.htm)
+
 校方 2023 年更新文物数字博物馆时刊出了低空摄影测量的全校鸟瞰图，也再次刊出石鱼侧视模型。鸟瞰可用于辨认湖心岛、湖岸树冠带及周边屋顶的遮挡关系，原片采集日未注明。[燕园文物数字博物馆更新记录](https://news.pku.edu.cn/info/7921/2833511.htm)
 
 ## 西岸未名湖石
@@ -267,6 +269,10 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 邱门在北广场东侧，伸缩门的展开姿态取自 2023 年 1 月街景。向南约 129 米另有燕园大厦门，原始地图也用过“邱门”这个名称。北广场东侧补绘的游览线从伸缩门内侧经铺装绕过主梯，接回理科五号楼东侧通道。它是依据可见铺面拟合的模型步行线。两处校门的开放安排以校方当日通知为准。[北广场门点](https://www.openstreetmap.org/node/380742837) · [燕园大厦门点](https://www.openstreetmap.org/node/10729924621) · [校方门前照片](https://bwb.pku.edu.cn/ywbl/xyjt/65951255933548b2b4586a196bc384d1.htm)
 
 东南门以西约 41 米，大街与步道相接处保留了 2020 年 1 月 12 日一条 ICESat-2 轨迹的十个严格地面回波。用其中一段五点拟合，另一段五点整段留出复核。两段属于同次过境。校正后留出段的中位误差约 0.48 米，局部路缘和台阶高差仍缺少实测控制。[光子账本、分类产品行号和基准面](../app/data/campus-laser-controls.json)
+
+### 理科二号楼南侧院道
+
+北大新闻网记载师生在理科二号楼南门合影。OpenStreetMap 从东南门内大街向北绘有一条步道，端点与模型中南侧退台翼的南墙轮廓相交。步行路线沿原步道前进 39 米，在墙前约 3.4 米停下。照片支持南门的存在；门在这段墙面的横向位置、门前标高和停步距离仍是模型拟合值。[校方南门合影记录](https://news.pku.edu.cn/info/3971/738361.htm) · [南侧步道](https://www.openstreetmap.org/way/1160812178) · [东南门内大街](https://www.openstreetmap.org/way/33457361)
 
 ### 中文系西侧院道
 

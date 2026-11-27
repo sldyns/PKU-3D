@@ -109,6 +109,8 @@ The university inventory gives the fish’s length as 165 cm, height as 87 cm, b
 
 The WorldView-2 acquisition of 11 January 2026 shows a small headland extending from the shore west of the fish. At the feature the reported source sampling distance is 0.30 m and nominal horizontal accuracy is 8.47 m. The bank is fitted to the mapped shoreline. Its dry walk surface is clipped to the model lake level. Individual rocks and grasses, foundation depth and the year-round waterline are estimates. [Imagery metadata at the fish](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r07/MapServer/4/query?f=json&where=1%3D1&outFields=SRC_DATE2%2CNICE_DESC%2CSRC_DESC%2CSAMP_RES%2CSRC_ACC&geometry=%7B%22spatialReference%22%3A+%7B%22wkid%22%3A+4326%7D%2C+%22x%22%3A+116.30234010003853%2C+%22y%22%3A+39.99322859999364%7D&returnGeometry=false&geometryType=esriGeometryPoint&spatialRel=esriSpatialRelIntersects)
 
+Peking University accounts from autumn 2024 and summer 2026 describe reeds on the shoal beside the fish. Two modeled stands leave the approach to the fish open. Stem heights, counts and the winter stubble are estimates. The nearshore water colour and ripples follow the exposed soil at lake level and the open channel beneath the island’s north bridge. Optical thickness is a shading estimate. [Autumn account](https://news.pku.edu.cn/info/2991/270471.htm) · [Summer account](https://news.pku.edu.cn/info/2991/2630401.htm)
+
 The university’s 2023 digital museum update includes a campus-wide oblique view from low-altitude photogrammetry and another publication of the side view of the fish. The aerial view distinguishes the island, bands of lakeside canopy and partially obscured roofs. The acquisition date is unspecified. [Digital museum update](https://news.pku.edu.cn/info/7921/2833511.htm)
 
 ## Weiming Stone on the west bank
@@ -258,6 +260,10 @@ A December 2023 frontal photograph resolves eight louver bays below the upper gl
 Qiu Gate stands on the east edge of the forecourt. Its extended metalwork follows January 2023 street photography. Yanyuan Building Gate is about 129 m to the south. Both map nodes have used the name Qiu Gate. The fitted walk stays on the campus side of the displayed gate, around the stair and along the paved aisle to the existing road. Campus access hours are set by the university. [Northern map node](https://www.openstreetmap.org/node/380742837) · [Southern map node](https://www.openstreetmap.org/node/10729924621) · [University gate photograph](https://bwb.pku.edu.cn/ywbl/xyjt/65951255933548b2b4586a196bc384d1.htm)
 
 Ten ground-classified photon returns from 12 January 2020 cross the pavement junction approximately 41 m west of the Southeast Gate. Five points from one segment informed the fit. Five points from a second segment of the same overpass give a held-out median elevation error of about 0.48 m after adjustment. The observations do not resolve individual kerbs or treads. [Photon ledger, source product rows and height datum](../app/data/campus-laser-controls.json)
+
+### South approach to Science Building 2
+
+PKU News identifies the south entrance of Science Building 2 as the location of a group photograph. OpenStreetMap shows a footpath running north from Southeast Gate Street to the south wall of the stepped wing in the model. The walking route follows this path for 39 m and stops about 3.4 m short of the wall. The position of the door along the wall, the ground elevations and the stopping distance are model estimates. [PKU News account of the south entrance](https://news.pku.edu.cn/info/3971/738361.htm) · [South footpath](https://www.openstreetmap.org/way/1160812178) · [Southeast Gate Street](https://www.openstreetmap.org/way/33457361)
 
 ### West courtyard path to the Chinese Department
 
