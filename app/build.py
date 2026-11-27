@@ -204,10 +204,19 @@ pinned.update(relief['pinned'])
 approved_codecs = approved_startup_codecs(base_manifest, scene_dir, R / 'data/startup-codec-v1.json',
                                          R.parent / 'scripts/build-startup-codec.cjs',
                                          R.parent / 'scripts/restore-startup-delta.cjs')
+instance_columns = json.loads(subprocess.check_output(
+    ['node', str(R / 'tools/bake-instance-columns.cjs'), str(scene_dir), '--compact'], text=True))
+for index, chunk in instance_columns['compacted']:
+    old = scene_manifest['chunks'][index]
+    scene_manifest['packedStats']['rawBytes'] += chunk['rawBytes'] - old['rawBytes']
+    scene_manifest['packedStats']['compressedBytes'] += chunk['bytes'] - old['bytes']
+    scene_manifest['chunks'][index] = chunk
+for bucket, field, offset in instance_columns['offsets']:
+    scene_manifest['buckets'][bucket][field]['offset'] = offset
 active_codecs = {i: row for i, row in approved_codecs.items() if scene_manifest['chunks'][i]['sha256'] == row['rawSHA256']}
 pinned.update({row['file']: row['sha256'] for row in active_codecs.values()})
-active_codecs.update({int(i): row for i, row in relief['derived'].items()})
-instance_columns = json.loads(subprocess.check_output(['node', str(R / 'tools/bake-instance-columns.cjs'), str(scene_dir)], text=True))
+active_codecs.update({int(i): row for i, row in relief['derived'].items()
+                      if row['rawSHA256'] == scene_manifest['chunks'][int(i)]['sha256']})
 pinned.update(instance_columns['pinned'])
 active_codecs.update({int(i): row for i, row in instance_columns['derived'].items()})
 scene_transport = build_startup_packs(

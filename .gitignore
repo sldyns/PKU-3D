@@ -326,6 +326,7 @@ node_modules/
 !/app/assets/appearance/bark-broad.webp
 !/app/assets/appearance/bark-willow.webp
 !/app/tools/bake-instance-columns.cjs
+!/app/tools/compact-instance-spans.cjs
 !/app/data/science3-east-lettering.json
 !/app/tools/bake-entrance-lettering.py
 

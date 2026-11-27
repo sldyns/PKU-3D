@@ -95,5 +95,12 @@ module.exports = { build, reorder, shuffle4 };
 if (require.main === module) {
   const scene = process.argv[2];
   const manifest = JSON.parse(fs.readFileSync(path.join(scene, 'relief-effective.json')));
-  process.stdout.write(JSON.stringify(build(scene, manifest)));
+  const compacted = process.argv.includes('--compact') ? require('./compact-instance-spans.cjs').compact(scene,manifest,shuffle4) : null;
+  const columns = build(scene,manifest);
+  if (compacted) {
+    Object.assign(columns.pinned,compacted.pinned);
+    columns.compacted = compacted.changes;
+    columns.offsets = compacted.offsets;
+  }
+  process.stdout.write(JSON.stringify(columns));
 }

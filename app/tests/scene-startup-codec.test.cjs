@@ -89,3 +89,39 @@ test('a clean bake recovers only exact approved delta bytes', t => {
  assert.throws(() => restoreMissing(dir,receipt),/checksum/);
  assert.equal(fs.existsSync(output),false);
 });
+
+test('final span packing retains implicit, split, overlapping and empty views and protects other consumers', t => {
+ const os=require('node:os'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'scene-spans-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const {compact}=require('../tools/compact-instance-spans.cjs');
+ const {shuffle4}=require('../tools/bake-instance-columns.cjs');
+ const chunk=(index,size=96*1024)=>{
+  const raw=Buffer.alloc(size);
+  for(let k=0;k<size;k++)raw[k]=size===32?0:(k*59+index*7)&255;
+  const gzip=gzipSync(raw,{level:6}),key=hash(gzip).slice(0,24),file='chunk-'+key+'.bin.gz',fallback='chunk-'+key+'.js';
+  fs.writeFileSync(path.join(dir,file),gzip);
+  fs.writeFileSync(path.join(dir,fallback),'YY.SceneCache46.receive("'+key+'","'+gzip.toString('base64')+'");');
+  return {kind:'instances',key,file,fallback,bytes:gzip.length,rawBytes:size,shuffle:0,sha256:hash(raw)};
+ };
+ const view=(chunk,offset,length)=>chunk===undefined?{offset,length}:{chunk,offset,length};
+ const chunks=Array.from({length:8},(_,i)=>chunk(i,i===7?32:undefined));
+ chunks[4].alternative={codec:'opaque-to-packer'};chunks[7].kind='mesh';
+ const buckets=[
+  {count:1,data:view(0,512,28),spatial:view(undefined,528,5)},
+  {count:1,data:view(0,3072,28),spatial:view(1,2048,5)},
+  {count:0,data:view(0,8096,0),spatial:view(undefined,8096,0)}
+ ];
+ const scene={chunks,buckets,meshes:[{buffer:view(3,0,8)}],futureConsumer:{opaque:view(2,3072,28)},codecProvenance:{selectedIndices:[6]}};
+ const before=structuredClone(scene),result=compact(dir,scene,shuffle4);
+ assert.deepEqual(result.changes.map(([index])=>index),[0,1,5]);
+ assert.equal(chunks[0].rawBytes,224);assert.equal(chunks[1].rawBytes,20);
+ assert.equal(chunks[5].file,chunks[7].file);assert.equal(chunks[5].rawBytes,32);
+ assert.equal(buckets[0].spatial.offset,16);assert.equal(buckets[1].data.offset,112);
+ assert.equal(buckets[2].spatial.offset,224);assert(!Object.hasOwn(buckets[0].spatial,'chunk'));
+ const read=(s,b,field)=>{const r=b[field],c=s.chunks[r.chunk??b.data.chunk];
+  return require('node:zlib').gunzipSync(fs.readFileSync(path.join(dir,c.file))).subarray(r.offset,r.offset+r.length*4);};
+ for(let i=0;i<buckets.length;i++)for(const field of ['data','spatial'])
+  assert.deepEqual(read(before,before.buckets[i],field),read(scene,buckets[i],field));
+ const bad=structuredClone(before);bad.buckets[0].dataHash='invalid';
+ assert.throws(()=>compact(dir,bad,shuffle4));
+});
