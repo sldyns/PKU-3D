@@ -14,7 +14,7 @@ function session(entry){
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
  const pose={p:[1,2],yaw:.2,pitch:.1};
- const Y={LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([144,195,134,45,154,294,390,472,842].map(id=>[id,{properties:{kind:'building'}}]));
+ const Y={LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([144,195,134,45,154,187,294,390,472,842].map(id=>[id,{properties:{kind:'building'}}]));
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
@@ -53,6 +53,18 @@ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.h
   h.c.closeDetail();await settle();assert.equal(h.params().get('place'),null);
   h.go(-1);await settle();assert.equal(h.c.selected,134);
  });
+test('Zhihua Hall keeps its west entrance and reopens the east lawn from either address format',async()=>{
+ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.html']){
+  const h=session(origin+'?place=187');await settle();
+  assert.equal(h.el('walk-here').textContent,'在附近步行');
+  assert.equal(h.el('walk-stone').textContent,'去东草坪');
+  assert.equal(h.el('walk-stone').hidden,false);
+  h.el('walk-stone').onclick();await settle();assert.equal(h.params().get('walk'),'east-lawn');
+  assert.equal(session(h.entries.at(-1)).c.walk.pose.detail,true);
+  h.c.exitFirstPerson();await settle();h.el('walk-here').onclick();await settle();
+  assert.equal(h.params().get('walk'),'nearby');assert.equal(h.c.walk.pose.detail,false);
+ }
+});
 test('a failed/unsupported entry normalizes the existing URL and an empty first view stays empty',async()=>{
  const h=session('https://maps.example/?place=195&walk=bogus&hour=10');
  assert.equal(h.entries.length,1);assert.equal(h.params().get('walk'),null);assert.equal(h.c.selected,195);

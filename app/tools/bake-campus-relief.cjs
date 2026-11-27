@@ -24,7 +24,8 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const inputHash=hash([manifest.sourceHash,read('src/laozi-west-gate.js'),read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingyuan-four-gate.js'),read('src/haiyantang-display.js'),read('src/old-biology-entry.js'),read('src/shaoyuan-east-portico.js'),read('src/science1-west-entry15.js'),read('src/science-one-forecourt.js'),read('src/teaching-courtyard.js'),read('tools/teaching-court-guides.cjs'),read('tools/ciji-gate-guides.cjs'),read('tools/weixiu-bridge-surfaces.cjs'),read('src/science-two-south-porch.js'),read('src/philosophy-porch.js'),meshBounds.toString(),grid,flat,read('src/bridge-guides.js'),read('tools/west-bridge-guides.cjs'),read('tools/qiu-stair-guides.cjs'),read('tools/science-two-porch-guide.cjs'),read('tools/science-one-west-walk.cjs'),read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/perimeter335.js'),read('src/wusi-track-apron.js'),read('src/zhihua-east-court.js'),read('src/honghu-marker.js'),read('src/honghu-floor.js'),read('src/honghu-woodland.js'),read('src/pavilion-north-terrace.js'),read('src/pavilion-north-rail.js'),read('src/pavilion-eaves.js'),read('src/pavilion-north-planting.js'),read('src/lake-island-bridge-guide.js'),read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/pond-terrain-profile.js'),read('src/water244-details.js'),read('src/minghe-pond.js'),read('src/kangqiao-channel.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),read('src/water392-road316.js'),fs.readFileSync(__filename)].join('\n'));
+const diningPavement=require('./changchun-dining-pavement.cjs');
+const inputHash=hash([manifest.sourceHash,read('tools/changchun-dining-pavement.cjs'),read('src/laozi-west-gate.js'),read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingyuan-four-gate.js'),read('src/haiyantang-display.js'),read('src/old-biology-entry.js'),read('src/shaoyuan-east-portico.js'),read('src/science1-west-entry15.js'),read('src/science-one-forecourt.js'),read('src/teaching-courtyard.js'),read('tools/teaching-court-guides.cjs'),read('tools/teaching-health-guides.cjs'),read('tools/ciji-gate-guides.cjs'),read('tools/weixiu-bridge-surfaces.cjs'),read('src/science-two-south-porch.js'),read('src/philosophy-porch.js'),meshBounds.toString(),grid,flat,read('src/bridge-guides.js'),read('tools/west-bridge-guides.cjs'),read('tools/qiu-stair-guides.cjs'),read('tools/science-two-porch-guide.cjs'),read('tools/science-one-west-walk.cjs'),read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/perimeter335.js'),read('src/wusi-track-apron.js'),read('src/zhihua-east-court.js'),read('src/honghu-marker.js'),read('src/honghu-floor.js'),read('src/honghu-woodland.js'),read('src/pavilion-north-terrace.js'),read('src/pavilion-north-rail.js'),read('src/pavilion-eaves.js'),read('src/pavilion-north-planting.js'),read('src/lake-island-bridge-guide.js'),read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/pond-terrain-profile.js'),read('src/water244-details.js'),read('src/minghe-pond.js'),read('src/kangqiao-channel.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),read('src/water392-road316.js'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -528,6 +529,9 @@ function collectWalkways(key,geometry,rows){
    }
   }
   for(let k=0;k<v.length;k+=24){
+   // The opaque lower crown is the shrub's rooted body. Cut-out sprays
+   // and upper shoots have no solid wall across the gaps between leaves.
+   if(zhihua&&Y.ZhihuaEastCourt.isHedge(key)&&v[k+7]!==-2)continue;
    // The walking capsule can touch the rooted trunk, well below the crown.
    // Keep actual roots and lower stem at visitor height, below the canopy.
    if(gardenTree&&Math.min(v[k+1],v[k+9],v[k+17])*matrix[5]>2.5)continue;
@@ -575,6 +579,7 @@ function buildingPorches(walkways){
  }
  return porches;
 }
+let diningAsphalt;
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();
 // Adjacent eave columns can use the same authored mesh as the main roof.
 const tileColumns=new Map(),sharedColumns=Y.RoofCourses.sharedColumnKeys(new Map(manifest.buckets.map(b=>[b.key,b])));
@@ -599,7 +604,7 @@ for(const b of manifest.buckets){
 for(let i=0;i<manifest.buckets.length;i++){
  const b=manifest.buckets[i],d=view(b.data),sp=view(b.spatial),delta={key:b.key};
  const originalGeom={v:view(manifest.meshes[b.mesh].buffer)},surface=T.isSurface(b.key);
- const tree=B.keyForm(b.key);let geom=originalGeom;
+ const tree=B.keyForm(b.key);let geom=originalGeom,unsplitWalkway;
  if(T.usesMetricCorners(b.key,d)){
   const original=sourceMesh(b.mesh);
   geom=T.metricDrawMesh(original,b.key);
@@ -620,7 +625,12 @@ for(let i=0;i<manifest.buckets.length;i++){
     for(let i=0;i<words.length;i+=8)for(let k=3;k<6;k++)if(Math.abs(src.v[i+k])<1e-12&&words[i+k])sparse.push(i+k,words[i+k]);
     willowNormals[b.key+'-'+level]=sparse;
    }
-   const g=bark?B.barkDrawMesh(authored,level):authored,mesh=addMesh(g);
+   let g=bark?B.barkDrawMesh(authored,level):authored;
+   if(b.key===diningPavement.sourceKey&&!level){
+    const split=diningPavement.partition(authored,manifest.campus.network);
+    unsplitWalkway=authored;diningAsphalt=split.asphalt;g=split.path;
+   }
+   const mesh=addMesh(g);
    const ans={g,index:mesh};
    if(bark)ans.authoredUV=authoredBarkUV(authored,g);
    replacements.set(reuse,ans);return ans;};
@@ -658,7 +668,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  if(footings.has(b.key))footingBuckets.push({i,b,delta,geom});
  // Named fixtures contribute collision faces after their final placement.
  // The shared cube also carries unrelated courtyard floors and bridge decks.
- if(!footings.has(b.key)||b.key==='box')collectWalkways(b.key,()=>surface||infield||ramp||tree?.part==='wood'?geom:sourceMesh(b.mesh),d);
+ if(!footings.has(b.key)||b.key==='box')collectWalkways(b.key,()=>unsplitWalkway||(surface||infield||ramp||tree?.part==='wood'?geom:sourceMesh(b.mesh)),d);
  const dh=hash(bytes(d)),sh=hash(bytes(sp));
  if(dh!==b.dataHash||sh!==b.spatialHash){touched.add(b.data.chunk);touched.add(b.spatial.chunk);delta.dataHash=dh;delta.spatialHash=sh;rowsMoved+=b.count;}
  if(Object.keys(delta).length>1)updates.push([i,delta]);
@@ -699,6 +709,7 @@ const guides={
  ...require('./science-two-porch-guide.cjs')(graph,walkways,gradedRoute,Y.ScienceTwoSouthPorch),
  ...require('./red-lake-guides.cjs')(Y,graph,walkways,gradedRoute),
  ...require('./teaching-court-guides.cjs')(Y,graph,walkways),
+ ...require('./teaching-health-guides.cjs')(Y,graph,walkways,gradedRoute),
  ...require('./ciji-gate-guides.cjs')(Y,graph,walkways)
 };
 for(const edge of graph.edges){
@@ -721,12 +732,23 @@ for(const [i,delta] of updates){
  delta.mesh=addMesh(guide);sp.set(Y.Visibility.prepare(view(b.data),guide));
  delta.spatialHash=hash(bytes(sp));touched.add(b.spatial.chunk);
 }
+// The split reuses the on-grade source vertex words. The asphalt material
+// already has an identity-model row and is lit by the ordinary ground shader.
+if(!diningAsphalt)throw Error('Missing Changchun dining asphalt');
+const finish=manifest.buckets.find(b=>b.key==='site-walk-west-road-asphalt');
+const finishRow=view(finish.data),asphaltSpatial=Y.Visibility.prepare(finishRow,diningAsphalt);
+const asphaltMesh=addMesh(diningAsphalt),asphaltChunk=manifest.chunks.length+newChunks.length;
+const asphaltBytes=Buffer.concat([bytes(finishRow),bytes(asphaltSpatial)]);
+newChunks.push(seal(asphaltBytes,'instances',4));
+const newBuckets=[{key:diningPavement.asphaltKey,mesh:asphaltMesh,count:1,
+ data:{chunk:asphaltChunk,offset:0,length:finishRow.length},spatial:{chunk:asphaltChunk,offset:finishRow.byteLength,length:asphaltSpatial.length},
+ dataHash:hash(bytes(finishRow)),spatialHash:hash(bytes(asphaltSpatial))}];
 for(const s of streams.values())flush(s);
 for(const i of [...touched].sort((a,b)=>a-b)){
  const c=manifest.chunks[i];if(c.kind!=='instances')throw Error('Expected isolated instance chunk');
  changedChunks.push([i,seal(raw.get(i),'instances',c.shuffle||4)]);
 }
-let effective={...manifest,sourceHash:inputHash,chunks:manifest.chunks.slice().concat(newChunks),meshes:manifest.meshes.concat(added),buckets:manifest.buckets.slice(),stats:{...manifest.stats},packedStats:{...manifest.packedStats}};
+let effective={...manifest,sourceHash:inputHash,chunks:manifest.chunks.slice().concat(newChunks),meshes:manifest.meshes.concat(added),buckets:manifest.buckets.concat(newBuckets),stats:{...manifest.stats,instances:manifest.stats.instances+newBuckets.length},packedStats:{...manifest.packedStats}};
 for(const [i,q] of changedChunks)effective.chunks[i]=q;
 for(const [i,q] of updates)effective.buckets[i]={...effective.buckets[i],...q};
 effective=T.liveMeshes(effective);
@@ -803,7 +825,7 @@ const obstacles={version:2,regions,indexCount:regions.reduce((n,r)=>n+r.mesh.ind
 const walkIndex=JSON.stringify({...walkTiles,bridgeGuides,obstacles,sculpted,fittedPathSources,buildingPorches:buildingPorches(walkways)});
 fs.writeFileSync(file('relief-walkways.json'),walkIndex);
 const init='YY.CampusTerrain.registerDecks('+walkIndex+');YY.CampusTerrain.configure('+grid.trim()+','+flat.trim()+');YY.CanopyBranches.configure(YY.SCENE_PACKAGE46.campus.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));';
-const patch={parent:manifest.sourceHash,hash:inputHash,halfUV,projectedUV,waterBounds,meshes:added,chunks:newChunks,replacements:changedChunks,updates,stats:effective.stats,packedStats:effective.packedStats};
+const patch={parent:manifest.sourceHash,hash:inputHash,halfUV,projectedUV,waterBounds,meshes:added,chunks:newChunks,replacements:changedChunks,updates,newBuckets,stats:effective.stats,packedStats:effective.packedStats};
 fs.writeFileSync(file('relief-layout.js'),init+'\nYY.CampusTerrain.footings='+footingIndex+';\nYY.BarkSupport='+rootIndex+';\nYY.SCENE_PACKAGE46=YY.CampusTerrain.apply(YY.SCENE_PACKAGE46,'+JSON.stringify(patch)+');');
 const summary={sourceHash:inputHash,walkwayHash:hash(walkIndex),rootHash:hash(rootIndex),footingHash:hash(footingIndex),pinned,derived,groundBuckets:fitted,groundVertices,rowsUpdated:rowsMoved,meshCount:added.length,chunkCount:newChunks.length,instanceChunks:touched.size,supersededBytes:unusedRaw,stats:effective.stats};
 fs.writeFileSync(previous,JSON.stringify(summary));process.stdout.write(JSON.stringify(summary));

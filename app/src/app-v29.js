@@ -370,7 +370,7 @@ for(const id of new Set(promenades.map(s=>s.id))){
  p.healthWalk=true;
  p.aliases=[...(p.aliases||[]),'健康步道','健康跑道'];
  p.summary=id===36?'路东的红色健康步道沿理科楼群向南，在计算机学院门前绕过树池。':'从二教西门沿红色步道向北，灰色导向砖铺在靠教学楼的一侧。';
- p.routeApproach=Y.TeachingHealthWalk.arrival(id);
+ p.routeOrigin=p.routeApproach=Y.TeachingHealthWalk.arrival(id);
  const reference={title:'教学区改造前后 · 北大总务部',url:'https://zwb.pku.edu.cn/zwdt/xwdt/50120zwb373614.htm'};
  p.publicReferences=[reference,...(p.publicReferences||[])];
  p.references=[reference,...(p.references||[])];
@@ -384,11 +384,13 @@ function query(){return $('search').value.trim().toLocaleLowerCase()}
 function renderCatalog(){const q=query();let items=selectable.filter(f=>{let p=f.properties;return q?([p.label,...p.aliases||[]].join(' ').toLocaleLowerCase().includes(q)):(filter==='精选'?featured.includes(p.id)||p.name==='未名湖':filter==='全部'||p.category===filter)});items.sort((a,b)=>{const score=f=>{let n=featured.indexOf(f.properties.id);return n<0?100:n};return score(a)-score(b)||title(a).localeCompare(title(b),'zh-CN')});$('result-count').textContent=q?`${items.length} 个匹配地点`:`${items.length} 个${filter==='全部'?'地点':filter+'地点'}`;const fragment=document.createDocumentFragment();for(const f of items){const p=f.properties,b=document.createElement('button');b.className='place';b.setAttribute('aria-pressed',String(p.pickId===selected));b.dataset.place=p.pickId;b.innerHTML=`<span class="place-name"><strong>${esc(p.label)}</strong><small>${esc(p.category)}</small></span>`;b.onclick=()=>select(p.pickId,true);fragment.append(b)}if(!items.length){const p=document.createElement('p');p.className='small';p.textContent='没有找到对应地点，试试简称或楼名。';fragment.append(p)}$('place-list').replaceChildren(fragment)}
 const landmarkDescriptions=new Map([
  [863,by.get(863)?.properties.summary],[864,by.get(864)?.properties.summary],
+ [854,'食堂西侧的通道连接畅春园 65 号楼和 59 号楼。靠近 59 号楼的一段在 2026 年改铺了沥青。'],
  [15,'从西侧铺道走近，石阶通向柱间的平台，玻璃门在廊下。'],
  [106,'南侧石铺道通向博物馆门廊。登上五级石阶，可以看到门额上的中英文馆名。'],
  [125,'从勺园路往西看，正大国际中心的横匾在门廊北半。南侧的弧形坡道绕到廊下。'],
  [134,'学院楼建在原 27 楼旧址。西侧门廊凹进楼身，上方是倾斜的玻璃顶。'],
  [168,'沿静园东路转入草坪东侧的小径，右侧门垛挂着“四院”木牌。穿过朱门，铺道通向院内正厅。'],
+ [187,'从楼东侧的道路进入草坪，南北两处木平台都设有石座。'],
  [195,'东入口的南北两翼各有一块语录碑。北碑刻着“世界是你们的，也是我们的，但是归根结底是你们的。”'],
  [252,'博雅塔在湖的东南岸。湖心岛上有鲁斯亭，石舫在岛的东侧。'],
  [178,'从五四路向北望，能看到文史楼西山墙和南檐。沿路走近，红檩下的绿色托臂上有浅色卷纹。'],
@@ -660,7 +662,7 @@ const browseBridgeSources=new Set([
 ]);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
- if(Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
+ if(edge.healthWalk||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
  // Beyond the last public tread this way continues through the closed facade.
  if(edge.source==='way/1157605799')return !!Y.BridgeGuides?.has(id);
  // Six metres of the long island walk meet the short bridge at a shared node.
@@ -683,7 +685,7 @@ function browseBridgeSpans(graph,route,edgeIds){
   }
   if(browseBridgeEdge(graph,edgeIds[i])){
    const edge=graph.edges[edgeIds[i]],court=Y.TeachingCourtyard;
-   spans.push(Y.CijiGate?.visitorEdge(edge)?[start,station,'ciji']:court&&court.bridgeLeg(edge)>=0?[start,station,court.owner]:[start,station]);
+   spans.push(edge.healthWalk?[start,station,'health']:Y.CijiGate?.visitorEdge(edge)?[start,station,'ciji']:court&&court.bridgeLeg(edge)>=0?[start,station,court.owner]:[start,station]);
   }
  }
  return spans;
@@ -692,7 +694,7 @@ function browseRouteFloor(route,d,[x,z]){
  const terrain=Y.CampusTerrain;
  const ground=(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
  const span=route.browseBridgeSpans?.find(([a,b])=>d>=a&&d<=b);
- if(span?.[2]==='ciji')return (walker ||= makeWalker()).surface(x,z);
+ if(span?.[2]==='ciji'||span?.[2]==='health')return (walker ||= makeWalker()).surface(x,z);
  if(terrain?.walkFloor&&span){
   const floor=(span[2]&&terrain.courtFloor?.(span[2],x,z))??terrain.walkFloor(x,z);
   // A few exact endpoints belong to the centre of the ordinary paved road
@@ -784,6 +786,10 @@ function syncLandmarkWalks(id){
   stone.hidden=false;stone.textContent='沿健康步道走';
   stone.setAttribute('aria-label','沿'+by.get(id).properties.label+'东侧的健康步道步行');
  }
+ if(id===187){
+  stone.hidden=false;stone.textContent='去东草坪';
+  stone.setAttribute('aria-label','去智华楼东草坪看木平台和石座');
+ }
  if(id===248){
   stone.hidden=false;stone.textContent='从跑道看旗台';
   stone.setAttribute('aria-label','从五四体育场东直道看三杆旗台');
@@ -796,6 +802,10 @@ function syncLandmarkWalks(id){
  if(id===741)primary.textContent='从西门路走上康桥';
  if(id===298)primary.textContent='沿石板路过桥';
  if(id===1131)primary.textContent='从西门走上校友桥';
+ if(id===854){
+  stone.hidden=false;stone.textContent='走西侧通道';
+  stone.setAttribute('aria-label','沿畅春园食堂西侧通道往59号楼走');
+ }
  if(id===392)primary.textContent='沿池岸园路走';
  const arrivalKind=Y.CampusArrivals?.kind(id);
  if(arrivalKind)primary.textContent={gate:'从静园草坪看院门',junction:'从静园东路看四院',road:'从校内道路走近',porch:'走到门廊前',garden:'沿竹径走近'}[arrivalKind];
@@ -848,6 +858,10 @@ function courtGateApproach(id){
 }
 function landmarkApproach(id,stone=false,south=false){
  if((id===36||id===88)&&stone)return Y.TeachingHealthWalk.approach(id);
+ if(id===187&&stone){
+  const world=Y.ZhihuaEastCourt.world,p=world(39.5,8.8),q=world(33.4,4.2);
+  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.22};
+ }
  if(id===248&&stone){
   const p=innerWidth/innerHeight<.85?[295.4,615.6]:[301.2,620.2];
   return {p,yaw:Math.atan2(320.8-p[0],p[1]-628.6),pitch:.16};
@@ -862,6 +876,12 @@ function landmarkApproach(id,stone=false,south=false){
   return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.07};
  }
  if((id===1121||id===741)&&Y.WestGateRoad)return Y.WestGateRoad.approach(id===741||stone);
+ if(id===854&&stone){
+  // Start on the mapped aisle south of its elbow, looking toward No. 59.
+  const road=by.get(915).geometry.coordinates,a=road[2],b=road[3];
+  const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  return {p:[a[0]+5.5*dx/length,a[1]+5.5*dz/length],yaw:Math.atan2(dx,-dz)-.065,pitch:.06};
+ }
  if(id===392){
   const p=[-243.8,-380],q=[-239.5,-376.5];
   return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.09};
@@ -1074,11 +1094,11 @@ function toggleTravel(){
 }
 // Each card button and its bookmark share the same entrance resolver.
 const placeWalkButtons={
- 392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
+ 854:['nearby','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],
- 36:['nearby','health-walk'],88:['nearby','health-walk'],248:['nearby','flag-platform'],170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
+ 36:['nearby','health-walk'],88:['nearby','health-walk'],187:['nearby','east-lawn'],248:['nearby','flag-platform'],170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
  45:['plaza','carving'],143:['deck','shore'],144:['porch'],154:['garden','path'],92:['courtyard'],

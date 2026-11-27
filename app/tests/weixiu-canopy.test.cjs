@@ -11,7 +11,57 @@ vm.runInContext(fs.readFileSync(path.join(root,'src/canopy-survey.js'),'utf8'),c
 // new values first. All other catalogue fields and native bytes still enter
 // the original Weixiu baselines below, including the last seven stands.
 const teaching=read(path.join(__dirname,'fixtures/teaching-tree-changes.json'));
+// Reconcile the two physical exports at Yiyuan Road before replaying the older
+// campus-wide signatures. Only native Y coordinates and hardwood root sectors
+// may vary. Reordering records or altering an unlisted byte still fails.
+const roadGrade=read(path.join(__dirname,'fixtures/yiyuan-tree-grade.json'));
+const roadTin=read(path.join(root,'data/campus-relief.json'));
+const graded=hash(roadTin)!==roadGrade.priorTin;
+let terrain;
+function verifyRoadRows(key,data,spatial){
+ const changes=roadGrade.changes[key];
+ if(!changes)return;
+ if(!terrain){
+  const context=vm.createContext({YY:{}});
+  vm.runInContext(fs.readFileSync(path.join(root,'src/campus-terrain.js'),'utf8'),context);
+  terrain=context.YY.CampusTerrain;
+  terrain.configure(roadTin);
+ }
+ for(const [index,id,fields] of changes){
+  const offset=index*112;
+  assert.equal(data.readFloatLE(offset+84),id);
+  const x=data.readFloatLE(offset+48),z=data.readFloatLE(offset+56);
+  assert.equal(data.readFloatLE(offset+52),Math.fround(terrain.height(x,z)),key+' root '+id);
+  for(const [slot,before,after] of fields){
+   assert.ok(slot===13||slot===29||(key.endsWith('-wood')&&[19,24,25,26,27].includes(slot)));
+   const isSpatial=slot===29,buffer=isSpatial?spatial:data;
+   const at=isSpatial?index*20+4:offset+4*slot;
+   assert.equal(buffer.readUInt32LE(at),after,key+' ID '+id+' field '+slot);
+   buffer.writeUInt32LE(before,at);
+  }
+ }
+}
+function previousRoadRoots(fits){
+ const changed=new Map(roadGrade.roots.map(([id,before,after])=>[id,{before,after}]));
+ const previous=[];
+ for(const fit of fits){
+  const record=changed.get(fit[0]);
+  if(!record){previous.push(fit);continue;}
+  assert.deepEqual(fit,record.after);
+  changed.delete(fit[0]);
+  if(record.before)previous.push(record.before);
+ }
+ assert.equal(changed.size,0);
+ return previous;
+}
+const dining=read(path.join(__dirname,'fixtures/changchun-tree-rows.json'));
+const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
 function historicalTrees(trees,stage){
+ if(trees.at(-1)?.id===dining.id){
+  assert.equal(trees.length-1,dining.stages[stage].index);
+  assert.equal(hash(trees.at(-1)),dining.stages[stage].treeHash);
+  trees=trees.slice(0,-1);
+ }
  assert.equal(trees.length,1453);
  const tree=trees[teaching.treeIndex],reference=teaching.stages[stage];
  assert.equal(tree.id,teaching.newId);assert.equal(hash(tree),reference.newTree);
@@ -25,6 +75,11 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits){
+ if(hasDining){
+  assert.deepEqual(fits.filter(fit=>fit[0]===dining.id),[dining.fit]);
+  fits=fits.filter(fit=>fit[0]!==dining.id);
+ }
+ if(graded)fits=previousRoadRoots(fits);
  const updates=new Map(teaching.roots.map(r=>[r.id,r]));
  const previous=[];
  for(const fit of fits){
@@ -183,6 +238,7 @@ for(const [stage,previousHash] of [
  test(stage+' retains the original instance and visibility bytes in all 78 tree buckets',
   {skip:!fs.existsSync(file)},()=>{
    const manifest=read(file),chunks=new Map();
+   assert.equal(manifest.campus.trees.length,hasDining?1454:1453);
    const priorTrees=historicalTrees(manifest.campus.trees,stage);
    assert.equal(hash(priorTrees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
@@ -213,6 +269,17 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    const addition=hasDining&&dining.stages[stage].patches[bucket.key];
+    if(addition){
+     assert.equal(addition.i,count-1);
+     assert.equal(data.readFloatLE(addition.i*112+84),dining.id);
+     assert.equal(digest(data.subarray(addition.i*112)),addition.data);
+     assert.equal(digest(spatial.subarray(addition.i*20)),addition.spatial);
+     data=data.subarray(0,addition.i*112);
+     spatial=spatial.subarray(0,addition.i*20);
+     count--;
+    }
+    if(stage==='relief'&&graded)verifyRoadRows(bucket.key,data,spatial);
     for(const change of teaching.stages[stage].patch[bucket.key]||[]){
      const row=change.index;
      assert.equal(data.readFloatLE(112*row+84),change.id);

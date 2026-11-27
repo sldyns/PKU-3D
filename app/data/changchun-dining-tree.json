@@ -1,0 +1,22 @@
+{
+  "zone": "changchun-observed",
+  "zoneLabel": "畅春园",
+  "sources": {
+    "renovation": {"date": "2026-11-24", "url": "https://news.pku.edu.cn/info/7921/3341831.htm", "detail": "改造前后食堂弧玻璃西面及59号楼圆窗间的路西阔叶树。"},
+    "aerial": {"url": "https://www.youtube.com/watch?v=7zvHO6x3pFE&t=81s", "detail": "食堂、院中低屋与南部停车树列的相对方位；拍摄日不详。"},
+    "canopy20230914": {"date": "2023-09-14", "sensor": "GE01", "resolutionM": 0.46, "horizontalAccuracyM": 5, "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2024_r12/MapServer/4/query?geometry=116.29740778913428%2C39.99260341617035&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE%2CSRC_DESC%2CSRC_RES%2CSRC_ACC&returnGeometry=false&f=json"},
+    "canopy20250423": {"date": "2025-04-23", "sensor": "LG02", "resolutionM": 0.34, "horizontalAccuracyM": 8.47, "url": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2025_r12/MapServer/4/query?geometry=116.29740778913428%2C39.99260341617035&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE%2CSRC_DESC%2CSRC_RES%2CSRC_ACC&returnGeometry=false&f=json"},
+    "road": {"url": "https://www.openstreetmap.org/way/1150086655", "detail": "沿既有通道拟合种植带位置。"}
+  },
+  "trees": [{
+    "id": 871000, "template": 800025, "point": [-561.1, -73.0],
+    "height": 5.2, "templateScale": 5.0, "crownDiameter": 5.3, "rootUncertainty": 3.0,
+    "observationKey": "changchun-dining-west-verge",
+    "evidence": ["renovation", "aerial", "canopy20230914", "canopy20250423", "road"],
+    "siteObservation": {
+      "name": "食堂西通道",
+      "interpretation": "改造前后均可见西侧种植带的低分叉阔叶树，旧棚、低屋和相邻圆窗帮助辨认位置。",
+      "rootBasis": "树脚按通道西侧拟合，位置误差约三米；冠幅和高度为影像估计，单株树种及枝干形态未实测。"
+    }
+  }]
+}

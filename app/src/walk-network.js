@@ -82,7 +82,7 @@ function walkingGraph(graph){
  for(const edge of graph.edges){
   // A route ending on the Qiu terrace must retain the fitted bends of its
   // entire approach, so its final sample and deck span end at the same metre.
-  if(edge.qiuLanding)polylineEdges.add(edge.id);
+  if(edge.qiuLanding||edge.healthWalk)polylineEdges.add(edge.id);
   const porch=Y.ScienceOneForecourt?.passage(edge);
   if(porch){
    const points=porch.points,length=points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
@@ -200,7 +200,7 @@ function createWalker(D,campus,options={}){
  // The solid core also keeps a procedural visitor or a graph snap out of
  // these trunks when the prepared root and stem triangles are unavailable.
  for(const tree of campus.trees||[]){
-  if(!terrain?.fittedPathTrunks?.has(tree.id)&&tree.zone!=='weixiu-observed')continue;
+  if(!terrain?.fittedPathTrunks?.has(tree.id)&&tree.zone!=='weixiu-observed'&&tree.zone!=='changchun-observed')continue;
   const [x,z]=tree.point,ring=[];
   for(let i=0;i<10;i++){
    const a=i*Math.PI/5;
@@ -403,12 +403,21 @@ function createWalker(D,campus,options={}){
 }
 // Search from the original road junction, along its mapped links. A substitute
 // endpoint may move by at most one 24 m campus grid cell along that same graph.
-const endpointReach=24, cachedFlags=new WeakMap();
+const endpointReach=24, cachedFlags=new WeakMap(), establishedNodes=new WeakMap();
+function arrivalNode(graph,p){
+ const node=Y.Network.nearest(graph,p);
+ // A new point on red paving is an arrival only when explicitly requested.
+ // Other campus cards retain their established street junction.
+ if(!node?.healthWalk||Math.hypot(node.p[0]-p[0],node.p[1]-p[1])<.001)return node;
+ if(!establishedNodes.has(graph))establishedNodes.set(graph,{nodes:graph.nodes.filter(n=>!n.healthWalk)});
+ return Y.Network.nearest(establishedNodes.get(graph),p);
+}
 function nearby(graph,node,position){
  const distances=new Map([[node.id,0]]),pending=[node.id];
  while(pending.length){
   const id=pending.pop(),d=distances.get(id);
   for(const link of graph.nodes[id].links){
+   if(graph.nodes[link.to].healthWalk&&!node.healthWalk)continue;
    const next=d+link.cost;
    if(next<=endpointReach&&next<(distances.get(link.to)??Infinity)){
     distances.set(link.to,next);pending.push(link.to);
@@ -421,7 +430,7 @@ function nearby(graph,node,position){
  });
 }
 function plan(campus,start,end){
- const g=walkingGraph(campus.network),N=Y.Network,a=N.nearest(g,start),b=N.nearest(g,end);
+ const g=walkingGraph(campus.network),N=Y.Network,a=arrivalNode(g,start),b=arrivalNode(g,end);
  if(!a||!b)return null;
  const routeBetween=(s,t,allowed)=>{
   if(!N.routeNodes||!g.forks?.has(s.id)&&!g.forks?.has(t.id))return N.route(g,s.p,t.p,allowed);

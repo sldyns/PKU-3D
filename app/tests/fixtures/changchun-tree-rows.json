@@ -1,0 +1,55 @@
+{
+ "id": 871000,
+ "fit": [
+  871000,
+  43,
+  43,
+  43,
+  44,
+  43
+ ],
+ "stages": {
+  "canopy": {
+   "treeHash": "c4b2523d653f4b4ec202576fe1c994e0c699a9f613de8209fb35a00a51e9c212",
+   "index": 1453,
+   "patches": {
+    "tree46-spreading-3-wood": {
+     "i": 78,
+     "data": "180846151aa21f7a8001059065d159f703c9e614ed98bb706fd6410b21d9d7d1",
+     "spatial": "3d7fb36ca68c9ffb242c18f2012aa4e88da29d7522f84d0726ecd80c8869f092"
+    },
+    "tree46-spreading-3-shade": {
+     "i": 78,
+     "data": "41f53dbe175ad4f2b5584c16247400f76ecaf938548dd5d51a314af0d2f2afd7",
+     "spatial": "5171129d0733e647a8bef53deda4c157531e992e2db23c8f334472eafae8ea80"
+    },
+    "tree46-spreading-3-light": {
+     "i": 78,
+     "data": "5b463e7672d2db9a3c82c9405a71c52428d80ced56f386fff2b5a23cf87fd9ee",
+     "spatial": "ec2fd2e4138e9adbc04757a49c02b68d0ee68d167e83457502bc5e9a9b0e4cd3"
+    }
+   }
+  },
+  "relief": {
+   "treeHash": "c4b2523d653f4b4ec202576fe1c994e0c699a9f613de8209fb35a00a51e9c212",
+   "index": 1453,
+   "patches": {
+    "tree46-spreading-3-wood": {
+     "i": 77,
+     "data": "3a6c9f5778fa521d2362e8b7dfa12a8110d86507104f680dbdcb98dbb1f5b698",
+     "spatial": "1e754e95fea7fb4bb46d5c35027af28e1231aa57d921badcef824bbd90e75448"
+    },
+    "tree46-spreading-3-shade": {
+     "i": 77,
+     "data": "b40247fe67765a35c8992b9044790f8bf5be7ac1b90b4400b2a5d15bbdba2709",
+     "spatial": "c3dc9d28e70b6092c33a52ed8bffd61e1b88bfcfd31e07f0308ae4169860959a"
+    },
+    "tree46-spreading-3-light": {
+     "i": 77,
+     "data": "45aed3cfefa2671495298172fd184ac39a3ab2f7e88767534f19a3fbc23edd44",
+     "spatial": "a75711cf391c23bf8a8415d0f8da2b121d42d8274f78dd4bca533118321bf454"
+    }
+   }
+  }
+ }
+}

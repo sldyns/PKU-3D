@@ -108,3 +108,23 @@ test('the Four courtyard crown crosses the high western sightline and keeps its 
  }
  assert(upper>100);
 });
+test('Changchun adds one recorded west-verge tree after the existing rows',()=>{
+ const source=JSON.parse(fs.readFileSync(path.join(app,'data/changchun-dining-tree.json'),'utf8'));
+ const row=source.trees[0],template={id:row.template,point:[0,0],height:7,crownRadius:4,trunkRadius:.189,type:'spreading'};
+ const layout=api.layout({heights:[],crowns:[],changchun:source},[template],()=>.015);
+ assert.equal(layout.trees.length,2);
+ const tree=layout.trees[1];assert.equal(tree.id,871000);assert.equal(tree.zone,'changchun-observed');
+ assert.equal(tree.species,null);assert.equal(tree.rootUncertaintyM,3);assert.equal(tree.crownRadius,2.65);
+ // Double-check the fitted collar stays outside the 2.4 m wide public footpath.
+ const [x,z]=tree.point,dx=5.423,dz=37.307;
+ const distance=Math.abs(dx*(z+85.130)-dz*(x+560.531))/Math.hypot(dx,dz);
+ assert.ok(distance-1.2-tree.trunkRadius>.8);
+ const data=new Float32Array(28);for(const i of [0,5,10])data[i]=7;data[15]=1;data[21]=template.id;
+ const spatial=Float32Array.from([0,4,0,7,3]);
+ for(const label of ['wood','shade','light']){
+  const moved=api.fitBucket(layout,'tree46-spreading-1-'+label,data,spatial);
+  assert.deepEqual(Array.from(moved.data.subarray(0,28)),Array.from(data));
+  assert.equal(moved.data[49],tree.id);assert.equal(moved.data[28],5);
+  assert.ok(Math.abs(moved.data[40]-x)<.0001&&Math.abs(moved.data[42]-z)<.0001);
+ }
+});

@@ -93,7 +93,28 @@
    }
   }
  }
- function emit(engine) {
+ function emit(engine,graph) {
+  for(const e of graph?.edges||[])if(e.healthWalk){
+   const width=Math.min(.90,e.w);
+   let mesh;
+   if(e.via!=null){
+    const points=e.points.slice(),mapped=graph.edges[e.via];
+    const porch=Y.ScienceOneForecourt?.passage(mapped);
+    if(porch?.jointNode===e.a)points[0]=Y.ScienceOneForecourt.joint;
+    mesh=Y.Geo.ribbon(points,width,.32);
+   }else{
+    // The photographed red sheets end along east–west edges. Retain those
+    // caps on the guide, including where the strip enters at an angle.
+    mesh=new Y.Geo.Geometry();
+    const pair=([x,z])=>[[x-width/2,.32,z],[x+width/2,.32,z]];
+    for(let i=1;i<e.points.length;i++){
+     const [a,b]=pair(e.points[i-1]),[c,d]=pair(e.points[i]);
+     mesh.quad(a,c,d,b,[0,1,0]);
+    }
+   }
+   const ribbon=Y.Landscape42.warp(mesh);
+   engine.add('route-'+e.id,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+e.id,0,0]);
+  }
   const finishes={paving:['#c1c1b9',55],surface:['#ae443a',11],guide:['#91938e',55],line:['#dddacf',11],asphalt:['#777c78',15],edge:['#9b9c95',21]};
   for (const id of roads.keys()) {
    const meshes=Object.fromEntries(Object.keys(finishes).map(name=>[name,new Y.Geo.Geometry()]));
@@ -142,9 +163,115 @@
   const zs=Array.from(new Set(stations.filter(z=>z>=lo&&z<=hi))).sort((a,b)=>a-b);
   return {id,geometry:{type:'LineString',coordinates:zs.map(z=>[roadX(id,z)+centre(z),z])}};
  });
- function arrival(id){
-  const z=id===88?427.9:314.0;
-  return [roadX(id,z)+centre(z),z];
+ // The pedestrian axes intersect these six mapped paths on their drawn paving.
+ // The east half of the science-building link ends inside its solid footprint.
+ const junctionWays=[
+  ['way/1151226558','way/1159305382'],
+  ['way/1159305373','way/993418137','way/993418138'],
+  ['way/970687417']
+ ];
+ const routeSource='survey/teaching-health-walk';
+ function intersection(line,a,b){
+  const dx=b[0]-a[0],dz=b[1]-a[1];
+  for(let i=1;i<line.length;i++){
+   const p=line[i-1],q=line[i],vx=q[0]-p[0],vz=q[1]-p[1],det=dx*vz-dz*vx;
+   if(Math.abs(det)<1e-10)continue;
+   const x=p[0]-a[0],z=p[1]-a[1],t=(x*vz-z*vx)/det,u=(x*dz-z*dx)/det;
+   if(t>=0&&t<=1&&u>=0&&u<=1)return [a[0]+t*dx,a[1]+t*dz];
+  }
+  return null;
  }
- Y.TeachingHealthWalk={emit,approach,replaces,spans,mapLines,arrival};
+ function extend(graph){
+  if(!graph||graph.edges.some(e=>e.source===routeSource))return graph;
+  const sections=mapLines.map(({geometry},i)=>{
+   const line=geometry.coordinates,joins=[];
+   for(const source of junctionWays[i]){
+    const crossings=[];
+    for(const edge of graph.edges)if(edge.source===source&&edge.points.length===2){
+     const p=intersection(line,...edge.points);
+     if(p)crossings.push({p,edge});
+    }
+    if(crossings.length!==1)return null;
+    joins.push(crossings[0]);
+   }
+   return {line,joins};
+  });
+  if(sections.some(s=>!s))return graph;
+  const nodes=graph.nodes.slice(),edges=graph.edges.slice();
+  const newNode=p=>{
+   const n={id:nodes.length,p,links:[],healthWalk:true};
+   nodes.push(n);return n;
+  };
+  const link=(a,b,points,arm)=>{
+   const length=points.slice(1).reduce((m,p,k)=>m+Math.hypot(p[0]-points[k][0],p[1]-points[k][1]),0);
+   const id=edges.length;
+   edges.push({id,a:a.id,b:b.id,points,w:arm?Math.min(arm.w,width):width,
+    kind:arm?.kind||'footway',name:arm?.name||'教学区健康步道',source:routeSource,
+    healthWalk:true,via:arm?.id??null,length});
+   // Two collinear arms duplicate the original mapped edge to rounding
+   // precision. Prefer its existing selection ID for equal-distance travel.
+   const cost=arm?length+1e-7:length;
+   a.links.push({to:b.id,edge:id,cost});b.links.push({to:a.id,edge:id,cost});
+  };
+  for(const {line,joins} of sections){
+   let previous=newNode(line[0]);
+   for(const {p,edge} of [...joins,{p:line.at(-1)}]){
+    const joint=newNode(p);
+    const between=line.filter(q=>q[1]>previous.p[1]&&q[1]<p[1]);
+    link(previous,joint,[previous.p,...between,p]);previous=joint;
+    if(!edge)continue;
+    for(const id of [edge.a,edge.b]){
+     if(edge.source==='way/993418137'&&nodes[id].p[0]>p[0])continue;
+     if(nodes[id]===graph.nodes[id])nodes[id]={...nodes[id],links:nodes[id].links.slice()};
+     const start=nodes[id].p,points=[start],porch=Y.ScienceOneForecourt?.passage(edge);
+     if(porch?.jointNode===id){
+      const route=edge.a===id?porch.points:porch.points.slice().reverse();
+      const dx=p[0]-start[0],dz=p[1]-start[1],end=dx*dx+dz*dz;
+      for(const q of route.slice(1,-1)){
+       const station=(q[0]-start[0])*dx+(q[1]-start[1])*dz;
+       if(station>0&&station<end)points.push(q);
+      }
+     }
+     link(nodes[id],joint,[...points,p],edge);
+    }
+   }
+  }
+  return {...graph,nodes,edges};
+ }
+ function arrival(id){
+  const section=id===88?2:1,line=mapLines[section].geometry.coordinates;
+  const source=junctionWays[section].at(-1);
+  const path=Y.CAMPUS.features.find(f=>f.properties.id===source)?.geometry.coordinates||[];
+  for(let i=1;i<path.length;i++){
+   const p=intersection(line,path[i-1],path[i]);
+   if(p)return p;
+  }
+  return null;
+ }
+ Y.TeachingHealthWalk={emit,extend,approach,replaces,spans,mapLines,arrival};
+ // The yellow curbside line is on the asphalt beside the grey kerb. Use
+ // the surveyed curb runs so side entries and through streets stay open.
+ function emitKerbLines(engine,runs){
+  for(const id of roads.keys()){
+   const geometry=new Y.Geo.Geometry();
+   for(const [owner,line] of runs){
+    if(owner!==id || !replaces(id,line))continue;
+    const pairs=line.map(([x,z],i)=>{
+     const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)];
+     const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
+     const nx=-Math.abs(dz)/len,nz=dx*Math.sign(dz)/len;
+     const at=d=>[x+d*nx,.125,z+d*nz];
+     return [at(.30),at(.18)];
+    });
+    for(let i=1;i<pairs.length;i++){
+     const a=pairs[i-1],b=pairs[i];
+     if(a[0][2]<b[0][2])geometry.quad(a[0],b[0],b[1],a[1]);
+     else geometry.quad(a[1],b[1],b[0],a[0]);
+    }
+   }
+   if(geometry.v.length)engine.add('site-verge-teaching-kerb-line-'+id,geometry,
+    Y.M.identity(),'#d6a13e',[11,id,0,0]);
+  }
+ }
+ Y.TeachingHealthWalk.emitKerbLines=emitKerbLines;
 })(YY);

@@ -17,13 +17,13 @@ function layout(survey,trees,elevation){
  // Repeat-imagery crowns outside the campus CHM window retain independent IDs
  // and optical canopy-height estimates. The template is a shape, not a species record.
  const observedIds=new Set(added.map(t=>t.id));
- for(const row of survey.weixiu?.trees||[]){
+ for(const area of [survey.weixiu,survey.changchun])for(const row of area?.trees||[]){
   const {id,template,point,height,templateScale,crownDiameter,evidence,rootUncertainty}=row;
   if(!Number.isInteger(id)||id<870000||id>=880000||byId.has(id)||observedIds.has(id))
    throw Error('Invalid observed canopy identifier');
   if(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)||
      !(height>0&&templateScale>0&&crownDiameter>0&&rootUncertainty>0)||
-     !Array.isArray(evidence)||!evidence.length||evidence.some(key=>!survey.weixiu.sources[key]))
+     !Array.isArray(evidence)||!evidence.length||evidence.some(key=>!area.sources[key]))
    throw Error('Invalid observed canopy evidence');
   const f=original(template),[x,z]=point;
   if(!['broad','spreading'].includes(f.source.type))throw Error('Unexpected observed canopy form');
@@ -34,7 +34,7 @@ function layout(survey,trees,elevation){
   added.push({id,point,height,type:f.source.type,crownRadius:crownDiameter/2,
    trunkRadius:(f.source.trunkRadius||f.source.height*.027)*templateScale/f.source.height,
    species:null,rootUncertaintyM:rootUncertainty,observationKey:row.observationKey,
-   zone:'weixiu-observed',zoneLabel:row.siteObservation?'蔚秀园'+row.siteObservation.name:'蔚秀园池岸树冠',rootEvidence:evidence,
+   zone:area.zone||'weixiu-observed',zoneLabel:row.siteObservation?(area.zoneLabel||'蔚秀园')+row.siteObservation.name:'蔚秀园池岸树冠',rootEvidence:evidence,
    basis:row.siteObservation?row.siteObservation.interpretation+row.siteObservation.rootBasis:
     '多季影像支持阔叶冠域，树高取自光学冠高模型。树根位置按冠域拟合，单株树种未定。'});
  }
@@ -85,7 +85,7 @@ function buildFallback(engine,build){
  engine.upload=()=>{};
  try{campus=build(engine);}finally{if(own)engine.upload=upload;else delete engine.upload;}
  const plan=layout(Y.CanopySurvey.survey,campus.trees,Y.Landscape42.elevation);
- const network=Y.QiuPlazaRoutes?.extend(campus.network)??campus.network;
+ const network=Y.SiteFabric?.walkNetwork(campus.network)??Y.QiuPlazaRoutes?.extend(campus.network)??campus.network;
  if(Y.SiteFabric)Y.SiteFabric.emit(engine,plan.trees,campus.fenceRuns,undefined,undefined,undefined,network);
  Y.ZhibeiziWestFrontage?.emit(engine);
  for(const site of [Y.SacklerSundial,Y.AlumniSpring,Y.QianlongStele,Y.KaiyuanXiezhi,Y.WeixiuEastRange])if(site)campus.registry.set(site.feature.properties.pickId,site.feature);

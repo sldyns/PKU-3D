@@ -1204,7 +1204,7 @@ YY.CampusTerrain.liveMeshes=function(scene){
 };
 YY.CampusTerrain.apply=function(base,patch){
  if(!base||base.sourceHash!==patch.parent)throw Error('Terrain belongs to a different campus build');
- const chunks=base.chunks.concat(patch.chunks),buckets=base.buckets.slice();
+ const chunks=base.chunks.concat(patch.chunks),buckets=base.buckets.concat(patch.newBuckets||[]);
  for(const [i,c] of patch.replacements)chunks[i]=c;
  for(const [i,d] of patch.updates){if(buckets[i].key!==d.key)throw Error('Different terrain bucket order');buckets[i]={...buckets[i],...d};}
  const live=YY.CampusTerrain.liveMeshes({...base,sourceHash:patch.hash,meshes:base.meshes.concat(patch.meshes),chunks,buckets,stats:patch.stats,packedStats:patch.packedStats});

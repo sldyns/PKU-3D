@@ -694,6 +694,58 @@ def fit_science_road(spec, features, survey):
     return displace_surface(clipped,delta,west,north,1,tolerance=1)
 
 
+def fit_yiyuan_road(spec, features, profile):
+    """Apply the independently checked, laser-constrained south approach."""
+    west, north = profile['origin']
+    spacing = profile['spacingMetres']
+    rows, cols = profile['shape']
+    field = np.zeros((rows, cols))
+    for z, (first, values) in enumerate(profile['displacementRowsMM']):
+        field[z, first:first+len(values)] = np.asarray(values, dtype=float) / 10
+    east, south = west+(cols-1)*spacing, north+(rows-1)*spacing
+
+    # Preserve the original planes beyond the closed rectangle, including the
+    # small calibrated profiles and camera collision underneath other sites.
+    region = np.ones_like(field)
+    region[[0,-1],:] = 0
+    region[:,[0,-1]] = 0
+    cut = cut_survey_boundary(spec, region, west, north, spacing)
+    revised, error = displace_surface(cut, field, west, north, spacing, tolerance=1.65)
+
+    # After selecting the shared triangle topology, recover the original
+    # barycentric plane at new points. Keep the measured displacement at
+    # finer than one centimetre so short split edges cannot acquire a kink.
+    prior = np.asarray(spec['vertices']).reshape(-1,3)
+    points = np.asarray(revised['vertices'], dtype=float).reshape(-1,3)
+    shift = map_coordinates(field, [(points[:,1]-north)/spacing, (points[:,0]-west)/spacing],
+                            order=1, mode='constant', cval=0)
+    parent_height = local_height_sampler(spec, (west,north,east,south))
+    for i in range(len(points)):
+        if i < len(prior) and shift[i] == 0:
+            continue
+        cm = prior[i,2] if i < len(prior) else parent_height(points[i,0],points[i,1])
+        points[i,2] = cm + shift[i]
+    revised['vertices'] = [int(v) if v.is_integer() else float(v) for v in points.ravel()]
+
+    # The terrain was solved with one height offset for each building and
+    # its apron. The same rigid translation preserves the existing porches.
+    anchors = dict(revised['anchors'])
+    area = box(west, north, east+spacing, south+spacing)
+    for owner in anchors:
+        f = features.get(owner)
+        if not f:
+            continue
+        x,z = f['properties']['centre']
+        geometry = shape(f['geometry'])
+        if f['properties']['kind']=='building' and geometry.intersects(area):
+            x,z = geometry.representative_point().coords[0]
+        offset = map_coordinates(field, [[(z-north)/spacing],[(x-west)/spacing]],
+                                 order=1, mode='constant', cval=0)
+        anchors[owner] += round(float(offset[0]))
+    revised['anchors'] = [[owner,h] for owner,h in sorted(anchors.items())]
+    return revised, error
+
+
 def fit_wusi_ground(spec, features, survey):
     """Fit the open ground track on Wusi Road west of Wenshi and Geosciences halls."""
 
@@ -1013,6 +1065,9 @@ def derive(campus, sources, output, receipt):
     metrics['southeastJunctionMaxFitErrorCM']=southeast_error
     spec,science_error=fit_science_road(spec,features,controls['scienceRoad'])
     metrics['scienceRoadMaxFitErrorCM']=science_error
+    profile=json.loads((Path(__file__).resolve().parents[1]/'data/yiyuan-road-survey.json').read_text())
+    spec,yiyuan_error=fit_yiyuan_road(spec,features,profile)
+    metrics['yiyuanRoadMaxFitErrorCM']=yiyuan_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

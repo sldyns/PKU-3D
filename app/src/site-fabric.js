@@ -2289,7 +2289,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  emitSnowUnderstory(engine,trees,understory,understoryRandom);
  Y.KangqiaoBankPlants?.emit(engine,understory);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
- Y.TeachingHealthWalk?.emit(engine);
+ Y.TeachingHealthWalk?.emit(engine,network);
+ Y.TeachingHealthWalk?.emitKerbLines(engine,data.curbs);
  for(const [index,[id,rings]] of data.pavements.entries()){
   if(Y.TeachingHealthWalk?.replaces(id,rings[0]))continue;
   const surface=new G.Geometry();
@@ -2355,7 +2356,11 @@ function treesWithForms(trees){
 }
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
-Y.SiteFabric={officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
+function walkNetwork(graph){
+ const base=Y.QiuPlazaRoutes?.extend(graph)??graph;
+ return Y.TeachingHealthWalk?.extend(base)??base;
+}
+Y.SiteFabric={walkNetwork,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
@@ -2366,5 +2371,5 @@ YY.SiteFabric.apply=function(base,patch){
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
-  campus:{...base.campus,fenceRuns:patch.wusiCourtFence?YY.WusiCourtFence.align(base.campus.fenceRuns):base.campus.fenceRuns,network:YY.QiuPlazaRoutes?.extend(base.campus.network)??base.campus.network,registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+  campus:{...base.campus,fenceRuns:patch.wusiCourtFence?YY.WusiCourtFence.align(base.campus.fenceRuns):base.campus.fenceRuns,network:YY.SiteFabric.walkNetwork(base.campus.network),registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
 };

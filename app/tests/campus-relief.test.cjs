@@ -901,6 +901,24 @@ test('Zhihua east terraces occupy opposite ends of the uninterrupted lawn',()=>{
   approx(surface(key,u,v),.515,.018);
  assert.equal(surface('zh38-east-low-retaining-wall',31.25,-17.8),null);
  assert.equal(surface('zh38-east-hedge',31.25,-18.7),null);
+ const soil='zhihua187-planted-soil',hedge=T.warp('zh38-east-hedge',{v:[]}).v;
+ assert.equal(surface(soil,39.5,8.8),null);
+ assert.equal(surface(soil,34,8.75),null);
+ approx(surface(soil,35.32,7.52),.094,.014);
+ approx(surface(soil,28.43,-17.71),.375,.014);
+ const peaks=[0,0],types=new Set();
+ for(let i=0;i<hedge.length;i+=8){
+  const [u,v]=site.local(hedge[i],hedge[i+2]),uv=hedge[i+7];
+  types.add(uv<0?'stem':'cutout');
+  if(v>7.15&&v<7.94){
+   const y=hedge[i+1]-T.height(hedge[i],hedge[i+2]);
+   if(u>35.12&&u<35.59)peaks[0]=Math.max(peaks[0],y);
+   if(u>32.3&&u<33.8)peaks[1]=Math.max(peaks[1],y);
+  }
+ }
+ assert.deepEqual([...types].sort(),['cutout','stem']);
+ assert(peaks[0]>.12&&peaks[0]<.32&&peaks[1]>.47,'The open section of the southern planting stays below its neighbours.');
+
  for(const [key,count] of [['zh38-east-lawn',2],['zh38-east-deck',1],['zh38-east-path',2],['zh38-east-low-retaining-wall',2],['zh38-east-hedge',2]]){
   const rows=new Float32Array(count*28);
   for(let i=0;i<count;i++)rows[i*28+21]=187;

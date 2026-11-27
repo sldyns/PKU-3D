@@ -34,6 +34,23 @@ test('the three red sheets meet the local grade and keep the through roads open'
  assert.equal(cuts('site-walk-health-88-guide',428.1).length,0);
  assert.ok(cuts('site-walk-health-88-line',428.1).length>0);
 });
+test('the yellow lines follow the asphalt edge and break at every surveyed driveway',()=>{
+ const survey=JSON.parse(read('data/site-survey.json'));
+ walk.emitKerbLines({add:(key,g,m,col,meta)=>meshes.set(key,{g:g.v,meta})},survey.curbs);
+ for(const [id,gaps,samples] of [[36,[58,126,146,185,269,314,368],[52,80,130,173,200,300,340]],[88,[370,428.1],[411,448]]]){
+  const key='site-verge-teaching-kerb-line-'+id;
+  const {g,meta}=meshes.get(key);
+  assert.equal(meta[1],id);
+  for(let i=0;i<g.length;i+=8){assert.ok(g[i+4]>.999);assert.equal(g[i+1],.125);}
+  for(const z of gaps)assert.deepEqual(cuts(key,z),[],id+' driveway at '+z);
+  for(const z of samples){
+   const xs=cuts(key,z),width=xs.at(-1)-xs[0];
+   assert.ok(width>=.119&&width<.123,id+' painted width at '+z);
+   assert.ok(xs.at(-1)<cuts('site-walk-health-'+id+'-surface',z)[0],id+' paint stays road-side');
+  }
+ }
+});
+
 test('east paving replaces the former narrow slabs and preserves the opposite sidewalk',()=>{
  const survey=JSON.parse(read('data/site-survey.json'));
  assert.deepEqual(survey.pavements.flatMap(([id,rings],i)=>walk.replaces(id,rings[0])?[i]:[]),[7,8,9,10,11,12,13,14,15]);
@@ -61,4 +78,61 @@ test('the west entrance remains open between both paved courts and the tree well
  }
  assert.ok(covers(229.0,394.0)&&covers(233.0,447.0));
  for(const p of [[224.12,398.86],[225.14,407.83],[225.9,388.9],[229.5,442.75],[231.0,428.1]])assert.equal(covers(...p),false);
+});
+
+test('verified transverse approaches join three separate strips without renumbering the mapped roads',()=>{
+ vm.runInContext(read('src/network.js'),c);
+ const roads=c.YY.CAMPUS.features.filter(f=>f.properties.kind==='road'&&f.geometry.type==='LineString');
+ const before=c.YY.Network.build(roads.map(f=>({points:f.geometry.coordinates,w:f.properties.width,source:f.properties.id})));
+ const oldEdgeCount=before.edges.length,oldNodes=before.nodes.length,oldDegrees=before.nodes.map(n=>n.links.length);
+ const graph=walk.extend(before),extra=graph.edges.slice(oldEdgeCount);
+ assert.equal(walk.extend(graph),graph);
+ assert.equal(extra.length,20);
+ assert(before.edges.every((edge,i)=>graph.edges[i]===edge));
+ assert.deepEqual(before.nodes.map(n=>n.links.length),oldDegrees);
+ assert(before.nodes.every((n,i)=>n.links.every((link,j)=>graph.nodes[i].links[j]===link)));
+ const arms=extra.filter(e=>e.via!=null),lanes=extra.filter(e=>e.via==null);
+ assert.equal(arms.length,11);
+ assert.equal(lanes.length,9);
+ for(const edge of extra){
+  assert.equal(edge.points[0],graph.nodes[edge.a].p);
+  assert.equal(edge.points.at(-1),graph.nodes[edge.b].p);
+  assert(graph.nodes[edge.a].links.some(link=>link.to===edge.b&&link.edge===edge.id));
+  assert(graph.nodes[edge.b].links.some(link=>link.to===edge.a&&link.edge===edge.id));
+ }
+ const blocked=arms.filter(e=>before.edges[e.via].source==='way/993418137');
+ assert.equal(blocked.length,1);
+ assert(blocked[0].points[0][0]<blocked[0].points[1][0]);
+ for(const [id,lo,hi] of walk.spans){
+  const section=lanes.filter(e=>e.points[0][1]>=lo&&e.points.at(-1)[1]<=hi);
+  assert.equal(section[0].points[0][1],lo);assert.equal(section.at(-1).points.at(-1)[1],hi);
+  assert(section.every((edge,i)=>!i||section[i-1].b===edge.a));
+  assert.equal(graph.nodes[section[0].a].links.length,1);
+  assert.equal(graph.nodes[section.at(-1).b].links.length,1);
+ }
+ for(const id of [36,88]){
+  const p=walk.arrival(id),node=c.YY.Network.nearest(graph,p);
+  assert(node.id>=oldNodes&&node.links.length===4&&Math.hypot(node.p[0]-p[0],node.p[1]-p[1])<1e-6);
+ }
+});
+
+test('a joined guide follows the native exterior court and keeps ordinary pavement at the dry end',()=>{
+ const compile=require('../tools/teaching-health-guides.cjs');
+ const points=[0,1,0,2,1,0,0,1,2,0,1.35,0,1,1.35,0,0,1.35,1];
+ const old={id:0,a:1,b:0},arm={id:1,a:1,b:2,healthWalk:true,via:0};
+ const g={edges:[old,arm]};
+ const repeat=p=>[...p,0,1,0,0,0];
+ const graded=[...repeat([0,1.2,0]),...repeat([2,1.2,0]),...repeat([0,1.2,2])];
+ const y={CampusTerrain:{height:()=>0},ScienceOneForecourt:{passage:e=>e===old?{jointNode:1}:null}};
+ const result=compile(y,g,{points,paving:[0,1,2],courts:new Map([[15,[3,4,5]]])},()=>graded)[1];
+ assert(result.length>9);
+ const area={};
+ for(let i=0;i<result.length;i+=9){
+  const [x,a,z,X,b,Z,u,c,v]=result.slice(i,i+9);
+  assert.equal(a,b);assert.equal(a,c);
+  const h=a.toFixed(2);
+  area[h]=(area[h]||0)+Math.abs((X-x)*(v-z)-(Z-z)*(u-x))/2;
+ }
+ assert.equal(area['1.35'],.5);
+ assert.equal(area['1.00'],1.5);
 });
