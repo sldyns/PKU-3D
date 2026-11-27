@@ -14,7 +14,7 @@ module.exports=function rootSupport(){
  const planting=/^(?:campus-land-|mapped-green-|lawn-|site-verge-island-soil$|island42-relief$|xiaojing42-hill-pond-ground-cut-3$)/;
  // Raised shore rock, lake surfaces and rims were not part of the legacy
  // soil sampler. They can veto a new fit without moving any existing root.
- const bankGuard=/^(?:water-\d+$|water\d+-(?:natural-bank|east-stone-bank|east-rock-face|coping-|dressed-stone|ground-section|flat-bridge)|honghu242-(?:natural-bank|northeast)|shaohai246-bank|minghe245-earth-bank|langrun-(?:bank-stone|shoulder-ledge)|site-island-outcrop-|site-flat-bridge-|landscape42-stone-slab-|west-fish-bank-(?:earth|ledges|cobbles)|site-verge-(?:west-fish-(?:soil|stones)|langrun-soil)|honghu-south-stone-treads$)/;
+ const bankGuard=/^(?:water-edge$|heritage31-stone-paving307-\d+$|weiming310-deck-\d+$|water-\d+$|water\d+-(?:natural-bank|east-stone-bank|east-rock-face|coping-|dressed-stone|ground-section|flat-bridge)|honghu242-(?:natural-bank|northeast)|shaohai246-bank|minghe245-earth-bank|langrun-(?:bank-stone|shoulder-ledge)|site-island-outcrop-|site-flat-bridge-|landscape42-stone-slab-|west-fish-bank-(?:earth|ledges|cobbles)|site-verge-(?:west-fish-(?:soil|stones)|langrun-soil)|honghu-south-stone-treads$)/;
  function indexCap(tiers){
   const ring=tiers.flat();
   const xs=ring.map(p=>p.x),zs=ring.map(p=>p.z);

@@ -156,7 +156,8 @@
     "quality-lod.test.cjs",
     "pool239.test.cjs",
     "visibility-high-packed.test.cjs",
-    "high-cpu-preference.test.cjs"
+    "high-cpu-preference.test.cjs",
+    "weiming-bank-return.test.cjs"
   ],
   "packagingTests": [
     "ground-reflection-build.test.py",

@@ -753,6 +753,66 @@ function museumPathGrade(src){
 }
 // Split ground, road and bank triangles on the same edges. Interpolate source UVs,
 // original relief, cuts and vertex normals, including vertical retaining faces.
+// Keep the original mapped cap on the five surveyed reaches. Its landward lip needs a
+// vertical face down to the shared terrain so the lake cannot show underneath.
+function closeWeimingBankReturns(source){
+ const lake=Y.CAMPUS?.features?.find(f=>f.properties.pickId===252);
+ if(!lake||lake.geometry.type!=='Polygon')return source;
+ const ring=lake.geometry.coordinates[0],edges=[];
+ const footbridge=Y.CAMPUS.features.find(f=>f.properties.pickId===146)?.geometry.coordinates;
+ // The two banks of the narrow inlet meet the same mapped two-metre deck.
+ // Clip both returns beneath its centre line, where the deck hides their ends.
+ const bridgeSide=footbridge&&((p)=>{
+  const a=footbridge[0],b=footbridge[footbridge.length-1];
+  return (b[0]-a[0])*(p[2]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+ });
+ const reaches=[[-22.939,-244.809,2],[-76.974,-74.660,2],[-185.053,-165.319,9,true],[-75.360,-225.822,1]];
+ for(const [x,z,count,inlet] of reaches){
+  if(inlet&&!bridgeSide)continue;
+  const i=ring.findIndex(p=>Math.hypot(p[0]-x,p[1]-z)<.05);
+  if(i<1||i+count+1>=ring.length)continue;
+  // Include one neighbour beyond either end to preserve the cap's mitres.
+  const v=Y.Geo.ribbon(ring.slice(i-1,i+count+2),1.1,.25).v;
+  for(let segment=1;segment<=count;segment++){
+   const offset=segment*48;
+   for(const [start,end] of [[0,8],[40,16]]){
+    const a=[v[offset+start],v[offset+start+2]],b=[v[offset+end],v[offset+end+2]];
+    if(Y.Footprints.inside([(a[0]+b[0])/2,(a[1]+b[1])/2],lake.geometry))continue;
+    const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+    edges.push({a,dx:dx/length,dz:dz/length,length,side:start===0?1:-1,inlet});
+   }
+  }
+ }
+ const face=new Y.Geo.Geometry();
+ const onEdge=(v,e)=>{
+  const dx=v[0]-e.a[0],dz=v[2]-e.a[1],along=dx*e.dx+dz*e.dz;
+  return along>=-.0002&&along<=e.length+.0002&&Math.abs(dx*e.dz-dz*e.dx)<.0002;
+ };
+ for(let i=0;i<source.length;i+=24){
+  // Source caps are horizontal before the common terrain warp.
+  if(source[i+1]!==.25||source[i+9]!==.25||source[i+17]!==.25)continue;
+  for(const e of edges){
+   for(const [j,k] of [[0,8],[8,16],[16,0]]){
+    let a=source.subarray(i+j,i+j+3),b=source.subarray(i+k,i+k+3);
+    if(!onEdge(a,e)||!onEdge(b,e)||Math.hypot(a[0]-b[0],a[2]-b[2])<.0002)continue;
+    if(e.inlet){
+     const da=bridgeSide(a),db=bridgeSide(b);
+     if(da<0&&db<0)continue;
+     if((da<0)!==(db<0)){
+      const t=da/(da-db),intersection=[a[0]+t*(b[0]-a[0]),a[1],a[2]+t*(b[2]-a[2])];
+      if(da<0)a=intersection;else b=intersection;
+     }
+    }
+    const bottomA=[a[0],0,a[2]],bottomB=[b[0],0,b[2]];
+    face.quad(a,b,bottomB,bottomA,[-e.dz*e.side,0,e.dx*e.side]);
+   }
+  }
+ }
+ if(!face.v.length)return source;
+ const vertices=new Float32Array(source.length+face.v.length);
+ vertices.set(source);vertices.set(face.v,source.length);
+ return vertices;
+}
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
  if(key.startsWith('route-')){
@@ -822,6 +882,7 @@ function warp(key,g){
   return {v,detailWidth:g.detailWidth||0};
  }
  const linhuGuide=key==='route-9154',linhu=key.startsWith('site-walk-linhu-')||linhuGuide,route=key.startsWith('route-');
+ if(key==='water-edge')src=closeWeimingBankReturns(src);
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  function write(p,t){

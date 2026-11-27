@@ -299,6 +299,7 @@ node_modules/
 !/app/tests/ground-reflection-build.test.py
 !/app/tests/linhu-court.test.cjs
 !/app/tests/campus-relief.test.cjs
+!/app/tests/weiming-bank-return.test.cjs
 !/app/tests/sculpted-ground-walk.test.cjs
 !/app/tests/jingchun-road-shoulder.test.cjs
 !/app/tests/fitted-garden-paths.test.cjs
