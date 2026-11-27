@@ -749,7 +749,10 @@ function museumPathGrade(src){
 // original relief, cuts and vertex normals, including vertical retaining faces.
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
- if(key.startsWith('route-')){const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;}
+ if(key.startsWith('route-')){
+  const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
+  if(Y.WalkNetwork?.resourceRibbon)g=Y.WalkNetwork.resourceRibbon(g);
+ }
  const willow=Y.CijiWillowBank?.fit(key,Y.CampusTerrain);if(willow)return willow;
  const bell=Y.BellPavilion?.fitGround(key,ground,objectHeight);if(bell)return bell;
  if(Y.QianlongStele?.isSurface(key))return Y.QianlongStele.fit(key,height);
@@ -806,7 +809,7 @@ function warp(key,g){
   if(key.startsWith('yannan319-stone-'))dressWallStones(v);
   return {v,detailWidth:g.detailWidth||0};
  }
- const linhu=key.startsWith('site-walk-linhu-'),route=key.startsWith('route-');
+ const linhuGuide=key==='route-9154',linhu=key.startsWith('site-walk-linhu-')||linhuGuide,route=key.startsWith('route-');
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  function write(p,t){
@@ -819,7 +822,8 @@ function warp(key,g){
   }
   if(linhu){
    const terrain=t.dx*p[0]+t.dz*p[2]+t.constant+(Y.Landscape42?.elevation(p[0],p[2])||0);
-   const y=Y.LinhuCourt.floorHeight(p[0],p[2],terrain,objectHeight(154,p[0],p[2]));
+   const floor=linhuGuide?Y.LinhuCourt.guideHeight:Y.LinhuCourt.floorHeight;
+   const y=floor(p[0],p[2],terrain,objectHeight(154,p[0],p[2]));
    out.push(p[0],p[1]+y,p[2],0,1,0,p[6],p[7]);return;
   }
   if(key==='site-walk-teaching-court'){

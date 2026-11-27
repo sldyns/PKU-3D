@@ -617,7 +617,7 @@ function planRoute(){
   const crossesPlaza=Y.QiuPlazaRoutes&&[...state.routeEdges].some(id=>campus.network.edges[id].source===Y.QiuPlazaRoutes.source);
   if(Number.isInteger(route.arrivalOverlay))state.routeEdges.add(route.arrivalOverlay);
   const road=crossesPlaza?'沿道路与广场铺面':'沿公开道路';
-  const arrival=route.arrivalKind==='porch'?'终点在门廊前。':
+  const arrival=route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${gap} 米。`:
@@ -666,7 +666,11 @@ function syncLandmarkWalks(id){
  if(id===1131)primary.textContent='从西门走上校友桥';
  if(id===392)primary.textContent='沿池岸园路走';
  const arrivalKind=Y.CampusArrivals?.kind(id);
- if(arrivalKind)primary.textContent={gate:'从静园草坪看院门',junction:'从静园东路看四院',road:'从校内道路走近',porch:'走到门廊前'}[arrivalKind];
+ if(arrivalKind)primary.textContent={gate:'从静园草坪看院门',junction:'从静园东路看四院',road:'从校内道路走近',porch:'走到门廊前',garden:'沿竹径走近'}[arrivalKind];
+ if(id===154){
+  stone.hidden=!Y.LinhuCourt?.visitorPath;stone.textContent='从竹径入口走';
+  stone.setAttribute('aria-label','从园外步道尽头进入临湖轩竹径');
+ }
  if(id===294){
   primary.textContent='从西侧院道看哲学门';
   stone.hidden=!Y.PhilosophyPorch;stone.textContent='从石阶走近哲学门';
@@ -758,6 +762,11 @@ function landmarkApproach(id,stone=false,south=false){
   const {centre,r}=Y.Jingyuan170Details.frame();
   const p=[centre[0]+5.7*Math.sin(r),centre[1]+5.7*Math.cos(r)];
   return {p,yaw:Math.atan2(centre[0]-p[0],p[1]-centre[1]),pitch:.16};
+ }
+ if(id===154&&stone&&Y.LinhuCourt?.visitorPath){
+  const p=by.get(159).geometry.coordinates.at(-1),line=Y.LinhuCourt.visitorPath(p);
+  const q=Y.Network.sample(line,4).point;
+  return {p:p.slice(),yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.045};
  }
  if(id===294&&stone&&Y.PhilosophyPorch)return Y.PhilosophyPorch.approach(innerWidth/innerHeight);
  if(Y.CampusArrivals?.has(id)){
@@ -929,7 +938,7 @@ const placeWalkButtons={
  170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
- 45:['plaza','carving'],143:['deck','shore'],144:['porch'],154:['garden'],92:['courtyard'],
+ 45:['plaza','carving'],143:['deck','shore'],144:['porch'],154:['garden','path'],92:['courtyard'],
  125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island'],
  1121:['lane','bridge'],741:['bridge'],298:['bridge'],1131:['bridge']
 };
@@ -1042,7 +1051,12 @@ function tick(now){
 async function loadRenderResources(next,onProgress,prepared){
  // Independent texture, mesh and program resources can load together. Wait for all
  // even on failure, so disposal cannot race a remaining resource upload.
- const results=await Promise.allSettled([next.loadMaterials(),Promise.resolve().then(()=>Y.SceneCache46&&Y.SCENE_PACKAGE46?Y.SceneCache46.load(next,onProgress,prepared):Promise.resolve(Y.loadBuilderData318?.()).then(()=>Y.CanopySurvey?Y.CanopySurvey.buildFallback(next,Y.createMetricCampus):Y.createMetricCampus(next))),next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.()]);
+ const walking=Y.loadWalkSupport?.();
+ const scene=Promise.resolve().then(()=>{
+  if(Y.SceneCache46&&Y.SCENE_PACKAGE46)return Y.SceneCache46.load(next,onProgress,prepared);
+  return Promise.all([walking,Y.loadBuilderData318?.()]).then(()=>Y.CanopySurvey?Y.CanopySurvey.buildFallback(next,Y.createMetricCampus):Y.createMetricCampus(next));
+ });
+ const results=await Promise.allSettled([next.loadMaterials(),scene,next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.(),walking]);
  for(const result of results)if(result.status==='rejected')throw result.reason;
  return results[1].value;
 }

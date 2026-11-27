@@ -135,3 +135,43 @@ test('a context recovery applies the walking bookmark on the first published sce
  await context.init(true);
  assert.deepEqual(visits,[195,'inscription']);
 });
+
+const walkLoaderSource=fs.readFileSync(path.join(root,'src/walk-support.js'),'utf8');
+function walkingPacketHarness(protocol,gzip,options={}){
+ const {createHash,webcrypto}=require('node:crypto');
+ const packet=JSON.stringify({version:2,tiles:[[7,{indexCount:12}]]});
+ const YY={walkSupportFiles:{gzip:'test.json.gz',script:'test.js',sha256:createHash('sha256').update(packet).digest('hex')},
+  CampusTerrain:{registerDecks(value){results.push(JSON.stringify(value));}}};
+ const requests=[],results=[],scripts=[];
+ const env=vm.createContext({YY,URL,crypto:webcrypto,DecompressionStream,TextDecoder,Uint8Array,Response,
+  location:{protocol},fetch:async url=>{requests.push(String(url));return new Response(gzip(packet));},
+  document:{baseURI:'file:///index.html',currentScript:{src:protocol+'//campus.example/assets/app.js'},
+   createElement:()=>({remove(){}}),head:{append(s){scripts.push(s.src);if(options.failOnce&&scripts.length===1)s.onerror();else{YY.walkSupportPacket=JSON.parse(packet);s.onload();}}}}});
+ vm.runInContext(walkLoaderSource,env);
+ return {YY,packet,results,requests,scripts};
+}
+test('HTTP navigation support verifies the original bytes, shares pending reads and survives renderer recovery',async()=>{
+ const {gzipSync}=require('node:zlib'),h=walkingPacketHarness('https:',gzipSync);
+ const first=h.YY.loadWalkSupport();assert.equal(first,h.YY.loadWalkSupport());await first;await h.YY.loadWalkSupport();
+ assert.deepEqual(h.results,[h.packet]);assert.deepEqual(h.requests,['https://campus.example/assets/test.json.gz']);assert.deepEqual(h.scripts,[]);
+});
+test('a different compressed packet uses the original walking file before enabling navigation',async()=>{
+ const {gzipSync}=require('node:zlib'),h=walkingPacketHarness('http:',()=>gzipSync('{"version":2,"tiles":[]}'));
+ await h.YY.loadWalkSupport();assert.deepEqual(h.results,[h.packet]);assert.equal(h.scripts.length,1);assert.equal(h.YY.walkSupportPacket,undefined);
+});
+test('file-origin walking uses the local script, can retry and never requests the network',async()=>{
+ const h=walkingPacketHarness('file:',()=>{throw Error('Unexpected network read');},{failOnce:true});
+ await assert.rejects(h.YY.loadWalkSupport(),/unavailable/);assert.deepEqual(h.results,[]);
+ await h.YY.loadWalkSupport();assert.deepEqual(h.results,[h.packet]);assert.deepEqual(h.requests,[]);assert.equal(h.scripts.length,2);
+});
+test('prepared rendering overlaps the walk packet and waits for it before exposing the finished scene',async()=>{
+ const gate=deferred(),scene={registry:new Map()};let started=false,ready=false;
+ const load=resources({loadWalkSupport:()=>gate.promise,SCENE_PACKAGE46:{},SceneCache46:{load(){started=true;return scene;}}});
+ const finished=load({loadMaterials:async()=>{}}).then(value=>{ready=true;return value});
+ await Promise.resolve();assert.equal(started,true);assert.equal(ready,false);gate.resolve();assert.equal(await finished,scene);
+});
+test('procedural construction receives the registered walking surfaces before it creates the campus',async()=>{
+ const gate=deferred();let called=false;const load=resources({loadWalkSupport:()=>gate.promise,createMetricCampus(){called=true;return 42;}});
+ const finished=load({loadMaterials:async()=>{}});await Promise.resolve();assert.equal(called,false);
+ gate.resolve();assert.equal(await finished,42);
+});

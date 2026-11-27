@@ -55,3 +55,89 @@ test('fitted gates connect to their actual boundary endpoints instead of leaving
  const link=links.find(x=>x.name==='resource-building-return');assert.deepEqual(plain(link.a),[386.563,733.072]);
  assert.ok(links.every(l=>Math.hypot(l.a[0]-l.c[0],l.a[1]-l.c[1])<15));
 });
+
+test('Resources checkpoint screen posts reach the ground without lowering their original tops',()=>{
+ vm.runInContext(fs.readFileSync(APP+'/src/campus-terrain.js','utf8'),ctx);
+ const boxes=[],gate=Y.CAMPUS.features.find(f=>f.properties.id===Y.Perimeter335.gateId);
+ const b=new Y.Builder({add(key,geometry,matrix,colour,meta){
+  if(key==='box')boxes.push([...matrix,0,0,0,1,...meta,0,0,1,1]);
+ }});
+ Y.Perimeter335.render(b,gate);
+ Y.Perimeter335.renderConnections(b,Y.CAMPUS,runs);
+ const post=boxes.find(r=>r[21]===0&&Math.abs(r[5]-2.4)<.001);
+ const distant=post.slice();distant[12]+=60;boxes.push(distant);
+ const rows=new Float32Array(boxes.flat()),geometry={v:new Float32Array(Y.Geo.box().v)};
+ const fit=require('../tools/ground-footings.cjs')(()=>({floor:.02}));
+ fit.register('box',rows,()=>geometry);
+ const fits=fit.corrections(),changed=new Set(fits.box.filter((_,i)=>i%3===0));
+ const uprights=boxes.map((r,i)=>({r,i})).filter(({r})=>Math.abs(Math.hypot(r[0],r[2])-.07)<.001&&
+  Math.abs(Math.hypot(r[8],r[10])-.09)<.001&&r[12]<400&&r[12]>380&&(Math.abs(r[5]-2.4)<.001||Math.abs(r[5]-2.44)<.001));
+ assert.equal(uprights.length,16);assert(!changed.has(boxes.length-1));
+ const before=rows.slice(),spatial=Y.Visibility.prepare(rows,geometry);
+ Y.CampusTerrain.fitFootings('box',rows,spatial,geometry,fits);
+ for(const {i} of uprights){
+  assert(changed.has(i));const k=i*28;
+  assert(rows[k+13]-rows[k+5]/2<.009);
+  assert(Math.abs((rows[k+13]+rows[k+5]/2)-(before[k+13]+before[k+5]/2))<1e-6);
+ }
+ assert.deepEqual(spatial,Y.Visibility.prepare(rows,geometry));
+});
+
+test('the visible Resources checkpoint screens and lower rail stop the walker, with its drawn opening clear',()=>{
+ const load=f=>vm.runInContext(fs.readFileSync(APP+'/src/'+f+'.js','utf8'),ctx);
+ const app=fs.readFileSync(APP+'/src/app-v29.js','utf8');
+ vm.runInContext(app.slice(0,app.indexOf('/* Time-based orbit transitions')),ctx);
+ load('walk-network');
+ const gate=Y.CAMPUS.features.find(f=>f.properties.id===Y.Perimeter335.gateId),r=gate.properties.rotation,[x,z]=gate.geometry.coordinates;
+ const at=(u,v)=>[x+Math.cos(r)*u+Math.sin(r)*v,z-Math.sin(r)*u+Math.cos(r)*v];
+ const p=at(1.25,-2),q=at(1.25,2);
+ const network={nodes:[{id:0,p,links:[]},{id:1,p:q,links:[]}],edges:[{id:0,a:0,b:1,w:3,points:[p,q]}]};
+ const walker=Y.WalkNetwork.createWalker({features:[gate]},{network,fenceRuns:[]});
+ for(const u of [-2.45,-.65,2.45])assert(!walker.allowed(at(u,0)));
+ for(const sign of [-1,1]){
+  assert(walker.enterNearby(at(1.25,sign),0));
+  for(let i=1;i<=40;i++)assert(walker.tryStep(at(1.25,sign*(1-i/20))));
+  assert(Math.hypot(walker.position[0]-at(1.25,-sign)[0],walker.position[1]-at(1.25,-sign)[1])<.001);
+ }
+});
+
+test('both Resources checkpoint guide ends share the walk opening; neighbouring roads retain their survey line',()=>{
+ vm.runInContext(fs.readFileSync(APP+'/src/walk-network.js','utf8'),ctx);
+ const gate=Y.CAMPUS.features.find(f=>f.properties.id===Y.Perimeter335.gateId),p=gate.geometry.coordinates;
+ const source='way/595592769',points=[[388.92,730.64],p,[390.073,747.04],[390.85,760.1]];
+ const edges=points.slice(1).map((q,id)=>{
+  const a=points[id],length=Math.hypot(q[0]-a[0],q[1]-a[1]);
+  return {id,source,w:4,a:id,b:id+1,points:[a,q],length};
+ });
+ // Another way joins the physical checkpoint, while a separate way can
+ // have a different graph node at precisely the same survey coordinates.
+ points.push([393,743],p.slice(),[394,740]);
+ for(const [a,b] of [[4,1],[5,6]]){
+  const length=Math.hypot(points[b][0]-points[a][0],points[b][1]-points[a][1]);
+  edges.push({id:edges.length,source:'way/test-connector',a,b,w:2,points:[points[a],points[b]],length});
+ }
+ const nodes=points.map((p,id)=>({id,p,links:edges.filter(e=>e.a===id||e.b===id).map(e=>({edge:e.id,to:e.a===id?e.b:e.a,cost:e.length}))}));
+ const graph={nodes,edges};const walk=Y.WalkNetwork.walkingGraph(graph),centre=walk.nodes[1].p;
+ assert.deepEqual(plain(graph.nodes[1].p),plain(p));assert(Math.hypot(centre[0]-p[0],centre[1]-p[1])>1);
+ assert.equal(walk.edges[2],edges[2]);assert.equal(walk.nodes[3],nodes[3]);
+ assert.equal(walk.edges[4],edges[4]);assert.equal(walk.nodes[5],nodes[5]);
+ for(const e of walk.edges){
+  assert.deepEqual(plain(e.points[0]),plain(walk.nodes[e.a].p));
+  assert.deepEqual(plain(e.points.at(-1)),plain(walk.nodes[e.b].p));
+  for(const n of [e.a,e.b])assert.equal(walk.nodes[n].links.find(l=>l.edge===e.id).cost,e.length);
+ }
+ assert.equal(walk.edges[3].points.at(-1),centre);
+ for(const e of edges.slice(0,2)){
+  const line=walk.edges[e.id].points;
+  assert(line.some(v=>v===centre));assert.equal(walk.nodes[1].links.find(l=>l.edge===e.id).cost,walk.edges[e.id].length);
+  const original=Y.Geo.ribbon(e.points,1.8,.32),g=Y.WalkNetwork.resourceRibbon(original);
+  const corners=[];
+  for(let i=0;i<g.v.length;i+=8)if(Math.hypot(g.v[i]-centre[0],g.v[i+2]-centre[1])<1){
+   if(!corners.some(([x,z])=>Math.hypot(x-g.v[i],z-g.v[i+2])<.001))corners.push([g.v[i],g.v[i+2]]);
+  }
+  assert.equal(corners.length,2);
+  assert(Math.hypot((corners[0][0]+corners[1][0])/2-centre[0],(corners[0][1]+corners[1][1])/2-centre[1])<.001);
+  assert(Math.abs(Math.hypot(corners[0][0]-corners[1][0],corners[0][1]-corners[1][1])-1.22)<.001);
+ }
+ const other=Y.Geo.ribbon(edges[2].points,1.8,.32);assert.equal(Y.WalkNetwork.resourceRibbon(other),other);
+});

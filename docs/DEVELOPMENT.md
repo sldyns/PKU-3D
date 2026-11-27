@@ -17,6 +17,8 @@ npm run dev
 
 `setup` downloads the versioned scene and texture package from GitHub Releases and checks its hashes. `build` creates `dist/` from the matching scene cache. Open the local URL printed by `dev`.
 
+The build publishes the baked walking surfaces and obstacles as `walk-support-*.json.gz` and a companion `walk-support-*.js` in `dist/assets/`. HTTP visits verify the decompressed bytes against their SHA-256 digest. Opening the site from disk uses the companion script. The viewer waits for these surfaces before enabling walking or restoring a bookmarked visit.
+
 The release and offline builds read the checked-in appearance maps. To regenerate them, use the source names and SHA-256 checks in `app/tools/build-appearance.py` for the two 2K HDR skies and three 1K height maps, and `app/tools/build-campus-horizon.py` for the six Copernicus GLO-90 tiles. Both tools take the source directory as their argument and require NumPy and Pillow. The default build uses the shipped maps directly. [Source and author credits](SOURCES.md)
 
 For the architectural shelter map, start a local build containing the current scene and run `node app/tools/bake-campus-shelter.cjs http://127.0.0.1:8780/` using its actual port. The tool reads the full prepared structural geometry, renders the topmost height on a two-metre grid, and writes `app/assets/appearance/campus-shelter.png`. Rebuild the website to include the new image in the HTTP and offline packages.

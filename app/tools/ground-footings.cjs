@@ -19,6 +19,13 @@ module.exports=function groundFootings(probe,porticoTread){
    }
    if(rim.length<3)throw Error('Missing fixture base on '+key);
   }
+  // Locate the two screen returns from the gate's own baked frame. Only
+  // their unowned 70 x 90 mm uprights have the 2.4 m return-post template.
+  const checkpoint=[];
+  if(box)for(let i=0;i<rows.length;i+=28){
+   if(rows[i+21]===1340&&rows[i+20]===29&&Math.abs(rows[i+5]-2.44)<.001)
+    checkpoint.push([rows[i+12],rows[i+14]]);
+  }
   for(let i=0;i<rows.length;i+=28){
    const m=rows.subarray(i,i+16),h=m[5],depth=Math.hypot(m[8],m[10]);
    // Fit the Snow tomb’s lowest stone and the lowest Shaoyuan tread to the rendered soil.
@@ -26,12 +33,19 @@ module.exports=function groundFootings(probe,porticoTread){
     const id=rows[i+21],material=rows[i+20];
     // The original builder places each boundary plinth and sports post at
     // the same 16 cm construction datum. Other cubes include roofs and gates.
-    if(Math.abs(m[13]-h/2-.16)>.001)continue;
-    if(id===0&&material===10){
-     const baseHeight=plinthHeights.get(Math.round(depth*1000));
-     if(baseHeight===undefined||Math.abs(h-baseHeight)>.001)continue;
-    }else if(material!==29||Math.abs(depth-.09)>.001||Math.abs(Math.hypot(m[0],m[2])-.09)>.001||
+    const width=Math.hypot(m[0],m[2]);
+    const upright=material===29&&Math.abs(width-.07)<.001&&Math.abs(depth-.09)<.001;
+    const frame=upright&&id===1340&&Math.abs(h-2.44)<.001&&Math.abs(m[13]-h/2-.12)<.001;
+    const screen=upright&&id===0&&Math.abs(h-2.4)<.001&&Math.abs(m[13]-h/2-.16)<.001&&
+     checkpoint.some(([x,z])=>Math.hypot(m[12]-x,m[14]-z)<10);
+    if(!frame&&!screen){
+     if(Math.abs(m[13]-h/2-.16)>.001)continue;
+     if(id===0&&material===10){
+      const baseHeight=plinthHeights.get(Math.round(depth*1000));
+      if(baseHeight===undefined||Math.abs(h-baseHeight)>.001)continue;
+     }else if(material!==29||Math.abs(depth-.09)>.001||Math.abs(Math.hypot(m[0],m[2])-.09)>.001||
              !sports.has(id))continue;
+    }
    }else if(key==='centennial-return-stone'&&h<10)continue;
    const points=[],bottom=fixture?0:-.5;
    function add(x,z){points.push({x,z,floor:probe(m[12]+x*m[0]+z*m[8],m[14]+x*m[2]+z*m[10])});}

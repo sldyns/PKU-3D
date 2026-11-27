@@ -7,13 +7,77 @@ const gardenPassages=[
  [481,[-244.2,-393],[[-247.25,-392.05],[-246.25,-390.95],[-244.65,-390.9],[-243.65,-391.25],[-243.35,-391.75]]],
  [481,[-241.6,-359],[[-242.65,-358.9],[-243.2,-357.4]]]
 ];
+// Read the actual lower ironwork from the frozen checkpoint builder. The same
+// gap locates the capsule, its shared route node and both coloured strip ends.
+let resourcePlan;
+function resourceScreen(){
+ if(resourcePlan||!Y.Perimeter335)return resourcePlan;
+ const spans=[],rings=[];
+ let co,si;
+ const model=Y.Perimeter335,p=model.point;
+ const builder={box(x,y,z,width,h,depth){
+  if(y-h/2>.22)return;
+  co=Math.cos(this.rotation);si=Math.sin(this.rotation);
+  const ring=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>{
+   const px=x+u*width/2,pz=z+v*depth/2;
+   return [p[0]+co*px+si*pz,p[1]-si*px+co*pz];
+  });
+  ring.push(ring[0]);rings.push(ring);spans.push([x-width/2,x+width/2]);
+ }};
+ model.render(builder,{properties:{id:model.gateId}});
+ const occupied=[];
+ for(const span of spans.sort((a,b)=>a[0]-b[0])){
+  const last=occupied.at(-1);
+  if(last&&span[0]<=last[1]+.001)last[1]=Math.max(last[1],span[1]);
+  else occupied.push(span.slice());
+ }
+ const openings=occupied.slice(1).map(([end],i)=>[occupied[i][1],end]).filter(([a,b])=>b-a>.56);
+ if(openings.length!==1)throw Error('Expected one walking opening in the Resources checkpoint');
+ const [left,right]=openings[0],centre=(left+right)/2;
+ return resourcePlan={p,centre:[p[0]+co*centre,p[1]-si*centre],co,si,half:(right-left)/2,rings};
+}
+function resourceRibbon(g){
+ const v=g.v,plan=resourceScreen();
+ if(!plan||v.length!==6*8||Math.hypot(v[0]-plan.p[0],v[2]-plan.p[1])>20)return g;
+ // Each original two-node edge ends in two opposite corners 0.9 m from the
+ // map node. Identify that exact section; unrelated highlight geometry stays intact.
+ const ends=[],signs=new Set();
+ for(let i=0;i<v.length;i+=8){
+  const x=v[i]-plan.p[0],z=v[i+2]-plan.p[1];
+  if(Math.abs(Math.hypot(x,z)-.9)>.001)continue;
+  const side=Math.sign(x*plan.co-z*plan.si);ends.push([i,side]);signs.add(side);
+ }
+ if(signs.size!==2)return g;
+ const out=new Float32Array(v);
+ for(const [i,side] of ends){
+  const half=Math.min(.9,plan.half-.03);
+  out[i]=plan.centre[0]+side*half*plan.co;out[i+2]=plan.centre[1]-side*half*plan.si;
+ }
+ return {v:out,detailWidth:g.detailWidth||0};
+}
 const walkingGraphs=new WeakMap();
 function walkingGraph(graph){
  const fitted=Y.Water392Road316;
  if(!fitted||!graph||graph.gardenEdges)return graph;
  if(walkingGraphs.has(graph))return walkingGraphs.get(graph);
- const edges=graph.edges.slice(),costs=new Map(),gardenEdges=new Set();
+ const edges=graph.edges.slice(),costs=new Map(),gardenEdges=new Set(),movedNodes=new Map();
+ const checkpoint=resourceScreen();
+ // The mapped gate way identifies its topological node. Move all incident
+ // endpoints by node ID; distinct nodes may legitimately share coordinates.
+ if(checkpoint)for(const e of graph.edges){
+  if(e.source!=='way/595592769')continue;
+  for(const [id,p] of [[e.a,e.points[0]],[e.b,e.points.at(-1)]]){
+   if(Math.hypot(p[0]-checkpoint.p[0],p[1]-checkpoint.p[1])<.001)movedNodes.set(id,checkpoint.centre);
+  }
+ }
  for(const edge of graph.edges){
+  if(movedNodes.has(edge.a)||movedNodes.has(edge.b)){
+   const points=edge.points.slice();
+   if(movedNodes.has(edge.a))points[0]=movedNodes.get(edge.a);
+   if(movedNodes.has(edge.b))points[points.length-1]=movedNodes.get(edge.b);
+   const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+   edges[edge.id]={...edge,points,length};costs.set(edge.id,length);
+  }
   if(edge.source!==fitted.source.get(243)&&edge.source!==fitted.source.get(481))continue;
   gardenEdges.add(edge.id);
   for(const [id,centre,pass] of gardenPassages){
@@ -27,7 +91,7 @@ function walkingGraph(graph){
  }
  if(!costs.size){walkingGraphs.set(graph,graph);return graph;}
  const nodes=graph.nodes.map(n=>n.links.some(l=>costs.has(l.edge))?
-  {...n,links:n.links.map(l=>costs.has(l.edge)?{...l,cost:costs.get(l.edge)}:l)}:n);
+  {...n,p:movedNodes.get(n.id)||n.p,links:n.links.map(l=>costs.has(l.edge)?{...l,cost:costs.get(l.edge)}:l)}:n);
  // A shared physical fork has two logical graph nodes for the two routes.
  const forks=new Map();
  for(const p of [fitted.paths.branch481[0],fitted.paths.branch481.at(-1)]){
@@ -69,6 +133,8 @@ function createWalker(D,campus,options={}){
  const wallWidths={rubble:.42,masonry:.40,'tiled-wall':.36,screen:.09};
  const qiuGate=Y.QiuPlazaRoutes?.gateFootprint();
  if(qiuGate)solids.push(footprintObstacle(qiuGate,'open fence'));
+ const checkpoint=D.features.some(f=>f.properties.id===Y.Perimeter335?.gateId)&&resourceScreen();
+ if(checkpoint)for(const ring of checkpoint.rings)solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'open fence'));
  const fenceRuns=campus.fenceRuns||[];
  const returns=fenceRuns.some(run=>run.campus)&&Y.Perimeter335?.planConnections?Y.Perimeter335.planConnections(D,fenceRuns):[];
  for(const run of [...fenceRuns,...returns]){
@@ -303,5 +369,5 @@ function plan(campus,start,end){
  original.mapOnly=true;
  return original;
 }
-Y.WalkNetwork={createWalker,plan,walkingGraph};
+Y.WalkNetwork={createWalker,plan,walkingGraph,resourceRibbon};
 })(YY);

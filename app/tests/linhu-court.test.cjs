@@ -23,6 +23,12 @@ test('the footpath curves between the two wings and ends at a level basin and us
  let buried=0;for(let i=0;i<kerb.length;i+=8)if(kerb[i+1]<-.30&&Math.abs(kerb[i+4])<.001)buried++;
  assert.ok(buried>100);
  assert.ok(frames.get('linhu-door-lattice')[0].mesh.v.length>40*24);
+ const panel=frames.get('linhu-garden-verge-panel')[0],mark=frames.get('linhu-garden-verge-mark')[0];
+ assert.ok(panel.mesh.v.length>24&&mark.mesh.v.length===17*6*8);
+ assert.deepEqual(Array.from(panel.m),Array.from(mark.m));
+ const [smallU,smallV]=L.local(panel.m[12],panel.m[14]);
+ const [nearU,nearV]=L.local(...[12,14].map(i=>frames.get('linhu-garden-enamel')[0].m[i]));
+ assert.ok(smallU>15.2&&nearU<15.2&&smallV<nearV);
  assert.ok(frames.get('linhu-bamboo-shade').length>=10&&frames.get('linhu-column-bases').length===2);
 });
 test('steps and the separate stone basin move in their existing building frame',()=>{
@@ -35,4 +41,37 @@ test('steps and the separate stone basin move in their existing building frame',
  for(const [i,y] of [.48,.48,.361,.242,.338,.9355].entries())assert.ok(Math.abs(out.data[i*28+13]+out.data[i*28+5]/2-y)<.0001);
  assert.equal(L.fit('other',rows,g),null);
  const p=L.approach().p;assert.ok(Math.hypot(...L.pinePoint().map((v,i)=>v-p[i]))>5);
+});
+
+test('mapped gate routes continue along the pebble paving and pass the basin on its west side',()=>{
+ for(const module of ['network','walk-route-search','walk-network','campus-arrivals']){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',module+'.js'),'utf8'),c);
+ }
+ const roads=Y.CAMPUS.features.filter(f=>f.properties.kind==='road'&&f.geometry.type==='LineString');
+ const network=Y.Network.build(roads.map(f=>({points:f.geometry.coordinates,w:f.properties.width,source:f.properties.id})));
+ const end=roads.find(f=>f.properties.id==='way/272355335').geometry.coordinates.at(-1);
+ const points=L.visitorPath(end),distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+ const length=points.slice(1).reduce((d,p,i)=>d+distance(points[i],p),0);
+ assert.ok(length>27&&length<29);
+ assert.ok(distance(points.at(-1),L.world(13.62,8.61))<.001);
+ for(const p of points){
+  const [u,v]=L.local(...p);
+  if(v<10.8&&v>9.55)assert.ok(u<13.66);
+  assert.ok(distance(p,L.world(14.55,18.8))>.70);
+ }
+ for(const gate of Y.CAMPUS.features.filter(f=>f.properties.kind==='gate')){
+  const arrival=Y.CampusArrivals.plan({network},gate.properties.centre,154);
+  const ordinary=Y.WalkNetwork.plan({network},gate.properties.centre,end);
+  if(!ordinary){assert.equal(arrival,null);continue;}
+  assert.equal(arrival.arrivalKind,'garden');assert.equal(arrival.arrivalOverlay,9154);
+  assert.deepEqual(Array.from(arrival.points.slice(-points.length),p=>Array.from(p)),Array.from(points,p=>Array.from(p)));
+  const sum=arrival.points.slice(1).reduce((d,p,i)=>d+distance(arrival.points[i],p),0);
+  assert.ok(Math.abs(arrival.length-sum)<1e-6);
+ }
+ const existing=Y.CampusArrivals.approach({network},154);
+ assert.deepEqual(Array.from(existing.p),Array.from(L.approach().p));
+ let guide;Y.CampusArrivals.emit({add(key,g,m,col,meta){if(key==='route-9154'){guide=g;assert.equal(meta[1],959154);}}},network);
+ assert(guide.v.length>120*24);
+ assert.equal(L.guideHeight(...end,2,2.34),2.32);
+ const last=points.at(-1);assert.ok(Math.abs(L.guideHeight(...last,2,2.34)-L.floorHeight(...last,2,2.34)-.032)<1e-8);
 });

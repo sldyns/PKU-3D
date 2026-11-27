@@ -234,6 +234,16 @@ function emitFurniture(engine){
  for(const [key,g,col] of [['sign-frame',frame,'#b7b7a9'],['enamel',sign,'#dadbd2'],['sign-lettering',ink,'#345754']]){
   engine.add('linhu-garden-'+key,g,stand,col,[24,154,0,0]);
  }
+ // The heritage photograph shows a second pale, short-legged panel farther
+ // down the opposite verge. Only the circular mark and diagonal are legible.
+ const panel=new G.Geometry(),mark=new G.Geometry(),small=pose(17.58,12.72,-.33);
+ for(const x of [-.18,.18])block(panel,x,.19,0,.027,.38,.032);
+ block(panel,0,.50,0,.47,.32,.034);
+ const circle=(i,r)=>[Math.cos(i*Math.PI/8)*r,.50+Math.sin(i*Math.PI/8)*r,.0185];
+ for(let i=0;i<16;i++)mark.quad(circle(i,.112),circle(i+1,.112),circle(i+1,.092),circle(i,.092));
+ mark.quad([-.083,.569,.019],[.069,.417,.019],[.083,.431,.019],[-.069,.583,.019]);
+ engine.add('linhu-garden-verge-panel',panel,small,'#c9c8b3',[24,154,0,0]);
+ engine.add('linhu-garden-verge-mark',mark,small,'#965e4c',[24,154,0,0]);
  const metal=new G.Geometry(),lens=new G.Geometry();
  block(metal,0,.132,0,.045,.264,.045);
  function courses(g,levels){
@@ -249,10 +259,30 @@ function emitFurniture(engine){
   engine.add('linhu-garden-lantern-glass',lens,m,'#b3afa0',[24,154,0,0]);
  }
 }
+function visitorPath(roadEnd){
+ const path=[roadEnd.slice()];
+ for(const s of stations().slice(1)){
+  if(s.v<8.61)break;
+  // Keep to the inner edge opposite the lamp at the last bend, then
+  // pass left of the basin as the pictured pebble walk widens.
+  const lamp=.24*M.smooth(M.clamp(1-Math.hypot(s.u-14.14,s.v-18.41)/2,0,1));
+  const basin=1.58*M.smooth(M.clamp((14.4-s.v)/3.2,0,1));
+  path.push(world(s.u-basin-s.nx*lamp,s.v-s.nz*lamp));
+ }
+ path.push(world(13.62,8.61));
+ return path;
+}
+function guideHeight(x,z,terrain,anchor){
+ const [u,v]=local(x,z),entry=pathControls[0];
+ // The mapped two-metre path turns into the narrower garden path. Match
+ // its incoming highlight across the corner, then follow the actual paving.
+ const t=M.smooth(M.clamp((Math.hypot(u-entry[0],v-entry[1])-1.05)/1.7,0,1));
+ return (terrain+.32)*(1-t)+(floorHeight(x,z,terrain,anchor)+.032)*t;
+}
 function approach(){
  const p=world(15.06,17.38),q=world(centre,6.64);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.029};
 }
 function emit(engine){emitGround(engine);emitDoor(engine);emitBamboo(engine);emitFurniture(engine);}
-Y.LinhuCourt={world,local,floorHeight,stations,sourceKeys,stepKey,basinKey,fit,emit,approach,pineId,pinePoint};
+Y.LinhuCourt={world,local,floorHeight,guideHeight,visitorPath,stations,sourceKeys,stepKey,basinKey,fit,emit,approach,pineId,pinePoint};
 })(YY);

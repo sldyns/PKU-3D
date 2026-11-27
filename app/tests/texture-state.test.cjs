@@ -105,7 +105,8 @@ test('sampler calls outside a draw remain unconditional after a rendered pass',(
 test('appearance bitmaps keep their source channels and release decoded memory on upload or disposal',async()=>{
  const engineSource=fs.readFileSync(engineFile,'utf8');
  async function load(mode){
-  const closed=[],images=[],uploads=[],sources=[];
+  const closed=[],images=[],uploads=[],sources=[],filters=new Map(),mipped=new Set();
+  let bound;
   let e;
   const scope=vm.createContext({YY:{},location:{protocol:mode==='offline'?'file:':'http:'},
    fetch:async source=>{sources.push(source);return {ok:true,blob:async()=>source};},
@@ -118,10 +119,20 @@ test('appearance bitmaps keep their source channels and release decoded memory o
    Image:class{async decode(){images.push(this.src);}}
   });
   vm.runInContext(engineSource,scope);
-  const gl={createTexture:()=>({}),bindTexture(){},getParameter(){},pixelStorei(){},texParameteri(){},generateMipmap(){},
+  const gl={TEXTURE_MIN_FILTER:10241,LINEAR:9729,LINEAR_MIPMAP_LINEAR:9987,
+   createTexture:()=>({}),bindTexture(target,tex){bound=tex;},getParameter(){},pixelStorei(){},
+   texParameteri(target,key,value){if(key===this.TEXTURE_MIN_FILTER)filters.set(bound,value);},
+   generateMipmap(){mipped.add(bound);},
    texImage2D(...args){if(args.length===6)uploads.push(args[5]);}};
   e={gl,applyTextureAnisotropy(){}};
   await scope.YY.Engine.prototype.loadAppearance.call(e);
+  if(mode!=='dispose'){
+   for(const key of Object.keys(e.appearanceStatus)){
+    const lowerLevels=!['facadeEnvironment','canopyMask','mountainProfile','campusShelter'].includes(key);
+    assert.equal(mipped.has(e[key]),lowerLevels,key);
+    assert.equal(filters.get(e[key]),lowerLevels?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR,key);
+   }
+  }
   return {closed,uploads,images,sources,states:Object.values(e.appearanceStatus)};
  }
  const online=await load('online');
@@ -134,5 +145,40 @@ test('appearance bitmaps keep their source channels and release decoded memory o
   assert.equal(fallback.images.length,11);assert.equal(fallback.uploads.length,11);
   if(mode==='offline')assert.equal(fallback.sources.length,0);
   assert.ok(fallback.states.every(s=>s==='ready'));
+ }
+});
+
+test('linked scene and sky shaders only request level zero of the shelter and mountain maps',()=>{
+ const shaderScope=vm.createContext({YY:{}});
+ vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../src/material-detail.js'),'utf8'),shaderScope);
+ vm.runInContext(fs.readFileSync(engineFile,'utf8'),shaderScope);
+ const stages=new Set(),e=Object.create(shaderScope.YY.Engine.prototype);
+ e.gl={isContextLost:()=>false,getExtension:()=>null};
+ e.program=(vertex,fragment)=>{stages.add(vertex);stages.add(fragment);return {};};
+ e.compilePrograms(true);
+ for(const name of ['uCampusShelter','uMountainProfile']){
+  let calls=0;
+  for(const shader of stages){
+   const code=shader.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,'');
+   for(const match of code.matchAll(new RegExp('\\b'+name+'\\b','g'))){
+    const before=code.slice(0,match.index);
+    if(/\buniform\s+(?:highp\s+)?sampler2D\s+$/.test(before))continue;
+    assert.match(before,/\btextureLod\s*\(\s*$/);
+    const start=match.index+name.length;
+    // Skip the coordinate expression, including any nested function arguments.
+    let depth=0,comma=-1,commas=0,end=start;
+    for(;end<code.length;end++){
+     const c=code[end];
+     if(c==='(')depth++;
+     if(c===')'){if(depth===0)break;depth--;}
+     if(c===','&&depth===0){comma=end;commas++;}
+    }
+    assert.equal(commas,2,name);
+    assert.ok(comma>start&&end<code.length,name);
+    assert.match(code.slice(comma+1,end).trim(),/^0(?:\.0*)?$/);
+    calls++;
+   }
+  }
+  assert.ok(calls>0,name);
  }
 });

@@ -1,6 +1,6 @@
 """Build the release website and its original-quality local assets."""
 from pathlib import Path
-import base64, hashlib, html, json, re, shutil, subprocess, sys
+import base64, gzip, hashlib, html, io, json, re, shutil, subprocess, sys
 
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R.parent / 'scripts'))
@@ -210,6 +210,20 @@ for bucket in scene_manifest['buckets']:
         if hashlib.sha256(payload).hexdigest() != relief['pinned'][name]:
             raise ValueError('Island grade recovery hash differs')
         (destination / 'runtime/scene' / name).write_bytes(payload)
+# The viewer and the access-graph bake share the same walking triangles.
+# HTTP can stream a compressed packet while the renderer loads. A file-origin
+# visit uses a classic script, including when opened from an offline copy.
+walk_data = (scene_dir / 'relief-walkways.json').read_bytes()
+walk_fallback = b'YY.walkSupportPacket=' + walk_data + b';'
+walk_stream = io.BytesIO()
+with gzip.GzipFile(fileobj=walk_stream, mode='wb', compresslevel=6, mtime=0) as compressed:
+    compressed.write(walk_data)
+walk_gzip = walk_stream.getvalue()
+walk_files = {'sha256': hashlib.sha256(walk_data).hexdigest(),
+              'gzip': 'walk-support-' + hashlib.sha256(walk_gzip).hexdigest()[:16] + '.json.gz',
+              'script': 'walk-support-' + hashlib.sha256(walk_fallback).hexdigest()[:16] + '.js'}
+(destination / walk_files['gzip']).write_bytes(walk_gzip)
+(destination / walk_files['script']).write_bytes(walk_fallback)
 page = (R / 'index.html').read_text()
 runtime_script_pattern = r'<script(?: data-runtime-only)? src="([^"]+)"></script>'
 scripts = re.findall(runtime_script_pattern, page)
@@ -247,7 +261,8 @@ for file in scripts:
         prepared = subprocess.run(
             ['node', str(R / 'tools/bake-walk-access.cjs'),
              *(str(destination / item['file']) for item in runtime_data)],
-            input='\n;\n'.join([*code, navigation]), text=True, check=True, stdout=subprocess.PIPE)
+            input='\n;\n'.join([*code, 'YY.CampusTerrain.registerDecks(' + walk_data.decode() + ');',
+                                 navigation]), text=True, check=True, stdout=subprocess.PIPE)
         blocked = json.loads(prepared.stdout)
         source = navigation + 'YY.SCENE_PACKAGE46.campus.walkAccess=' + json.dumps(blocked, separators=(',', ':')) + ';\n' + boundary + viewer
         source = 'YY.BUILDER_DATA318=' + json.dumps(builder_data, separators=(',', ':')) + ';\n' + (R / 'src/builder-data318-loader.js').read_text() + '\n' + source
@@ -285,7 +300,11 @@ for file in scripts:
         name = 'builder-data-' + hashlib.sha256(contours.encode()).hexdigest()[:24] + '.js'
         (destination / name).write_text(contours)
         builder_data.append({'key': 'TerrainGroundFaces', 'file': name})
-        source = 'YY.CampusTerrain.registerDecks(' + (scene_dir / 'relief-walkways.json').read_text() + ');YY.CampusTerrain.configure(' + (R / 'data/campus-relief.json').read_text().strip() + ');' + 'YY.CanopyBranches.configure(YY.SCENE_PACKAGE46?.campus?.trees,YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));'
+        source = ('YY.walkSupportFiles=' + json.dumps(walk_files, separators=(',', ':')) + ';\n'
+                  + (R / 'src/walk-support.js').read_text() + '\n'
+                  + 'YY.CampusTerrain.configure(' + (R / 'data/campus-relief.json').read_text().strip() + ');'
+                  + 'YY.CanopyBranches.configure(YY.SCENE_PACKAGE46?.campus?.trees,'
+                    'YY.CAMPUS.features.find(f=>f.properties.id==="precinct/531"));')
     if file == 'src/ground-reflection.js':
         source = ('YY.GroundReflectionCells=' + ground_reflection + ';\n'
                   + 'YY.CampusLandReflectionCells=' + campus_land_reflection + ';\n' + source)
@@ -345,6 +364,7 @@ page = page.replace('src/assets/', 'assets/')
 for notice in ('LICENSE', 'DATA_LICENSE.md'):
     shutil.copy2(R.parent / notice, destination.parent / notice)
 summary = {'version': (R.parent / 'VERSION').read_text().strip(), 'htmlBytes': len(page.encode()), 'scriptBytes': len(bundle.encode()) + sum(item['bytes'] for item in runtime_data), 'runtimeData': runtime_data, 'sceneCompressedBytes': manifest['packedStats']['compressedBytes'], 'sceneSourceHash': manifest['sourceHash'], 'images': len(gallery['images']), 'copiedAssets': len(paths) + 2, 'bundle': bundle_name}
+summary['walkSupport'] = {**walk_files, 'rawBytes': len(walk_data), 'gzipBytes': len(walk_gzip), 'scriptBytes': len(walk_fallback)}
 summary['sceneTransport'] = {'parts': len(scene_transport['parts']), 'bytes': sum(part['bytes'] for part in scene_transport['parts']), 'maxPartBytes': max(part['bytes'] for part in scene_transport['parts'])}
 (destination / 'build-manifest.json').write_text(json.dumps(summary, indent=2))
 print('Built fast page:', json.dumps(summary))

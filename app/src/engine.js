@@ -2796,9 +2796,8 @@ fenceInstancePool239(pass,cached=null){
      // Both lookups sample only the red channel of a grayscale image.
      const monochrome=key==='springStone'||key==='canopyMask';
      g.texImage2D(g.TEXTURE_2D,0,monochrome?g.R8:g.RGBA8,monochrome?g.RED:g.RGBA,g.UNSIGNED_BYTE,img);
-     // Facade rows are independent discrete building IDs and the program
-     // explicitly samples level zero. Their lower mip levels have no consumers.
-     if(key!=='facadeEnvironment'&&key!=='canopyMask'){
+     // These lookups explicitly sample level zero and retain the LINEAR filter.
+     if(key!=='facadeEnvironment'&&key!=='canopyMask'&&key!=='mountainProfile'&&key!=='campusShelter'){
       g.generateMipmap(g.TEXTURE_2D);
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
      }

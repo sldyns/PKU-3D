@@ -10,6 +10,9 @@ const sites=new Map([
  // wing. Finish on the path, 3.44 m before the wall and facing its porch.
  [26,{anchor:[408.128,358.752],road:33457361,spur:1160812178,spurEnd:[405.711,316.382],along:39,kind:'porch',camera:[406.135,323.809],look:[404.420,316.977],pitch:.18,
   portrait:{camera:[406.9195,337.567],look:[404.420,316.977],pitch:.015}}],
+ // Linhuxuan's photographed garden path continues from the end of its OSM
+ // footway and passes around the existing basin to the foot of the stairs.
+ [154,{anchor:[-103.228,-19.098],road:272355335,kind:'garden'}],
  // The east door of Courtyard 1 already touches the lawn road. In Courtyard
  // 4 only the inner hall is registered; keep its arrival on the outer road.
  [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.8645,128.489],pitch:.25}],
@@ -58,8 +61,15 @@ function station(graph,id){
   if(length<=site.along)return null;
   end=[n.p[0]+dx*site.along/length,n.p[1]+dz*site.along/length];
  }
- const overlay=site.along&&graph.edges.length<=9000+id?9000+id:null;
- const result={site,node:n,end,name,overlay};group.set(id,result);return result;
+ let gardenPath=null,along=site.along||0;
+ if(site.kind==='garden'){
+  if(!Y.LinhuCourt?.visitorPath)return null;
+  gardenPath=Y.LinhuCourt.visitorPath(n.p);
+  end=gardenPath.at(-1);
+  along=gardenPath.slice(1).reduce((d,p,i)=>d+Math.hypot(p[0]-gardenPath[i][0],p[1]-gardenPath[i][1]),0);
+ }
+ const overlay=along&&graph.edges.length<=9000+id?9000+id:null;
+ const result={site,node:n,end,name,overlay,gardenPath,along};group.set(id,result);return result;
 }
 function plan(campus,start,id){
  const a=station(campus?.network,id);if(!a)return null;
@@ -68,10 +78,12 @@ function plan(campus,start,id){
  // A changed access mask can make the ordinary planner select a different
  // endpoint. Never append a partial footway from that substituted location.
  if(route.nodeIds[route.nodeIds.length-1]!==a.node.id)return route;
- if(a.site.along){
+ if(a.along){
   // nodeIds still describe complete graph edges. points additionally carries
   // the short paved approach for map drawing, sampling, and both walk modes.
-  route.points.push(a.end.slice());route.length+=a.site.along;
+  if(a.gardenPath)route.points.push(...a.gardenPath.slice(1).map(p=>p.slice()));
+  else route.points.push(a.end.slice());
+  route.length+=a.along;
   if(a.overlay!=null)route.arrivalOverlay=a.overlay;
  }
  route.arrivalKind=a.site.kind;route.arrivalRoad=a.name;
@@ -79,6 +91,7 @@ function plan(campus,start,id){
 }
 function approach(campus,id,aspect=Infinity){
  const a=station(campus?.network,id);if(!a)return null;
+ if(a.gardenPath)return Y.LinhuCourt.approach();
  const view=aspect<.8&&a.site.portrait||a.site;
  const p=(view.camera||(a.site.kind==='porch'?a.end:a.node.p)).slice(),q=view.look||a.site.spurEnd;
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:view.pitch};
@@ -99,13 +112,14 @@ function philosophyRibbon(start,end){
 function emit(engine,graph){
  if(!graph)return;
  for(const [id,site] of sites){
-  if(!site.along)continue;
+  if(!site.along&&site.kind!=='garden')continue;
   const a=station(graph,id);if(a?.overlay==null)continue;
   let surface;
-  if(id===294)surface=philosophyRibbon(a.node.p,a.end);
+  if(a.gardenPath)surface=Y.Geo.ribbon(a.gardenPath,.64,0);
+  else if(id===294)surface=philosophyRibbon(a.node.p,a.end);
   else if(id===188&&Y.OldBiologyEntry)surface=Y.OldBiologyEntry.routeRibbon(a.node.p,a.end);
   else surface=Y.Geo.ribbon([a.node.p,a.end],1.8,.32);
-  const ribbon=Y.Landscape42.warp(surface);
+  const ribbon=a.gardenPath?surface:Y.Landscape42.warp(surface);
   engine.add('route-'+a.overlay,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+a.overlay,0,0]);
  }
 }
