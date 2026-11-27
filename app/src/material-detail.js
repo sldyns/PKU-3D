@@ -139,7 +139,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   vec2 tileSize=guide?vec2(.30):hallPaving?vec2(.36,.187):(museumGrid?vec2(.18):vec2(.60,.30));
   vec2 chart=hallPaving?vUV.yx:vUV;
   vec2 b=chart/tileSize,fw=max(fwidth(b),vec2(.0001));
-  if(!museumGrid&&!guide)b.x+=mod(floor(b.y),2.)*.5;
+  if(!museumGrid&&!guide&&!(mat==55.&&vId==26.))b.x+=mod(floor(b.y),2.)*.5;
   vec2 edge=min(fract(b),1.-fract(b));
   vec2 inner=ashlar?vec2(.018,.029):vec2(.003,.007);
   vec2 outer=ashlar?vec2(.046,.075):vec2(.009,.018);

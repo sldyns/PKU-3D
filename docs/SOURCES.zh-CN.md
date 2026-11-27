@@ -115,7 +115,7 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 北大文物档案记载鱼身长 165 厘米、高 87 厘米，下部鱼肚宽 90 厘米，上部鱼嘴宽 42 厘米。鱼腹贴近底面、尾部内卷，鱼口向上。模型依照校方 2020 年公开的文物数字化侧视、俯视与斜视图调整鱼身截面、尾孔和鱼口，用馆藏照片估计临水位置。北京市文物局在 2024 年 11 月 26 日的复函中原则同意抢险加固方案，要求原位安装，桩基穿过淤泥。复函于 12 月 2 日公开。现状雕痕、水下基础和修缮进展仍待核实。[北大文物档案](https://zys.pku.edu.cn/wwbh/wwxx/6bazys332.htm) · [校方文物数字化记录](https://news.pku.edu.cn/info/7921/2928451.htm) · [市文物局修复批复](https://wwj.beijing.gov.cn/bjww/362679/362680/482911/543473285/index.html)
 
-2026 年 1 月 11 日的 WorldView-2 影像可辨石鱼西侧伸入浅水的岸头。该点的源影像采样间距为 0.30 米，标称水平精度为 8.47 米。模型沿现有湖岸线拟合土坡与石滩，以当地水面裁出干燥可走的部分。岸石、草簇的位置、底座埋深和常年水线为近似。[该位置的影像元数据](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r07/MapServer/4/query?f=json&where=1%3D1&outFields=SRC_DATE2%2CNICE_DESC%2CSRC_DESC%2CSAMP_RES%2CSRC_ACC&geometry=%7B%22spatialReference%22%3A+%7B%22wkid%22%3A+4326%7D%2C+%22x%22%3A+116.30234010003853%2C+%22y%22%3A+39.99322859999364%7D&returnGeometry=false&geometryType=esriGeometryPoint&spatialRel=esriSpatialRelIntersects)
+2026 年 1 月 11 日的 WorldView-2 影像可辨石鱼西侧伸入浅水的岸头。该点的源影像采样间距为 0.30 米，标称水平精度为 8.47 米。模型沿现有湖岸线拟合土坡与石滩，以当地水面裁出干燥可走的部分。岸石、草簇的位置、底座埋深和常年水线为近似。鱼东北方的小岬沿用卫星影像和地图的岸形，模型让土坡直接接到水边。该处影像分辨率不足以辨认护岸材料。[该位置的影像元数据](https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r07/MapServer/4/query?f=json&where=1%3D1&outFields=SRC_DATE2%2CNICE_DESC%2CSRC_DESC%2CSAMP_RES%2CSRC_ACC&geometry=%7B%22spatialReference%22%3A+%7B%22wkid%22%3A+4326%7D%2C+%22x%22%3A+116.30234010003853%2C+%22y%22%3A+39.99322859999364%7D&returnGeometry=false&geometryType=esriGeometryPoint&spatialRel=esriSpatialRelIntersects)
 
 北大 2024 年的秋季记录和 2026 年的夏季记录都提到石鱼旁小洲的芦苇。模型沿土滩种了两片芦苇，鱼身前方保留开敞水面。秆高、数量和冬季折秆的位置为拟合。近岸水色与波纹沿湖面和出水土岸的交线过渡，岛北桥下的水道也参与计算。光学厚度是着色估计，湖底深度缺乏实测。[2024 年秋季记录](https://news.pku.edu.cn/info/2991/270471.htm) · [2026 年夏季记录](https://news.pku.edu.cn/info/2991/2630401.htm)
 
@@ -273,6 +273,8 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 ### 理科二号楼南侧院道
 
 北大新闻网记载师生在理科二号楼南门合影。OpenStreetMap 从东南门内大街向北绘有一条步道，端点与模型中南侧退台翼的南墙轮廓相交。步行路线沿原步道前进 39 米，在墙前约 3.4 米停下。照片支持南门的存在；门在这段墙面的横向位置、门前标高和停步距离仍是模型拟合值。[校方南门合影记录](https://news.pku.edu.cn/info/3971/738361.htm) · [南侧步道](https://www.openstreetmap.org/way/1160812178) · [东南门内大街](https://www.openstreetmap.org/way/33457361)
+
+2022 年 1 月 19 日和 2025 年 4 月 25 日的校方合影可见通长的三级灰石台阶，阶下是一窄带红褐色方砖，与灰色铺地相接。模型按较早合影中的布置，在两侧墙垛分别设置四块和五块金属牌。模型以原有 0.80 米宽的门扇作比例尺，估算每级高 0.136 米和挂牌尺寸。门廊进深及院道坡度沿用模型中的建筑与道路几何。[2022 年 1 月南门合影](https://eecs.pku.edu.cn/info/1041/2083.htm) · [2025 年 4 月南门合影](https://news.pku.edu.cn/info/7921/2786731.htm)
 
 ### 中文系西侧院道
 

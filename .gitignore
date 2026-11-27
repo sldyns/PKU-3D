@@ -70,6 +70,7 @@ node_modules/
 !/app/tools/bake-campus-shelter.cjs
 !/app/tools/build-water-detail.py
 !/app/tools/water-bank-contours.cjs
+!/app/tools/science-two-porch-guide.cjs
 !/app/tools/audit-entrance-renderers.cjs
 !/app/tools/check-shadow-receiver.cjs
 !/app/tools/shared-pages208-layout.cjs
@@ -194,6 +195,8 @@ node_modules/
 !/app/tests/honghu-marker.test.cjs
 !/app/tests/pavilion-north-terrace.test.cjs
 !/app/tests/pavilion-eaves.test.cjs
+!/app/tests/science-two-south-porch.test.cjs
+!/app/tests/science-two-porch-guide.test.cjs
 !/app/tests/pavilion-north-rail.test.cjs
 !/app/tests/pavilion-north-terrace-walk.test.cjs
 !/app/tests/pavilion-north-planting.test.cjs

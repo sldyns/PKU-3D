@@ -788,6 +788,7 @@ function warp(key,g){
   const bank=Y.CijiWillowBank.waterCut();if(bank)src=excavate(src,bank);
  }
  if(Y.QiuNorthPlaza&&/^(?:roads-pond|footpaths-pond)/.test(key))src=excavate(src,Y.QiuNorthPlaza);
+ if(Y.ScienceTwoSouthPorch&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-|footpaths-pond)/.test(key))src=excavate(src,Y.ScienceTwoSouthPorch.cut);
  if(key.startsWith('footpaths-pond')&&Y.OldBiologyEntry)src=excavate(src,Y.OldBiologyEntry.apronCut);
  if(Y.TeachingCourtyard&&/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas)/.test(key))src=excavate(src,Y.TeachingCourtyard);
  const court=Y.NewSunCourt;
@@ -944,6 +945,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   }
   if(data[i+21]===1108&&Y.CijiGate?.fitRow(key,data,i))altered=true;
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
+  if(data[i+21]===26&&Y.ScienceTwoSouthPorch?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===390&&Y.PavilionEaves?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===125&&fitPorticoSign(key,data,i))altered=true;
   if(data[i+21]===45){

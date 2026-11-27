@@ -55,6 +55,8 @@
     "resolve-discard.test.cjs",
     "route-zero-length46.test.cjs",
     "campus-arrivals.test.cjs",
+    "science-two-south-porch.test.cjs",
+    "science-two-porch-guide.test.cjs",
     "scene-format194.test.cjs",
     "scene-simd237.test.cjs",
     "scene-unshuffle46.test.cjs",

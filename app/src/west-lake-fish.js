@@ -235,6 +235,42 @@ function westBank(){
  }
  return shoreline=sections;
 }
+// Two mapped sides of the mainland point across the inlet from the fish.
+let inlet;
+function inletBank(){
+ if(inlet)return inlet;
+ const ring=Y.CAMPUS.features.find(f=>f.properties.pickId===252).geometry.coordinates[0];
+ const index=ring.findIndex(p=>Math.hypot(p[0]+132.615,p[1]+146.810)<.02);
+ if(index<2||index+2>=ring.length)return inlet=[];
+ return inlet=[index-1,index].map(j=>{
+  const a=ring[j],b=ring[j+1],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  return {a,b,ux:dx/length,uz:dz/length,length,start:0,end:length};
+ });
+}
+// Preserve the parent ribbon at each end. A small earth shoulder meets its
+// actual transverse edge and merges into the same mapped grass triangle bed.
+function inletEnds(earth){
+ const edges=inletBank();if(!edges.length)return;
+ const ring=Y.CAMPUS.features.find(f=>f.properties.pickId===252).geometry.coordinates[0];
+ for(const [edge,start] of [[edges[0],true],[edges[1],false]]){
+  const p=start?edge.a:edge.b,idx=ring.indexOf(p),before=ring[idx-1],after=ring[idx+1];
+  const dx=after[0]-before[0],dz=after[1]-before[1],span=Math.hypot(dx,dz);
+  const side=[-dz/span,dx/span],direction=start?1:-1;
+  const lateral=[[-1.18,0],[-.82,.44],[-.55,1],[.55,1],[.82,.44],[1.18,0]];
+  let last;
+  for(const [d,rise] of [[-.95,0],[-.36,.70],[0,1],[.48,.64],[1.30,0]]){
+   const row=lateral.map(([r,w])=>[p[0]+d*edge.ux*direction+r*side[0],
+    .022+.228*rise*w,p[1]+d*edge.uz*direction+r*side[1]]);
+   if(last)for(let j=1;j<row.length;j++){
+    const quad=[last[j-1],last[j],row[j],row[j-1]];
+    const cover=quad.map(v=>-.20+.48*(v[1]-.022)/.228);
+    if(M.cross(M.sub(quad[1],quad[0]),M.sub(quad[2],quad[0]))[1]<0){quad.reverse();cover.reverse();}
+    bankQuad(earth,...quad,cover);
+   }
+   last=row;
+  }
+ }
+}
 function clip(polygon,distance){
  const out=[];let a=polygon[polygon.length-1],da=distance(a);
  for(const b of polygon){
@@ -247,11 +283,11 @@ function clip(polygon,distance){
  return out;
 }
 function openBank(geometry){
- const v=new Float32Array(geometry.v),out=[];
+ const v=new Float32Array(geometry.v),out=[],sections=[...westBank(),...inletBank()];
  for(let i=0;i<v.length;i+=24){
   const tri=[0,8,16].map(k=>Array.from(v.subarray(i+k,i+k+8)));
   let cut=false;
-  for(const {a,b,ux,uz,start,end,length} of westBank()){
+  for(const {a,b,ux,uz,start,end,length} of sections){
    const along=p=>(p[0]-a[0])*ux+(p[2]-a[1])*uz;
    // Ribbon corners sit on the bisector and can extend beyond the segment
    // along its tangent. Match both pairs of original 0.55 m endpoint offsets.
@@ -333,6 +369,7 @@ function emitBankEdge(engine){
    rocks.tri([pos[0],pos[1]+.95*h,pos[2]],rings[2][n],rings[2][j]);
   }
  }
+ inletEnds(earth);
  engine.add('site-verge-west-fish-soil',earth,M.identity(),'#aebf95',[0,252,0,0]);
  engine.add('site-verge-west-fish-stones',shoreRock(rocks),M.identity(),'#77786c',[22,252,0,0]);
 }
