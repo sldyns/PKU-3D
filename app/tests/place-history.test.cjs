@@ -97,12 +97,15 @@ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.h
    h.c.exitFirstPerson();await settle();
   }
  });
-function crossingDirectory({campusScope=false}={}){
+function crossingDirectory({campusScope=false,yannanContact=false}={}){
  const el=()=>({dataset:{},children:[],setAttribute(){},append(child){this.children.push(child);},replaceChildren(fragment){this.children=fragment.children;}});
  const elements={},document={createElement:el,createDocumentFragment:el};
  const c=vm.createContext({YY:{},document,filter:'园林',selected:0,$:id=>elements[id]||=(el()),select(id){c.selected=id;}});
  vm.runInContext(read('data.js'),c);vm.runInContext(read('footprints.js'),c);
  if(campusScope)vm.runInContext(read('scope-v45.js'),c);
+ if(yannanContact){
+  for(const name of ['math.js','geometry.js','yannan-hall-court.js'])vm.runInContext(read(name),c);
+ }
  vm.runInContext("const Y=YY,D=Y.CAMPUS,F=Y.Footprints,by=new Map(D.features.map(f=>[f.properties.pickId,f])),bySource=new Map(D.features.map(f=>[f.properties.id,f]));",c);
  const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b));
  vm.runInContext(part('const featured=','const landmarkDescriptions=')+part('function planPlaceAt(','function pointerUp(')+part('function routeOptions(','function setRouteDestination('),c);
@@ -198,6 +201,23 @@ test('classroom door bookmarks preserve both entrances and the existing courtyar
   }
  }
 });
+test('the modeled Yannan footprint meets the Hall on the plan and leaves the east court open',()=>{
+ const c=crossingDirectory({campusScope:true,yannanContact:true}),F=c.YY.Footprints;
+ const by=vm.runInContext('by',c),yannan=by.get(196),hall=by.get(45),paper=yannan.properties.modelPlan;
+ const raw=yannan.geometry;
+ assert.equal(raw.coordinates[0].length,7);
+ assert.equal(paper.coordinates[0].length,raw.coordinates[0].length+4);
+ for(const x of [1,8,15,25]){
+  const [a,b]=hall.geometry.coordinates[0].slice(10,12);
+  const wall=a[1]+(x-a[0])*(b[1]-a[1])/(b[0]-a[0]);
+  const outside=[x,wall-.02],inside=[x,wall+.02];
+  assert.equal(F.inside(outside,raw),false);
+  assert.equal(c.planPlaceAt(outside,.01),yannan);
+  assert.equal(c.planPlaceAt(inside,.01),hall);
+ }
+ assert.ok(yannan.properties.modelPlanBounds[3]>324);
+ for(const pt of [[-1,322.2],[29.1,318.8],[32,319.7]])assert.ok(!F.inside(pt,paper));
+});
 test('the public classroom directory resolves all seven buildings and their door targets',()=>{
  const c=crossingDirectory({campusScope:true});
  function results(q){
@@ -238,7 +258,7 @@ test('the dining filter includes the hospital canteen and distinguishes Shaoyuan
 
 for(const origin of ['https://maps.example/campus','file:///campus%20map/index.html']){
  test(origin.split(':')[0]+' dining bookmarks select the canteen, north approach and west aisle independently',async()=>{
-  for(const [id,button,walk] of [[17,'walk-south','canteen'],[128,'walk-stone','east-court'],[181,'walk-here','entrance'],[133,'walk-here','entrance'],[133,'walk-stone','escalator'],[196,'walk-stone','north-court'],[45,'walk-south','north-court'],[45,'walk-stone','carving'],[190,'walk-here','north-road'],[854,'walk-stone','west-aisle']]){
+  for(const [id,button,walk] of [[17,'walk-south','canteen'],[128,'walk-stone','east-court'],[181,'walk-here','entrance'],[133,'walk-here','entrance'],[133,'walk-stone','escalator'],[196,'walk-stone','north-court'],[196,'walk-south','west-side'],[45,'walk-south','north-court'],[45,'walk-stone','carving'],[190,'walk-here','north-road'],[854,'walk-stone','west-aisle']]){
    const h=session(origin+'?place='+id+'&hour=11');
    assert.notEqual(h.el(button).hidden,true);
    h.el(button).onclick();await settle();

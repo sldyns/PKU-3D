@@ -449,9 +449,9 @@ const diningCards=new Map([
  }],
  [196, {
   name: "燕南美食",
-  summary: "燕南的前身是学四食堂。地上两层紧邻百周年纪念讲堂北侧，燕南的地下餐厅设在讲堂地下一层。从两楼之间的转角下半层，可到燕南咖啡。",
+  summary: "燕南的前身是学四食堂。食堂南侧大部分贴着百周年纪念讲堂北翼，两栋屋顶仍能分辨。燕南地下餐厅位于讲堂地下一层。绕到东端广场，下半层可到燕南咖啡。",
   aliases: ["燕南餐厅", "第四学生食堂", "燕南地下餐厅", "燕南咖啡"],
-  references: [{"title": "燕南美食 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/3298e320abf94961891f20e32758074d.htm"}, {"title": "燕南地下餐厅的位置 · 北大留学生办公室", "url": "https://isdplus.pku.edu.cn/info/1208/1935.htm"}, {"title": "燕南咖啡的下行入口 · 现场采访", "url": "https://www.thepaper.cn/newsDetail_forward_29905224"}]
+  references: [{"title": "北门与东立面 · 北大实拍视频", "url": "https://www.bilibili.com/video/BV17g4y1F7kd/?t=2"}, {"title": "东门外的小广场 · 现场照片", "url": "https://note.com/seita21/n/nc93ec265f0ee"}, {"title": "燕南美食 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/3298e320abf94961891f20e32758074d.htm"}, {"title": "燕南地下餐厅的位置 · 北大留学生办公室", "url": "https://isdplus.pku.edu.cn/info/1208/1935.htm"}, {"title": "燕南咖啡的下行入口 · 现场采访", "url": "https://www.thepaper.cn/newsDetail_forward_29905224"}]
  }],
  [854, {
   name: "畅春园食堂",
@@ -535,6 +535,43 @@ for(const [id,label,alias,source] of [
  p.publicReferences=[reference,...(p.publicReferences||[])];
  p.references=[reference,...(p.references||[])];
 }
+// The same model ring determines the dining hall's plan, pick area and physical
+// walls. The raw OSM layer stays available for comparison.
+function registerYannanPlan(){
+ const contact=Y.YannanHallCourt?.contactRing;
+ if(!contact)return;
+ const yannan=by.get(196),hall=by.get(45);
+ if(!yannan||!hall)return;
+ const outline=yannan.geometry.coordinates[0],hallOutline=hall.geometry.coordinates[0];
+ const [nw,ne,se,sw]=contact;
+ // Match the two long façades by position. Their source polygons may start
+ // at different corners or run in either direction.
+ function facingEdge(ring,left,right){
+  const mid=[(left[0]+right[0])/2,(left[1]+right[1])/2];
+  let best=null;
+  for(let i=0;i+1<ring.length;i++){
+   const a=ring[i],b=ring[i+1];
+   if(Math.min(a[0],b[0])>left[0]||Math.max(a[0],b[0])<right[0])continue;
+   const distance=F.distSegment(mid,a,b);
+   if(!best||distance<best.distance)best={i,a,b,distance};
+  }
+  return best;
+ }
+ const north=facingEdge(outline,nw,ne),south=facingEdge(hallOutline,sw,se);
+ if(!north||!south)return;
+ function atX(edge,x){
+  const {a,b}=edge;
+  return [x,a[1]+(x-a[0])*(b[1]-a[1])/(b[0]-a[0])];
+ }
+ const extension=[atX(north,nw[0]),atX(south,sw[0]),atX(south,se[0]),atX(north,ne[0])];
+ if(north.a[0]>north.b[0])extension.reverse();
+ const outer=[...outline.slice(0,north.i+1),...extension,...outline.slice(north.i+1)];
+ const p=yannan.properties;
+ p.modelPlan={type:'Polygon',coordinates:[outer,...yannan.geometry.coordinates.slice(1)]};
+ const xs=outer.map(point=>point[0]),zs=outer.map(point=>point[1]);
+ p.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+}
+registerYannanPlan();
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing||f.properties.healthWalk)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
 // District outlines remain selectable in the space around individual places.
 const topDownPlanPlaces=selectable.slice().reverse();
@@ -733,11 +770,12 @@ function drawPlanNow(){Y.Dorm45Basement338?.hide();if(mode==='3d')return;const v
   const fills={boundary:'#dce4d5',landscape:'#b4c79d',precinct:'#d7ddbf',water:'#83b5bd',sport:'#acc79f',road:'none',building:'#d4c9b7',pier:'#bba78c',gate:'#a36d50',heritage:'#ba885d'};
   const layers=new Map(Object.keys(fills).map(kind=>[kind,[]]));
   for(const feature of D.features){
-   const p=feature.properties,b=p.bounds;
+   const p=feature.properties,b=p.modelPlanBounds||p.bounds;
    if(p.kind==='precinct'&&!p.precinctOutline)continue;
    if(!p.supersededBy43&&b[2]>=v[0]&&b[0]<=v[0]+v[2]&&b[3]>=v[1]&&b[1]<=v[1]+v[3])layers.get(p.kind)?.push(feature);
   }
-  for(const [kind,features] of layers)for(const {properties:p,geometry:g} of features){
+  for(const [kind,features] of layers)for(const {properties:p,geometry} of features){
+   const g=p.modelPlan||geometry;
    const active=p.pickId===selected,id='place-'+p.pickId;
    const stroke=active?'#934529':publicMap?(p.reviewed?'#ffcf8b':'#e6e7c0'):({road:'#d6cdbd',water:'#6698a0',building:'#9e907d'}[kind]||'#a8b59d');
    const fill=publicMap||kind==='road'?'none':active?'#edc396':fills[kind];
@@ -819,7 +857,7 @@ function planPlaceAt(q,metresPerPixel){
    if(d<=radius&&d<best){best=d;nearest=f;}
   }
  }
- return nearest||planPickOrder.find(f=>f.geometry.type==='Point'?Math.hypot(q[0]-point(f)[0],q[1]-point(f)[1])<5:F.inside(q,f.geometry));
+ return nearest||planPickOrder.find(f=>f.geometry.type==='Point'?Math.hypot(q[0]-point(f)[0],q[1]-point(f)[1])<5:F.inside(q,f.properties.modelPlan||f.geometry));
 }
 function pointerUp(e){const click=gesture&&!gesture.moved&&pointers.size===1;pointers.delete(e.pointerId);if(click&&ready&&!state.firstPerson){if(mode==='3d'){const id=engine.pick(e.clientX,e.clientY);if(by.has(id))select(id,false);}else{const v=planBox(),q=[v[0]+e.clientX/innerWidth*v[2],v[1]+e.clientY/innerHeight*v[3]];const hit=planPlaceAt(q,v[2]/innerWidth);if(hit)select(hit.properties.pickId,false);}}if(!pointers.size){gesture=null;root.classList.remove('dragging')}else{const a=[...pointers.values()][0];gesture={x:a.x,y:a.y,startX:a.x,startY:a.y,moved:true,button:0};}}
 for(const e of [canvas,svg]){e.addEventListener('pointerdown',pointerDown);e.addEventListener('pointermove',pointerMove);e.addEventListener('pointerup',pointerUp);e.addEventListener('pointercancel',()=>{gesture=null;pointers.clear();root.classList.remove('dragging')});e.addEventListener('contextmenu',e=>e.preventDefault());e.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false})}
@@ -1015,8 +1053,12 @@ function syncLandmarkWalks(id){
  }
  if((id===196||id===45)&&Y.YannanHallCourt){
   const button=id===45?side:stone;
-  button.hidden=false;button.textContent='到两楼之间';
-  button.setAttribute('aria-label','走到燕南食堂和百周年纪念讲堂之间的下行入口');
+  button.hidden=false;button.textContent='去东侧下沉入口';
+  button.setAttribute('aria-label','从东侧广场下半层，走到燕南咖啡门前');
+  if(id===196){
+   side.hidden=false;side.textContent='从西侧看两楼相接处';
+   side.setAttribute('aria-label',side.textContent);
+  }
  }
  if(id===124){
   stone.hidden=false;stone.textContent='走到勺园西餐厅门前';
@@ -1108,6 +1150,10 @@ function courtGateApproach(id){
  return null;
 }
 function landmarkApproach(id,stone=false,south=false){
+ if(id===196&&south){
+  const p=[-7.6,322.1];
+  return {p,yaw:Math.PI/2,pitch:.065};
+ }
  const door=by.get(id)?.properties.classroomDoors?.[south?2:stone?1:0];
  if(door){
   const {p,look,pitch}=door;
@@ -1371,7 +1417,7 @@ function toggleTravel(){
 }
 // Each card button and its bookmark share the same entrance resolver.
 const placeWalkButtons={
- 133:['entrance','escalator'],196:['entrance','north-court'],128:['entrance','east-court'],854:['entrance','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
+ 133:['entrance','escalator'],196:['entrance','north-court','west-side'],128:['entrance','east-court'],854:['entrance','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane','canteen'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],

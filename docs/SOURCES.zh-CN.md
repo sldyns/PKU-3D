@@ -29,7 +29,11 @@
 
 北大招生办的新生指南记载，农园有单向通往二层的扶梯。2025 年重新开业后的北门外景可见梯身在门廊下方。对照设计院俯照，模型沿北面安排梯脚和上层落脚处，接入二层外廊。梯宽、提升高度和运行速度按场景比例拟合。[招生办新生指南](https://www.sohu.com/a/339038114_177046) · [2025 年重开现场](https://m.thepaper.cn/baijiahao_31530297) · [设计院项目图](https://www.brdr.com.cn/html/xiangmuzhanshi/600.html)
 
-地上燕南食堂位于百周年纪念讲堂北侧。留学生办公室将燕南地下餐厅的位置记在百讲地下一层。学生记者从两楼东侧的转角下半层、推对开玻璃门进入燕南咖啡。模型以这段室外步行为依据，台阶的数量、宽度及门位取近似值。公众能否经室内通往剧场尚待核实。[食堂改造验收](https://jjgcb.pku.edu.cn/gcdt/1059jjgcb148426.htm) · [餐厅位置](https://isdplus.pku.edu.cn/info/1208/1935.htm) · [咖啡馆现场采访](https://www.thepaper.cn/newsDetail_forward_29905224)
+2014 年北大燕园校区图把燕南食堂南边与百周年纪念讲堂北翼画在一起，与现场观察一致。2025 年 4 月 23 日的卫星影像上，燕南的天窗屋面与讲堂较高的平顶沿同一段并行。模型将食堂约 31 米长的南侧屋面向讲堂接出约 26 米，东端仍留出小广场。接合长度、屋面坡度和收边都是拟合值。卫星影像可辨两座屋顶，墙内构造及室内连通情况仍待核实。[北大燕园校区图](https://isdplus.pku.edu.cn/dfiles/pdf/map.pdf) · [卫星影像及历史版本](https://livingatlas.arcgis.com/wayback/#active=49999&mapCenter=116.30415%2C39.98910%2C19)
+
+2013 年 9 月 20 日的街景记录了改造前的两个端头。从东广场看，燕南旧蓝门旁的低墙接到百讲高墙。从西路看，低砖墙与突出、较高的讲堂北翼同框。北大 2023 年 6 月发布的视频在开头约 2–5 秒拍到改造后的横排门头字和东立面竖排金字。[东广场街景](https://map.baidu.com/?panotype=street&panopid=01002200001309201001355935L&panoheading=247&panopitch=5&panofov=76) · [西路街景](https://map.baidu.com/?panotype=street&panopid=01002200001309201006061085L&panoheading=92&panopitch=5&panofov=76) · [北大重张实拍](https://www.bilibili.com/video/BV17g4y1F7kd/?t=2)
+
+北大重张报道把开业地点记为东门外小广场。现场照片可辨东立面的灰砖、竖排金字和银灰门斗，以及北门檐口上的独立字。基建部验收记录还说明改造时在屋面增设了天窗。留学生办公室将燕南地下餐厅记在百讲地下一层。学生记者从两楼东侧的转角下半层、推开双扇玻璃门进入燕南咖啡。模型中台阶的数量、宽度及门位取近似值。[东门广场与重张报道](https://www.thepaper.cn/newsDetail_forward_23294937) · [北大重张组图，右幅为北门](https://newsen.pku.edu.cn/news_events/news/campus/13384.html) · [东门现场照片](https://note.com/seita21/n/nc93ec265f0ee) · [食堂改造验收](https://jjgcb.pku.edu.cn/gcdt/1059jjgcb148426.htm) · [地下餐厅位置](https://isdplus.pku.edu.cn/info/1208/1935.htm) · [咖啡馆现场采访](https://www.thepaper.cn/newsDetail_forward_29905224)
 
 艺园一层东门的四个深红字立在门罩顶边，玻璃上还有一排红字。门罩上方的一段竖窗紧贴浅色横带，窗带长度与竖框间距按照片比例估计。松林东门雨篷正面有金色字，侧面可见三角支架。勺园六号楼西餐厅入口照片可辨红毯和两只高花箱。成府园开业照片可辨弧形雨篷和五个分别架起的立体字。构件断面和字厚依据正面与斜视照片拟合。[艺园东门照片](https://www.dianping.com/photos/8187045045) · [松林东门照片](https://www.dianping.com/photos/8632900100) · [勺园西餐厅实景](https://shaoyuan.pku.edu.cn/images/content/2022-06/20220610152936241038.JPG) · [成府园开业组图](https://news.pku.edu.cn/info/7921/2918511.htm)
 

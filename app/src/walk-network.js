@@ -255,6 +255,10 @@ function createWalker(D,campus,options={}){
   }
  }
  const yannanCourt=Y.YannanHallCourt;
+ if(yannanCourt?.contactRing){
+  const serviceWing=footprintObstacle({type:'Polygon',coordinates:[yannanCourt.contactRing]},'building');
+  serviceWing.properties.pickId=196;solids.push(serviceWing);
+ }
  for(const ring of yannanCourt?.wallRings||[]){
   solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'retaining wall'));
  }

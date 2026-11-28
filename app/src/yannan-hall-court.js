@@ -98,7 +98,85 @@ function cutGround(key,geometry){
  append(last,v.length);
  return {...geometry,v:Float32Array.from(out)};
 }
+// The guide map and a campus visitor place the low dining volume directly
+// against the Hall. Use the slopes of both actual façades; the end returns,
+// roof pitch and flashing are fits, not a survey or an interior connection.
+const diningWallZ=x=>320.301+(x+4.356)*(319.624-320.301)/(26.347+4.356);
+const hallWallZ=x=>324.443+(x-.461)*(320.168-324.443)/(81.757-.461);
+// North-west, north-east, south-east, south-west. Edges 0 and 2 abut
+// the dining hall and the theatre respectively. Only the two ends are exposed.
+const contactRing=[[.40,diningWallZ(.40)-.15],[26.07,diningWallZ(26.07)-.15],
+ [26.28,hallWallZ(26.28)+.045],[.63,hallWallZ(.63)+.045]];
+contactRing.push(contactRing[0]);
+const capKey='062-face-south-box',railKey='062-face-south-cyl8_1';
+function handles(key){return key===capKey||key===railKey;}
+function fit(key,source,spatial,geometry){
+ if(!handles(key))return null;
+ const out=[],start=contactRing[0][0],end=contactRing[1][0];
+ let changed=false;
+ for(let i=0;i<source.length;i+=28){
+  const row=source.subarray(i,i+28);
+  if(row[21]!==196){out.push(...row);continue;}
+  const cap=key===capKey&&(row[20]===24||row[20]===25)&&row[0]>30&&row[5]<=.31;
+  const wire=key===railKey&&row[4]>30&&Math.abs(row[5])<.001;
+  if(cap||wire){
+   // A box is centred on the origin; the old horizontal guard wire uses
+   // a unit cylinder whose longitudinal axis runs from zero to one.
+   const axis=cap?0:4,offset=cap?.5:0,span=row[axis],x=row[12]-offset*span;
+   for(const [l,r] of [[x,start],[end,x+span]]){
+    if(r<=l)continue;
+    const fragment=new Float32Array(row),scale=(r-l)/span;
+    const shift=(l+(r-l)*offset-row[12])/span;
+    for(let j=0;j<3;j++){
+     fragment[axis+j]=row[axis+j]*scale;
+     fragment[12+j]=row[12+j]+row[axis+j]*shift;
+    }
+    out.push(...fragment);
+   }
+   changed=true;continue;
+  }
+  if(key===railKey&&row[20]===9&&row[5]>.25&&row[5]<.31&&row[12]>start&&row[12]<end){
+   changed=true;continue;
+  }
+  out.push(...row);
+ }
+ if(!changed)return null;
+ const data=Float32Array.from(out);
+ return {data,spatial:Y.Visibility.prepare(data,geometry),geometry,count:data.length/28};
+}
+function emitContact(engine){
+ const brick=new G.Geometry(),roof=new G.Geometry(),stone=new G.Geometry();
+ const matrix=M.transform([13.4,0,322]);
+ const point=(p,y)=>[p[0]-13.4,y,p[1]-322];
+ // Continue the dining hall's flat roof at its existing height. The
+ // shallow fall reaches the Hall wall below its second row of windows.
+ const deck=p=>7.386-.066*(p[1]-diningWallZ(p[0]));
+ const face=(g,a,b,la,lb,ha,hb)=>g.quad(point(a,la),point(a,ha),point(b,hb),point(b,lb));
+ const corners=contactRing.slice(0,4);
+ const underside=-.75,base=.42;
+ for(let i=0;i<4;i++){
+  const a=corners[i],b=corners[(i+1)%4];
+  face(stone,a,b,underside,underside,base,base);
+  face(brick,a,b,base,base,deck(a)-.14,deck(b)-.14);
+  face(stone,a,b,deck(a)-.14,deck(b)-.14,deck(a),deck(b));
+ }
+ const [nw,ne,se,sw]=corners;
+ roof.quad(...[nw,sw,se,ne].map(p=>point(p,deck(p))));
+ brick.quad(...corners.map(p=>point(p,underside)));
+ // A shallow folded return meets the taller Hall. The old roof now runs
+ // directly onto the addition on its north side, without an internal parapet.
+ const toward=(a,b,d)=>{
+  const k=d/Math.hypot(b[0]-a[0],b[1]-a[1]);
+  return [a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
+ };
+ const east=toward(se,ne,.20),west=toward(sw,nw,.20);
+ roof.quad(point(se,deck(se)+.035),point(east,deck(east)),point(west,deck(west)),point(sw,deck(sw)+.035));
+ for(const [name,g,color,material] of [['masonry',brick,'#a8aea7',30],['roof',roof,'#929b91',25],['stone',stone,'#bdbfb3',24]]){
+  engine.add('yannan196-hall-contact-'+name,g,matrix,color,[material,196,0,0]);
+ }
+}
 function emit(engine){
+ emitContact(engine);
  const stone=new G.Geometry(),treads=new G.Geometry(),edge=new G.Geometry(),steel=new G.Geometry(),frame=new G.Geometry(),glass=new G.Geometry();
  const cube=G.box();
  function box(g,x,y,z,w,h,d){
@@ -156,5 +234,5 @@ function emit(engine){
   engine.add('yannan196-hall-court-'+name,g,transform,col,[mat,196,0,0]);
  }
 }
-Y.YannanHallCourt={approach,world,ring,wallRings,heightAt,cutGround,emit};
+Y.YannanHallCourt={approach,world,ring,wallRings,contactRing,heightAt,cutGround,handles,fit,emit};
 })(YY);
