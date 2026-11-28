@@ -535,6 +535,23 @@ for(const [id,label,alias,source] of [
  p.publicReferences=[reference,...(p.publicReferences||[])];
  p.references=[reference,...(p.references||[])];
 }
+for(const [id,aliases,title,url] of [
+ [54,['西校门石狮','西门石狮','石狮与幼狮','石狮与绣球'],'西校门石狮 · 北大文物档案','https://fdcb.pku.edu.cn/yyww/wwxx/911caaddaae64e7687fb939eef9d5105.htm'],
+ [105,[],'实物照片 · 北大办公楼','https://newsen.pku.edu.cn/news_events/news/campus/10054.html'],
+ [105,['石麒麟','办公楼石麒麟','贝公楼石麒麟','办公楼石狮子','办公楼前石狮子'],'石麒麟 · 北大文物档案','https://fdcb.pku.edu.cn/yyww/wwxx/cb588f988de54da789f75a797bae09c0.htm'],
+ [1104,['蔡元培铜像','蔡元培先生'],'蔡元培像 · 北京大学校史馆','https://www.xsg.pku.edu.cn/details/1893.html'],
+ [1111,['李大钊铜像','李大钊同志'],'李大钊像 · 北京大学校史馆','https://www.xsg.pku.edu.cn/details/1894.html'],
+ [1112,['塞万提斯铜像'],'塞万提斯像 · 北京大学校史馆','https://www.xsg.pku.edu.cn/details/1897.html'],
+ [764,['东门石狮'],'东门石狮 · 惠安雕刻艺人访谈','https://www.qzwb.com/gb/content/2024-05/10/content_9051585.htm']
+]){
+ const place=by.get(id)?.properties;
+ if(!place)continue;
+ place.aliases=[...new Set([...(place.aliases||[]),...aliases])];
+ for(const key of ['references','publicReferences']){
+  const refs=place[key]||[];
+  if(!refs.some(ref=>ref.url===url))place[key]=[{title,url},...refs];
+ }
+}
 const gardenPrecinct=by.get(838)?.properties;
 if(gardenPrecinct){
  const references=[
@@ -584,10 +601,11 @@ function registerYannanPlan(){
 }
 registerYannanPlan();
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing||f.properties.healthWalk)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
-// District outlines remain selectable in the space around individual places.
+// Water and precincts fill the gaps around their mapped landmarks.
 const topDownPlanPlaces=selectable.slice().reverse();
-const planPickOrder=topDownPlanPlaces.filter(f=>f.properties.kind!=='precinct')
- .concat(topDownPlanPlaces.filter(f=>f.properties.kind==='precinct'));
+const planSurfacePriority={water:1,precinct:2};
+const planPickOrder=topDownPlanPlaces.slice().sort((a,b)=>
+ (planSurfacePriority[a.properties.kind]||0)-(planSurfacePriority[b.properties.kind]||0));
 const planCrossings=selectable.filter(f=>f.properties.landmarkCrossing&&f.geometry.type==='LineString');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function say(s,ms=3000){$('status').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('status').textContent='',ms)}
@@ -624,6 +642,10 @@ function renderCatalog(){
  $('place-list').replaceChildren(fragment);
 }
 const landmarkDescriptions=new Map([
+ [105,'贝公楼西面的丹墀两旁各立一尊清代石麒麟，原在圆明园安佑宫前。两尊都微微侧首，两只前蹄分开落在石座上。顺着蹄尖往前看，可以看到一件低矮的圆顶石饰，底部的卷纹贴着座面展开。'],
+ [1104,'蔡元培身着长袍，像立在未名湖南岸。汉白玉座上有许德珩题写的“蔡元培先生”和生卒年份。'],
+ [1111,'俄文楼前的李大钊铜像留平头、戴细框眼镜，石座上题有“李大钊同志”。从西侧小路走近，可以看到铜像和座前的石阶。'],
+ [1112,'校史馆南侧的塞万提斯铜像身披斗篷，右手托着书页。1986 年，北京与马德里结为友好城市后，这尊像落成于勺园荷花池北侧。'],
  [838,'燕南园的住宅和园路位于台地上。由二体旁的西北长坡进园，走到 51 号西侧能看到两通花神庙碑。东北坡通向二体南路，南口通向燕南路。'],
  [863,by.get(863)?.properties.summary],[864,by.get(864)?.properties.summary],
  [48,'南主门前有宽台阶。绕到北面，小门盖着灰瓦雨篷，坡道沿墙通向门前。'],
@@ -1051,6 +1073,38 @@ function gardenGateApproach(gate){
  const p=gate.fromEnd?line.at(-1):line[0],look=gate.fromEnd?line.at(-2):line[1];
  return {p:[...p],yaw:Math.atan2(look[0]-p[0],p[1]-look[1]),pitch:.045};
 }
+// Each named walk starts on a public approach. Reuse the surveyed plinth
+// centres so the cameras follow the two different sculptures in the forecourt.
+const sculptureVisits={
+ 54:[null,null,
+  {visit:'north-lion-cub',label:'看北狮爪下的幼狮',target:[-466.760,-148.210],offset:[-3.070,1.610],pitch:-.144},
+  {visit:'south-lion-ball',label:'看南狮爪下的绣球',target:[-466.610,-136.320],offset:[-3.070,-1.610],pitch:-.145}
+ ],
+ 105:[
+  {visit:'north-qilin',label:'近看北侧石麒麟',centre:'north',offset:[-4.316,-1.238],aim:[-.052,.169],pitch:-.139},
+  {visit:'forecourt',label:'从广场看双麒麟',offset:[-22.52,.015],pitch:.025},
+  {visit:'south-qilin',label:'近看南侧石麒麟',centre:'south',offset:[-4.316,1.238],aim:[-.052,-.168],pitch:-.151}
+ ],
+ 764:[null,{visit:'north-lion',label:'近看东门北石狮',target:[455.55,121.03],offset:[3.20,-2.58],pitch:.1794}],
+ 1104:[{visit:'portrait',label:'走到蔡元培像前',offset:[-.23,6.41],pitch:.075}],
+ 1111:[null,{visit:'portrait',label:'近看铜像与题字',offset:[-4.19,.59],pitch:.115}],
+ 1112:[null,{visit:'manuscript',label:'近看手中的书页',target:[-354.05,60.06],offset:[-.40,2.89],pitch:.2265}]
+};
+function sculptureApproach(id,view){
+ let look=view.target||by.get(id).properties.centre;
+ if(id===105){
+  const {north,south}=Y.OfficeQilinFinish.centres;
+  look=view.centre==='north'?north:view.centre==='south'?south:[(north[0]+south[0])/2,(north[1]+south[1])/2];
+ }
+ let [dx,dz]=view.offset;
+ if(id===105&&view.visit==='forecourt'){
+  // With the walk camera's 1.05 rad vertical FOV, 18.5 m of retreat per
+  // height/width shows both plinths and a little paving on either side.
+  dx=Math.min(dx,-18.5*innerHeight/Math.max(1,innerWidth));
+ }
+ const [aimX,aimZ]=view.aim||[0,0];
+ return {p:[look[0]+dx,look[1]+dz],yaw:Math.atan2(aimX-dx,dz-aimZ),pitch:view.pitch};
+}
 function syncLandmarkWalks(id){
  const stone=$('walk-stone'),spring=id===Y.AlumniSpring?.feature.properties.pickId,garden=id===842||id===472,westGate=id===54||id===762;
  const fourth=$('walk-north-tablet');
@@ -1155,13 +1209,18 @@ function syncLandmarkWalks(id){
  if(diningApproaches[id])primary.textContent=diningApproaches[id].label;
  for(const [slot,door] of (by.get(id)?.properties.classroomDoors||[]).entries()){
   if(!door)continue;
-  const button=[primary,stone,side][slot];
+  const button=[primary,stone,side,fourth][slot];
   button.hidden=false;button.textContent=door.label;
   button.setAttribute('aria-label',door.label);
  }
  if(id===17){
   side.hidden=false;side.textContent='去成府园食堂';
   side.setAttribute('aria-label','从校医院北侧院路走近成府园食堂门口');
+ }
+ for(const [slot,view] of (sculptureVisits[id]||[]).entries()){
+  if(!view)continue;
+  const button=[primary,stone,side,fourth][slot];
+  button.hidden=false;button.textContent=view.label;button.setAttribute('aria-label',view.label);
  }
  primary.setAttribute('aria-label',id===195?'从新太阳北侧台阶下行':primary.textContent);
 }
@@ -1459,6 +1518,8 @@ const placeWalkButtons={
  1121:['lane','bridge'],741:['bridge'],298:['bridge'],1131:['bridge']
 };
 function placeWalkButton(id,slot){
+ const sculpture=sculptureVisits[id]?.[slot];
+ if(sculpture)return sculpture.visit;
  const door=by.get(id)?.properties.classroomDoors?.[slot];
  if(door)return door.visit;
  if(id===Y.AlumniSpring?.feature.properties.pickId&&slot===1)return 'basin';
@@ -1470,6 +1531,8 @@ function openPlaceWalk(id,visit){
  if(!visit)return false;
  let approach;
  if(visit==='free')return enterFirstPerson(null,null,visit,id);
+ const sculpture=sculptureVisits[id]?.find(view=>view?.visit===visit);
+ if(sculpture)return enterFirstPerson(null,sculptureApproach(id,sculpture),visit,id);
  if(id===195&&visit==='bridge'){
   const world=Y.StudentCenterSouth46.world,v=Y.NewSunBridge.centre;
   const p=world([65.8,v]),q=world([41.25,v]);

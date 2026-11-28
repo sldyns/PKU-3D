@@ -26,6 +26,30 @@ function build(){
   mesh.quad(...face);
   for(let j=0;j<4;j++){const k=(j+1)%4;mesh.quad(base[j],base[k],face[k],face[j]);}
  }
+ // The header over the north opening has a local spall on the bank side.
+ // Carry the dressed face down to its broken edge, then recess the exposed
+ // facets into the stone. Both neighbouring jambs keep their original bed.
+ function northHeader(point,a,b,low,high){
+  const lo=a+.013,hi=b-.013;
+  const cuts=[[lo+.021,0],[-1.04,0],[-.92,.057],[-.80,.202],[-.66,.232],[-.52,.163],[-.39,.182],[-.30,.069],[-.24,0],[hi-.021,0]];
+  const rings=cuts.map(([u,loss])=>[
+   point(u,low+.008,0),point(u,low+.023+.35*loss,.021-.21*loss),
+   point(u,low+.023+loss,.021),point(u,high-.023,.021),point(u,high-.008,0)]);
+  for(let i=1;i<rings.length;i++){
+   const left=rings[i-1],right=rings[i],broken=cuts[i-1][1]>0||cuts[i][1]>0;
+   g.hull.quad(left[2],right[2],right[3],left[3]);
+   g.hull.quad(left[3],right[3],right[4],left[4]);
+   g.hull.quad(left[0],right[0],right[1],left[1]);
+   if(broken){
+    // Split at the two intact ends to avoid a zero-area triangle.
+    if(cuts[i-1][1]>0)g.rim.tri(left[1],right[2],left[2]);
+    if(cuts[i][1]>0)g.rim.tri(left[1],right[1],right[2]);
+   }
+  }
+  for(const [edge,cut] of [[lo,rings[0]],[hi,rings.at(-1)]]){
+   g.hull.quad(point(edge,low+.008,0),cut[2],cut[3],point(edge,high-.008,0));
+  }
+ }
  const levels=[v=>.16,v=>.57+.35*lift(v),v=>.96+.70*lift(v),deck];
  const knots=[-11,-10,-9,-8,-7,-6,0,6,7,8,9,10,11];
  for(const side of [-1,1]){
@@ -51,7 +75,8 @@ function build(){
    for(let j=1;j<cuts.length;j++){
     const a=cuts[j-1],b=cuts[j];if(end<0&&h===0&&a===-.41)continue;
     g.joints.quad(point(a,ys,-.035),point(b,ys,-.035),point(b,ye,-.035),point(a,ye,-.035));
-    block(g.hull,point,a,b,()=>ys,()=>ye);
+    if(end<0&&h===1&&a<0&&b>0)northHeader(point,a,b,ys,ye);
+    else block(g.hull,point,a,b,()=>ys,()=>ye);
    }
   }
   if(end<0){
@@ -86,7 +111,7 @@ function build(){
    const rimY=v=>deck(v)+.073+.11*Math.pow(Math.abs(v)/11,5);
    const p=(v,d,h)=>xyz(side*(width(v)+d),h,v);
    const section=v=>[p(v,-.25,deck(v)+.012),p(v,-.25,rimY(v)-.021),p(v,-.22,rimY(v)),p(v,-.02,rimY(v)),p(v,.014,rimY(v)-.041),p(v,.014,deck(v)-.018)];
-   const left=section(a+.006),right=section(b-.006);
+   const left=section(j===0?-10.60:a+.006),right=section(b-.006);
    for(let k=1;k<left.length;k++)g.rim.quad(left[k-1],right[k-1],right[k],left[k]);
    // A cut is at a fixed longitudinal station. Its normal is horizontal,
    // including at the curved ends where the short bevel edges nearly align.
@@ -94,10 +119,10 @@ function build(){
    for(const face of [left,right])for(let k=2;k<face.length;k++)g.rim.tri(face[0],face[k-1],face[k],undefined,[normal,normal,normal]);
   }
  }
- for(const end of [-1,1]){
-  const v=end*11,w=width(v),cy=deck(v);
+ {
+  const v=11,w=width(v),cy=deck(v);
   for(const [a,b] of [[-w,-.71],[-.71,1.24],[1.24,w]]){
-   const p=(u,y,z)=>xyz(u,y,end*z),lo=cy-.015,hi=cy+.167;
+   const p=xyz,lo=cy-.015,hi=cy+.167;
    const sec=u=>[p(u,lo,10.985),p(u,hi-.045,10.994),p(u,hi,10.953),p(u,hi,10.64),p(u,cy+.01,10.60)];
    const l=sec(a+.006),r=sec(b-.006);for(let j=1;j<l.length;j++)g.cap.quad(l[j-1],r[j-1],r[j],l[j]);
   }
@@ -142,12 +167,78 @@ function build(){
   if(widths[index])sweep(g['rounded-coping'],pts,i=>fitted(depths,span[i]),i=>fitted(widths[index],span[i]));
   else sweep(g['rounded-coping'],pts,i=>(i===0||i===pts.length-1)?.010:.026);
  }
- // Rolled terminals on the top stone turn back into the north face.
- for(const side of [-1,1]){
-  const path=[];
-  for(let j=0;j<=24;j++){const t=j/24,a=.12+t*4.6,r=.13-.078*t;
-   path.push(xyz(side*(w-.16+r*Math.cos(a)),endY+.094+r*Math.sin(a),-10.969));}
-  sweep(g['rounded-coping'],path,i=>.043-.021*i/(path.length-1));
+ // At the bow the transverse capping stones end in solid rolled sections.
+ // The round face looks along the beam, with a lower moulding returning to
+ // the sheer. The camera on the northwest bank sees the west end in profile.
+ {
+  const y=deck(-11),w=width(-11),west=-w+.67,east=w-.075,seam=.51,n=16;
+  function section(u,roll,wear){
+   const exponent=.24+.76*roll,centreV=-10.79-.024*roll;
+   return Array.from({length:n},(_,i)=>{
+    const a=2*Math.PI*i/n,cos=Math.cos(a),sin=Math.sin(a);
+    const front=Math.sign(cos)*Math.abs(cos)**exponent,up=Math.sign(sin)*Math.abs(sin)**exponent;
+    const chip=wear*Math.max(front,0)*Math.max(up,0);
+    return xyz(u,y+.064+.018*roll+(.117+.048*roll)*up-.076*chip,
+               centreV-(.195-.022*roll)*front+.061*chip);
+   });
+  }
+  function join(mesh,left,right,reverse=false,wear=0){
+   for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    // The lost upper arris on the open central joint exposes a darker face.
+    const target=wear>.26&&i<3?g.rim:mesh;
+    if(reverse)target.quad(right[i],right[j],left[j],left[i]);
+    else target.quad(left[i],left[j],right[j],right[i]);
+   }
+  }
+  function close(mesh,ring,reverse){
+   for(let i=1;i+1<n;i++){
+    if(reverse)mesh.tri(ring[0],ring[i+1],ring[i]);
+    else mesh.tri(ring[0],ring[i],ring[i+1]);
+   }
+  }
+  for(const stones of [
+   [[west,1,0],[west+.11,.55,0],[west+.29,0,0],[seam-.43,0,0],
+    [seam-.24,0,.38],[seam-.095,0,1],[seam-.014,0,.74]],
+   [[seam+.014,0,.32],[seam+.14,0,0],[east-.29,0,0],[east-.11,.55,0],[east,1,0]]
+  ]){
+   const rings=stones.map(q=>section(...q));
+   for(let i=1;i<rings.length;i++)join(g.cap,rings[i-1],rings[i],false,Math.max(stones[i-1][2],stones[i][2]));
+   if(stones[0][0]>0)close(g.cap,rings[0],true);
+   else close(g.cap,rings.at(-1),false);
+  }
+  for(const side of [-1,1]){
+   const u=side<0?west:east,outer=section(u,1,0),centre=xyz(u,y+.082,-10.814);
+   // The shallow spiral is cut into the visible stone cross-section. Outside
+   // the incised line the exposed face is slightly crowned, with a flush rim.
+   let previous;
+   for(const r of [.17,.32,.46,.60,.74,.88,1]){
+    const ring=outer.map((edge,i)=>{
+     const t=i/n,radius=.22+.56*t;
+     const groove=Math.exp(-((r-radius)**2)/.007)*Math.sin(Math.PI*t);
+     const depth=r===1?0:.010*(1-r*r)-.019*groove;
+     return [centre[0]+(edge[0]-centre[0])*r+side*c*depth,
+             centre[1]+(edge[1]-centre[1])*r,
+             centre[2]+(edge[2]-centre[2])*r-side*s*depth];
+    });
+    if(previous)join(g.cap,previous,ring,side>0);
+    else for(let i=0;i<n;i++){
+     const j=(i+1)%n;
+     g.cap.tri(centre,side>0?ring[i]:ring[j],side>0?ring[j]:ring[i]);
+    }
+    previous=ring;
+   }
+   // Along the last part of the beam the outer shoulder dips below the roll
+   // and rises again to meet the port or starboard coping.
+   const cheeks=[[0,.04,.105,.145,-10.732],[.24,-.001,.085,.169,-10.745],
+                 [.74,.005,.084,.185,-10.757],[1,.035,.101,.186,-10.772]];
+   const rings=cheeks.map(([t,h,ry,rv,v])=>Array.from({length:n},(_,i)=>{
+    const a=2*Math.PI*i/n;
+    return xyz(u+(side*(w+.014)-u)*t,y+h+ry*Math.sin(a),v-rv*Math.cos(a));
+   }));
+   for(let i=1;i<rings.length;i++)join(g.rim,rings[i-1],rings[i],side<0);
+   close(g.rim,rings.at(-1),side<0);
+  }
  }
  // Two squat stone posts at the far end of the unobstructed deck.
  for(const u of [-1.67,1.67]){

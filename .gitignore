@@ -433,3 +433,12 @@ node_modules/
 
 !/app/tools/changchun-dining-pavement.cjs
 !/app/tests/changchun-dining-pavement.test.cjs
+!/app/tests/cai-portrait-finish.test.cjs
+!/app/tests/sculpture-manuscript-collar.test.cjs
+!/app/tools/generate-office-qilin.py
+!/app/tests/li-portrait-finish.test.cjs
+!/app/tests/office-qilin.test.cjs
+!/app/tools/beigong-forecourt.cjs
+!/app/tests/beigong-forecourt-walk.test.cjs
+!/app/tools/west-gate-lion-walls.cjs
+!/app/tests/west-gate-lion-walk.test.cjs

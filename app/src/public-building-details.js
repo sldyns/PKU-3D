@@ -1,4 +1,4 @@
-/* Apply the same public building models to the prepared scene and the source viewer. */
+/* Apply the same building and sculpture models to the prepared scene and the source viewer. */
 (function(Y){
  Y.PublicBuildingDetails=Y.groupBuildingDetails([
   Y.DiningFocus,
@@ -12,6 +12,11 @@
   Y.CanteenFronts,
   Y.YiyuanEastWindows,
   Y.TeachingStreetDetails,
-  Y.ChengfuEntranceLetters
+  Y.ChengfuEntranceLetters,
+  Y.CaiPortraitFinish,
+  Y.LiPortraitFinish,
+  Y.OfficeQilinFinish,
+  Y.CervantesManuscript,
+  Y.EastLionCollar
  ]);
 })(YY);

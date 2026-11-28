@@ -44,6 +44,10 @@ def runtime_builder_data(file, source):
         return '', ('HallCourtRoof', source)
     if file == 'src/hall-stage-roof.js':
         return '', ('HallStageRoof', source)
+    if file == 'src/cai-portrait-surface.js':
+        return '', ('CaiPortraitSurface', source)
+    if file == 'src/office-qilin-carving.js':
+        return '', ('OfficeQilinCarving', source)
     if file == 'src/li-memorial-court.js':
         return '', ('LiMemorialCourt', source)
     if file == 'src/boya-windows.js':

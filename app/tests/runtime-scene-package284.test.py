@@ -225,6 +225,13 @@ class BuilderDataProjection(unittest.TestCase):
         self.assertEqual(restored, lion)
         office = (ROOT / 'app/src/office105-dragons318-data.js').read_text()
         self.assertEqual(project_data('src/office105-dragons318-data.js', office), ('', ('Office105Dragons318', office)))
+        for file, key in [('cai-portrait-surface.js', 'CaiPortraitSurface'),
+                          ('office-qilin-carving.js', 'OfficeQilinCarving')]:
+            source = (ROOT / 'app/src' / file).read_text()
+            self.assertEqual(project_data('src/' + file, source), ('', (key, source)))
+        for file in ['cai-portrait-finish.js', 'office-qilin-finish.js']:
+            source = (ROOT / 'app/src' / file).read_text()
+            self.assertEqual(project_data('src/' + file, source), (source, None))
         self.assertEqual(project_data('src/unknown.js', 'keep;'), ('keep;', None))
         with self.assertRaises(ValueError): project_data('src/westgate-lions318.js', 'bad')
 

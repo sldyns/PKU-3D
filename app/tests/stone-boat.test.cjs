@@ -61,3 +61,31 @@ test('both stern posts have broad closed stone tops and the bow relief tapers in
  assert(reach(crest,1)>2.7*reach(tip,1));
  assert(reach(crest,2)<.033&&reach(crest,1)>.056);
 });
+
+test('the two solid rolled ends face the sides and retain their incised spiral',()=>{
+ const cap=mesh('cap');
+ for(const end of [-2.045,2.64]){
+  const face=[];
+  for(let i=0;i<cap.length;i+=24){
+   const p=[0,8,16].map(j=>{const [u,v]=boat.local(cap[i+j],cap[i+j+2]);return [u,cap[i+j+1],v];});
+   if(p.every(([u,,v])=>Math.abs(u-end)<.023&&v< -10.5)&&Math.sign(end)*cap[i+3]>.65)face.push(...p);
+  }
+  const span=k=>Math.max(...face.map(p=>p[k]))-Math.min(...face.map(p=>p[k]));
+  assert.ok(face.length>200,'closed longitudinal end faces');
+  assert.ok(span(0)>.016&&span(0)<.025,'incised relief depth');
+  assert.ok(span(1)>.32&&span(2)>.34,'visible roll section');
+ }
+});
+
+test('the spalled header above the opening exposes a recessed stone surface',()=>{
+ const rim=mesh('rim'),depths=[];
+ for(let i=0;i<rim.length;i+=8){
+  const [u,v]=boat.local(rim[i],rim[i+2]),y=rim[i+1];
+  if(u>-.97&&u<-.24&&y>.72&&y<1.1&&v< -10.8){
+   const dressed=10.965-Math.max(0,1.26-y)*.23;
+   depths.push(-v-dressed);
+  }
+ }
+ assert.ok(depths.length>=12);
+ assert.ok(Math.min(...depths)<-.023&&Math.max(...depths)>.019);
+});

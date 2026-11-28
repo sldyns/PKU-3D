@@ -195,7 +195,13 @@
     "pool239.test.cjs",
     "visibility-high-packed.test.cjs",
     "high-cpu-preference.test.cjs",
-    "weiming-bank-return.test.cjs"
+    "weiming-bank-return.test.cjs",
+    "cai-portrait-finish.test.cjs",
+    "sculpture-manuscript-collar.test.cjs",
+    "li-portrait-finish.test.cjs",
+    "office-qilin.test.cjs",
+    "beigong-forecourt-walk.test.cjs",
+    "west-gate-lion-walk.test.cjs"
   ],
   "packagingTests": [
     "ground-reflection-build.test.py",

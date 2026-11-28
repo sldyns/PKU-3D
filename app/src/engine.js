@@ -1022,6 +1022,9 @@ void main(){
  vec3 an=abs(surfaceNormal);vSurfaceUV=an.y>.55?metric.xz:(an.z>an.x?metric.xy:metric.zy);
  if(encodedProjection)vSurfaceUV=normalCode<9216.?metric.xz:(normalCode<36864.?metric.xy:metric.zy);
  vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;
+ // The two Beigong carvings store their local sky exposure in the spare authored UV.
+ // Their stone texture still uses the metric projection in vSurfaceUV.
+ if(iMeta.x==22.&&iMeta.y==105.)vColor.a=aUV.y==-105.?clamp(aUV.x,0.,1.):1.;
  if(iMeta.x==6.&&iColor.a< -32.)vUV=vec2(iMeta.z,w.y-iMatrix[3].y);
  if(iMeta.x==45.||iMeta.x==46.){
   float crown=smoothstep(.18,.96,aPosition.y);
@@ -1465,6 +1468,7 @@ void main(){
  amb=mix(amb,directionalAmbient,uDaylightShape);
  float obscured=(1.-shelter.x)*.78;
  amb+=obscured*(uAmbientGround*.12-uAmbientSky*mix(skyHemisphere,skyView,uDaylightShape));
+ if(mat==22.&&vId==105.)amb-=uAmbientSky*mix(skyHemisphere,skyView,uDaylightShape)*(1.-obscured)*(1.-vColor.a);
  vec3 col=base*amb*ao+(kd*base/PI+spec)*sunCol*ndl*sh;
 
  if(mat==3.||mat==16.||mat==45.||mat==46.){

@@ -4,7 +4,7 @@ const read=name=>fs.readFileSync(path.join(__dirname,'../src',name),'utf8');
 const app=read('app-v29.js'),historySource=read('place-history.js');
 const visits=app.slice(app.indexOf('const placeWalkButtons='),app.indexOf("$('walk-exit').onclick="));
 const restore=app.slice(app.indexOf('function restorePlaceAddress('),app.indexOf('Y.placeAddress=Y.PlaceHistory.create('));
-function session(entry,extraPlaces=[]){
+function session(entry,extraPlaces=[],viewport={innerWidth:1280,innerHeight:800}){
  const entries=[entry],listeners={},buttons={},restored=[];
  let index=0;
  const browser={location:{href:entry},addEventListener:(k,fn)=>{listeners[k]=fn;},
@@ -14,10 +14,10 @@ function session(entry,extraPlaces=[]){
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
  const pose={p:[1,2],yaw:.2,pitch:.1};
- const Y={NongyuanFocus:{approach:()=>pose},YannanHallCourt:{approach:()=>pose},XuewuEastCourt:{approach:()=>pose},LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,128,133,181,144,195,196,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
+ const Y={OfficeQilinFinish:{centres:{north:[-319.16,-154.73],south:[-317.60,-137.70]}},NongyuanFocus:{approach:()=>pose},YannanHallCourt:{approach:()=>pose},XuewuEastCourt:{approach:()=>pose},LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,128,133,181,144,195,196,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
  for(const f of extraPlaces)places.set(f.properties.pickId,f);
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
- const c=vm.createContext({YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
+ const c=vm.createContext({...viewport,YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
   landmarkApproach:(id,detail=false,south=false)=>({id,detail,south}),
   select(id){c.selected=id;c.syncLandmarkWalks(id);Y.placeAddress.change(id);return id;},
@@ -303,4 +303,55 @@ test('Yannan Garden bookmarks start on each mapped approach, and the old roadsid
   const legacy=session(h.entries.at(-1),places);assert.equal(legacy.c.walk.id,838);assert.equal(legacy.c.walk.pose.detail,false);
   legacy.c.select(187);assert.equal(legacy.el('walk-north-tablet').hidden,true);
  }
+});
+
+test('the office pair and both portrait walks reopen at the selected sculpture',async()=>{
+ const {features}=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/campus.json'),'utf8'));
+ const places=features.filter(f=>[54,105,764,1104,1111,1112].includes(f.properties.pickId));
+ const centres=new Map(places.map(f=>[f.properties.pickId,f.properties.centre]));
+ for(const base of ['https://maps.example/campus','file:///campus%20map/index.html']){
+  for(const [id,button,token,label,anchor] of [
+   [105,'walk-here','north-qilin','近看北侧石麒麟','north'],
+   [105,'walk-south','south-qilin','近看南侧石麒麟','south'],
+   [105,'walk-stone','forecourt','从广场看双麒麟','middle'],
+   [1104,'walk-here','portrait','走到蔡元培像前'],
+   [1111,'walk-stone','portrait','近看铜像与题字'],
+   [54,'walk-south','north-lion-cub','看北狮爪下的幼狮',[-466.760,-148.210]],
+   [54,'walk-north-tablet','south-lion-ball','看南狮爪下的绣球',[-466.610,-136.320]],
+   [764,'walk-stone','north-lion','近看东门北石狮',[455.55,121.03]],
+   [1112,'walk-stone','manuscript','近看手中的书页',[-354.05,60.06]]
+  ]){
+   const h=session(base+'?place='+id+'&hour=12',places);
+   const action=h.el(button);
+   assert.equal(action.hidden,false);assert.equal(action['aria-label'],label);
+   action.onclick();await settle();
+   const {north,south}=h.Y.OfficeQilinFinish.centres;
+   const target=Array.isArray(anchor)?anchor:anchor==='middle'?north.map((v,i)=>(v+south[i])/2):anchor?h.Y.OfficeQilinFinish.centres[anchor]:centres.get(id);
+   const [aimX,aimZ]=anchor==='north'?[-.052,.169]:anchor==='south'?[-.052,-.168]:[0,0];
+   const pose=h.c.walk.pose,dx=target[0]+aimX-pose.p[0],dz=target[1]+aimZ-pose.p[1];
+   assert(Math.hypot(dx,dz)>2 && Math.hypot(dx,dz)<30);
+   assert(Math.abs(Math.atan2(dx,-dz)-pose.yaw)<1e-8);
+   assert.equal(h.params().get('walk'),token);
+   const direct=session(h.entries.at(-1),places);
+   assert.equal(direct.c.walk.id,id);assert.deepEqual(Array.from(direct.c.walk.pose.p),Array.from(pose.p));
+   h.go(-1);await settle();assert.equal(h.c.selected,id);assert(!h.c.state.firstPerson);
+   h.go(1);await settle();assert.equal(h.c.walk.walk,token);assert.equal(h.params().get('hour'),'12');
+  }
+  for(const original of ['drums','paintings'])assert.equal(session(base+'?place=54&walk='+original,places).c.walk.walk,original);
+  const portrait=session(base+'?place=105&walk=forecourt',places,{innerWidth:390,innerHeight:844});
+  const {north,south}=portrait.Y.OfficeQilinFinish.centres;
+  const setback=(north[0]+south[0])/2-portrait.c.walk.pose.p[0];
+  const fieldWidth=2*setback*Math.tan(1.05/2)*390/844;
+  assert(fieldWidth>Math.abs(north[1]-south[1])+3.5);
+  assert.equal(session(base+'?place=1111&walk=forecourt',places).c.walk.pose.detail,false);
+  assert.equal(session(base+'?place=1104&walk=nearby',places).c.walk.pose.detail,false);
+ }
+});
+
+test('the Stone Boat can be picked inside its hull and the lake beside it',()=>{
+ const c=crossingDirectory();
+ const boat=c.YY.CAMPUS.features.find(f=>f.properties.pickId===143);
+ const [x,z]=boat.properties.centre;
+ for(const offset of [-5,0,5])assert.equal(c.planPlaceAt([x,z+offset],.1)?.properties.pickId,143);
+ assert.equal(c.planPlaceAt([x+12,z],.1)?.properties.pickId,252);
 });
