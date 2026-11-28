@@ -1,5 +1,9 @@
 # Rendering performance
 
+## 2.0 campus scene
+
+The release retains High geometry, shadow and reflection settings, the bounded upload path and the two-worker decoder. In the final sculpture comparison, all six campus and lake metrics stayed within the existing thresholds relative to the immediately preceding campus build. The two Beigong Hall qilin add nine draw calls to the measured forecourt view. The older frozen scene remains faster in the matched campus and lake tests. Larger visible geometry and higher draw counts are especially apparent around the lake. The older reference, thresholds and original verdicts remain available for subsequent comparisons.
+
 ## Geometry uploads and surface shading
 
 The scene decoder publishes vertices and indices in their original order. The renderer plans at most 384 descriptors at a time, groups up to 96 adjacent records into each upload of at most 512 KiB, and stores several runs in a checked GPU allocation of at most 2 MiB. The vertex and element offsets stay local to each logical mesh. Existing manifest-certified draw pages keep their storage layout. A larger individual mesh has its own buffer. Publication still drives water coverage, picking and the original upload time budget. A failed allocation returns to individual uploads. The architecture shelter baker uses the same offsets as the renderer.

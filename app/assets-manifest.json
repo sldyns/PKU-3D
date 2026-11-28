@@ -8,28 +8,18 @@
     },
     {
       "path": "app/assets/runtime-v46/scene/bucket-hashes.json",
-      "bytes": 2598415,
-      "sha256": "291bbe770f06941ad7a9202d4e4649e5bee09f20d5a46e983936eacc63907245"
+      "bytes": 2600551,
+      "sha256": "6c558fade61258b6a9516878b69f6a0fba4eef2108dedf1eb37adc939f145470"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-0502ee52c018f6716a791c26.bin.gz",
-      "bytes": 975299,
-      "sha256": "0502ee52c018f6716a791c26a13ff3274fc0c0531199f46f558d690d93fb1b3c"
+      "path": "app/assets/runtime-v46/scene/chunk-0461cf08b4e1fada7f04976f.bin.gz",
+      "bytes": 56076,
+      "sha256": "0461cf08b4e1fada7f04976f725cde1c3043f7512f5e398187ed37d52eb648b3"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-0502ee52c018f6716a791c26.js",
-      "bytes": 1300455,
-      "sha256": "d1878ba37066d26af557ce969e7c2e975a577e3066db61474888850db15709e7"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-05e9b31cb6a55f9c66e47c61.bin.gz",
-      "bytes": 1011691,
-      "sha256": "05e9b31cb6a55f9c66e47c61f55be9e6c18de0dd65edcc97773fc81bf398c902"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-05e9b31cb6a55f9c66e47c61.js",
-      "bytes": 1348979,
-      "sha256": "180a7bccb136f8d1ff6067151bafd7e13f7c915e6f7e20cd669a27181532166e"
+      "path": "app/assets/runtime-v46/scene/chunk-0461cf08b4e1fada7f04976f.js",
+      "bytes": 74823,
+      "sha256": "05ec0746d6478bb787c4cda56bfd29933b573859e7a7b5e4edc13535b5bdc648"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-06778e355acaa55ecb444859.meshopt-v1.bin.gz",
@@ -62,11 +52,6 @@
       "sha256": "1b1a8c2b77950ecfd775fdd6e11c79dd479727aaaae52ce5a989fcc9d153973a"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-0d3e753a8c48a2ddcd3a8d60.meshopt-v1.bin.gz",
-      "bytes": 22949,
-      "sha256": "0d3e753a8c48a2ddcd3a8d609df75b6f10459130e3875a171ef527c884cd4100"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-0d5b546b2eb42c1157f4db8c.bin.gz",
       "bytes": 916128,
       "sha256": "0d5b546b2eb42c1157f4db8cdb4c10555e263aa7bd6aec79ff5c5b376b8cdbf2"
@@ -87,16 +72,6 @@
       "sha256": "6c4afd72363b7d3ca4290478d201de3b3e908296de26185dec16b9974e82ee7d"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-10ced9e5d13bcdf44fbef6b6.bin.gz",
-      "bytes": 778426,
-      "sha256": "10ced9e5d13bcdf44fbef6b6e95213d928ac453e0a2ae340d6290238da7f5af5"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-10ced9e5d13bcdf44fbef6b6.js",
-      "bytes": 1037959,
-      "sha256": "56da201ac8931b59305d77bc481f246df5dd8b9e1b9a1df8d2c197d33649c6db"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-10d02165d7be0ab7123b0fc4.bin.gz",
       "bytes": 1949935,
       "sha256": "10d02165d7be0ab7123b0fc43b02481af434ff02da38bef75f63486b9a141cf2"
@@ -105,16 +80,6 @@
       "path": "app/assets/runtime-v46/scene/chunk-10d02165d7be0ab7123b0fc4.js",
       "bytes": 2599971,
       "sha256": "6f5124c4fbacccd8480295043a2a12bc3158471c2deae650158e7ad9e8a63ec7"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-125f14fd0a2a4e7a0b73de60.bin.gz",
-      "bytes": 1538809,
-      "sha256": "125f14fd0a2a4e7a0b73de6086d22bba7b9bc4ee2540ef42a7051fae354e93b1"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-125f14fd0a2a4e7a0b73de60.js",
-      "bytes": 2051803,
-      "sha256": "d8a57a9d6110b00a3b41ec8a7511a2b1fcabf5d6914570a32aa157edb74d2421"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-13cdf6ee7ff9c50ef20a2a0b.bin.gz",
@@ -135,6 +100,16 @@
       "path": "app/assets/runtime-v46/scene/chunk-1471fc62206e3fbb3717e05f.js",
       "bytes": 1434623,
       "sha256": "99c184dcf14457a652df6417b776711eab76f1a5cd3712654f651a874c88f07c"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-148d66de147e4bffb00c2308.bin.gz",
+      "bytes": 938704,
+      "sha256": "148d66de147e4bffb00c2308fec7bbb732c57b10be30c307e37a694dd510f6e2"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-148d66de147e4bffb00c2308.js",
+      "bytes": 1251663,
+      "sha256": "f3726f740509c7377ff1a123f200144d7028b5bcfa65cc7403ebc4dfa107436c"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-187c580890fbf6bb677c0af3.bin.gz",
@@ -212,16 +187,6 @@
       "sha256": "551ea5ce105850678dc4c46dd58f1e28317a8f5347edfdeb2e4ef50a1d7efc08"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-2706003bbd0b83bb415ea3c7.bin.gz",
-      "bytes": 1005863,
-      "sha256": "2706003bbd0b83bb415ea3c7e5269d79e8754ee68e00b26334b7fd0365856c71"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-2706003bbd0b83bb415ea3c7.js",
-      "bytes": 1341207,
-      "sha256": "2be8ecb5708c27235887dcd7091d45e7807e1d865c3185d8d68de72f6cda1be9"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-29bca7c07d5d929a4fdf4dcb.bin.gz",
       "bytes": 587875,
       "sha256": "29bca7c07d5d929a4fdf4dcbf3ff1e920aa2cb395437fc36697240024d0bb390"
@@ -267,6 +232,11 @@
       "sha256": "2bfb4a147b2ed876d82b0aa1649569640cef188638924dab77758b5293364762"
     },
     {
+      "path": "app/assets/runtime-v46/scene/chunk-2e8675443d6544d3cdbef8ae.meshopt-v1.bin.gz",
+      "bytes": 730937,
+      "sha256": "2e8675443d6544d3cdbef8aeace13d83a6d15a12fd157110c81be69212c69ca9"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/chunk-30629a51d577be3a60a0c995.bin.gz",
       "bytes": 181762,
       "sha256": "30629a51d577be3a60a0c9951811172aed1a9437052963c9f16a42f941afe562"
@@ -275,6 +245,21 @@
       "path": "app/assets/runtime-v46/scene/chunk-30629a51d577be3a60a0c995.js",
       "bytes": 242407,
       "sha256": "8b2889b5568f178269ed8df095945798915d6df66ea866e0bdc5d3fcf7f14b75"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-30b31fb77a1cf297fe2aefdc.meshopt-v1.bin.gz",
+      "bytes": 21977,
+      "sha256": "30b31fb77a1cf297fe2aefdc604b649e657bc95a48696f1985542c54718eee96"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-3300516cd474a238474aba21.bin.gz",
+      "bytes": 781208,
+      "sha256": "3300516cd474a238474aba21533cc72dea91e2c2d8b7c41f4d2b2075362cbcaa"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-3300516cd474a238474aba21.js",
+      "bytes": 1041667,
+      "sha256": "3b69b09add72ccc055fbd967622809691ba177cbd044723f3398d59c576b5e50"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-33b83e1b66ffe7667f1df419.bin.gz",
@@ -387,16 +372,6 @@
       "sha256": "f96aca933d8e7cd644a42e5287b135a4a289d1e46cdbf09488db92ec30f7157e"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-4f58074862aa1e0605ded184.bin.gz",
-      "bytes": 2075214,
-      "sha256": "4f58074862aa1e0605ded18477cb4bef4077122d645e73a332343c2a6e913a1c"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-4f58074862aa1e0605ded184.js",
-      "bytes": 2767007,
-      "sha256": "994d75786806777539871aa71e3b0a5493b1116b783aa127c575e9f9d567c668"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-5051c53454f2028acd078b4b.bin.gz",
       "bytes": 1194275,
       "sha256": "5051c53454f2028acd078b4bac80549ea842d9496f378f94b740e1d67eef4c75"
@@ -447,6 +422,16 @@
       "sha256": "8958e66592b667810caa7f6409c8deeae6a46bee8e61388242848500e8d71307"
     },
     {
+      "path": "app/assets/runtime-v46/scene/chunk-5a073a018d2884d598ace01f.bin.gz",
+      "bytes": 2103538,
+      "sha256": "5a073a018d2884d598ace01f7c6bfcbda242ca8423798980f1032decf884e9ac"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-5a073a018d2884d598ace01f.js",
+      "bytes": 2804775,
+      "sha256": "581269bbfa22a1ded57e4eb7ea18a9e078401df0f6cbbaadf0c91c8a2c234a82"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/chunk-5c4b391cc31939cb65c96d48.bin.gz",
       "bytes": 1671308,
       "sha256": "5c4b391cc31939cb65c96d4855784536a1cc3508ccfc585403a165b1365d69c1"
@@ -465,6 +450,16 @@
       "path": "app/assets/runtime-v46/scene/chunk-5d5600e001ffe5e6434536c7.js",
       "bytes": 1847471,
       "sha256": "9edcbe779f874046ef33a76e58789898af93d88ed6c53c1a6286833c025e40bb"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-60c70c471c3a796c6cc1c8c0.bin.gz",
+      "bytes": 1144346,
+      "sha256": "60c70c471c3a796c6cc1c8c0aab1c9e730aece483f866b677038a74d3d661a7b"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-60c70c471c3a796c6cc1c8c0.js",
+      "bytes": 1525851,
+      "sha256": "fc478432787133f6d418e41026387a3cfb76d74c928ffc24a127d04a8bc60392"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-61c0afda08a337993f810460.meshopt-v1.bin.gz",
@@ -502,24 +497,9 @@
       "sha256": "66d530514f419c95bedb93a02f0fd46fe15eeadfd7c8b258394209949876938b"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-67082ddc2a7ada888fee1e61.bin.gz",
-      "bytes": 1041568,
-      "sha256": "67082ddc2a7ada888fee1e616ad95aeee8343bac25260d8aa1e89b79f86fe9a1"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-67082ddc2a7ada888fee1e61.js",
-      "bytes": 1388815,
-      "sha256": "99a875aba8b4bd39dcf6e24e40f181d14cb0266f8723e01365ca0ea27da7d785"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-670868eadca8b0774a8d729a.meshopt-v1.bin.gz",
       "bytes": 1090393,
       "sha256": "670868eadca8b0774a8d729aef0d3c6937dd0c013a0207b6627c716921971b42"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-6746b12edfb6d402786c2f3d.meshopt-v1.bin.gz",
-      "bytes": 446074,
-      "sha256": "6746b12edfb6d402786c2f3da735c52bb61ed64069a3394d4c8f177bf2c036d6"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-680edcfc2fc1c6bcaf3472ea.bin.gz",
@@ -550,11 +530,6 @@
       "path": "app/assets/runtime-v46/scene/chunk-689a4ab1d474597290c34be9.js",
       "bytes": 790499,
       "sha256": "315e905ee36b4a1aa67343ffc4627c567124e6dc88d338f46ca3fbd5ee024c7b"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-6aa2158342d94d28102a8c2e.meshopt-v1.bin.gz",
-      "bytes": 898513,
-      "sha256": "6aa2158342d94d28102a8c2e00e8c8831ffd37e6fd3b23d215f31e9c228ab0b2"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-6aae505e4d72a12f1b2c1e20.bin.gz",
@@ -617,16 +592,6 @@
       "sha256": "faa53fbacc1d87d64ef86eb561d9c11c120a8002d82b0f474d878074d6f246dd"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-7779313961f84a8fe1abd785.bin.gz",
-      "bytes": 1902320,
-      "sha256": "7779313961f84a8fe1abd7854513ced7eb323f8e8500e18142b39bce466e4278"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-7779313961f84a8fe1abd785.js",
-      "bytes": 2536483,
-      "sha256": "216cc4cfc69736fa1ef2f4b19869bcd8df6361c4ebf99fda2786768545cb94c4"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-78dc281f3236f8dc13694025.bin.gz",
       "bytes": 1247247,
       "sha256": "78dc281f3236f8dc136940258b9144d66c136856fef64a693a249a9885bfdf3d"
@@ -662,29 +627,29 @@
       "sha256": "eef711766991ec7c80a2403d0f8141b3ad7249b1d22d32a3b3ae277fb46a8a9c"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-7c99472b9e5f05ac4e4caf24.bin.gz",
-      "bytes": 978032,
-      "sha256": "7c99472b9e5f05ac4e4caf2421b659fe66f7be55d636466079e8f52f7508f837"
+      "path": "app/assets/runtime-v46/scene/chunk-7dd2eb6db01c59f5dc322882.bin.gz",
+      "bytes": 1011775,
+      "sha256": "7dd2eb6db01c59f5dc322882ad55f965ae88545fe8b871dfb390e7197cfb4e24"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-7c99472b9e5f05ac4e4caf24.js",
-      "bytes": 1304099,
-      "sha256": "631d9840e9ba0de130910603ab28baf494c5a3d662e483bdf26d416fbad5c951"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-7daed19ffb6a88be179ca4aa.bin.gz",
-      "bytes": 37305,
-      "sha256": "7daed19ffb6a88be179ca4aa07af58240e80398d2cfc5cd24e54b71a4ecd269d"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-7daed19ffb6a88be179ca4aa.js",
-      "bytes": 49795,
-      "sha256": "50a6eeb4d271a00cff3f9de35cab2057719ac1c284919d3adb5b24fc0cd735cf"
+      "path": "app/assets/runtime-v46/scene/chunk-7dd2eb6db01c59f5dc322882.js",
+      "bytes": 1349091,
+      "sha256": "7d7baf62147ba474de62d86ff8a9476648b964c7cddd7154e0bd854de50b8304"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-7deaed9b23e8657edc2200b7.meshopt-v1.bin.gz",
       "bytes": 1182589,
       "sha256": "7deaed9b23e8657edc2200b767d3e8227018f9cb6c27eeebc4391ef5d9198b6a"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-825fe13d8e65eb4b8a6eb9ec.bin.gz",
+      "bytes": 975909,
+      "sha256": "825fe13d8e65eb4b8a6eb9ec2bbd2b1aee0489de85154c499de6f4486cd302b3"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-825fe13d8e65eb4b8a6eb9ec.js",
+      "bytes": 1301267,
+      "sha256": "e33a41b392e22059ed2a481ce240ffa5ae031bb09704de4883191b099a186e02"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-84a6efa4da7431d8481b4d68.meshopt-v1.bin.gz",
@@ -695,6 +660,16 @@
       "path": "app/assets/runtime-v46/scene/chunk-8547f9881e6e5a53cf81bb0a.meshopt-v1.bin.gz",
       "bytes": 591927,
       "sha256": "8547f9881e6e5a53cf81bb0a6fefa4fb885e6a3401154e0291653ba7db72cd5a"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-8b09ac8eca602ebee8579b06.bin.gz",
+      "bytes": 54267,
+      "sha256": "8b09ac8eca602ebee8579b06ddda96d323950a9d78c93d2e954ae4958a43d718"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-8b09ac8eca602ebee8579b06.js",
+      "bytes": 72411,
+      "sha256": "c4d08f4d0adbfd5d2a80b11fbcc25cb1ffdf199e679f8c0e8040c547bf2b385c"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-8b46be83848503eeec95f46e.bin.gz",
@@ -747,6 +722,16 @@
       "sha256": "55c6ce1ce98cf8a7b69623b504778259edfbe6e2ca5dfeeef3469ee0c4dfc567"
     },
     {
+      "path": "app/assets/runtime-v46/scene/chunk-952360d68468ebe540b77326.bin.gz",
+      "bytes": 2086910,
+      "sha256": "952360d68468ebe540b7732620eecba249cc1dd2d1b9ab621f286bc275e8b466"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-952360d68468ebe540b77326.js",
+      "bytes": 2782603,
+      "sha256": "17517743f4d9da87fff843090370a2dacf595ff97d8e50d97b41731d6ccccd3d"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/chunk-9723dd0179eb8833524075e7.bin.gz",
       "bytes": 795595,
       "sha256": "9723dd0179eb8833524075e7109feb5fd788d9423b2386d91892513817ec1f84"
@@ -772,6 +757,26 @@
       "sha256": "66d45ed091e01698fc39a4bb341964e9ce33d085cd80de8981ab477249cb2edb"
     },
     {
+      "path": "app/assets/runtime-v46/scene/chunk-9ae3a5479f4f40d2baa01330.meshopt-v1.bin.gz",
+      "bytes": 381300,
+      "sha256": "9ae3a5479f4f40d2baa01330c987b3f6470d8f2871a78d557565b4b03961a679"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-a1788285f8009433663fcf9f.meshopt-v1.bin.gz",
+      "bytes": 22177,
+      "sha256": "a1788285f8009433663fcf9faa78cb6db1bcdc08f05d9f8e97de482b727a487d"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-a33e156e5a1aa52512cc8bb7.bin.gz",
+      "bytes": 38099,
+      "sha256": "a33e156e5a1aa52512cc8bb7c2efe7d26bafe4ae0d3b06eedc9c4a7ec094bea6"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-a33e156e5a1aa52512cc8bb7.js",
+      "bytes": 50855,
+      "sha256": "ab0188499c2563bb2226a7626659e1882dc7c5017a260e5eac1905b305f69f30"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/chunk-a761c10c9058a911b95d951a.meshopt-v1.bin.gz",
       "bytes": 956656,
       "sha256": "a761c10c9058a911b95d951a5cf0a5b7dc5b43d18bb281ab4124fea2b94bf7ab"
@@ -792,6 +797,26 @@
       "sha256": "8ce42eb2ae0c0f697e146ba152559004f6541782ea51202201c107702ae42ae3"
     },
     {
+      "path": "app/assets/runtime-v46/scene/chunk-af5a835df8e46ee6176c49dd.bin.gz",
+      "bytes": 540237,
+      "sha256": "af5a835df8e46ee6176c49dd8729fa1b4883fa5bb79a2ebc4852087395f5009a"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-af5a835df8e46ee6176c49dd.js",
+      "bytes": 720371,
+      "sha256": "112a1f5d6ecb1653b17e5c77e9d01ca36d3310d81e796d2eb306d72202fc1b58"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-afccb89c1dc57727775f0985.bin.gz",
+      "bytes": 975530,
+      "sha256": "afccb89c1dc57727775f098511646eab7e503c6796c51fc67cdd22ba8a14d410"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-afccb89c1dc57727775f0985.js",
+      "bytes": 1300763,
+      "sha256": "d572ec90878f45dea4f024a44badb75f4bafbbe08529d11f62ec493f4934d20b"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/chunk-b15fcc5eb1520c68220813c1.meshopt-v1.bin.gz",
       "bytes": 171048,
       "sha256": "b15fcc5eb1520c68220813c146f61e8089811dd042922a68372cd2822c4bec5c"
@@ -800,16 +825,6 @@
       "path": "app/assets/runtime-v46/scene/chunk-b2853aa5710c9e2b16938978.meshopt-v1.bin.gz",
       "bytes": 5500388,
       "sha256": "b2853aa5710c9e2b169389780353ae480c107967f49f449e6c008488f2e3df11"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-b3acdf7a963e6719fbd5fe88.bin.gz",
-      "bytes": 56354,
-      "sha256": "b3acdf7a963e6719fbd5fe88f1226607d7a1ab23c5f6edbd9d14041e20a64d97"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-b3acdf7a963e6719fbd5fe88.js",
-      "bytes": 75195,
-      "sha256": "faf717cfe3d5c5b54d049ba98c032b0db301e0c8d1c5fcbf363e59303cb1bd6c"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-b5fea0cce75e276cbca932c9.bin.gz",
@@ -832,11 +847,6 @@
       "sha256": "fe2a432b027fa64b8fd531218eb02a2f6a061a89fd5041e6dade2522b0193fe8"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-bd545748d8187cd3b7b053b6.meshopt-v1.bin.gz",
-      "bytes": 380028,
-      "sha256": "bd545748d8187cd3b7b053b60c0bd3ce7fe053206182ffa38cdcd226167ba6e8"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-bdd975a849f09c7290f6cc6a.meshopt-v1.bin.gz",
       "bytes": 594569,
       "sha256": "bdd975a849f09c7290f6cc6ab7df3a27aa6b3bcac7945513c46ac1e8307fd7c6"
@@ -852,14 +862,14 @@
       "sha256": "753f717978dc9724159950870b8c186de1c00b8be9e834f5b3cfa6317703828b"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-c14b9ca9daace269f5405cc5.bin.gz",
-      "bytes": 533350,
-      "sha256": "c14b9ca9daace269f5405cc514ec54098174e20626f1f3f7709ddf9a5baa8af8"
+      "path": "app/assets/runtime-v46/scene/chunk-c034887f0d9a4d2fcad25940.bin.gz",
+      "bytes": 765750,
+      "sha256": "c034887f0d9a4d2fcad259405c159ec397c5351a55993643697ce01ccbe3cccc"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-c14b9ca9daace269f5405cc5.js",
-      "bytes": 711191,
-      "sha256": "637623ded483d08a62ea5730aacbe50380beef5bc136841a4f7acdf3873e7a8c"
+      "path": "app/assets/runtime-v46/scene/chunk-c034887f0d9a4d2fcad25940.js",
+      "bytes": 1021055,
+      "sha256": "0735be28627c39c810d72974eaf0857d8abba58f404fc7309c8f33c2cb83f5cf"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-c3f903bcfd6c4971f34565f6.bin.gz",
@@ -882,16 +892,6 @@
       "sha256": "9e346f34f2a23114d065a729222235384cb8e7e7b3139cfe1354b49bd7266394"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-c7372ce1c37c2c2e4ecd38be.bin.gz",
-      "bytes": 1777626,
-      "sha256": "c7372ce1c37c2c2e4ecd38bec41916d637d8c5dfc0aef94a1f7197acc4b3b214"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-c7372ce1c37c2c2e4ecd38be.js",
-      "bytes": 2370223,
-      "sha256": "e5111d20d4d51cbc238d3bad4285b2bb25c5e426e7662af9dd4201f621b6e5d2"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/chunk-c9fa78a328e25564f69b6cfb.bin.gz",
       "bytes": 561885,
       "sha256": "c9fa78a328e25564f69b6cfb376eb4994d0d9e5679ba38c1b0f00f719e83759b"
@@ -902,9 +902,9 @@
       "sha256": "c6f8828c1d8db76e5cacec9adb8e04e2c45e68cbf94542b8111ff3cca7f89623"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-cbbe821aec577db8dcec132f.meshopt-v1.bin.gz",
-      "bytes": 444433,
-      "sha256": "cbbe821aec577db8dcec132fc7d3894c296a8ba1a6cff044dda85c16a36682cf"
+      "path": "app/assets/runtime-v46/scene/chunk-cb957dea834c2c2f949488eb.meshopt-v1.bin.gz",
+      "bytes": 898807,
+      "sha256": "cb957dea834c2c2f949488ebe0e1132165ed7b26bc08a03ec207919e477ce6c3"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-ccc359c0fba9ed281100a94c.bin.gz",
@@ -915,6 +915,16 @@
       "path": "app/assets/runtime-v46/scene/chunk-ccc359c0fba9ed281100a94c.js",
       "bytes": 1141467,
       "sha256": "eb1b95507898d2fd8dabbf40748a3ebabfc21baf8774182e9a3d693957ad6c52"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-cd6e8e4e7a87bf8918e3fac5.bin.gz",
+      "bytes": 1041938,
+      "sha256": "cd6e8e4e7a87bf8918e3fac589accb27027ba850a66eed5ed394a4497e901661"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-cd6e8e4e7a87bf8918e3fac5.js",
+      "bytes": 1389307,
+      "sha256": "3b2107a76dd5975723dd4151a3686906b8f48adf282f3265ba91e119d5b7a30a"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-ce1e6b0176a678123c63fe81.meshopt-v1.bin.gz",
@@ -940,6 +950,11 @@
       "path": "app/assets/runtime-v46/scene/chunk-cee3811a1f7abda014610ae3.js",
       "bytes": 2673611,
       "sha256": "38529f1ae46ef75fefb5db146569903e75652ec53f02a10aae423a1f8266d1bb"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-d0832690da521876b6b2459d.meshopt-v1.bin.gz",
+      "bytes": 444715,
+      "sha256": "d0832690da521876b6b2459d0998eed780e7c9935207b68b095c8ab65926cb88"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-d2a7f6f78cfccfae56831ad0.bin.gz",
@@ -987,6 +1002,16 @@
       "sha256": "da140d51d2f3b6b2af7a73691050d03b627f4dcc8fe2e817eef30ce4fe326db1"
     },
     {
+      "path": "app/assets/runtime-v46/scene/chunk-dc4f5116d835a0ec69dcc5df.bin.gz",
+      "bytes": 872913,
+      "sha256": "dc4f5116d835a0ec69dcc5dfba0aafd42c975d07ff6cd3ad0dac40689120f82b"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/chunk-dc4f5116d835a0ec69dcc5df.js",
+      "bytes": 1163939,
+      "sha256": "bec115839a4507aee54f2db7d9f643c6909ad7f51fdd6ddf2d05149e3aaa344e"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/chunk-dcf582cdaf53796fbc0f93f2.bin.gz",
       "bytes": 1572224,
       "sha256": "dcf582cdaf53796fbc0f93f23c9c396077b826af2a20614d1cd07b9dfc37c2a3"
@@ -1007,14 +1032,14 @@
       "sha256": "cfc08891094be3a6208fb787bb812d8695e2cb0c9f3045372c733ae12ec35f7b"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-df4c322bfe8bdab34143da74.bin.gz",
-      "bytes": 54785,
-      "sha256": "df4c322bfe8bdab34143da74cd4462e933d6a03592d34ad4b9ba390d41e39ac8"
+      "path": "app/assets/runtime-v46/scene/chunk-ded81504faa337bb530b53f5.bin.gz",
+      "bytes": 1778767,
+      "sha256": "ded81504faa337bb530b53f5d02d76d180d0fe7393354c333896aa8f7d4ea2e8"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-df4c322bfe8bdab34143da74.js",
-      "bytes": 73103,
-      "sha256": "dd1835edf789db0370631d5cda3b7ca64d6ab37a94eefa6ec57838a2aa3baf23"
+      "path": "app/assets/runtime-v46/scene/chunk-ded81504faa337bb530b53f5.js",
+      "bytes": 2371747,
+      "sha256": "0e955f3e12cd596b4b6318802c00377feea9152a5bc495e5b4af071cbee5fe83"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-df5c74c638db5723678d2050.bin.gz",
@@ -1037,29 +1062,24 @@
       "sha256": "eb8b282147c8838a292b70b09c894f2e6fe83c57cbf24c32c3360396d4da7999"
     },
     {
+      "path": "app/assets/runtime-v46/scene/chunk-e087cf7004601d3ddd24e0d3.meshopt-v1.bin.gz",
+      "bytes": 450815,
+      "sha256": "e087cf7004601d3ddd24e0d3b660635ee4394dfd7a46e74e561d38b11c245189"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/chunk-e44188f6e0b9a819422f8e01.meshopt-v1.bin.gz",
       "bytes": 1001566,
       "sha256": "e44188f6e0b9a819422f8e0148dfb9a2de200e2577eeb92239ed3cc4cbbda103"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-e4514eb8fa38d9373f52336a.bin.gz",
-      "bytes": 762817,
-      "sha256": "e4514eb8fa38d9373f52336a12b3f7d6900e82b78676d36f947e8b9c1830f32f"
+      "path": "app/assets/runtime-v46/scene/chunk-e630f4df265a48069d507ed7.bin.gz",
+      "bytes": 1006719,
+      "sha256": "e630f4df265a48069d507ed75ca29df1b7d088ba9f97cba10b958923105600c8"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-e4514eb8fa38d9373f52336a.js",
-      "bytes": 1017147,
-      "sha256": "be4b41920a9792997987619acb408bf0f5252e1fe4fa127c529c62a6c83b2a63"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-e51f3ec9d2c458ffc96456a0.meshopt-v1.bin.gz",
-      "bytes": 21077,
-      "sha256": "e51f3ec9d2c458ffc96456a0ca781bd2acea04262e88e9792552e7da0f846a9b"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-e763124b1dd171912b28fb09.meshopt-v1.bin.gz",
-      "bytes": 726355,
-      "sha256": "e763124b1dd171912b28fb09d4b31e04120fec87319d593f63e789f482ef2e27"
+      "path": "app/assets/runtime-v46/scene/chunk-e630f4df265a48069d507ed7.js",
+      "bytes": 1342347,
+      "sha256": "930189e902f2a6a27866d6b9ac0224f09ad6706a5e0de5f137a085ef94d60b96"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-e7dd238537e04ff6dd6c9d10.bin.gz",
@@ -1152,34 +1172,14 @@
       "sha256": "d1df9b9cb0667d4522f8e99cb0ab62740a419c6b65c190637dff06888b671e75"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-fa73c5efc8e86701c2754647.bin.gz",
-      "bytes": 872908,
-      "sha256": "fa73c5efc8e86701c27546479acfbcbf5fe3b0f326072b3fa63fb8f0c07b1725"
+      "path": "app/assets/runtime-v46/scene/chunk-fcfd65fc74447808201a083a.bin.gz",
+      "bytes": 1544227,
+      "sha256": "fcfd65fc74447808201a083a995178ea1bc8b862b8c538cc5e3c52979975633b"
     },
     {
-      "path": "app/assets/runtime-v46/scene/chunk-fa73c5efc8e86701c2754647.js",
-      "bytes": 1163935,
-      "sha256": "2375c0cd8be6d605818e4cd6253f45ca67f79031e592e88be082f5e4a225d9d4"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-fa796e370ec394f19b07aa25.bin.gz",
-      "bytes": 940829,
-      "sha256": "fa796e370ec394f19b07aa25ef592b0243fa4de089da1bff93ee741de361d62f"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-fa796e370ec394f19b07aa25.js",
-      "bytes": 1254495,
-      "sha256": "db8f2b2e9f3bf015e4143ef2803231d18e5e0659d83ff867d75d7665883c21e9"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-fc531820b9ebd17075d33184.bin.gz",
-      "bytes": 1144499,
-      "sha256": "fc531820b9ebd17075d3318495d7cd77358294a0ce7bca1201837975e23690d0"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/chunk-fc531820b9ebd17075d33184.js",
-      "bytes": 1526055,
-      "sha256": "e7e66e6529c771b995df440eff6c43d0d3813e5bbed2ed8c4ff913f4c8aa63ce"
+      "path": "app/assets/runtime-v46/scene/chunk-fcfd65fc74447808201a083a.js",
+      "bytes": 2059027,
+      "sha256": "003a67bf40676203b9a9bbf760e5e2cb48bee89d5352282ad558b2d598eecc43"
     },
     {
       "path": "app/assets/runtime-v46/scene/chunk-fe513349e8963a8daaed85b2.bin.gz",
@@ -1193,8 +1193,8 @@
     },
     {
       "path": "app/assets/runtime-v46/scene/manifest.json",
-      "bytes": 9575130,
-      "sha256": "67626609d8a0b7c7c0d1fccac337746e857db9ac1bee628af0c678630c87c3c5"
+      "bytes": 9584211,
+      "sha256": "58a8a7340f0f3eaf207fd94cf292350c97a7809f9c15ea6c6ca51c8ceba9ea26"
     },
     {
       "path": "app/assets/runtime-v46/scene/meshopt_decoder.js",
@@ -1212,14 +1212,14 @@
       "sha256": "01a45f62171de3743bd1645738013bf940139048fa26e6662e8ddfcc4ff99566"
     },
     {
+      "path": "app/assets/runtime-v46/scene/startup-delta-02a2863412e1e138f0c40a5b.bin.gz",
+      "bytes": 12146,
+      "sha256": "02a2863412e1e138f0c40a5baa25ea26c5ed98c332e37c826608cc7ce60b1fd6"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/startup-delta-0621c43439299be25d4451f6.bin.gz",
       "bytes": 408554,
       "sha256": "0621c43439299be25d4451f6a1f23ad48fe457ccdfb6b9ac5f0dc51b70ba77b4"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/startup-delta-062a1263ca58858e3e541c0a.bin.gz",
-      "bytes": 805418,
-      "sha256": "062a1263ca58858e3e541c0a4ec175f59d6ec0716d46e249fc589acc5cbeef3b"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-06bf55b79ec9e0a4ff7474be.bin.gz",
@@ -1232,14 +1232,14 @@
       "sha256": "0f0ad4a009dcb22a511c1a9c464925fe2a72c399d2001f0c65eb51b684029a1a"
     },
     {
+      "path": "app/assets/runtime-v46/scene/startup-delta-0f92e698b0b8da6b3602a393.bin.gz",
+      "bytes": 627349,
+      "sha256": "0f92e698b0b8da6b3602a39379b72a91fb57d70763da8b13486c63f9b3c2afc2"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/startup-delta-11269d4368bc2b5e4e9ec006.bin.gz",
       "bytes": 775287,
       "sha256": "11269d4368bc2b5e4e9ec00653dc53d290a8eea2fb3d8d707d17f43788fcc8b6"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/startup-delta-1331a1e1a5715a149406900c.bin.gz",
-      "bytes": 627131,
-      "sha256": "1331a1e1a5715a149406900cd0af95213fed9779cd301b5729acd24f6dfada81"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-13724296761a235f738b126e.bin.gz",
@@ -1262,11 +1262,6 @@
       "sha256": "1c70bc1f37be7adbb0c4ad949f8359144198d62a6e74cbdda20867386395b458"
     },
     {
-      "path": "app/assets/runtime-v46/scene/startup-delta-1db7267bbc79d16b34206f13.bin.gz",
-      "bytes": 260589,
-      "sha256": "1db7267bbc79d16b34206f133af111cb2ccfef1065ab2e506170113fdc59a197"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/startup-delta-220cac26ba2cb0406bd6c1ea.bin.gz",
       "bytes": 646936,
       "sha256": "220cac26ba2cb0406bd6c1eaac6d1c45f073ff8488aca1ba23a782c962ced9d3"
@@ -1277,9 +1272,9 @@
       "sha256": "238726e09d20c326b237a2690d0b0df5c3f608222b8227a0dcdb8f51669e4270"
     },
     {
-      "path": "app/assets/runtime-v46/scene/startup-delta-29a6e0ba9f0e7b8aa6d12df4.bin.gz",
-      "bytes": 241454,
-      "sha256": "29a6e0ba9f0e7b8aa6d12df46d9fcbd3d44f359e611a3f613db06409ddd15d8b"
+      "path": "app/assets/runtime-v46/scene/startup-delta-2641951da5b644378ebbcfca.bin.gz",
+      "bytes": 266587,
+      "sha256": "2641951da5b644378ebbcfca77573f41c346c012c01dfe687556a08b185ae6c3"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-29b2b2376ae20c90fa5bdacf.bin.gz",
@@ -1290,6 +1285,11 @@
       "path": "app/assets/runtime-v46/scene/startup-delta-2cfd3f4d3ae8c56e10f4cbc5.bin.gz",
       "bytes": 822285,
       "sha256": "2cfd3f4d3ae8c56e10f4cbc5fb2f890ce582b10090ef11c4b6326a129688f2b2"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/startup-delta-3390084e7987b1f4dd25f7af.bin.gz",
+      "bytes": 806119,
+      "sha256": "3390084e7987b1f4dd25f7af62a93a936b76f02f1ed4dd75f1bd847dd6cfd8de"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-33be0429a9e859802c1761d5.bin.gz",
@@ -1307,14 +1307,9 @@
       "sha256": "3437cc76adfbc9b866677ed816ac1a31f9164750f972fe237c5a2b7f1b923f13"
     },
     {
-      "path": "app/assets/runtime-v46/scene/startup-delta-35675e03b3c3c2fe557991b9.bin.gz",
-      "bytes": 1092995,
-      "sha256": "35675e03b3c3c2fe557991b950fa514287e229aa8674dd290ebe74e196813fe7"
-    },
-    {
-      "path": "app/assets/runtime-v46/scene/startup-delta-36d2e2933c7de849953a8523.bin.gz",
-      "bytes": 203930,
-      "sha256": "36d2e2933c7de849953a8523b8156939867b8c473e812c1075af4a896acb505d"
+      "path": "app/assets/runtime-v46/scene/startup-delta-397009525f30d6bd8170652d.bin.gz",
+      "bytes": 18289,
+      "sha256": "397009525f30d6bd8170652d935fc8f27c5ebe86fe917f9b9e79ea8938c0fa58"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-3c9366fad6c004cb19b4bdce.bin.gz",
@@ -1340,6 +1335,11 @@
       "path": "app/assets/runtime-v46/scene/startup-delta-47730b4781106cf2c10a8cd7.bin.gz",
       "bytes": 427419,
       "sha256": "47730b4781106cf2c10a8cd7e54ba709e833c55ff62ea6641dc9ab74c988faa7"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/startup-delta-488c05e1f9a6e723276ab2d2.bin.gz",
+      "bytes": 205294,
+      "sha256": "488c05e1f9a6e723276ab2d2c723315241f88ff3d39a891467f62b8eae5cf5e9"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-5329eef936ce5d3489d35adc.bin.gz",
@@ -1392,6 +1392,11 @@
       "sha256": "732cd3e186fd97fbeb7be3d5bb307d1e254bb94fe3547433613373302c47a6ac"
     },
     {
+      "path": "app/assets/runtime-v46/scene/startup-delta-7d5f27ace9e3f5b9ec314671.bin.gz",
+      "bytes": 500389,
+      "sha256": "7d5f27ace9e3f5b9ec314671b9f89fa534f4d55d03eb5a6213833e1620b64d7e"
+    },
+    {
       "path": "app/assets/runtime-v46/scene/startup-delta-7fb86aa296a720711a3dbfc4.bin.gz",
       "bytes": 574817,
       "sha256": "7fb86aa296a720711a3dbfc4d1ec184f6901c7d0eebb69b9ef96917cce30cfc4"
@@ -1437,9 +1442,9 @@
       "sha256": "9f850b96aa5f641b0a018c78ddd8185be753ef3d672c2bfae31684aaf1a0f08c"
     },
     {
-      "path": "app/assets/runtime-v46/scene/startup-delta-a1734d84e270b26456025bee.bin.gz",
-      "bytes": 498899,
-      "sha256": "a1734d84e270b26456025beeaa7bf6a6d76642966f9af4040599a910cdfebf47"
+      "path": "app/assets/runtime-v46/scene/startup-delta-a17a32030e77d44ea93ae7b7.bin.gz",
+      "bytes": 241708,
+      "sha256": "a17a32030e77d44ea93ae7b799a5bf6e9f4b27d1c315bf8bff7b535431b6b250"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-aa80e8ac11c3c1ace3463b56.bin.gz",
@@ -1482,11 +1487,6 @@
       "sha256": "c8d36a1b1598d44d0736353ea7b6c67b2dd9c71fcbb0561daa952c43caff2cb0"
     },
     {
-      "path": "app/assets/runtime-v46/scene/startup-delta-caea698d2e98117b07a4351a.bin.gz",
-      "bytes": 11805,
-      "sha256": "caea698d2e98117b07a4351aee7ace6b64650d7f503ec4cafdc28db11e0cb0bf"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/startup-delta-cb91b8b055764ddb38e99eb1.bin.gz",
       "bytes": 1320245,
       "sha256": "cb91b8b055764ddb38e99eb174d80b46c0cf14203a11231063e8a9afa4d48f8c"
@@ -1522,14 +1522,14 @@
       "sha256": "e128ba5cdac56fe0119cd71af7a1e8761dacced122ff17e8f421312cc857070e"
     },
     {
-      "path": "app/assets/runtime-v46/scene/startup-delta-e2ea13caf541e52cad08d2ad.bin.gz",
-      "bytes": 18729,
-      "sha256": "e2ea13caf541e52cad08d2ad79c5993c97c070b59fc1c5a39c2ff5b25d609eec"
-    },
-    {
       "path": "app/assets/runtime-v46/scene/startup-delta-e69c6518407e2f6334db4e72.bin.gz",
       "bytes": 564114,
       "sha256": "e69c6518407e2f6334db4e725f71224b56596a444a63d1c792f13d5e41b1d882"
+    },
+    {
+      "path": "app/assets/runtime-v46/scene/startup-delta-e9217289677051c9ac3341e2.bin.gz",
+      "bytes": 1099368,
+      "sha256": "e9217289677051c9ac3341e2245a4d1e778e930ca0b579565f1c127c0118ed4d"
     },
     {
       "path": "app/assets/runtime-v46/scene/startup-delta-e965b4ee5f4d494875869f69.bin.gz",
@@ -1562,9 +1562,9 @@
       "sha256": "fffc37820993c418ad88cd2a374a09016c3053b0678d32f6cfa568e8b79c5efd"
     },
     {
-      "path": "app/assets/runtime-v46/scene/textures-6da1aea0a4b85f405f8df8bd.js",
-      "bytes": 2905377,
-      "sha256": "6da1aea0a4b85f405f8df8bde78d1a78f99bc022418dc396afad61a2b34ae673"
+      "path": "app/assets/runtime-v46/scene/textures-30f20789d046030f3a2b3c63.js",
+      "bytes": 14099004,
+      "sha256": "30f20789d046030f3a2b3c630c1edd2b7d1477e63cc5079a9c1f60233829ae6c"
     },
     {
       "path": "app/assets/scene-atlas-baseline46.png",
@@ -1573,8 +1573,8 @@
     }
   ],
   "archive": {
-    "file": "pku-3d-assets-1.5.6.zip",
-    "bytes": 368103583,
-    "sha256": "08fefa80c1633ab1e37170a00db8f5e07474cef39e0e71433d585a534f74735c"
+    "file": "pku-3d-assets-2.0.0.zip",
+    "bytes": 379885507,
+    "sha256": "24d2ccd21aabcf02e5d31b8e1909efcf2ef960a581a4163922eca8690674c9b8"
   }
 }

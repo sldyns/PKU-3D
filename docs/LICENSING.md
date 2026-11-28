@@ -24,7 +24,7 @@ For the bust, the project isolated the bronze in Feng Cheng’s 1 June 2009 phot
 
 OSM's open database license is distinct from its [tile service policy](https://operations.osmfoundation.org/policies/tiles/), which restricts bulk downloading and offline tile packages. Esri's [content terms summary](https://goto.arcgis.com/termsofuse/viewsummary) restricts redistribution and self-hosting of its imagery. Attribution alone does not authorize either activity. Esri separately describes limited permission to derive and share vector data in [World Imagery permitted uses](https://www.arcgis.com/home/item.html?id=8e90a00a0a6845a49262e0b756f57a10); that permission is subject to its stated conditions and does not authorize distributing the imagery itself.
 
-Reference photographs and videos are excluded from Git and release assets. Source links document provenance; they do not grant permission to copy the linked material.
+Field photographs and videos collected for reference stay in the development archive. The distributed site includes attributed photographic texture adaptations and existing museum survey textures, described in the [asset notices](../DATA_LICENSE.md). Each third-party source retains its own rights and terms.
 
 ## Scope of this review
 
@@ -34,7 +34,7 @@ For a rights concern, open an [issue](https://github.com/sldyns/PKU-3D/issues) w
 
 ---
 
-软件与原创文档采用 MIT；OSM 衍生数据库采用 ODbL，地图服务另有使用规则。照片和视频不随项目分发。该检查没有对每座建筑、雕塑或题字作逐项法律认定，“公开来源”不等于“已获任意使用授权”。
+软件与原创文档采用 MIT；OSM 衍生数据库采用 ODbL，地图服务另有使用规则。现场研究原片保存在开发档案中。成品里的摄影衍生纹理与既有博物馆扫描纹理见[资源署名](../DATA_LICENSE.md)。该检查没有对每座建筑、雕塑或题字作逐项法律认定，“公开来源”不等于“已获任意使用授权”。
 
 The public site uses external links for satellite and standard maps. Downloaded provider map mosaics are excluded from the new release package.
 

@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+### Explore Yanyuan on foot
+
+- Follow the northwest, northeast or south approach into the raised grounds of Yannan Garden. Terrain now follows surveyed elevations and observed transitions around campus roads, slopes, gates, bridges, sunken courts and the Weiming Lake shore.
+- Ride Nongyuan’s outdoor escalator to the second floor, approach Jiayuan from the south plaza and walk the shared frontage of Yannan Dining Hall and Centennial Hall. Xueyi, Xuewu and the public teaching buildings have individual entrances and viewpoints.
+- Descend the two sides of the New Sun Student Center, visit both quotation tablets and walk the Centennial Hall arcades. Follow the ginkgo-lined Wusi Road, the willow banks or the bamboo path at Linhuxuan.
+- Inspect the two Beigong Hall qilin and each West Gate lion from its own approach. The Cai Yuanpei and Li Dazhao portraits, their plinths and the Stone Boat’s carved end follow photographic references. Plinths, steps and the boat deck participate in walking and picking.
+- Open named visits from place cards or a shared URL. The desktop and touch layouts use the same place and walking state, including direct links to dining halls and courtyards.
+
+### Rendering, navigation and campus life
 
 - Share checked GPU storage across nearby decoded meshes, using bounded uploads and original per-mesh vertex and index offsets. Distant roof tiles can skip fully faded clay detail. Disabling contact shading also skips the scene-depth resolve.
 
