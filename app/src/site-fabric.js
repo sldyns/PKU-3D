@@ -2236,6 +2236,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.JingyuanFourGate?.emit(engine);
  Y.HaiyantangDisplay?.emit(engine);
  Y.OldBiologyEntry?.emit(engine);
+ Y.ChangchunDiningWest?.emit(engine);
+ Y.DiningWestFacades?.emit(engine);
+ Y.DiningHallFrontages?.emit(engine);
  Y.ScienceOneForecourt?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);
  Y.WestGateRoad?.emit(engine);

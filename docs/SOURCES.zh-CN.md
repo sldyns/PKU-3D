@@ -25,6 +25,14 @@
 
 校园遮蔽图取自 PKU-3D 已有的屋顶、墙面等静态建筑构件。每个网格边长两米，记录上方结构的高度，以及地面和十二米高处可以接收的天空漫射光比例。它用于模拟门洞、檐下和院落的光照与雨雪覆盖。生成工具为 `app/tools/bake-campus-shelter.cjs`，数值属于模型估算。
 
+## 燕园食堂的门面与到达
+
+家园南广场照片能辨认八根廊柱的柱脚和二层栏板的分缝。农园翻新后的外景中，种植土、低矮植物和浅色石沿紧挨斜玻璃的底边。燕南改造前后的同页照片可区分新门头的中央拼板柱、门上横框与左上方的百叶。三处的板缝宽度、花池进深与百叶间距按影像比例估计。[家园南广场](https://xyfwzx.pku.edu.cn/gzdt/xwdt/74de14e0f328484b95513eac9860d08b.htm) · [2025 年农园外景](https://photo.pku.edu.cn/detail/232.html) · [燕南入口对照](https://newsen.pku.edu.cn/news_events/news/campus/13384.html)
+
+艺园东门近柱的石材嵌带绕过转角，金属挑棚边缘有两道折边。学五东侧大窗两旁可辨实墙板缝，学一南门的上下层窗有不同的竖向分格。松林吊牌后能辨出带靠背的长椅，椅长和拍摄日期尚不能确定。[艺园门廊照片](https://pkussi.wordpress.com/2018/04/13/pku-canteens-guide/) · [学五东立面](https://newsen.pku.edu.cn/news_events/news/campus/12819.html) · [学一南门方位](https://news.pku.edu.cn/xwzh/8c1936db57634e29b37837a7722c8bfa.htm) · [学一门窗近照](https://mposs.bjnews.com.cn/2026/04/16/3517763105495970012_c65ec0f9a694c710c27c1507f7302f1e.jpg) · [松林门前照片](https://www.dianping.com/photos/8522366867)
+
+成府园在校医院门诊楼西北角。现场照片可辨外门斗开口和后方的玻璃门。勺园五乙楼北侧的连廊、楼名和退入的外阶可用公开照片与地图轮廓相互定位，廊桥、台阶与门扇均缺少现场丈量。五乙楼食堂于 2026 年秋季暂停营业，部分供餐迁到艺园一层。勺园六号楼西餐厅和七号楼中餐厅另有独立地址。[成府园现场](https://news.pku.edu.cn/info/7921/2918511.htm) · [勺园五乙楼外景](https://m.thepaper.cn/baijiahao_19999107) · [勺园连廊校史记录](https://news.pku.edu.cn/ztwz111/bwcxljsmztjy/xxpt_bwcx/44fdc22f947748c4abc3e32875a3aa74.htm) · [五乙楼改造通知](https://cyzx.pku.edu.cn/tzgg/faff32055b2b47a4aa8b8d18c8acb3a5.htm) · [六号楼西餐厅](https://shaoyuan.pku.edu.cn/cyfw/syxct/index.htm) · [七号楼中餐厅](https://shaoyuan.pku.edu.cn/cyfw/sy7hlzct/index.htm)
+
 ## 新太阳东门下沉台阶
 
 步行实拍的 5 分与 5 分 04 秒分别从地下外廊和楼梯侧面拍到北侧采光井。窄梯尽端接灰色平台，旁边的短梯通往浅绿色井底，浅色方柱落入井内，栏杆后有一只深色长花箱。模型按可见踏鼻拟合三处踢面，共下降 0.45 米。覆面材质、植株品种和井底实测标高尚待核对。[地下外廊回望](https://www.youtube.com/watch?v=cTxfMnKBB6I&t=300s) · [窄梯侧面](https://www.youtube.com/watch?v=cTxfMnKBB6I&t=304s)

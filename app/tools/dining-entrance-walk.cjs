@@ -1,0 +1,117 @@
+'use strict';
+// The source building envelopes include the outside of these recessed doors.
+// Floor faces inside a porch must come from the dressed forecourt or exposed terrain.
+const sites=[
+ {id:133,centre:[168.451,458.596],out:[-.046681,-.998910],half:2.10,depth:15.8,landStart:12.3},
+ {id:180,centre:[-160.237395,610.337065],out:[.998535,-.054115],half:1.799,depth:9.2,landStart:7.35},
+ {id:181,centre:[-191.668,585.084],out:[.028494,.999594],half:20.45,depth:13.0,landStart:.12}
+];
+function point(site,side,depth){
+ const [x,z]=site.centre,[dx,dz]=site.out;
+ return [x+side*dz+depth*dx,z-side*dx+depth*dz];
+}
+// Nongyuan's west ramp returns towards the building before meeting the west road.
+const rampRing=[[-2.10,.12],[2.10,.12],[2.10,7.85],[9.35,7.85],[9.36,-2.55],
+ [13.43,-2.55],[13.43,-.80],[11.04,-.80],[11.04,10.10],[9.35,10.14],
+ [9.35,11.77],[13.48,11.79],[13.48,13.75],[2.10,13.78],[2.10,15.8],[-2.10,15.8],[-2.10,13.75],[-18.06,13.75],[-18.06,7.85],[-2.10,7.85],[-2.10,.12]];
+function areas(){
+ return sites.map(s=>{
+  if(s.id===133)return {pickId:s.id,ring:rampRing.map(([u,d])=>point(s,u,d))};
+  const a=point(s,-s.half,.12),b=point(s,s.half,.12),c=point(s,s.half,s.depth),d=point(s,-s.half,s.depth);
+  return {pickId:s.id,ring:[a,b,c,d,a]};
+ });
+}
+const land='campus-land-pond-ground-cut-2';
+const floors=new Map([['v37-nong-forecourt-apron',133],['v37-nong-forecourt-step',133],
+ ['v37-nong-forecourt-platform',133],['v30-jiayuan181-south223-floor',181]]);
+const rampFaces=['v37-nong-ramp-upper-landing','v37-nong-ramp-bottom-landing','nong37-side-ramp',
+ 'nong37-ramp-road-connection','nong37-apron-road-connection'];
+for(const key of rampFaces)floors.set(key,133);
+floors.set('054-entry-steps-box',180);
+floors.set('054-forecourt-paving-box',180);
+const walls=new Map([['054-front-glazing-box',180],['nong37-grounded-column',133],['v37-nong-ramp-post',133],['v37-nong-ramp-corner-post',133],['v30-jiayuan181-south223-box',181]]);
+function clip(poly,site,first,left=-site.half,right=site.half,far=site.depth){
+ const [dx,dz]=site.out,[x,z]=site.centre;
+ const side=p=>(p[0]-x)*dz-(p[2]-z)*dx,depth=p=>(p[0]-x)*dx+(p[2]-z)*dz;
+ for(const [distance,limit,sign] of [[side,left,1],[side,right,-1],[depth,first,1],[depth,far,-1]]){
+  const next=[];let a=poly.at(-1),da=(distance(a)-limit)*sign;
+  for(const b of poly){
+   const db=(distance(b)-limit)*sign;
+   if((da<0)!==(db<0)){const t=da/(da-db);next.push(a.map((v,i)=>v+t*(b[i]-v)));}
+   if(db>=0)next.push(b);
+   a=b;da=db;
+  }
+  poly=next;if(poly.length<3)return [];
+ }
+ return poly;
+}
+// Tongyuan's photographed ramp and treads are outside the building footprint.
+// They support the normal sidewalk walker and do not open the closed inner doors.
+const tongRamp='059-steps-and-left-ramp-059-left-ramp-surface';
+const tongSteps='059-steps-and-left-ramp-box',tongPorch='059-silver-glass-vestibule-box';
+function tongyuanPaving(key,geometry,rows,Y,paving){
+ const v=geometry().v;let faces=0;
+ for(let i=0;i<rows.length;i+=28){
+  if(rows[i+21]!==191||rows[i+20]!==24)continue;
+  if(key!==tongRamp){
+   const width=Math.hypot(rows[i],rows[i+2]),depth=Math.hypot(rows[i+8],rows[i+10]);
+   const [w,d]=key===tongSteps?[4.92,.34]:[5.70,2.16];
+   if(Math.abs(width-w)>.002||Math.abs(depth-d)>.002)continue;
+  }
+  const m=rows.subarray(i,i+16);
+  for(let j=0;j<v.length;j+=24){
+   const tri=[0,8,16].map(k=>Y.M.apply(m,[v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
+   const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0]));
+   // This open wedge has a downward-wound sloping top and no horizontal bottom.
+   if((key===tongRamp?-n[1]:n[1])<=.98*Math.hypot(...n))continue;
+   if(key===tongRamp)tri.reverse();
+   paving(tri);faces++;
+  }
+ }
+ const expected=key===tongSteps?8:2;
+ if(faces!==expected)throw Error('Unexpected Tongyuan entrance floor triangles for '+key);
+}
+function collect(key,geometry,rows,Y,floor,wall,paving){
+ if(key===tongRamp||key===tongSteps||key===tongPorch){
+  tongyuanPaving(key,geometry,rows,Y,paving);return;
+ }
+ const owner=floors.get(key)||walls.get(key);
+ if(key!==land&&!owner)return;
+ const v=geometry().v;
+ for(const site of sites){
+  if(owner&&owner!==site.id)continue;
+  const corners=areas().find(a=>a.pickId===site.id).ring;
+  const left=Math.min(...corners.map(p=>p[0]))-.35,right=Math.max(...corners.map(p=>p[0]))+.35;
+  const top=Math.min(...corners.map(p=>p[1]))-.35,bottom=Math.max(...corners.map(p=>p[1]))+.35;
+  const ground=Y.CampusTerrain.objectHeight(site.id,...site.centre),isWall=walls.has(key);
+  for(let i=0;i<rows.length;i+=28){
+   if(owner&&rows[i+21]!==owner)continue;
+   if(key==='054-front-glazing-box'&&rows[i+20]!==5)continue;
+   const m=rows.subarray(i,i+16);
+   const stairSide=key==='054-entry-steps-box'&&Math.abs(Math.hypot(m[0],m[2])-3.597)>.01;
+   for(let j=0;j<v.length;j+=24){
+    // The prepared campus-land mesh stores positions in world space.
+    if(key===land&&(Math.max(v[j],v[j+8],v[j+16])<left||Math.min(v[j],v[j+8],v[j+16])>right||
+       Math.max(v[j+2],v[j+10],v[j+18])<top||Math.min(v[j+2],v[j+10],v[j+18])>bottom))continue;
+    const tri=[0,8,16].map(k=>Y.M.apply(m,[v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
+    if(tri.every(p=>p[0]<left)||tri.every(p=>p[0]>right)||tri.every(p=>p[2]<top)||tri.every(p=>p[2]>bottom))continue;
+    if(isWall||stairSide){if(!tri.every(p=>p[1]>ground+3))wall(site.id,tri);continue;}
+    const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0]));
+    const sheet=rampFaces.includes(key)&&key.startsWith('nong37-');
+    if((sheet?Math.abs(n[1]):n[1])<=.8*Math.hypot(...n))continue;
+    if(sheet&&n[1]<0)tri.reverse();
+    const polys=[];
+    if(rampFaces.includes(key))polys.push(tri);
+    else{
+     polys.push(clip(tri,site,key===land?site.landStart:.12));
+     if(site.id===133&&key!==land){
+      polys.push(clip(tri,site,7.85,site.half,11.08,13.78));
+      polys.push(clip(tri,site,7.85,-18.10,-site.half,13.78));
+     }
+    }
+    for(const poly of polys)for(let k=2;k<poly.length;k++)floor(site.id,[poly[0],poly[k-1],poly[k]]);
+   }
+  }
+ }
+}
+module.exports={collect,areas};

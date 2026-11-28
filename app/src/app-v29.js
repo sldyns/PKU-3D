@@ -375,16 +375,147 @@ for(const id of new Set(promenades.map(s=>s.id))){
  p.publicReferences=[reference,...(p.publicReferences||[])];
  p.references=[reference,...(p.references||[])];
 }
+// Shared premises keep their primary identity in the complete campus directory.
+const diningCards=new Map([
+ [17, {
+  name: "成府园食堂",
+  summary: "成府园食堂在校医院门诊楼西北角。沿院内铺道走向弧形玻璃外墙，雨棚下是并排的玻璃门。",
+  aliases: ["成府园餐厅"],
+  references: [{"title": "成府园食堂现场 · 北京大学新闻网", "url": "https://news.pku.edu.cn/info/7921/2918511.htm"}]
+ }],
+ [46, {
+  name: "艺园餐厅",
+  summary: "沿门前石柱走到挑棚下，玻璃门后是艺园一层。2026 年 9 月 10 日起，这里承接了勺园食堂的部分供餐。",
+  aliases: ["艺园一层", "勺园临时供餐", "艺园一楼"],
+  references: [{"title": "艺园开餐通知 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/tzgg/9c8ea2435e134d4bad0a5f0f1b62eb8f.htm"}, {"title": "勺园调整与艺园供餐 · 北京大学新闻网", "url": "https://news.pku.edu.cn/info/7921/2745071.htm"}]
+ }],
+ [128, {
+  name: "学五食堂",
+  summary: "从东侧看，竖向分格的浅色面板一直延伸到入口。学五分两层，一层有湖南米粉和面食，二层是合利屋。",
+  aliases: ["合利屋", "湖南米粉"],
+  references: [{"title": "学五食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/521299118061497c99ce4eeddeb088b4.htm"}]
+ }],
+ [133, {
+  name: "农园食堂",
+  summary: "沿门厅的斜玻璃望向底边，可以看到低矮的石边花池。农园在 2025 年暑期翻新，餐厅里有刀削面、健康餐和各地风味档口。",
+  aliases: ["农园学生食堂"],
+  references: [{"title": "农园翻新与开餐 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/cydt/b6af95e5d75f4a7a805e504ff3695435.htm"}, {"title": "农园食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/83f06a70d7af498092eda8737042ca04.htm"}]
+ }],
+ [179, {
+  name: "学一食堂",
+  summary: "从南面四柱之间走近学一，入口两侧都是成排的窗。西厅供应饺子、面条和米粉，东厅有博雅糕点。",
+  aliases: ["博雅糕点"],
+  references: [{"title": "学一食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/59d69451381f42bab7cd4a97f05d9175.htm"}]
+ }],
+ [180, {
+  name: "松林快餐",
+  summary: "红砖墙前，两段挑棚下垂着门帘。松林快餐以包点为主，生煎包、三丁包和烧麦都是餐饮中心列出的品种。",
+  aliases: ["松林包子", "三丁包"],
+  references: [{"title": "松林快餐 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/aecfbbf2c03f4b4eafce435c6b6cfc86.htm"}]
+ }],
+ [181, {
+  name: "家园食堂",
+  summary: "从南广场走向石柱门廊，可以看到柱脚的拼缝。家园有四层餐厅，一层供家常菜，四层有小北面包和火锅。",
+  aliases: ["小北面包", "家园餐饮综合楼", "愉火锅"],
+  references: [{"title": "家园食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/09091f5f8b3940aeb0673e859ad9b7d3.htm"}]
+ }],
+ [190, {
+  name: "勺园食堂",
+  summary: "五乙楼是勺园食堂所在地。2026 年秋季起，食堂因后厨改造暂停营业，部分档口迁到艺园一层。",
+  aliases: ["五乙食堂", "勺园五乙楼"],
+  references: [{"title": "五乙楼后厨改造通知 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/tzgg/faff32055b2b47a4aa8b8d18c8acb3a5.htm"}, {"title": "艺园一层开餐通知 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/tzgg/9c8ea2435e134d4bad0a5f0f1b62eb8f.htm"}]
+ }],
+ [191, {
+  name: "佟园食堂",
+  summary: "佟园在国际关系学院和网球场之间，餐厅供应西北风味，手抓饭和新疆烤包子是这里的招牌。",
+  aliases: ["新疆烤包子", "佟园清真餐厅"],
+  references: [{"title": "佟园食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/305ef753ef0846999dd16adf026e93c2.htm"}]
+ }],
+ [196, {
+  name: "燕南美食",
+  summary: "燕南的前身是学四食堂。正面门头下，玻璃门被门柱分成几组，地下餐厅另有面条、香锅和烧腊窗口。",
+  aliases: ["燕南餐厅", "第四学生食堂"],
+  references: [{"title": "燕南美食 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/3298e320abf94961891f20e32758074d.htm"}]
+ }],
+ [854, {
+  name: "畅春园食堂",
+  summary: "西侧小路连接畅春园 65 号楼和 59 号楼。沿路抬头能看到二层外凸的弧窗，绕到东面可走近食堂入口。",
+  aliases: ["畅春食堂", "畅春园餐厅"],
+  references: [{"title": "畅春园街巷改造实景 · 北京大学新闻网", "url": "https://news.pku.edu.cn/info/7921/3341831.htm"}, {"title": "畅春园食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/e0b75722c2804bbf96f59e6ed0c46542.htm"}]
+ }]
+]);
+for(const [id,card] of diningCards){
+ const p=by.get(id)?.properties;
+ if(!p)continue;
+ p.diningCard=card;
+ p.aliases=[...new Set([...(p.aliases||[]),card.name,...card.aliases])];
+ p.publicReferences=[...card.references,...(p.publicReferences||[])];
+ p.references=[...card.references,...(p.references||[])];
+}
+// Retain the original footprints and distinguish the observed parts of later photographs.
+for(const [id,scope,detail] of [
+ [181,'南广场柱脚和二层栏板的分缝参考 2024 年校方照片。南、东两面其余细部主要参考 2020 年照片，构件尺寸按影像拟合。'],
+ [190,'2022 年外景可辨北立面的外阶、竖排楼名及通往勺园五号楼的三层廊桥。西侧连接、另一处门斗和本轮改造后的外观仍待核。','楼下两层为红砖，浅色第三层连接北侧廊桥。北侧回折处设有外阶。'],
+ [854,'东侧入口参考多角度外景。西侧二层弧窗参考 2026 年 11 月街景和航拍，窗宽、凸出深度及未见立面仍属拟合。']
+]){
+ const p=by.get(id)?.properties;
+ if(!p)continue;
+ p.scopeNote=scope;
+ p.architecture={...p.architecture,limits:scope};
+ if(detail)p.architecture.detail=detail;
+}
+// Named hotel restaurants are searchable separately from the student dining halls.
+for(const [id,label,alias,source] of [
+ [124,'勺园西餐厅','GINKGO','https://shaoyuan.pku.edu.cn/cyfw/syxct/index.htm'],
+ [125,'勺园中餐厅','勺园七号楼中餐厅','https://shaoyuan.pku.edu.cn/cyfw/sy7hlzct/index.htm']
+]){
+ const p=by.get(id)?.properties;
+ if(!p)continue;
+ p.diningVenue=label;
+ p.diningVenueAliases=[label,alias];
+ p.aliases=[...new Set([...(p.aliases||[]),label,alias])];
+ const reference={title:label+' · 北京大学勺园',url:source};
+ p.publicReferences=[reference,...(p.publicReferences||[])];
+ p.references=[reference,...(p.references||[])];
+}
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing||f.properties.healthWalk)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
 const planCrossings=selectable.filter(f=>f.properties.landmarkCrossing&&f.geometry.type==='LineString');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function say(s,ms=3000){$('status').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('status').textContent='',ms)}
 function title(f){return f.properties.label}function bounds(f){return f.properties.bounds}function point(f){return f.properties.centre}
 function query(){return $('search').value.trim().toLocaleLowerCase()}
-function renderCatalog(){const q=query();let items=selectable.filter(f=>{let p=f.properties;return q?([p.label,...p.aliases||[]].join(' ').toLocaleLowerCase().includes(q)):(filter==='精选'?featured.includes(p.id)||p.name==='未名湖':filter==='全部'||p.category===filter)});items.sort((a,b)=>{const score=f=>{let n=featured.indexOf(f.properties.id);return n<0?100:n};return score(a)-score(b)||title(a).localeCompare(title(b),'zh-CN')});$('result-count').textContent=q?`${items.length} 个匹配地点`:`${items.length} 个${filter==='全部'?'地点':filter+'地点'}`;const fragment=document.createDocumentFragment();for(const f of items){const p=f.properties,b=document.createElement('button');b.className='place';b.setAttribute('aria-pressed',String(p.pickId===selected));b.dataset.place=p.pickId;b.innerHTML=`<span class="place-name"><strong>${esc(p.label)}</strong><small>${esc(p.category)}</small></span>`;b.onclick=()=>select(p.pickId,true);fragment.append(b)}if(!items.length){const p=document.createElement('p');p.className='small';p.textContent='没有找到对应地点，试试简称或楼名。';fragment.append(p)}$('place-list').replaceChildren(fragment)}
+function renderCatalog(){
+ const q=query();
+ const items=selectable.filter(({properties:p})=>{
+  if(q)return [p.label,...p.aliases||[]].join(' ').toLocaleLowerCase().includes(q);
+  if(filter==='精选')return featured.includes(p.id)||p.name==='未名湖';
+  return filter==='全部'||p.category===filter||(filter==='食堂'&&p.diningCard);
+ });
+ const rank=f=>{const n=featured.indexOf(f.properties.id);return n<0?100:n;};
+ items.sort((a,b)=>rank(a)-rank(b)||title(a).localeCompare(title(b),'zh-CN'));
+ $('result-count').textContent=q?`${items.length} 个匹配地点`:`${items.length} 个${filter==='全部'?'地点':filter+'地点'}`;
+ const fragment=document.createDocumentFragment();
+ for(const {properties:p} of items){
+  const button=document.createElement('button');
+  const dining=p.diningCard&&((!q&&filter==='食堂')||(q&&[p.diningCard.name,...p.diningCard.aliases].some(s=>s.toLocaleLowerCase().includes(q))&&(!p.label.includes(q)||q==='食堂')));
+  const venue=q&&p.diningVenueAliases?.some(s=>s.toLocaleLowerCase().includes(q));
+  const label=dining?p.diningCard.name:venue?p.diningVenue:p.label;
+  const detail=dining&&p.pickId===17?'校医院内':p.pickId===190?'五乙楼 · 暂停供餐':venue?p.label:p.category;
+  button.className='place';
+  button.setAttribute('aria-pressed',String(p.pickId===selected));
+  button.dataset.place=p.pickId;
+  button.innerHTML=`<span class="place-name"><strong>${esc(label)}</strong><small>${esc(detail)}</small></span>`;
+  button.onclick=()=>select(p.pickId,true);
+  fragment.append(button);
+ }
+ if(!items.length){
+  const empty=document.createElement('p');
+  empty.className='small';empty.textContent='没有找到对应地点，试试简称或楼名。';fragment.append(empty);
+ }
+ $('place-list').replaceChildren(fragment);
+}
 const landmarkDescriptions=new Map([
  [863,by.get(863)?.properties.summary],[864,by.get(864)?.properties.summary],
- [854,'食堂西侧的通道连接畅春园 65 号楼和 59 号楼。靠近 59 号楼的一段在 2026 年改铺了沥青。'],
  [15,'从西侧铺道走近，石阶通向柱间的平台，玻璃门在廊下。'],
  [106,'南侧石铺道通向博物馆门廊。登上五级石阶，可以看到门额上的中英文馆名。'],
  [125,'从勺园路往西看，正大国际中心的横匾在门廊北半。南侧的弧形坡道绕到廊下。'],
@@ -396,7 +527,7 @@ const landmarkDescriptions=new Map([
  [178,'从五四路向北望，能看到文史楼西山墙和南檐。沿路走近，红檩下的绿色托臂上有浅色卷纹。'],
  [1117,'沿静园草坪西侧的小径，绕过低矮的常绿灌木，可以走到主碑前。主碑高四米，正面题字为陈云所书。']
 ]);
-function select(id,focus=false,restoreRoute=false){if(state.firstPerson)exitFirstPerson();const parent=by.get(+id)?.properties.supersededBy43;if(parent)id=bySource.get(parent).properties.pickId;if(by.get(+id)?.properties.id==='node/1422005424')id=bySource.get('way/226703926').properties.pickId;const f=by.get(+id);if(!f||f.properties.kind==='road'&&!f.properties.landmarkCrossing&&!f.properties.healthWalk)return;setDetailCompact(false);selected=+id;state.selected=selected;syncLandmarkWalks(selected);const p=f.properties;state.selection=[p.centre[0],p.centre[1],Math.max(p.bounds[2]-p.bounds[0],p.bounds[3]-p.bounds[1])/2,0];if(state.isolate&&state.isolate!==selected)exitIsolate(false);$('detail').hidden=false;$('detail').scrollTop=0;$('environment').hidden=true;$('detail-category').textContent=p.category;$('detail-title').textContent=p.label;$('ne-view').hidden=p.id!=='way/33457546';$('detail-summary').textContent=landmarkDescriptions.get(selected)||p.architecture?.summary||p.summary||'';let facts=`<dt>平面来源</dt><dd>${p.footprintSource?esc(p.footprintSource):p.confidence==='user-located-form-approximate'?'使用者标注':p.candidate32?'卫星屋顶补绘 / 编号校图':p.precinct32?'当前地图与校图片区对应':p.heritage31?'具名地图点 / 地面影像':p.reviewed?'2026 影像描绘':'OpenStreetMap'}</dd>`;if(p.envelopeMetres)facts+=`<dt>外包尺寸</dt><dd>约 ${p.envelopeMetres.map(value=>Number(value.toFixed(1))).join(' × ')} 米</dd>`;if(p.kind==='building')facts+=`<dt>模型高度</dt><dd>${(p.modelEnvelopeHeight??p.height).toFixed(1)} 米</dd><dt>高度依据</dt><dd>${esc(p.heightSource)}</dd>`;if(p.mainBarFloors)facts+=`<dt>楼层</dt><dd>${esc(p.mainBarFloors.label)} <a href="${esc(p.mainBarFloors.source)}" target="_blank" rel="noopener">校方房源表 ↗</a></dd>`;if(landmarkDescriptions.has(selected)&&p.architecture?.summary)facts+=`<dt>建筑形制</dt><dd>${esc(p.architecture.summary)}</dd>`;$('detail-facts').innerHTML=facts;renderReferenceGallery(p);$('detail-note').textContent=p.scopeNote||'地图参考数据，未完成独立测绘复核。';$('detail-links').innerHTML=(p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.candidate32||p.precinct32?'查看定位依据':'查看原始地图要素'} ↗</a>`:'')+(developmentReferences?(p.references||[]):(p.publicReferences||[])).filter(r=>/^https?:\/\//.test(r.url||'')).slice(0,selected===866?3:2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>`).join('');$('detail-reference').textContent=developmentReferences&&p.kind==='building'?'参考照片不覆盖全部立面；高度、坡度和未见细部仍有拟合。外包尺寸不等于建筑面积。':'';$('isolate').disabled=!['building','pier','heritage','gate','sport'].includes(p.kind);$('isolate').hidden=$('isolate').disabled;$('place-views').hidden=$('isolate').disabled;if(!restoreRoute){setRouteDestination(selected);$('route-panel').hidden=true;}if(innerWidth<=650||focus)root.classList.add('catalog-hidden');if(focus)focusFeature(f);renderCatalog();drawPlan();if(engine)engine.shadowDirty=true;Y.placeAddress?.change(selected);return selected;}
+function select(id,focus=false,restoreRoute=false){if(state.firstPerson)exitFirstPerson();const parent=by.get(+id)?.properties.supersededBy43;if(parent)id=bySource.get(parent).properties.pickId;if(by.get(+id)?.properties.id==='node/1422005424')id=bySource.get('way/226703926').properties.pickId;const f=by.get(+id);if(!f||f.properties.kind==='road'&&!f.properties.landmarkCrossing&&!f.properties.healthWalk)return;setDetailCompact(false);selected=+id;state.selected=selected;syncLandmarkWalks(selected);const p=f.properties;state.selection=[p.centre[0],p.centre[1],Math.max(p.bounds[2]-p.bounds[0],p.bounds[3]-p.bounds[1])/2,0];if(state.isolate&&state.isolate!==selected)exitIsolate(false);$('detail').hidden=false;$('detail').scrollTop=0;$('environment').hidden=true;$('detail-category').textContent=p.category;$('detail-title').textContent=p.label;$('ne-view').hidden=p.id!=='way/33457546';$('detail-summary').textContent=p.diningCard?.summary||landmarkDescriptions.get(selected)||p.architecture?.summary||p.summary||'';if(selected===190){const alternative=document.createElement('button');alternative.type='button';alternative.className='dining-alternative';alternative.textContent='查看艺园一层 →';alternative.onclick=()=>{select(46,true);$('detail-title').focus({preventScroll:true});};$('detail-summary').append(alternative);}let facts=`<dt>平面来源</dt><dd>${p.footprintSource?esc(p.footprintSource):p.confidence==='user-located-form-approximate'?'使用者标注':p.candidate32?'卫星屋顶补绘 / 编号校图':p.precinct32?'当前地图与校图片区对应':p.heritage31?'具名地图点 / 地面影像':p.reviewed?'2026 影像描绘':'OpenStreetMap'}</dd>`;if(p.envelopeMetres)facts+=`<dt>外包尺寸</dt><dd>约 ${p.envelopeMetres.map(value=>Number(value.toFixed(1))).join(' × ')} 米</dd>`;if(p.kind==='building')facts+=`<dt>模型高度</dt><dd>${(p.modelEnvelopeHeight??p.height).toFixed(1)} 米</dd><dt>高度依据</dt><dd>${esc(p.heightSource)}</dd>`;if(p.mainBarFloors)facts+=`<dt>楼层</dt><dd>${esc(p.mainBarFloors.label)} <a href="${esc(p.mainBarFloors.source)}" target="_blank" rel="noopener">校方房源表 ↗</a></dd>`;if(p.diningVenue)facts+=`<dt>餐厅</dt><dd>${esc(p.diningVenue)}</dd>`;if((p.diningCard||landmarkDescriptions.has(selected))&&p.architecture?.summary)facts+=`<dt>建筑形制</dt><dd>${esc(p.architecture.summary)}</dd>`;$('detail-facts').innerHTML=facts;renderReferenceGallery(p);$('detail-note').textContent=p.scopeNote||'地图参考数据，未完成独立测绘复核。';$('detail-links').innerHTML=(p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.candidate32||p.precinct32?'查看定位依据':'查看原始地图要素'} ↗</a>`:'')+(developmentReferences?(p.references||[]):(p.publicReferences||[])).filter(r=>/^https?:\/\//.test(r.url||'')).slice(0,selected===866?3:2).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)} ↗</a>`).join('');$('detail-reference').textContent=developmentReferences&&p.kind==='building'?'参考照片不覆盖全部立面；高度、坡度和未见细部仍有拟合。外包尺寸不等于建筑面积。':'';$('isolate').disabled=!['building','pier','heritage','gate','sport'].includes(p.kind);$('isolate').hidden=$('isolate').disabled;$('place-views').hidden=$('isolate').disabled;if(!restoreRoute){setRouteDestination(selected);$('route-panel').hidden=true;}if(innerWidth<=650||focus)root.classList.add('catalog-hidden');if(focus)focusFeature(f);renderCatalog();drawPlan();if(engine)engine.shadowDirty=true;Y.placeAddress?.change(selected);return selected;}
 function closeDetail(){if($('detail').contains(document.activeElement))(mode==='3d'?canvas:$('catalog-toggle')).focus({preventScroll:true});setDetailCompact(false);selected=0;state.selected=0;$('detail').hidden=true;exitIsolate(false);renderCatalog();drawPlan();Y.placeAddress?.change();}
 function fitRegion(name){browseCamera.cancel();if(state.firstPerson)exitFirstPerson();orbit.fov=.8;const b=presets[name]||presets.campus;closeDetail();routePlaying=false;const cx=(b[0]+b[2])/2,cz=(b[1]+b[3])/2,w=b[2]-b[0],h=b[3]-b[1],aspect=innerWidth/innerHeight;planView.x=cx;planView.z=cz;const frame=mapFrame45();planView.w=Math.max(w*innerWidth/frame.w,h*innerWidth/frame.h)*1.07;orbit.target=[cx,Y.CampusTerrain?.height(cx,cz)||0,cz];orbit.elevation=1.13;orbit.yaw=0;
 // Fit the full precinct box in perspective, leaving room for top/bottom controls.
@@ -502,7 +633,10 @@ function applyEnvironment(){
  state.hour=Number($('hour').value);state.season=Number($('season').value);state.weather=Number($('weather').value);
  syncLightControls();if(engine)engine.shadowDirty=true;
 }
-function frontAngle(f){if(Number.isFinite(f.properties.frontAngle46))return f.properties.frontAngle46;if(Number.isFinite(f.properties.frontAngle44))return f.properties.frontAngle44;if(f.properties.id===Y.Building018?.id){const b=Y.Building018,e=b.entrance,p=b.world(e.u,e.v),q=b.world(e.u,e.v+1);return Math.atan2(q[0]-p[0],q[1]-p[1]);}if(f.properties.id===Y.Building019?.id){const b=Y.Building019,e=b.entrances[0],p=b.world(e.u,e.v),q=b.world(e.u-1,e.v);return Math.atan2(q[0]-p[0],q[1]-p[1]);}if(f.properties.id==='way/240832248')return Math.PI+.0467;if(f.properties.id==='way/445012606')return -Math.PI/2+.0467;if(f.properties.architecture?.strategy==='qiu')return Math.PI+.046732;if(f.properties.gate33)return f.properties.rotation||0;if(f.properties.heritage31)return f.properties.rotation||0;if(f.properties.architecture?.strategy==='teaching3')return Math.PI;if(f.properties.architecture?.strategy==='hall')return .879;return YY.ARCHIVE?.legacy[String(f.properties.legacyId)]?.r||0;}
+function frontAngle(f){
+ const site=typeof diningApproaches==='undefined'?null:diningApproaches[f.properties.pickId];
+ if(site?.front)return Math.atan2(site.p[0]-site.look[0],site.p[1]-site.look[1]);
+ if(Number.isFinite(f.properties.frontAngle46))return f.properties.frontAngle46;if(Number.isFinite(f.properties.frontAngle44))return f.properties.frontAngle44;if(f.properties.id===Y.Building018?.id){const b=Y.Building018,e=b.entrance,p=b.world(e.u,e.v),q=b.world(e.u,e.v+1);return Math.atan2(q[0]-p[0],q[1]-p[1]);}if(f.properties.id===Y.Building019?.id){const b=Y.Building019,e=b.entrances[0],p=b.world(e.u,e.v),q=b.world(e.u-1,e.v);return Math.atan2(q[0]-p[0],q[1]-p[1]);}if(f.properties.id==='way/240832248')return Math.PI+.0467;if(f.properties.id==='way/445012606')return -Math.PI/2+.0467;if(f.properties.architecture?.strategy==='qiu')return Math.PI+.046732;if(f.properties.gate33)return f.properties.rotation||0;if(f.properties.heritage31)return f.properties.rotation||0;if(f.properties.architecture?.strategy==='teaching3')return Math.PI;if(f.properties.architecture?.strategy==='hall')return .879;return YY.ARCHIVE?.legacy[String(f.properties.legacyId)]?.r||0;}
 function focusFeatureImmediate(f){if(state.firstPerson)exitFirstPerson();orbit.fov=.8;const b=bounds(f),h=f.properties.height,aspect=innerWidth/innerHeight;planView.x=(b[0]+b[2])/2;planView.z=(b[1]+b[3])/2;planView.w=Math.max(110,b[2]-b[0]+65,(b[3]-b[1]+65)*aspect);orbit.target=[...point(f).slice(0,1),h*.42+((Y.Landscape42?.elevation(...point(f))||0)+(Y.CampusTerrain?.objectHeight(f.properties.pickId,...point(f))||0)),point(f)[1]];const radius=f.properties.displayRadius||Math.max(b[2]-b[0],b[3]-b[1]);orbit.distance=Math.max(f.properties.kind==='heritage'?5:32,radius*2.05,h*2.7)*(innerWidth<=650?2.5:1);orbit.elevation=.62;orbit.yaw=frontAngle(f)-.48;
  const facade=f.properties.focusObservation46&&frontObservation46(f,'focusObservation46');
  if(facade){
@@ -717,7 +851,9 @@ function planRoute(){
  const local=to.properties.localOrigin;
  const origin=local?.id===from.properties.pickId?local.p:from.properties.routeOrigin||weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
  const weixiuEnd=to.properties.pairedBridge&&to.properties.walkApproach?.p;
- const target=to.properties.routeApproach||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
+ // A routed visit ends on the public walking graph nearest the photographed approach.
+ const dining=to.properties.diningCard&&to.properties.pickId!==17?diningApproaches[to.properties.pickId]:null;
+ const target=to.properties.routeApproach||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
  route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):Y.WalkNetwork.plan(campus,origin,target);
  routePlaying=false;routeDistance=0;
@@ -748,6 +884,7 @@ function planRoute(){
    arrivalId===1347&&gap<1?`终点在东岸园路北端，距长屋中心约 ${centreGap} 米。`:
    weixiuEnd&&gap<1?'终点在'+to.properties.label+'外侧的园路上。':
    bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
+   dining?`终点距${arrivalId===190?'五乙楼北侧观察点':'食堂门前的步行起点'}约 ${gap} 米。`:
    (gym||forecourt)&&gap<1?'终点在体育馆北侧台阶前的广场。':
    `终点距${gym||forecourt?'广场入口':bridgeHead?'东南桥头':'地点中心'}约 ${gym||forecourt||bridgeHead?gap:centreGap} 米。`;
   status.textContent=route.mapOnly?'这条公开路线经过模型中的障碍，可拖动进度从空中查看。':
@@ -768,6 +905,20 @@ function courtyardEntry(id){
  const [p,q]=stops.map(v=>id===19?model.world(...v):model.world(v));
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1])};
 }
+// Door axes come from the fitted façades. At Shaoyuan 5B the
+// north road looks towards the exterior stair and the covered link.
+const diningApproaches={
+ 46:{label:'走到艺园东门前',p:[-249.54643,548.17532],look:[-256.946,548.255],pitch:.035},
+ 128:{front:true,label:'走到学五东门前',p:[-239.64267,483.20451],look:[-250.639,483.4885],pitch:.129},
+ 133:{front:true,label:'走向农园北门',p:[167.72,442.89],look:[168.45,458.60],pitch:.15},
+ 179:{label:'走向学一南门',p:[-196.00401,655.59053],look:[-196.38387,646.59855],pitch:.169},
+ 180:{label:'走到松林东门前',p:[-150.25205,609.79591],look:[-160.23740,610.33707],pitch:.071},
+ 181:{front:true,label:'从广场走向家园南门',p:[-191.20,601.60],look:[-191.67,585.08],pitch:.19},
+ 190:{label:'从北侧看五乙楼',p:[-377.55,137.92],look:[-381.05,153.28],pitch:.22},
+ 191:{label:'走到佟园门厅前',p:[-284.50,261.72],look:[-279.90,257.008],pitch:.13},
+ 196:{front:true,label:'走向燕南北门',p:[-.68,287.55],look:[-.46,295.13],pitch:.16},
+ 854:{label:'走向畅春园食堂东门',p:[-513.334,-92.213],look:[-524.269,-91.017],pitch:.12}
+};
 function syncLandmarkWalks(id){
  const stone=$('walk-stone'),spring=id===Y.AlumniSpring?.feature.properties.pickId,garden=id===842||id===472,westGate=id===54||id===762;
  const fourth=$('walk-north-tablet');
@@ -840,6 +991,11 @@ function syncLandmarkWalks(id){
  if(id===1105)primary.textContent='从山门登坡看斯诺墓';
  if(id===54||id===762)primary.textContent='到门前看抱鼓石';
  if(id===Y.QianlongStele?.feature.properties.pickId)primary.textContent='从山脚看诗碑';
+ if(diningApproaches[id])primary.textContent=diningApproaches[id].label;
+ if(id===17){
+  side.hidden=false;side.textContent='去成府园食堂';
+  side.setAttribute('aria-label','从校医院北侧院路走近成府园食堂门口');
+ }
  primary.setAttribute('aria-label',id===195?'从新太阳北侧台阶下行':primary.textContent);
 }
 function courtGateApproach(id){
@@ -857,6 +1013,15 @@ function courtGateApproach(id){
  return null;
 }
 function landmarkApproach(id,stone=false,south=false){
+ if(id===17&&south){
+  const portrait=innerWidth/innerHeight<.85;
+  return {p:portrait?[345.42892,-415.38511]:[348.02357,-412.60882],yaw:2.390,pitch:portrait ? .16 : .20};
+ }
+ const dining=diningApproaches[id];
+ if(dining&&!stone&&!south){
+  const {p,look,pitch}=dining;
+  return {p,yaw:Math.atan2(look[0]-p[0],p[1]-look[1]),pitch};
+ }
  if((id===36||id===88)&&stone)return Y.TeachingHealthWalk.approach(id);
  if(id===187&&stone){
   const world=Y.ZhihuaEastCourt.world,p=world(39.5,8.8),q=world(33.4,4.2);
@@ -1094,8 +1259,8 @@ function toggleTravel(){
 }
 // Each card button and its bookmark share the same entrance resolver.
 const placeWalkButtons={
- 854:['nearby','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
- 1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane'],178:['eaves'],
+ 854:['entrance','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
+ 1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane','canteen'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],
  36:['nearby','health-walk'],88:['nearby','health-walk'],187:['nearby','east-lawn'],248:['nearby','flag-platform'],170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
@@ -1108,6 +1273,7 @@ const placeWalkButtons={
 function placeWalkButton(id,slot){
  if(id===Y.AlumniSpring?.feature.properties.pickId&&slot===1)return 'basin';
  if(id===Y.QianlongStele?.feature.properties.pickId&&slot===0)return 'stele';
+ if(slot===0&&diningApproaches[id])return id===190?'north-road':'entrance';
  return placeWalkButtons[id]?.[slot]||(slot===0&&(Y.CampusArrivals?.kind(id)||'nearby'));
 }
 function openPlaceWalk(id,visit){

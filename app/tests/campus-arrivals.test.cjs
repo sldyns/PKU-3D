@@ -103,7 +103,7 @@ test('Philosophy visitors stop on the existing courtyard branch beside the offse
  }));
  const app=fs.readFileSync(path.join(src,'app-v29.js'),'utf8');
  const c=vm.createContext({Y:{...Y,PhilosophyPorch:{approach:aspect=>({porch:aspect})}},campus,innerWidth:1200,innerHeight:800});
- vm.runInContext(app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson(')),c);
+ vm.runInContext(app.slice(app.indexOf('const diningApproaches='),app.indexOf('function syncLandmarkWalks('))+'\n'+app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson(')),c);
  for(const width of [1200,390]){
   c.innerWidth=width;const pose=c.landmarkApproach(294);
   assert.ok(Math.abs(dist(anchor,pose.p)+dist(pose.p,tip)-dist(anchor,tip))<.001);
@@ -156,7 +156,7 @@ test('baked overlays follow the same short public segments as the route points',
 
 test('narrow Courtyard 3 entry looks back at the gate from the paved road shoulder',()=>{
  const app=fs.readFileSync(path.join(src,'app-v29.js'),'utf8');
- const body=app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson('));
+ const body=app.slice(app.indexOf('const diningApproaches='),app.indexOf('function syncLandmarkWalks('))+'\n'+app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson('));
  const browser=vm.createContext({Y,campus,innerWidth:390,innerHeight:844});
  vm.runInContext(body,browser);
  const portrait=browser.landmarkApproach(167);

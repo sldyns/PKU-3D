@@ -14,7 +14,7 @@ function session(entry){
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
  const pose={p:[1,2],yaw:.2,pitch:.1};
- const Y={LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([144,195,134,45,154,187,294,390,472,842].map(id=>[id,{properties:{kind:'building'}}]));
+ const Y={LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,133,144,195,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
@@ -25,7 +25,7 @@ function session(entry){
    c.walk={pose,walk,id:place};Y.placeAddress.change(place,walk);return true;},
   exitFirstPerson(){state.firstPerson=false;c.select(c.walk.id);c.walk=null;}
  });
- vm.runInContext(app.slice(app.indexOf('function syncLandmarkWalks('),app.indexOf('function courtGateApproach(')),c);
+ vm.runInContext(app.slice(app.indexOf('const diningApproaches='),app.indexOf('function courtGateApproach(')),c);
  vm.runInContext(historySource,c);vm.runInContext(visits+'\n'+restore,c);
  Y.placeAddress=Y.PlaceHistory.create(browser,(params,initial)=>{restored.push(initial);c.restorePlaceAddress(params,initial);});
  Y.placeAddress.start();
@@ -96,11 +96,12 @@ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.h
    h.c.exitFirstPerson();await settle();
   }
  });
-function crossingDirectory(){
+function crossingDirectory({campusScope=false}={}){
  const el=()=>({dataset:{},children:[],setAttribute(){},append(child){this.children.push(child);},replaceChildren(fragment){this.children=fragment.children;}});
  const elements={},document={createElement:el,createDocumentFragment:el};
  const c=vm.createContext({YY:{},document,filter:'园林',selected:0,$:id=>elements[id]||=(el()),select(id){c.selected=id;}});
  vm.runInContext(read('data.js'),c);vm.runInContext(read('footprints.js'),c);
+ if(campusScope)vm.runInContext(read('scope-v45.js'),c);
  vm.runInContext("const Y=YY,D=Y.CAMPUS,F=Y.Footprints,by=new Map(D.features.map(f=>[f.properties.pickId,f])),bySource=new Map(D.features.map(f=>[f.properties.id,f]));",c);
  const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b));
  vm.runInContext(part('const featured=','const landmarkDescriptions=')+part('function planPlaceAt(','function pointerUp(')+part('function routeOptions(','function setRouteDestination('),c);
@@ -160,3 +161,36 @@ test('existing Langrun bridge URLs and offline visits keep their feature, entran
   else{assert.equal(h.c.selected,472);assert(!h.c.state.firstPerson);}
  }
 });
+
+test('the dining filter includes the hospital canteen and distinguishes Shaoyuan dining venues',()=>{
+ const c=crossingDirectory({campusScope:true});
+ function results(q,filter='食堂'){
+  c.filter=filter;c.$('search').value=q;c.renderCatalog();
+  return c.$('place-list').children.filter(button=>button.dataset.place);
+ }
+ const byId=(rows,id)=>rows.find(button=>button.dataset.place===id);
+ const halls=results('');
+ assert.deepEqual(halls.map(button=>button.dataset.place).sort((a,b)=>a-b),[17,46,128,133,179,180,181,190,191,196,854]);
+ assert.match(byId(halls,17).innerHTML,/成府园食堂/);
+ assert.match(byId(halls,190).innerHTML,/暂停供餐/);
+ assert.ok(byId(results('','生活'),17));
+ for(const [q,id] of [['合利屋',128],['小北面包',181],['勺园中餐厅',125],['勺园西餐厅',124],['GINKGO',124],['艺园一层',46]]){
+  const match=byId(results(q),id);
+  assert.ok(match,q);match.onclick();assert.equal(c.selected,id);
+ }
+});
+
+for(const origin of ['https://maps.example/campus','file:///campus%20map/index.html']){
+ test(origin.split(':')[0]+' dining bookmarks select the canteen, north approach and west aisle independently',async()=>{
+  for(const [id,button,walk] of [[17,'walk-south','canteen'],[133,'walk-here','entrance'],[190,'walk-here','north-road'],[854,'walk-stone','west-aisle']]){
+   const h=session(origin+'?place='+id+'&hour=11');
+   h.el(button).onclick();await settle();
+   assert.equal(h.c.walk.id,id);assert.equal(h.params().get('walk'),walk);
+   const reopen=session(h.entries.at(-1));
+   assert.equal(reopen.c.walk.id,id);assert.equal(reopen.c.walk.walk,walk);
+   h.go(-1);await settle();assert.equal(h.c.selected,id);assert.equal(h.c.state.firstPerson,false);
+   h.go(1);await settle();assert.equal(h.c.walk.walk,walk);assert.equal(h.params().get('hour'),'11');
+  }
+  assert.equal(session(origin+'?place=133&walk=nearby').c.walk.id,133);
+ });
+}

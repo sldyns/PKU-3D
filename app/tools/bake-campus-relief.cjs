@@ -5,10 +5,13 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math,atob});
-for(const f of ['data','math','geometry','models','footprints','network','water392-road316','walk-network','wusi-track-apron','zhihua-east-court','wusi-court-fence','honghu-marker','honghu-floor','honghu-woodland','pavilion-north-terrace','pavilion-north-rail','pavilion-eaves','pavilion-north-planting','architecture-v30','building050-v46','qianlong-poem-stele','snow-memorial','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','vertex-uv','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','bell-pavilion','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingyuan-four-gate','haiyantang-display','old-biology-entry','shaoyuan-east-portico','science1-west-entry15','science-one-forecourt','science-two-south-porch','philosophy-porch','qiu-plaza-routes','site-fabric','canopy-branches','pond-terrain-profile','water244-details','minghe-pond','kangqiao-channel','bridge-guides','lake-island-bridge-guide','laozi-west-gate','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','network','water392-road316','walk-network','wusi-track-apron','zhihua-east-court','wusi-court-fence','honghu-marker','honghu-floor','honghu-woodland','pavilion-north-terrace','pavilion-north-rail','pavilion-eaves','pavilion-north-planting','architecture-v30','building050-v46','qianlong-poem-stele','snow-memorial','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','vertex-uv','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','bell-pavilion','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingyuan-four-gate','haiyantang-display','old-biology-entry','changchun-dining-west','shaoyuan-east-portico','science1-west-entry15','science-one-forecourt','science-two-south-porch','philosophy-porch','qiu-plaza-routes','site-fabric','canopy-branches','pond-terrain-profile','water244-details','minghe-pond','kangqiao-channel','bridge-guides','lake-island-bridge-guide','laozi-west-gate','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const observedTrunks=new Set(manifest.campus.trees.filter(t=>t.zone==='weixiu-observed').map(t=>t.id));
 const scienceOneWest=require('./science-one-west-walk.cjs');
+const diningEntries=require('./dining-entrance-walk.cjs');
+const diningWestWalk=require('./dining-west-walk.cjs');
+const diningNorthWalk=require('./dining-north-walk.cjs');
 vm.runInContext(read('src/zhibeizi-west-frontage.js'),c,{filename:'zhibeizi-west-frontage.js'});
 // The original gate module also edits display features. Load its renderer in
 // isolation to read the checkpoint opening for the two prepared route strips.
@@ -24,8 +27,9 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
+const diningSouthWalk=require('./dining-south-walk.cjs');
 const diningPavement=require('./changchun-dining-pavement.cjs');
-const inputHash=hash([manifest.sourceHash,read('tools/changchun-dining-pavement.cjs'),read('src/laozi-west-gate.js'),read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingyuan-four-gate.js'),read('src/haiyantang-display.js'),read('src/old-biology-entry.js'),read('src/shaoyuan-east-portico.js'),read('src/science1-west-entry15.js'),read('src/science-one-forecourt.js'),read('src/teaching-courtyard.js'),read('tools/teaching-court-guides.cjs'),read('tools/teaching-health-guides.cjs'),read('tools/ciji-gate-guides.cjs'),read('tools/weixiu-bridge-surfaces.cjs'),read('src/science-two-south-porch.js'),read('src/philosophy-porch.js'),meshBounds.toString(),grid,flat,read('src/bridge-guides.js'),read('tools/west-bridge-guides.cjs'),read('tools/qiu-stair-guides.cjs'),read('tools/science-two-porch-guide.cjs'),read('tools/science-one-west-walk.cjs'),read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/perimeter335.js'),read('src/wusi-track-apron.js'),read('src/zhihua-east-court.js'),read('src/honghu-marker.js'),read('src/honghu-floor.js'),read('src/honghu-woodland.js'),read('src/pavilion-north-terrace.js'),read('src/pavilion-north-rail.js'),read('src/pavilion-eaves.js'),read('src/pavilion-north-planting.js'),read('src/lake-island-bridge-guide.js'),read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/pond-terrain-profile.js'),read('src/water244-details.js'),read('src/minghe-pond.js'),read('src/kangqiao-channel.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),read('src/water392-road316.js'),fs.readFileSync(__filename)].join('\n'));
+const inputHash=hash([manifest.sourceHash,read('tools/dining-entrance-walk.cjs'),read('tools/dining-west-walk.cjs'),read('tools/dining-north-walk.cjs'),read('tools/dining-south-walk.cjs'),read('tools/changchun-dining-pavement.cjs'),read('src/laozi-west-gate.js'),read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingyuan-four-gate.js'),read('src/haiyantang-display.js'),read('src/old-biology-entry.js'),read('src/changchun-dining-west.js'),read('src/shaoyuan-east-portico.js'),read('src/science1-west-entry15.js'),read('src/science-one-forecourt.js'),read('src/teaching-courtyard.js'),read('tools/teaching-court-guides.cjs'),read('tools/teaching-health-guides.cjs'),read('tools/ciji-gate-guides.cjs'),read('tools/weixiu-bridge-surfaces.cjs'),read('src/science-two-south-porch.js'),read('src/philosophy-porch.js'),meshBounds.toString(),grid,flat,read('src/bridge-guides.js'),read('tools/west-bridge-guides.cjs'),read('tools/qiu-stair-guides.cjs'),read('tools/science-two-porch-guide.cjs'),read('tools/science-one-west-walk.cjs'),read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/perimeter335.js'),read('src/wusi-track-apron.js'),read('src/zhihua-east-court.js'),read('src/honghu-marker.js'),read('src/honghu-floor.js'),read('src/honghu-woodland.js'),read('src/pavilion-north-terrace.js'),read('src/pavilion-north-rail.js'),read('src/pavilion-eaves.js'),read('src/pavilion-north-planting.js'),read('src/lake-island-bridge-guide.js'),read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('src/new-sun-court.js'),read('src/pond-terrain-profile.js'),read('src/water244-details.js'),read('src/minghe-pond.js'),read('src/kangqiao-channel.js'),read('src/campus-terrain.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),read('src/water392-road316.js'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -225,6 +229,7 @@ function museumSurface(key,rows,i){
 // Identify actual load-bearing instances before transforming their vertices.
 // Negative owner ranges describe the garden water masking the lawn beneath it.
 function courtyardPart(key,owner,rows,i){
+ if(owner===854&&Y.ChangchunDiningWest.wall(key))return 'wall';
  if(owner===847)return Y.ZhibeiziWestFrontage.contactRole(key);
  if(key.startsWith('s15-west-'))return scienceOneWest.part(key,owner);
  if(owner===106&&key.startsWith('sackler-entry162-')){
@@ -414,6 +419,13 @@ const pathBounds=[Math.min(...fittedPathBoxes.map(b=>b[0])),Math.min(...fittedPa
 const weixiuBridgeSurface=require('./weixiu-bridge-surfaces.cjs')(Y);
 function collectWalkways(key,geometry,rows){
  collectLibraryEntry(key,geometry,rows);
+ for(const entrance of [diningEntries,diningWestWalk,diningNorthWalk])entrance.collect(key,geometry,rows,Y,(owner,tri)=>{
+  if(!walkways.courts.has(owner))walkways.courts.set(owner,[]);
+  walkways.courts.get(owner).push(...tri.map(p=>walkVertex(walkways,p)));
+ },(owner,tri)=>{
+  const region=obstacleRegion(owner);region.paving.push(...tri.map(p=>walkVertex(region,p)));
+ },tri=>walkways.paving.push(...tri.map(p=>walkVertex(walkways,p))));
+ const diningSouth=diningSouthWalk.owners.has(key);
  const xueyiSouth=key==='053-face-2-053-south-glazed-portal-box';
  const qiuKey=Y.QiuNorthSteps.handles(key)||key==='qiu-north-return'||key.startsWith('qiu-west-ramp-');
  const fourGate=Y.JingyuanFourGate.collisionPart(key);
@@ -448,8 +460,8 @@ function collectWalkways(key,geometry,rows){
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const sciencePorch=/^(?:science2-entry299-|science2-south-|site-walk-science2-)/.test(key);
  const philosophyPart=Y.PhilosophyPorch.collisionPart(key);
- const courtKey=key.startsWith('zhibeizi-west-')||key.startsWith('s15-west-')||sciencePorch||key.startsWith('sackler-entry162-')||key.startsWith('langrun345-')||/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court|bridge-paving)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-(?:entry164|south)-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
- if(!xueyiSouth&&!philosophyPart&&!qiuKey&&!jingyuanEntry&&!biologyEntry&&!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin&&!westGate)return;
+ const courtKey=Y.ChangchunDiningWest.wall(key)||key.startsWith('zhibeizi-west-')||key.startsWith('s15-west-')||sciencePorch||key.startsWith('sackler-entry162-')||key.startsWith('langrun345-')||/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court|bridge-paving)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-(?:entry164|south)-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
+ if(!diningSouth&&!xueyiSouth&&!philosophyPart&&!qiuKey&&!jingyuanEntry&&!biologyEntry&&!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin&&!westGate)return;
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
@@ -461,7 +473,9 @@ function collectWalkways(key,geometry,rows){
    const width=Math.hypot(rows[i],rows[i+2]),depth=Math.hypot(rows[i+8],rows[i+10]);
    if(owner!==179||Math.abs(width-7.53)>.002||(Math.abs(depth-.34)>.002&&Math.abs(depth-1.79)>.002))continue;
   }
-  const entrance=(xueyiSouth?'stair':null)||fourGate||philosophyPart|| (biologyEntry?Y.OldBiologyEntry.collisionPart(key,rows,i):jingyuanEntry?Y.JingyuanThreeEntry.collisionPart(key,rows,i):
+  const diningPart=diningSouth&&diningSouthWalk.part(key,rows,i);
+  if(diningSouth&&!diningPart)continue;
+  const entrance=diningPart||(xueyiSouth?'stair':null)||fourGate||philosophyPart|| (biologyEntry?Y.OldBiologyEntry.collisionPart(key,rows,i):jingyuanEntry?Y.JingyuanThreeEntry.collisionPart(key,rows,i):
    qiuKey&&(Y.QiuNorthSteps.collisionPart(key,rows,i)||Y.QiuWestRamp.collisionPart(key,rows,i)));
   if((jingyuanEntry||biologyEntry||qiuKey)&&!entrance)continue;
   const liBase=key==='box'&&owner===1111;
@@ -513,7 +527,7 @@ function collectWalkways(key,geometry,rows){
   const basin=linhuBasin||linhuStep&&Y.LinhuCourt.local(rows[i+12],rows[i+14])[1]>9;
   const tiledObstacle=gardenWall||gardenSeat;
   const floor=(!zhihua||!Y.ZhihuaEastCourt.isHedge(key))&&entrance!=='wall'&&!liUpright&&!headstone&&(!westGate||gateTread)&&!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
-  const solid=zhihua&&(Y.ZhihuaEastCourt.isSeat(key)||Y.ZhihuaEastCourt.isHedge(key))||northTerraceCap||!!entrance||islandOutcrop||liUpright||headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
+  const solid=zhihua&&(Y.ZhihuaEastCourt.isSeat(key)||Y.ZhihuaEastCourt.isHedge(key))||northTerraceCap||!!entrance&&entrance!=='landing'||islandOutcrop||liUpright||headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   // Each rock has a walkable crown and steep sides beside the narrow island path.
   const localWalls=islandOutcrop?obstacleRegion(owner,rows[i+12],rows[i+14],4):solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
@@ -577,7 +591,7 @@ function buildingPorches(walkways){
   const [a,b,c,d]=gallery;
   porches.push({pickId:345,ring:[a,b,upperStep[0],bottomStep[1],bottomStep[2],upperStep[3],c,d,a]});
  }
- return porches;
+ return porches.concat(diningEntries.areas(),diningWestWalk.areas());
 }
 let diningAsphalt;
 let fitted=0,rowsMoved=0,groundVertices=0;const replacements=new Map();

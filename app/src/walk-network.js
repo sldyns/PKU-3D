@@ -382,6 +382,14 @@ function createWalker(D,campus,options={}){
   const soil=terrain?.sculptedFloor?.(x,z);
   return soil==null?ground(x,z):Math.max(soil,(sampleHeight?.(x,z)||0)+.02);
  };
+ // Nongyuan's north apron is one horizontal stone slab. Its front edge is
+ // 0.28 m above the graded approach on the central line. Never select soil
+ // below this stone; visitors at a higher lip can use the fitted west ramp.
+ const nongyuanApron=(x,z)=>{
+  if(x<156||x>187||z<443||z>449)return false;
+  const dx=x-168.451,dz=z-458.596,u=-.998910*dx+.046681*dz,d=-.046681*dx-.998910*dz;
+  return u>=-18.10&&u<=11.05&&d>=11.77&&d<=13.77;
+ };
  const stepFloor=(walker,q)=>{
   const rim=Y.HonghuMarker?.stepBounds;
   const southStair=rim&&(inBounds(...q,.20,rim)||inBounds(...walker.position,.20,rim));
@@ -390,7 +398,14 @@ function createWalker(D,campus,options={}){
   const from=walker.supportHeight(),flight=Y.NewSunBridge?.inFlight(...q);
   // The hillside continues under the exposed stone waist. Test the finished
   // tread before a sideways step so the hidden soil cannot carry the feet.
-  const next=surface(...q,southStair?Infinity:from+(flight ? .32 : .26));
+  let apronTop=null;
+  if(nongyuanApron(...q)&&terrain.hasCourt?.(133)){
+   const top=terrain.objectHeight(133,...q)+.12;
+   const stone=terrain.courtFloor(133,...q,top+.002);
+   if(stone!=null&&Math.abs(stone-top)<.002)apronTop=stone;
+  }
+  const next=surface(...q,southStair?Infinity:from+(flight ? .32 : apronTop!=null ? .30 : .26));
+  if(apronTop!=null&&next<apronTop-.002)return null;
   if(!Number.isFinite(next)||southStair&&next-from>.26||Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+(flight ? .30 : .23),next+1.68,.22))return null;
   return next;
  };

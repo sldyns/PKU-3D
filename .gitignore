@@ -72,6 +72,10 @@ node_modules/
 !/app/tools/build-water-detail.py
 !/app/tools/water-bank-contours.cjs
 !/app/tools/science-one-west-walk.cjs
+!/app/tools/dining-entrance-walk.cjs
+!/app/tools/dining-west-walk.cjs
+!/app/tools/dining-north-walk.cjs
+!/app/tools/dining-south-walk.cjs
 !/app/tools/science-two-porch-guide.cjs
 !/app/tools/audit-entrance-renderers.cjs
 !/app/tools/check-shadow-receiver.cjs
@@ -188,6 +192,7 @@ node_modules/
 !/app/tests/jingyuan-three-entry.test.cjs
 !/app/tests/jingyuan-four-gate.test.cjs
 !/app/tests/old-biology-entry.test.cjs
+!/app/tests/changchun-dining-west.test.cjs
 !/app/tests/west-gate-road.test.cjs
 !/app/tests/alumni-bridge-walk.test.cjs
 !/app/tests/alumni-bridge-site.test.cjs
@@ -206,6 +211,10 @@ node_modules/
 !/app/tests/pavilion-north-terrace.test.cjs
 !/app/tests/pavilion-eaves.test.cjs
 !/app/tests/science-one-west-walk.test.cjs
+!/app/tests/dining-entrance-walk.test.cjs
+!/app/tests/dining-north-walk.test.cjs
+!/app/tests/dining-south-entrances-walk.test.cjs
+!/app/tests/dining-south-facades.test.cjs
 !/app/tests/science-two-south-porch.test.cjs
 !/app/tests/philosophy-porch.test.cjs
 !/app/tests/shaoyuan-east-portico.test.cjs

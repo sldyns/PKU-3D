@@ -71,6 +71,7 @@ p{margin:10px 0}
 #detail-close{position:sticky;float:right;top:-12px;right:-12px;background:var(--paper);margin:-11px -11px 0 4px;z-index:3}
 #detail-overview,#detail-information{display:contents}
 #detail-summary:empty{display:none}
+#detail-summary .dining-alternative{display:block;margin-top:.45em;padding:.2em 0;background:none;border:0;border-radius:0;color:var(--accent);font:inherit;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
 .detail-primary:has(#isolate[hidden]){grid-template-columns:1fr}
 #detail-category{font-size:9px;letter-spacing:.1em;padding-right:15px;line-height:1.8}
 #detail h2{font-size:28px;line-height:1.5;margin:17px 0 12px;overflow-wrap:anywhere}
