@@ -4,6 +4,7 @@ for(const file of ['network','walk-route-search','walk-network','campus-arrivals
  vm.runInContext(fs.readFileSync(path.join(src,file+'.js'),'utf8'),context,{filename:file+'.js'});
 }
 const Y=context.YY,data=require('../data/campus.json');
+const by=new Map(data.features.map(f=>[f.properties.pickId,f]));
 const roads=data.features.filter(f=>f.properties.kind==='road'&&f.geometry.type==='LineString');
 const network=Y.Network.build(roads.map(f=>({points:f.geometry.coordinates,w:f.properties.width,name:f.properties.label,kind:f.properties.tags.highway,source:f.properties.id})));
 const campus={network},f=id=>data.features.find(f=>f.properties.pickId===id).properties;
@@ -102,7 +103,7 @@ test('Philosophy visitors stop on the existing courtyard branch beside the offse
   const edge=network.edges[id];return edge.source===footway.properties.id&&[edge.a,edge.b].some(n=>dist(network.nodes[n].p,tip)<.001);
  }));
  const app=fs.readFileSync(path.join(src,'app-v29.js'),'utf8');
- const c=vm.createContext({Y:{...Y,PhilosophyPorch:{approach:aspect=>({porch:aspect})}},campus,innerWidth:1200,innerHeight:800});
+ const c=vm.createContext({Y:{...Y,PhilosophyPorch:{approach:aspect=>({porch:aspect})}},by,campus,innerWidth:1200,innerHeight:800});
  vm.runInContext(app.slice(app.indexOf('const diningApproaches='),app.indexOf('function syncLandmarkWalks('))+'\n'+app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson(')),c);
  for(const width of [1200,390]){
   c.innerWidth=width;const pose=c.landmarkApproach(294);
@@ -134,9 +135,12 @@ test('baked overlays follow the same short public segments as the route points',
  const draws=[],ribbon=Y.Geo.ribbon;
  Y.Geo.ribbon=(points,width,height)=>Object.assign(ribbon(points,width,height),{points,width,height});
  Y.Landscape42={warp:mesh=>mesh};
- Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,params})},network);
- assert.equal(draws.length,11);
- for(const draw of draws){
+ Y.CampusArrivals.emit({add:(key,mesh,m,colour,params)=>draws.push({key,mesh,colour,params})},network);
+ const classrooms=draws.filter(d=>/^route-97[0-9]{2}$/.test(d.key));
+ const previous=draws.filter(d=>!classrooms.includes(d));
+ assert.deepEqual(previous.map(d=>d.key).sort(),[9009,9010,9026,9166,9167,9168,9169,9170,9188,9294,9296].map(id=>'route-'+id));
+ assert.equal(previous.length,11);
+ for(const draw of previous){
   const overlay=draw.params[1]-950000,id=overlay-9000,route=Y.CampusArrivals.plan(campus,start,id);
   assert.equal(route.arrivalOverlay,overlay);assert.equal(draw.key,'route-'+overlay);
   assert.equal(draw.params[0],17);assert.equal(draw.mesh.height,id===168||id===294?.145:.32);assert.equal(draw.mesh.width,1.8);
@@ -152,12 +156,44 @@ test('baked overlays follow the same short public segments as the route points',
    }
   }else assert.equal(points.length,2);
  }
+ // Check each new ribbon against the mapped public road and the route from
+ // that end. A classroom's pairs must cover the two complementary halves.
+ const stops=[
+  [9700,48,'south-door',1151227555,[29.9804,73.7700]],
+  [9702,91,'southwest-door',1159607772,[300.3154,491.6996]],
+  [9704,91,'southeast-door',1159607776,[348.3258,489.0996]],
+  [9706,90,'east-door',595592769,[361.4700,436.9392]],
+  [9708,183,'west-door',1159305373,[216.8437,184.4086]],
+  [9710,178,'west-door',272366719,[109.0387,124.3828]],
+  [9712,185,'wide-door',1169804430,[149.7439,197.8628]]
+ ];
+ assert.deepEqual(classrooms.map(d=>d.key).sort(),stops.flatMap(([id])=>['route-'+id,'route-'+(id+1)]));
+ for(const [first,id,door,way,point] of stops){
+  const matches=network.edges.filter(e=>e.source==='way/'+way&&e.points.length===2&&
+   Math.abs(dist(e.points[0],point)+dist(point,e.points[1])-e.length)<.00001);
+  assert.equal(matches.length,1);
+  const edge=matches[0];let covered=0;
+  for(const [side,node] of [edge.a,edge.b].entries()){
+   const overlay=first+side,draw=classrooms.find(d=>d.key==='route-'+overlay),from=network.nodes[node].p;
+   assert.deepEqual(Array.from(draw.params),[17,950000+overlay,0,0]);assert.equal(draw.colour,'#3a9a7d');
+   assert.equal(draw.mesh.width,1.8);assert.equal(draw.mesh.height,.32);
+   assert.equal(draw.mesh.points.length,2);
+   const route=Y.CampusArrivals.planClassroom({network,walkAccess:[]},from,point,id,door);
+   assert.equal(route.arrivalOverlay,overlay);assert.deepEqual(Array.from(route.nodeIds),[node]);
+   assert.deepEqual(Array.from(draw.mesh.points[0]),Array.from(edge.points[side]));assert(dist(edge.points[side],from)<1e-8);
+   const end=route.points.at(-1);assert(dist(end,point)<.0001);
+   assert.deepEqual(Array.from(draw.mesh.points[1]),Array.from(end));
+   assert.deepEqual(Array.from(draw.mesh.v),Array.from(ribbon([edge.points[side],end],1.8,.32).v));
+   covered+=route.length;
+  }
+  assert(Math.abs(covered-edge.length)<.00001);
+ }
 });
 
 test('narrow Courtyard 3 entry looks back at the gate from the paved road shoulder',()=>{
  const app=fs.readFileSync(path.join(src,'app-v29.js'),'utf8');
  const body=app.slice(app.indexOf('const diningApproaches='),app.indexOf('function syncLandmarkWalks('))+'\n'+app.slice(app.indexOf('function landmarkApproach('),app.indexOf('function enterFirstPerson('));
- const browser=vm.createContext({Y,campus,innerWidth:390,innerHeight:844});
+ const browser=vm.createContext({Y,by,campus,innerWidth:390,innerHeight:844});
  vm.runInContext(body,browser);
  const portrait=browser.landmarkApproach(167);
  assert.deepEqual(Array.from(portrait.p),[-196.4,223]);

@@ -125,8 +125,15 @@ class FirstPerson {
  }
  allowed(p){return p.every(Number.isFinite)&&!this.blocked(p)&&this.clear(p,.28);}
  look(dx,dy){this.yaw+=dx*.004;this.pitch=clamp(this.pitch-dy*.0035,-1.1,1.1);}
- supportHeight(){return this.supportPoint===this.position?this.supportY:this.surface(...this.position)||0;}
- footSurface(x,z){return this.surface(x,z,this.supportPoint===this.position?this.supportY+.26:Infinity);}
+ supportFloor(){return this.supportPoint===this.position?this.supportY:this.surface(...this.position)||0;}
+ supportHeight(){
+  const floor=this.supportFloor();
+  return this.visibleFootHeight?this.visibleFootHeight(...this.position,floor):floor;
+ }
+ footSurface(x,z){
+  const floor=this.surface(x,z,this.supportPoint===this.position?this.supportY+.26:Infinity);
+  return this.visibleFootHeight?this.visibleFootHeight(x,z,floor):floor;
+ }
  tryStep(q){
   const p=this.position;if(!this.allowed(q)||this.crosses(p,q)||p[0]===q[0]&&p[1]===q[1])return false;
   if(this.stepFloor){
@@ -272,7 +279,7 @@ function changeQualityPreset(){
  try{engine.setQualityPreset(control.value);qualityPreset=engine.qualityPreset;control.value=qualityPreset;lastVisualKey='';if(!saveQualityPreset(qualityPreset))say('画质已切换，本次设置无法保存。');}
  catch(error){control.value=qualityPreset;say('画质切换未完成，请重试。');}finally{syncHighCPUControl();}
 }
-const state={labels:true,time:0,hour:18.5,season:1,weather:0,selected:0,isolate:0,explode:0,selection:[0,0,0,0],contact:true,detailLOD:true,mapClarity:true,vegetation:true,people:true,routeEdges:new Set(),highVisibilityBatch:readHighCPUPreference()};
+const state={labels:true,time:0,escalatorTime:0,hour:18.5,season:1,weather:0,selected:0,isolate:0,explode:0,selection:[0,0,0,0],contact:true,detailLOD:true,mapClarity:true,vegetation:true,people:true,routeEdges:new Set(),highVisibilityBatch:readHighCPUPreference()};
 let engine,campus,ready=false,mode='3d',filter='精选',animation=!matchMedia('(prefers-reduced-motion: reduce)').matches,selected=0,last=0,lastDraw=0,labelTick=0,gesture=null,keys=new Set(),route=null,routePlaying=false,routeDistance=0,routeBackup=null,isolationBackup=null,toastTimer,walker=null,walkBackup=null,walkDetached=false;
 const orbit={target:[-20,0,30],distance:2250,elevation:1.05,yaw:0,fov:.8},planView={x:-20,z:30,w:1500},presets={campus:D.displayScope45.bounds,lake:[-210,-320,250,120],north:[-265,-690,495,-320],central:[-270,50,135,365],west:[-610,180,-110,745],science:[190,-45,490,365],teaching:[180,340,470,520],sports:[180,450,510,755],gardens:[-1240,-450,-470,100]};
 const browseMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -314,6 +321,15 @@ if(kangqiao){
  kangqiao.label='康桥';kangqiao.landmarkCrossing=true;kangqiao.category='园林';
  kangqiao.aliases=[...kangqiao.aliases||[],'西门路石桥'];
  kangqiao.summary='由西门路的青石引道上桥。两侧石栏向桥头逐级降低，往东可到西南联大纪念碑。';
+}
+const firstTeaching=by.get(48)?.properties;
+if(firstTeaching){
+ firstTeaching.architecture={...firstTeaching.architecture,
+  description:"一教是三层青砖歇山楼。南立面中段的平顶门廊分三开间，顶面是二层露台。另一条长立面中段的小门上方出灰瓦雨篷，侧面有沿墙缓坡。",
+  detail:"北侧小门两侧开小窗，外排教室大窗分宽中扇和窄边扇。南门前宽阶通至柱廊，三层窗下有水刷石饰板，歇山檐下和博风板保留彩饰。",
+  limits:"校方建筑记录明确南主门方向。小灰瓦门篷所在北侧由保护图则长立面照片、矩形平面及南门照片对位，原图未注拍摄方向与日期。门篷、缓坡和门扇尺寸按照片拟合，南阶采用四级、总高0.6米。另一处双侧梯门和走廊的具体位置仍待核实。"
+ };
+ firstTeaching.scopeNote="南主门保留三开间露台门廊与宽正阶。北侧小门的灰瓦雨篷、沿墙缓坡和窗框分格按保护图则照片拟合。";
 }
 const flatBridge=bySource.get('way/970687416')?.properties;
 if(flatBridge){
@@ -397,9 +413,9 @@ const diningCards=new Map([
  }],
  [133, {
   name: "农园食堂",
-  summary: "沿门厅的斜玻璃望向底边，可以看到低矮的石边花池。农园在 2025 年暑期翻新，餐厅里有刀削面、健康餐和各地风味档口。",
-  aliases: ["农园学生食堂"],
-  references: [{"title": "农园翻新与开餐 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/cydt/b6af95e5d75f4a7a805e504ff3695435.htm"}, {"title": "农园食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/83f06a70d7af498092eda8737042ca04.htm"}]
+  summary: "北门廊下的单向扶梯从室外通往二楼风味餐厅，旁边是咖啡厅的斜玻璃和低矮花池。",
+  aliases: ["农园学生食堂", "农园扶梯"],
+  references: [{"title": "农园扶梯与二楼 · 北京大学招生办", "url": "https://www.sohu.com/a/339038114_177046"}, {"title": "农园翻新与开餐 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/cydt/b6af95e5d75f4a7a805e504ff3695435.htm"}, {"title": "农园食堂 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/83f06a70d7af498092eda8737042ca04.htm"}]
  }],
  [179, {
   name: "学一食堂",
@@ -433,9 +449,9 @@ const diningCards=new Map([
  }],
  [196, {
   name: "燕南美食",
-  summary: "燕南的前身是学四食堂。正面门头下，玻璃门被门柱分成几组，地下餐厅另有面条、香锅和烧腊窗口。",
-  aliases: ["燕南餐厅", "第四学生食堂"],
-  references: [{"title": "燕南美食 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/3298e320abf94961891f20e32758074d.htm"}]
+  summary: "燕南的前身是学四食堂。地上两层紧邻百周年纪念讲堂北侧，燕南的地下餐厅设在讲堂地下一层。从两楼之间的转角下半层，可到燕南咖啡。",
+  aliases: ["燕南餐厅", "第四学生食堂", "燕南地下餐厅", "燕南咖啡"],
+  references: [{"title": "燕南美食 · 北大餐饮中心", "url": "https://cyzx.pku.edu.cn/bmgk/zzjg/3298e320abf94961891f20e32758074d.htm"}, {"title": "燕南地下餐厅的位置 · 北大留学生办公室", "url": "https://isdplus.pku.edu.cn/info/1208/1935.htm"}, {"title": "燕南咖啡的下行入口 · 现场采访", "url": "https://www.thepaper.cn/newsDetail_forward_29905224"}]
  }],
  [854, {
   name: "畅春园食堂",
@@ -451,6 +467,47 @@ for(const [id,card] of diningCards){
  p.aliases=[...new Set([...(p.aliases||[]),card.name,...card.aliases])];
  p.publicReferences=[...card.references,...(p.publicReferences||[])];
  p.references=[...card.references,...(p.references||[])];
+}
+// General Affairs lists these seven public classroom buildings. A null first
+// door keeps the original courtyard or eaves walk in that button slot.
+const classroomBuildings=[
+ [48,'一教',[
+  {label:'走向一教南主门',visit:'south-door',p:[29.98,73.77],look:[29.15,60.2],pitch:.13},
+  {label:'沿北门坡道上行',visit:'north-ramp',p:[37.857,38.756],look:[28.201,39.758],pitch:.035}
+ ]],
+ [92,'二教',[null,
+  {label:'沿西侧步道走到门前',visit:'west-door',p:[236.492,427.216],look:[254.845,425.674],pitch:.05}
+ ]],
+ [91,'三教',[
+  {label:'从南侧走向三教西南门',visit:'southwest-door',p:[300.31,491.70],look:[299.767,483.711],pitch:.07},
+  {label:'看东北转角',visit:'east-door',p:[362.00,458.52],look:[353.81,458.82],pitch:.065},
+  {label:'走向三教东南门',visit:'southeast-door',p:[348.32,489.10],look:[347.70,480.72],pitch:.07}
+ ]],
+ [90,'四教',[
+  {label:'从邱德拔路走向四教东门',visit:'east-door',p:[361.60,436.93],look:[356.50,437.31],pitch:.055}
+ ]],
+ [183,'理教',[
+  {label:'走向理教西门石阶',visit:'west-door',p:[216.80,183.61],look:[232.781,182.885],pitch:.12}
+ ]],
+ [178,'文史楼',[null,
+  {label:'沿西侧小路走近门前',visit:'west-door',p:[109.08,124.38],look:[116.85,124.38],pitch:.04}
+ ]],
+ [185,'老地学楼',[
+  {label:'走向宽门前的石阶',visit:'wide-door',p:[150.10,197.84],look:[149.2271,181.8594],pitch:.095},
+  {label:'去另一侧的窄门',visit:'narrow-door',p:[147.78,155.44],look:[148.3245,165.4242],pitch:.07}
+ ]]
+];
+for(const [id,name,doors] of classroomBuildings){
+ const p=by.get(id)?.properties;
+ if(!p)continue;
+ p.aliases=[...new Set([...(p.aliases||[]),name,'公共教学楼'])];
+ p.classroomDoors=doors;
+ // Building No. 2 already has a routed bridge into its courtyard.
+ if(id!==92){
+  const doorstep=(doors[0]||doors[1]).p;
+  p.routeOrigin=doorstep;
+  p.routeApproach=doorstep;
+ }
 }
 // Retain the original footprints and distinguish the observed parts of later photographs.
 for(const [id,scope,detail] of [
@@ -479,6 +536,10 @@ for(const [id,label,alias,source] of [
  p.references=[reference,...(p.references||[])];
 }
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing||f.properties.healthWalk)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
+// District outlines remain selectable in the space around individual places.
+const topDownPlanPlaces=selectable.slice().reverse();
+const planPickOrder=topDownPlanPlaces.filter(f=>f.properties.kind!=='precinct')
+ .concat(topDownPlanPlaces.filter(f=>f.properties.kind==='precinct'));
 const planCrossings=selectable.filter(f=>f.properties.landmarkCrossing&&f.geometry.type==='LineString');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function say(s,ms=3000){$('status').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('status').textContent='',ms)}
@@ -516,6 +577,12 @@ function renderCatalog(){
 }
 const landmarkDescriptions=new Map([
  [863,by.get(863)?.properties.summary],[864,by.get(864)?.properties.summary],
+ [48,'南主门前有宽台阶。绕到北面，小门盖着灰瓦雨篷，坡道沿墙通向门前。'],
+ [92,'从西侧步道登阶可到李兆基楼西门。楼内侧另有下沉庭院，从桥面可以沿阶梯下行。'],
+ [91,'刘卿楼和四教围着同一片院子。沿楼南侧的道路走，有两段台阶分别通向西南门和东南门。'],
+ [90,'四教的东门临邱德拔路。绕到院内，可以隔着庭院看见三教。'],
+ [183,'从西面走近，入口旁的灰砖楼翼顶端排列着银白色楼名。'],
+ [185,'老地学楼两侧的入口一宽一窄。石阶上方有灰瓦小顶，门旁保留了石刻装饰。'],
  [15,'从西侧铺道走近，石阶通向柱间的平台，玻璃门在廊下。'],
  [106,'南侧石铺道通向博物馆门廊。登上五级石阶，可以看到门额上的中英文馆名。'],
  [125,'从勺园路往西看，正大国际中心的横匾在门廊北半。南侧的弧形坡道绕到廊下。'],
@@ -752,7 +819,7 @@ function planPlaceAt(q,metresPerPixel){
    if(d<=radius&&d<best){best=d;nearest=f;}
   }
  }
- return nearest||[...selectable].reverse().find(f=>f.geometry.type==='Point'?Math.hypot(q[0]-point(f)[0],q[1]-point(f)[1])<5:F.inside(q,f.geometry));
+ return nearest||planPickOrder.find(f=>f.geometry.type==='Point'?Math.hypot(q[0]-point(f)[0],q[1]-point(f)[1])<5:F.inside(q,f.geometry));
 }
 function pointerUp(e){const click=gesture&&!gesture.moved&&pointers.size===1;pointers.delete(e.pointerId);if(click&&ready&&!state.firstPerson){if(mode==='3d'){const id=engine.pick(e.clientX,e.clientY);if(by.has(id))select(id,false);}else{const v=planBox(),q=[v[0]+e.clientX/innerWidth*v[2],v[1]+e.clientY/innerHeight*v[3]];const hit=planPlaceAt(q,v[2]/innerWidth);if(hit)select(hit.properties.pickId,false);}}if(!pointers.size){gesture=null;root.classList.remove('dragging')}else{const a=[...pointers.values()][0];gesture={x:a.x,y:a.y,startX:a.x,startY:a.y,moved:true,button:0};}}
 for(const e of [canvas,svg]){e.addEventListener('pointerdown',pointerDown);e.addEventListener('pointermove',pointerMove);e.addEventListener('pointerup',pointerUp);e.addEventListener('pointercancel',()=>{gesture=null;pointers.clear();root.classList.remove('dragging')});e.addEventListener('contextmenu',e=>e.preventDefault());e.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false})}
@@ -855,7 +922,9 @@ function planRoute(){
  const dining=to.properties.diningCard&&to.properties.pickId!==17?diningApproaches[to.properties.pickId]:null;
  const target=to.properties.routeApproach||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
- route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):Y.WalkNetwork.plan(campus,origin,target);
+ route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):
+  to.properties.classroomDoors&&to.properties.routeApproach&&Y.CampusArrivals?.planClassroom?
+  Y.CampusArrivals.planClassroom(campus,origin,target,arrivalId):Y.WalkNetwork.plan(campus,origin,target);
  routePlaying=false;routeDistance=0;
  const progress=$('route-progress'),play=$('route-play'),status=$('route-status');
  progress.value=0;progress.disabled=play.disabled=true;state.routeEdges=new Set();
@@ -884,6 +953,7 @@ function planRoute(){
    arrivalId===1347&&gap<1?`终点在东岸园路北端，距长屋中心约 ${centreGap} 米。`:
    weixiuEnd&&gap<1?'终点在'+to.properties.label+'外侧的园路上。':
    bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
+   to.properties.classroomDoors&&to.properties.routeApproach?`终点距教学楼门前的步行起点约 ${gap} 米。`:
    dining?`终点距${arrivalId===190?'五乙楼北侧观察点':'食堂门前的步行起点'}约 ${gap} 米。`:
    (gym||forecourt)&&gap<1?'终点在体育馆北侧台阶前的广场。':
    `终点距${gym||forecourt?'广场入口':bridgeHead?'东南桥头':'地点中心'}约 ${gym||forecourt||bridgeHead?gap:centreGap} 米。`;
@@ -896,7 +966,9 @@ function planRoute(){
 function moveAlong(){browseCamera.cancel();finishPanelOffset();if(!route)return;if(route.mapOnly&&state.firstPerson)exitFirstPerson();const p=Y.Network.sample(route.points,routeDistance);if(state.firstPerson){walker.follow(route,routeDistance);syncWalkPosition();}else if(mode==='3d'){orbit.fov=.8;orbit.target=[p.point[0],1+browseRouteFloor(route,routeDistance,p.point),p.point[1]];orbit.distance=125;orbit.elevation=.73;}else{planView.x=p.point[0];planView.z=p.point[1];planView.w=Math.min(planView.w,310);drawPlan();}$('route-progress').value=String(Math.round(routeDistance/route.length*1000));}
 function clearRoute(){if(state.firstPerson)exitFirstPerson();route=null;routePlaying=false;routeDistance=0;$('route-progress').value='0';state.routeEdges=new Set();$('route-status').textContent='选择起点和目的地。';$('route-progress').disabled=$('route-play').disabled=true;drawPlan();}
 function makeWalker(){
- return Y.WalkNetwork.createWalker(D,campus,{clock:()=>performance.now(),immediate:()=>browseMotion.matches});
+ return Y.WalkNetwork.createWalker(D,campus,{clock:()=>performance.now(),immediate:()=>browseMotion.matches,
+  canRide:()=>!root.querySelector('dialog[open]'),
+  escalatorTime:Y.NongyuanTreads&&engine.buckets.get(Y.NongyuanTreads.key)?.escalatorTreads?()=>state.escalatorTime:null});
 }
 function courtyardEntry(id){
  const model={19:Y.Building008,195:Y.StudentCenterSouth46,286:Y.Building080}[id];
@@ -909,7 +981,7 @@ function courtyardEntry(id){
 // north road looks towards the exterior stair and the covered link.
 const diningApproaches={
  46:{label:'走到艺园东门前',p:[-249.54643,548.17532],look:[-256.946,548.255],pitch:.035},
- 128:{front:true,label:'走到学五东门前',p:[-239.64267,483.20451],look:[-250.639,483.4885],pitch:.129},
+ 128:{front:true,label:'走到学五东门前',p:[-239.60653,484.60404],look:[-250.60286,484.88803],pitch:.129},
  133:{front:true,label:'走向农园北门',p:[167.72,442.89],look:[168.45,458.60],pitch:.15},
  179:{label:'走向学一南门',p:[-196.00401,655.59053],look:[-196.38387,646.59855],pitch:.169},
  180:{label:'走到松林东门前',p:[-150.25205,609.79591],look:[-160.23740,610.33707],pitch:.071},
@@ -936,6 +1008,19 @@ function syncLandmarkWalks(id){
  if(id===36||id===88){
   stone.hidden=false;stone.textContent='沿健康步道走';
   stone.setAttribute('aria-label','沿'+by.get(id).properties.label+'东侧的健康步道步行');
+ }
+ if(id===133&&Y.NongyuanFocus?.approach){
+  stone.hidden=false;stone.textContent='搭扶梯上二楼';
+  stone.setAttribute('aria-label','到农园北门廊下搭扶梯上二楼');
+ }
+ if((id===196||id===45)&&Y.YannanHallCourt){
+  const button=id===45?side:stone;
+  button.hidden=false;button.textContent='到两楼之间';
+  button.setAttribute('aria-label','走到燕南食堂和百周年纪念讲堂之间的下行入口');
+ }
+ if(id===124){
+  stone.hidden=false;stone.textContent='走到勺园西餐厅门前';
+  stone.setAttribute('aria-label','沿红毯台阶走近勺园六号楼西侧的西餐厅');
  }
  if(id===128&&Y.XuewuEastCourt){
   stone.hidden=false;stone.textContent='从东广场看学五';
@@ -996,6 +1081,12 @@ function syncLandmarkWalks(id){
  if(id===54||id===762)primary.textContent='到门前看抱鼓石';
  if(id===Y.QianlongStele?.feature.properties.pickId)primary.textContent='从山脚看诗碑';
  if(diningApproaches[id])primary.textContent=diningApproaches[id].label;
+ for(const [slot,door] of (by.get(id)?.properties.classroomDoors||[]).entries()){
+  if(!door)continue;
+  const button=[primary,stone,side][slot];
+  button.hidden=false;button.textContent=door.label;
+  button.setAttribute('aria-label',door.label);
+ }
  if(id===17){
   side.hidden=false;side.textContent='去成府园食堂';
   side.setAttribute('aria-label','从校医院北侧院路走近成府园食堂门口');
@@ -1017,6 +1108,19 @@ function courtGateApproach(id){
  return null;
 }
 function landmarkApproach(id,stone=false,south=false){
+ const door=by.get(id)?.properties.classroomDoors?.[south?2:stone?1:0];
+ if(door){
+  const {p,look,pitch}=door;
+  return {p,yaw:Math.atan2(look[0]-p[0],p[1]-look[1]),pitch};
+ }
+ if(id===124&&stone){
+  // The annex at the northwest end of Building 6 faces north. Stand on
+  // the road, looking towards the GINKGO sign above the red canopy.
+  const portrait=innerWidth/innerHeight<.85;
+  return {p:portrait?[-387.762,237.496]:[-387.409,244.487],yaw:Math.PI-Math.atan2(2.676,53.096),pitch:portrait ? .075 : .135};
+ }
+ if(id===133&&stone&&Y.NongyuanFocus?.approach)return Y.NongyuanFocus.approach(innerWidth/innerHeight<.85);
+ if((id===196&&stone||id===45&&south)&&Y.YannanHallCourt)return Y.YannanHallCourt.approach(innerWidth/innerHeight<.85);
  if(id===17&&south){
   const portrait=innerWidth/innerHeight<.85;
   return {p:portrait?[345.42892,-415.38511]:[348.02357,-412.60882],yaw:2.390,pitch:portrait ? .16 : .20};
@@ -1267,18 +1371,20 @@ function toggleTravel(){
 }
 // Each card button and its bookmark share the same entrance resolver.
 const placeWalkButtons={
- 128:['entrance','east-court'],854:['entrance','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
+ 133:['entrance','escalator'],196:['entrance','north-court'],128:['entrance','east-court'],854:['entrance','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane','canteen'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],
  36:['nearby','health-walk'],88:['nearby','health-walk'],187:['nearby','east-lawn'],248:['nearby','flag-platform'],170:['gate'],294:['road','porch'],1105:['hill'],1108:['gate','plaque','willows'],1109:['pavilion','bell'],
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
- 45:['plaza','carving'],143:['deck','shore'],144:['porch'],154:['garden','path'],92:['courtyard'],
- 15:['west-porch'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island'],
+ 45:['plaza','carving','north-court'],143:['deck','shore'],144:['porch'],154:['garden','path'],92:['courtyard'],
+ 15:['west-porch'],124:['nearby','west-restaurant'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island'],
  1121:['lane','bridge'],741:['bridge'],298:['bridge'],1131:['bridge']
 };
 function placeWalkButton(id,slot){
+ const door=by.get(id)?.properties.classroomDoors?.[slot];
+ if(door)return door.visit;
  if(id===Y.AlumniSpring?.feature.properties.pickId&&slot===1)return 'basin';
  if(id===Y.QianlongStele?.feature.properties.pickId&&slot===0)return 'stele';
  if(slot===0&&diningApproaches[id])return id===190?'north-road':'entrance';
@@ -1343,7 +1449,8 @@ window.addEventListener('keydown',e=>{
  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){browseCamera.cancel();finishPanelOffset();e.preventDefault();const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,dz=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(mode==='3d'){orbit.target[0]+=dx*orbit.distance*.03;orbit.target[2]+=dz*orbit.distance*.03;}else{planView.x+=dx*planView.w*.05;planView.z+=dz*planView.w*.05;drawPlan()}}
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
-window.addEventListener('blur',()=>{browseCamera.cancel();finishPanelOffset();stopWalkInput();});
+window.addEventListener('focus',()=>{state.navigationBlurred=false;lastInput=null;});
+window.addEventListener('blur',()=>{state.navigationBlurred=true;browseCamera.cancel();finishPanelOffset();stopWalkInput();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){browseCamera.cancel();finishPanelOffset();stopWalkInput();}});
 document.addEventListener('focusin',e=>{if(e.target.matches('input,select,textarea,[contenteditable="true"]')||e.target.closest('dialog'))stopWalkInput();});
 function resize(){browseCamera.cancel();if(innerWidth>650&&(innerWidth>1050||innerHeight>560))setDetailCompact(false);finishPanelOffset();if(engine)engine.resize(innerWidth,innerHeight);drawPlan()}window.addEventListener('resize',resize);
@@ -1358,11 +1465,16 @@ function tick(now){
  // long event-loop stalls beyond the existing 160 ms cap; substep navigation
  // below without slowing ordinary low-refresh displays.
  const inputDt=lastInput===null?0:Math.min(.16,Math.max(0,(now-lastInput)/1000));lastInput=now;
+ const beltDt=mode==='3d'&&animation&&!state.navigationBlurred?inputDt:0;
+ if(beltDt)state.escalatorTime=(state.escalatorTime||0)+beltDt;
  if(state.firstPerson){
   walker.moving=false;
   if(routePlaying&&root.querySelector('dialog[open]'))pauseTravel();
   const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),side=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  if(inputDt>0&&(forward||side)){detachFromRoute();let remaining=inputDt;while(remaining>0){const step=Math.min(.05,remaining);walker.move(forward,side,step,keys.has('ShiftLeft')||keys.has('ShiftRight'));remaining-=step;}syncWalkPosition();}
+  const manual=inputDt>0&&(forward||side);
+  if(manual){detachFromRoute();let remaining=inputDt;while(remaining>0){const step=Math.min(.05,remaining);walker.move(forward,side,step,keys.has('ShiftLeft')||keys.has('ShiftRight'));remaining-=step;}}
+  const carried=beltDt>0&&walkDetached&&!routePlaying&&walker.rideEscalator?.(beltDt);
+  if(manual||carried)syncWalkPosition();
  }
  if(inputDt>0&&routePlaying&&route){
   if(state.firstPerson){let remaining=inputDt;while(remaining>0&&routeDistance<route.length){const step=Math.min(.05,remaining),next=Math.min(route.length,routeDistance+step*2.1);if(!walker.follow(route,next,step)){pauseTravel();say('前方道路经过建筑或尚不支持步行的下沉庭院、台阶，已停下');break;}routeDistance=next;remaining-=step;}syncWalkPosition();}

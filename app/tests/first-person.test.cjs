@@ -124,7 +124,7 @@ function navigationClock({gpuBusy=false}={}){
  const start=source.indexOf('function tick(now){'),end=source.indexOf('\nasync function loadRenderResources',start);assert(start>=0&&end>start);
  vm.runInContext([
   line('function pauseTravel(){'),line('function detachFromRoute(){'),line('function stopWalkInput(){'),
-  line("window.addEventListener('blur'"),line("document.addEventListener('visibilitychange'"),source.slice(start,end)
+  line("window.addEventListener('blur'"),line("window.addEventListener('focus'"),line("document.addEventListener('visibilitychange'"),source.slice(start,end)
  ].join('\n'),context);
  return {context,walk,step:now=>context.tick(now),emit:name=>events.get(name)(),get renders(){return renders;}};
 }
@@ -172,4 +172,20 @@ test('the approached level survives camera switches under a landing and resets o
  assert.ok(walk.position[1]<-.45);near(walk.camera().eye[1],1.8);
  walk.resetCamera();near(walk.camera().eye[1],1.8);near(walk.thirdCamera().target[1],1.47);near(walk.footSurface(...walk.position),.12);
  assert.ok(walk.enterNearby([0,-1]));near(walk.camera().eye[1],4.78);
+});
+
+test('hands-free carriage uses visible navigation time even with a full GPU queue',()=>{
+ for(const hz of [10,15,60]){
+  const f=navigationClock({gpuBusy:true});f.context.walkDetached=true;
+  f.walk.rideEscalator=dt=>f.walk.tryStep([f.walk.position[0]+.45*dt,f.walk.position[1]]);
+  for(let i=0;i<=hz;i++)f.step(100+i*1000/hz);
+  near(f.walk.position[0],.45);assert.equal(f.renders,2);assert.equal(f.walk.moving,false);
+  f.context.document.hidden=true;f.emit('visibilitychange');f.step(4000);
+  f.context.document.hidden=false;f.step(8400);near(f.walk.position[0],.45);
+  f.step(8500);near(f.walk.position[0],.495);
+  f.context.animation=false;f.step(8600);near(f.walk.position[0],.495);near(f.context.state.escalatorTime,1.1);
+  f.context.animation=true;f.emit('blur');f.step(8700);f.step(8800);near(f.walk.position[0],.495);
+  f.emit('focus');f.step(9100);near(f.walk.position[0],.495);f.step(9200);near(f.walk.position[0],.54);
+  f.context.routePlaying=true;f.step(9300);near(f.walk.position[0],.54);
+ }
 });

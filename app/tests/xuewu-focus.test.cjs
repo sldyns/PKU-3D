@@ -36,7 +36,7 @@ test('Xuewu side windows and ring grilles preserve other east facade rows includ
 });
 const packet=process.env.PKU_DINING_WALK_PACKET||path.join(app,'assets/runtime-v46/scene/relief-walkways.json');
 test('a walker clears the two inner Xuewu doorways and stops earlier at the central stone pier',{skip:!fs.existsSync(packet)},()=>{
- const c=load(['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','walk-network']);
+ const c=load(['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','building035-v46','xuewu-focus','landscape-v42','campus-terrain','walk-network']);
  const script=read('src/app-v29.js');vm.runInContext(script.slice(0,script.indexOf('/* Time-based orbit transitions')),c);
  const Y=c.YY,T=Y.CampusTerrain;T.configure(JSON.parse(read('data/campus-relief.json')));T.registerDecks(JSON.parse(fs.readFileSync(packet,'utf8')));
  const f=Y.CAMPUS.features.find(f=>f.properties.pickId===128),ring=Y.Footprints.polygons(f.geometry)[0][0];
@@ -44,19 +44,44 @@ test('a walker clears the two inner Xuewu doorways and stops earlier at the cent
  const [a,b]=edge,length=Math.hypot(b[0]-a[0],b[1]-a[1]),along=[(b[0]-a[0])/length,(b[1]-a[1])/length],normal=[-along[1],along[0]];
  const mid=a.map((x,i)=>(x+b[i])/2),point=(u,v)=>mid.map((x,i)=>x+u*along[i]+v*normal[i]);
  const graph={nodes:[{},{}],edges:[{a:0,b:1,points:[point(-7,5),point(7,5)],w:2}]};
- const datum=T.objectHeight(128,...mid),stops=[];
+ const datum=T.objectHeight(128,...mid),stops=[],faces=[],stride=.018,radius=.22;
+ // Use the outward face of the rendered glass or stone, in the same geographic
+ // frame as the walker. The door glass is recessed behind the footprint edge.
+ const draws={add(key,g,m,color,meta){
+  const glass=key==='035-east-main-035-entrance-box'&&meta[0]===5;
+  if(!glass&&key!=='xuewu128-focus-door-pier')return;
+  let outer=-Infinity,left=Infinity,right=-Infinity;
+  for(let j=0;j<g.v.length;j+=8){
+   const [x,,z]=Y.M.apply(m,[g.v[j],g.v[j+1],g.v[j+2],1]),dx=x-mid[0],dz=z-mid[1];
+   outer=Math.max(outer,dx*normal[0]+dz*normal[1]);
+   const u=dx*along[0]+dz*along[1];left=Math.min(left,u);right=Math.max(right,u);
+  }
+  faces.push({glass,left,right,outer});
+ }};
+ Y.Building035.render(new Y.Builder(draws),f,()=>{});
+ Y.XuewuFocus.emit(draws);
  for(const u of [-1.6,0,1.6]){
   const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,{network:graph});
   function approach(v){
-   const to=point(u,v),dx=to[0]-walker.position[0],dz=to[1]-walker.position[1],d=Math.hypot(dx,dz),n=Math.ceil(d/.018);
+   const to=point(u,v),dx=to[0]-walker.position[0],dz=to[1]-walker.position[1],d=Math.hypot(dx,dz),n=Math.ceil(d/stride);
    walker.yaw=Math.atan2(dx,-dz);
    for(let j=0;j<n;j++)walker.move(1,0,d/n/2.1);
   }
   assert(walker.enterNearby(point(u,5)));approach(.75);assert(Math.abs(walker.supportHeight()-datum-.20)<.002);
   approach(-.85);stops.push(normal.reduce((s,n,i)=>s+n*(walker.position[i]-mid[i]),0));
-  if(u!==0)for(const d of [-.065,.065])assert(T.wallHits(...point(u,-.29+d),datum+1.42,datum+1.65,.12));
+  const face=faces.filter(f=>u>=f.left&&u<=f.right).sort((a,b)=>b.outer-a.outer)[0];
+  assert(face&&face.glass===(u!==0),'two glass doorways flank the central stone pier');
+  const clearance=stops.at(-1)-face.outer;
+  assert(clearance>=radius-.001&&clearance<=radius+stride+.001,'body stops one radius from the visible face');
+  for(const y of [.6,1.1,1.5]){
+   assert(T.wallHits(...point(u,face.outer+.01),datum+y-.02,datum+y+.02,.02));
+   assert(!T.wallHits(...point(u,face.outer+.04),datum+y-.02,datum+y+.02,.02));
+  }
   approach(5);const dest=point(u,5);assert(Math.hypot(walker.position[0]-dest[0],walker.position[1]-dest[1])<.001);
  }
- assert(Math.abs(stops[0]-stops[2])<.02&&Math.min(stops[0],stops[2])>.24&&Math.max(stops[0],stops[2])<.32);
- assert(stops[1]>Math.max(stops[0],stops[2])+.035&&stops[1]<.38);
+ assert(Math.abs(stops[0]-stops[2])<stride,'both doors lie in the same recessed plane');
+ const stone=faces.find(f=>!f.glass&&f.left<0&&f.right>0),glass=faces.find(f=>f.glass);
+ const projection=stone.outer-glass.outer;
+ assert(projection>.35,'the central pier projects in front of the doors');
+ assert(stops[1]-Math.max(stops[0],stops[2])>=projection-stride-.001);
 });

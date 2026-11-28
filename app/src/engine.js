@@ -2060,17 +2060,21 @@ class Engine{
  compilePrograms(deferValidation=false,preparePeople=false){pickR5Invalidate(this,'program-recompile');
   if(this.disposed||this.gl.isContextLost())throw Error('Scene loading was interrupted');
   this.releaseProgramStages();
-  for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
+  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
   this.programError=null;this.programsReady=false;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
   try{this.main=this.program(VERT,FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
+   if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
+    const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
+    this.treads=this.program(v,t.fragmentShader(FRAG));this.treadShadow=this.program(v,SHADOWF);
+   }
    if(preparePeople&&Y.Pedestrians46?.createShadowProgram)this.peopleShadow=Y.Pedestrians46.createShadowProgram(this);
    this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch};
   }catch(error){
    this.programError=error;
    for(const shader of this.shaderCache.values())this.gl.deleteShader(shader);
-   for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
+   for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
   }finally{this.shaderCache=null;this.programBatch=null;}
   // Submit compilation now, but allow texture and scene loading to overlap the
   // driver work. Startup must call finishPrograms before publishing readiness.
@@ -2124,7 +2128,7 @@ class Engine{
    for(const shader of pending.shaders)if(!this.gl.getShaderParameter(shader,this.gl.COMPILE_STATUS))throw Error(this.gl.getShaderInfoLog(shader));
    for(const p of pending.programs)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
    this.programsReady=true;pickR5AfterFrame(this);
-  }catch(error){this.programError=error;for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
+  }catch(error){this.programError=error;for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
   finally{this.releaseProgramStages();}
  }
  releaseProgramStages(){
@@ -2221,7 +2225,7 @@ class Engine{
   this.geometryPages?.clear();this.pages208=[];this.pageIndexScratch208=null;
   for(const key of ['pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
   for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving','springStone'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
-  for(const key of ['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
+  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
  }
@@ -2406,6 +2410,7 @@ class Engine{
   if(this.disposed)throw Error('Scene loading was interrupted');const b=this.buckets.get(record.key);
   if(!b||data.length!==b.count*28||spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
   const firstPublication=!b.preparedCompiled;if(!displayPrepared)Y.SiteFabric?.paint(record.key,data);b.data=data;b.spatial=spatial;
+  if(record.key===Y.NongyuanTreads?.key)b.escalatorTreads=!!this.treads&&b.count===1&&data[20]===9&&data[21]===133;
   // Prepared workers supply identical CPU visibility bounds; the uncached path
   // still compiles locally. GPU setup keeps the loader's existing upload budget.
   this.compileBucket(b,compiled);this.prepareRanges(b);if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.preparedCompiled=true;
@@ -2480,7 +2485,7 @@ class Engine{
    if(courtFence){this.stats.instances+=courtFence.count-b.count;Object.assign(b,courtFence);}
    const crownFit=Y.SiteFabric?.fitCrowns(key,b.data,b.spatial,b.geometry);
    if(crownFit)Object.assign(b,crownFit);
-   const diningFocus=Y.DiningFocus?.fit(key,b.data,b.spatial,b.geometry);
+   const diningFocus=Y.PublicBuildingDetails?.fit(key,b.data,b.spatial,b.geometry);
    if(diningFocus){this.stats.instances+=diningFocus.count-b.count;Object.assign(b,diningFocus);originalGeometry=b.geometry;}
    Y.SiteFabric?.paint(key,b.data);
    if(Y.CampusTerrain?.ready){
@@ -2514,6 +2519,7 @@ class Engine{
    if(resource.measureWaterBounds||b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,vertices);
    if(tile?.indices&&resource.roofSource)resource.roofIndices=tile.indices;
    if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);this.uploadMeshVertices(m,new Float32Array(geometry.v),true);return m;});b.lodResources=alternatives;}
+   if(key===Y.NongyuanTreads?.key)b.escalatorTreads=!!this.treads&&b.count===1&&b.data[20]===9&&b.data[21]===133;
    b.geometry=null;b.passes=new Map();this.compileBucket(b);this.stats.triangles+=b.vertexCount/3*b.count;if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.qualityLods=null;
   }
   g.bindVertexArray(null);this.visibilityCaches.clear();
@@ -2904,7 +2910,7 @@ fenceInstancePool239(pass,cached=null){
  prepareRanges(b){
   b.rangeAccept=null;
   // Only static single-instance meshes qualify; moving vegetation remains unchanged.
-  if(b.count!==1||b.data[22]!==0)return;
+  if(b.count!==1||b.data[22]!==0||b.escalatorTreads)return;
   const m=b.data;if(m[3]||m[7]||m[11]||m[15]!==1)return;
   const transform=r=>{const c=[(r[2]+r[5])/2,(r[3]+r[6])/2,(r[4]+r[7])/2],e=[(r[5]-r[2])/2,(r[6]-r[3])/2,(r[7]-r[4])/2],out=[r[0],r[1]];
    for(let k=0;k<3;k++)out.push(m[k]*c[0]+m[4+k]*c[1]+m[8+k]*c[2]+m[12+k]);
@@ -3410,6 +3416,21 @@ fenceInstancePool239(pass,cached=null){
     if(!depthMasked){g.colorMask(false,false,false,false);depthMasked=true;}
     depthInstances+=record.count;depthTriangles+=(ranges?ranges.reduce((n,r)=>n+r[1],0):b.vertexCount)*record.count/3;
    }
+   if(b.escalatorTreads){
+    // Only this draw switches programs. Meshes, material textures, pick ID and
+    // instanced streams stay resident and the pass resumes its prior program.
+    const program=pass===2?this.treadShadow:this.treads;
+    this.stateUniforms(program,vp,eye,pass,textureState);
+    this.uniform(program,'uTreadPhase',Y.NongyuanTreads.phase(Y.NongyuanFocus.escalator,this.state.escalatorTime));
+    if(pass!==2){
+     this.sampler(program,'uShadowMap',0,this.shadowTarget.tex,textureState);
+     this.sampler(program,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);
+     this.sampler(program,'uAtlas',2,this.atlas||this.dummy,textureState);
+     this.sampler(program,'uMaterials',3,this.materials||this.dummy,textureState);
+     this.sampler(program,'uShoreDistance',4,this.shoreTexture,textureState);
+     this.sampler(program,'uScan1119',5,this.scan1119,textureState);
+    }
+   }
    g.bindVertexArray(record.vao);
    if(instanceRuns){
     const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
@@ -3432,6 +3453,7 @@ fenceInstancePool239(pass,cached=null){
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
+   if(b.escalatorTreads)g.useProgram(active.p);
    if(groundProof&&!instanceRuns&&!blending&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||
       b.qualityKey==='campus-land-pond-ground-cut-2'&&this.state.reflectionCampusLand!==false)){
     const witness=groundProof.witness(item,this.instanceStreams.get(pass),ranges,eye,vp,this.waterLevel,this.reflectTarget,groundWitness);

@@ -32,6 +32,110 @@ function cap(g,a,b,normal,width,height,base=0){
  frontQuad(g,A,B,B1,A1,M.mul(across,-1));frontQuad(g,D,D1,C1,C,across);
  frontQuad(g,A,A1,D1,D,M.sub(a,b));frontQuad(g,B,C,C1,B1,M.sub(b,a));
 }
+const escalator=Object.freeze({rotation,z:-44.15,width:1.14,lowerX:-8.45,riseStartX:-7,riseEndX:1.3,
+ upperX:3.3,low:.825,high:5.38,boardingX:-8.05,exitX:2.6,steps:26,horizontalSpeed:.45});
+const oldTreads='v37-nong37-north-stair-tread',oldCheek='nong37-north-stair-solid-cheek--1',oldPosts='v37-nong37-north-stair-rail-post';
+const flights=new Map([[oldTreads,[1331000799,'treads','#687078',9]],[oldCheek,[3133425907,'skirt','#9ca8a9',29]],
+ [oldPosts,[4170501338,'glass','#96b3b3',44]]]);
+function origin(){return Y.CAMPUS.features.find(f=>f.properties.pickId===133).properties.centre;}
+function frame(){const [x,z]=origin();return M.transform([x,0,z],[1,1,1],rotation);}
+function approach(portrait=false){
+ const [cx,cz]=origin(),x=portrait?-13.75:-13.15,z=escalator.z;
+ return {p:[cx+x*Math.cos(rotation)+z*Math.sin(rotation),cz-x*Math.sin(rotation)+z*Math.cos(rotation)],
+  yaw:Math.PI/2-rotation,pitch:portrait?.075:.085};
+}
+// Extruded sheet on a vertical plane. A second outward-facing side lets the
+// clear balustrades be seen both from the steps and from the north forecourt.
+function sidePanel(g,profile,z,thickness){
+ const area=profile.reduce((v,[x,y],i)=>{const [xx,yy]=profile[(i+1)%profile.length];return v+x*yy-xx*y;},0);
+ const pts=area>0?profile:profile.slice().reverse();
+ const a=pts.map(([x,y])=>[x,y,z-thickness/2]),b=pts.map(([x,y])=>[x,y,z+thickness/2]);
+ // Sections are convex. The two caps keep their face normals at the panel ends.
+ for(let i=1;i<a.length-1;i++){g.tri(a[0],a[i+1],a[i]);g.tri(b[0],b[i],b[i+1]);}
+ for(let i=0;i<a.length;i++){const j=(i+1)%a.length;g.quad(a[i],a[j],b[j],b[i]);}
+}
+function escalatorMeshes(){
+ const e=escalator,z=e.z,skirt=new G.Geometry(),glass=new G.Geometry(),rubber=new G.Geometry(),landing=new G.Geometry();
+ const treadHalf=e.width/2,railOffset=treadHalf+.18;
+ function railBand(g,points,d,w){
+  for(let i=1;i<points.length;i++){
+   const [x0,y0]=points[i-1],[x1,y1]=points[i],dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy);
+   if(!len)continue;
+   const nx=-dy/len*w/2,ny=dx/len*w/2;
+   sidePanel(g,[[x0+nx,y0+ny],[x1+nx,y1+ny],[x1-nx,y1-ny],[x0-nx,y0-ny]],d,.084);
+  }
+ }
+ // Both exterior angles resolve black return noses at the entrance, inclined
+ // stainless sides, and glazing above the skirt. Panel spacing is photo-fitted.
+ const segments=[[e.boardingX-.1,e.low,e.riseStartX,e.low],[e.riseStartX,e.low,e.riseEndX,e.high],[e.riseEndX,e.high,e.exitX-.72,e.high]];
+ for(const sign of [-1,1]){
+  const d=z+sign*railOffset;
+  for(const [a,h,b,k] of segments){
+   const depth=.60;
+   sidePanel(skirt,[[a,h-depth],[b,k-depth],[b,k+.15],[a,h+.15]],z+sign*(treadHalf+.10),.19);
+   const n=Math.ceil((b-a)/1.3);
+   for(let i=0;i<n;i++){
+    const t=(i+.008)/n,u=(i+.992)/n;
+    const point=(s,y)=>[a+(b-a)*s,h+(k-h)*s+y];
+    sidePanel(glass,[point(t,.12),point(u,.12),point(u,.86),point(t,.86)],d,.032);
+   }
+   railBand(rubber,[[a,h+.886],[b,k+.886]],d,.080);
+  }
+  // Sweep the black handbelt around the rounded cabinet nose on each level.
+  for(const [cx,base,side] of [[e.boardingX-.1,e.low,-1],[e.exitX-.72,e.high,1]]){
+   const pts=[],r=.34,cy=base+.886-r;
+   for(let j=0;j<=10;j++){const a=j*Math.PI/10;pts.push([cx+side*r*Math.sin(a),cy+r*Math.cos(a)]);}
+   railBand(rubber,pts,d,.080);
+   sidePanel(glass,pts,d,.032);
+   sidePanel(skirt,[[cx-.10,base+.045],[cx+.10,base+.045],[cx+.10,base+.236],[cx-.10,base+.236]],d,.13);
+  }
+ }
+ // The outside gallery returns behind the upper comb. The rendered slab and
+ // its up-facing triangles are also the visitor's turning space.
+ function deck(a,b,n,s,y,h){
+  const A=[a,y,n],B=[b,y,n],C=[b,y,s],D=[a,y,s],dn=p=>[p[0],p[1]-h,p[2]];
+  landing.quad(D,C,B,A);landing.quad(dn(A),dn(B),dn(C),dn(D));
+  for(const [u,v] of [[A,B],[B,C],[C,D],[D,A]])landing.quad(u,v,dn(v),dn(u));
+ }
+ // End plates span the metal skirts without putting a coplanar face below the belt.
+ deck(e.lowerX,e.boardingX,z-.83,z+.83,e.low+.009,.06);
+ deck(e.exitX-.016,3.86,z-.86,z+.86,e.high-.002,.19);
+ deck(1.34,3.86,z+.854,-40.158,e.high,.19);
+ deck(1.34,e.exitX,z-.86,z-treadHalf-.20,e.high,.19);
+ deck(e.exitX-.31,e.exitX,z+treadHalf,z+.86,e.high,.19);
+ // Protect the outside edge and return, leaving the opening onto the old gallery.
+ const guard=new G.Geometry();
+ function galleryRail(a,b){
+  const dx=b[0]-a[0],dz=b[1]-a[1],n=Math.ceil(Math.hypot(dx,dz)/1.15);
+  for(const dy of [.53,.99])cap(guard,[a[0],e.high+dy,a[1]],[b[0],e.high+dy,b[1]],[0,1,0],.048,.038);
+  for(let i=0;i<=n;i++){
+   const x=a[0]+dx*i/n,zz=a[1]+dz*i/n;
+   cap(guard,[x,e.high,zz],[x,e.high+1.01,zz],[1,0,0],.048,.045);
+  }
+ }
+ galleryRail([1.35,z-.84],[3.82,z-.84]);galleryRail([3.82,z-.84],[3.82,-42.53]);
+ galleryRail([1.37,z+.88],[1.37,-42.55]);
+ // Narrow slots in the fixed metal comb plates stay level across the belt.
+ const combs=new G.Geometry();
+ for(const [x,run,y] of [[e.boardingX,-.23,e.low+.013],[e.exitX,.26,e.high+.003]]){
+  for(let i=-63;i<=62;i++){
+   const zz=z+(i+.5)*.009,tip=x-Math.sign(run)*.018,half=.0018;
+   frontQuad(combs,[tip,y,zz-half],[x+run,y,zz-half],[x+run,y,zz+half],[tip,y,zz+half],[0,1,0]);
+  }
+ }
+ return {skirt,glass,rubber,landing,guard,combs};
+}
+let liftMeshes;
+function lift(){return liftMeshes||(liftMeshes=escalatorMeshes());}
+function replaceFlight(key,source,geometry){
+ const [hash,part,tone,material]=flights.get(key),data=source.slice(0,28);
+ data.set(frame(),0);data.set(M.color(tone),16);data[20]=material;
+ if(source.length===28&&fingerprint(source)===fingerprint(data))return null;
+ if(fingerprint(source)!==hash)throw Error('Unrecognized Nongyuan north flight '+key);
+ const g=part==='treads'?Y.NongyuanTreads.geometry(escalator):lift()[part];
+ return {data,geometry:g,spatial:Y.Visibility.prepare(data,g),count:1};
+}
+
 function lowerGlass(){
  const g=new G.Geometry();
  for(const f of faces){
@@ -50,6 +154,11 @@ function emit(engine,cube=G.box()){
  function box(key,x,y,z,w,h,d,color,material){
   draw(key,cube,color,material,M.transform([x,y,z],[w,h,d],0));
  }
+ const liftGeometry=lift();
+ draw('escalator-combs',liftGeometry.combs,'#57616a',29);
+ draw('escalator-handrails',liftGeometry.rubber,'#283033',29);
+ draw('escalator-landings',liftGeometry.landing,'#a4abac',29);
+ draw('escalator-landing-rail',liftGeometry.guard,'#a6b0ac',29);
  const caps=new G.Geometry(),gaskets=new G.Geometry();
  for(const [index,f] of faces.entries()){
   const clear=new G.Geometry();panel(clear,f,.66,1);
@@ -109,12 +218,13 @@ function emit(engine,cube=G.box()){
  box('east-end-wall',23.19,7.14,-40.69,.78,14.0,3.76,'#aaa394',24);
 }
 const prism='nong37-enclosed-glass',columns='nong37-grounded-column',rods='cyl8_1';
-function handles(key){return key===prism||key===columns||key===rods;}
+function handles(key){return flights.has(key)||key===prism||key===columns||key===rods;}
 function fingerprint(a){
  const f=a instanceof Float32Array?a:new Float32Array(a),words=new Uint32Array(f.buffer,f.byteOffset,f.length);
  let h=2166136261;for(const w of words)h=Math.imul(h^w,16777619);return h>>>0;
 }
 function fit(key,source,spatial,geometry){
+ if(flights.has(key))return replaceFlight(key,source,geometry);
  if(key===prism){
   const h=fingerprint(geometry.v);
   if((h===3027289591||h===439017773)&&fingerprint(source)===3013486091)return null;
@@ -139,16 +249,21 @@ function fit(key,source,spatial,geometry){
   return {data,geometry,spatial:Y.Visibility.prepare(data,geometry),count:6};
  }
  if(key!==rods)return null;
- const indices=[],owner=[],removed=[];
+ const indices=[],owner=[],removed=[],stairRails=[];
  for(let i=0;i<source.length;i+=28){
   if(source[i+21]!==133)continue;
   const row=source.subarray(i,i+28);owner.push(...row);
-  if(row[20]===29&&Math.round(row[16]*255)===119&&Math.round(row[17]*255)===121&&Math.round(row[18]*255)===110){
+  if(row[20]===29&&Math.round(row[16]*255)===182&&Math.round(row[17]*255)===191&&Math.round(row[18]*255)===183){
+   indices.push(i/28);stairRails.push(...row);
+  }else if(row[20]===29&&Math.round(row[16]*255)===119&&Math.round(row[17]*255)===121&&Math.round(row[18]*255)===110){
    indices.push(i/28);removed.push(...row);
   }
  }
- if(!indices.length&&fingerprint(owner)===RODS_AFTER)return null;
- if(fingerprint(owner)!==3606928405||indices.length!==17||fingerprint(removed)!==2292452662)throw Error('Unrecognized Nongyuan glass bars');
+ const before=fingerprint(owner);
+ if(!indices.length&&before===1997219550)return null;
+ const priorGlass=before===RODS_AFTER&&removed.length===0;
+ if((!priorGlass&&(before!==3606928405||removed.length!==17*28||fingerprint(removed)!==2292452662))||
+    stairRails.length!==2*28||fingerprint(stairRails)!==4097921869)throw Error('Unrecognized Nongyuan glass or stair rails');
  const rejected=new Set(indices),count=source.length/28-indices.length;
  const data=new Float32Array(count*28),bounds=new Float32Array(count*5);
  for(let i=0,j=0;i<source.length/28;i++)if(!rejected.has(i)){
@@ -157,5 +272,5 @@ function fit(key,source,spatial,geometry){
  return {data,geometry,spatial:bounds,count};
 }
 const COLUMN_AFTER=2559702540,RODS_AFTER=1052318590;
-Y.NongyuanFocus={emit,handles,fit};
+Y.NongyuanFocus={emit,handles,fit,approach,escalator};
 })(YY);

@@ -142,6 +142,47 @@ function jointFloor(j,terrain,x,z,ceiling){
  const b=terrain.walkFloor(x+j.nx*j.probe,z+j.nz*j.probe,true,ceiling);
  return b!=null&&Math.abs(a-b)<=j.probe?(a+b)/2:null;
 }
+// Carry a standing visitor along the modeled up escalator. Both the upper
+// landing and the ground underneath it may support a walker at the same X/Z.
+function attachNongyuanEscalator(walker,features,terrain,{canRide,escalatorTime}){
+ const site=Y.NongyuanFocus?.escalator;
+ if(!site||!terrain?.hasCourt?.(133))return;
+ const hall=features.find(f=>f.properties.pickId===133);
+ if(!hall)return;
+ const [cx,cz]=hall.properties.centre,co=Math.cos(site.rotation),si=Math.sin(site.rotation);
+ const datum=terrain.objectHeight(133,cx,cz);
+ function beltCoordinate(x,z){
+  const dx=x-cx,dz=z-cz,along=dx*co-dz*si;
+  if(along<site.boardingX||along>=site.exitX-1e-7)return null;
+  const across=dx*si+dz*co-site.z;
+  return Math.abs(across)<=site.width/2?along:null;
+ }
+ function onTread(x,z,along,feet){
+  const run=site.riseEndX-site.riseStartX;
+  const fraction=Math.max(0,Math.min(1,(along-site.riseStartX)/run));
+  const expected=datum+site.low+(site.high-site.low)*fraction;
+  // The level of a horizontal tread differs from the slope by up to half
+  // a riser. The current feet must match that actual prepared triangle.
+  const tread=terrain.courtFloor(133,x,z,expected+.10);
+  return tread!=null&&Math.abs(tread-expected)<=.10&&Math.abs(tread-feet)<=.012;
+ }
+ if(escalatorTime&&Y.NongyuanTreads){
+  walker.visibleFootHeight=(x,z,feet)=>{
+   const along=beltCoordinate(x,z);
+   if(along==null||!onTread(x,z,along,feet))return feet;
+   return datum+Y.NongyuanTreads.supportHeight(site,along,escalatorTime());
+  };
+ }
+ walker.rideEscalator=seconds=>{
+  const [x,z]=walker.position,along=beltCoordinate(x,z);
+  if(along==null||canRide&&!canRide()||!onTread(x,z,along,walker.supportFloor()))return false;
+  const advance=Math.min(site.horizontalSpeed*Math.min(.16,seconds),site.exitX-along);
+  if(!(advance>0))return false;
+  // The existing swept walking clearance covers this < 0.08 m step. Do not
+  // advance the visitor's walking gait while they are standing on the belt.
+  return walker.tryStep([x+advance*co,z-advance*si]);
+ };
+}
 function createWalker(D,campus,options={}){
  const F=Y.Footprints;
  // Local queries retain the original footprint predicates. A bounded grid
@@ -213,15 +254,32 @@ function createWalker(D,campus,options={}){
    solids.push(footprintObstacle({type:'Polygon',coordinates:[Y.NewSunTablet.bedRing(site)]},'planter'));
   }
  }
+ const yannanCourt=Y.YannanHallCourt;
+ for(const ring of yannanCourt?.wallRings||[]){
+  solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'retaining wall'));
+ }
  const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46,Y.TeachingCourtyard,Y.CentennialPorch,Y.ShaoyuanPortico,Y.LibraryEastEntry,Y.ScienceTwoSouthPorch].map(q=>q?.walkArea||q?.groundCut).concat(terrain?.buildingPorches||[]).filter(Boolean).map(c=>{
   const cut=footprintObstacle({type:'Polygon',coordinates:[c.excavationRing||c.ring]},'excavation');
   cut.owner=c.pickId;return cut;
  });
- const cutByOwner=new Map(cuts.map(c=>[c.owner,c])),cutsNear=spatial(cuts,c=>c.properties.bounds);
+ const cutByOwner=new Map(),cutsNear=spatial(cuts,c=>c.properties.bounds);
+ // A building may have two disjoint public openings, such as the west steps
+ // and the east sunken court of Teaching Two. Keep each excavation indexed
+ // separately, and admit the building footprint at any of its own openings.
+ for(const cut of cuts){
+  const existing=cutByOwner.get(cut.owner);
+  cutByOwner.set(cut.owner,existing?{owner:cut.owner,geometry:{type:'MultiPolygon',
+   coordinates:[...F.polygons(existing.geometry),cut.geometry.coordinates]}}:cut);
+ }
  const near=(p,r,g)=>F.inside(p,g)||F.polygons(g).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));
  const inBounds=(x,z,r,b)=>x>=b[0]-r&&z>=b[1]-r&&x<=b[2]+r&&z<=b[3]+r;
  const courtAt=(x,z,r=0)=>cutsNear(x-r,z-r,x+r,z+r).find(c=>inBounds(x,z,r,c.properties.bounds)&&near([x,z],r,c.geometry));
- const supported=(c,x,z)=>terrain?.courtFloor?.(c.owner,x,z)!=null;
+ const supported=(c,x,z)=>{
+  // The closed ground-floor entrance is directly under Nongyuan's gallery.
+  // A nearby capsule needs support on the visitor's reachable level.
+  const nearFeet=c.owner===133&&walker.supportPoint===walker.position&&Math.abs(x-walker.position[0])<1.6&&Math.abs(z-walker.position[1])<1.6;
+  return terrain?.courtFloor?.(c.owner,x,z,nearFeet?walker.supportY+.32:Infinity)!=null;
+ };
  const footprintSamples=(p,r,check)=>check(...p)&&(!r||check(p[0]+r,p[1])&&check(p[0]-r,p[1])&&check(p[0],p[1]+r)&&check(p[0],p[1]-r));
  const cutClear=(c,p,r)=>!!terrain?.hasCourt?.(c.owner)&&footprintSamples(p,r,(x,z)=>!F.inside([x,z],c.geometry)||supported(c,x,z));
  const groundClear=(p,r=0)=>{const c=courtAt(...p,r);return !c||cutClear(c,p,r);};
@@ -350,6 +408,8 @@ function createWalker(D,campus,options={}){
   return false;
  }
  const surface=(x,z,ceiling=Infinity)=>{
+  const landing=yannanCourt?.heightAt(x,z);
+  if(landing!=null)return landing<=ceiling?landing:-Infinity;
   if(channel?.contains(x,z)){
    const floor=terrain?.walkFloor(x,z,false,ceiling);
    if(floor!=null)return floor;
@@ -376,6 +436,8 @@ function createWalker(D,campus,options={}){
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
   const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(onRoad(p,f,w*2))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,f.walkOffset);}return ground(x,z)+y;};
  const cameraGround=(x,z,y)=>{
+  const landing=yannanCourt?.heightAt(x,z);
+  if(landing!=null)return landing;
   if(channel?.contains(x,z))return surface(x,z,y);
   const c=courtAt(x,z);
   if(c&&terrain?.hasCourt?.(c.owner))return terrain.courtFloor(c.owner,x,z,y)??-Infinity;
@@ -393,9 +455,10 @@ function createWalker(D,campus,options={}){
  const stepFloor=(walker,q)=>{
   const rim=Y.HonghuMarker?.stepBounds;
   const southStair=rim&&(inBounds(...q,.20,rim)||inBounds(...walker.position,.20,rim));
-  if(!southStair&&!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
+  const yannanFlight=yannanCourt&&(yannanCourt.heightAt(...q)!=null||yannanCourt.heightAt(...walker.position)!=null);
+  if(!southStair&&!yannanFlight&&!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
   if(!terrain)return;
-  const from=walker.supportHeight(),flight=Y.NewSunBridge?.inFlight(...q);
+  const from=walker.supportFloor(),flight=Y.NewSunBridge?.inFlight(...q);
   // The hillside continues under the exposed stone waist. Test the finished
   // tread before a sideways step so the hidden soil cannot carry the feet.
   let apronTop=null;
@@ -414,7 +477,9 @@ function createWalker(D,campus,options={}){
   if(!terrain?.hasWalkWalls(...p))return true;
   const feet=surface(...p);return Number.isFinite(feet)&&!terrain.wallHits(p[0],p[1],feet+(Y.NewSunBridge?.inFlight(...p) ? .30 : .23),feet+1.68,.22);
  };
- return new Y.FirstPerson(walkingGraph(campus.network),{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
+ const walker=new Y.FirstPerson(walkingGraph(campus.network),{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
+ attachNongyuanEscalator(walker,D.features,terrain,options);
+ return walker;
 }
 // Search from the original road junction, along its mapped links. A substitute
 // endpoint may move by at most one 24 m campus grid cell along that same graph.

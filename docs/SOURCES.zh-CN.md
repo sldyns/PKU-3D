@@ -25,6 +25,24 @@
 
 校园遮蔽图取自 PKU-3D 已有的屋顶、墙面等静态建筑构件。每个网格边长两米，记录上方结构的高度，以及地面和十二米高处可以接收的天空漫射光比例。它用于模拟门洞、檐下和院落的光照与雨雪覆盖。生成工具为 `app/tools/bake-campus-shelter.cjs`，数值属于模型估算。
 
+## 农园扶梯与燕南地下入口
+
+北大招生办的新生指南记载，农园有单向通往二层的扶梯。2025 年重新开业后的北门外景可见梯身在门廊下方。对照设计院俯照，模型沿北面安排梯脚和上层落脚处，接入二层外廊。梯宽、提升高度和运行速度按场景比例拟合。[招生办新生指南](https://www.sohu.com/a/339038114_177046) · [2025 年重开现场](https://m.thepaper.cn/baijiahao_31530297) · [设计院项目图](https://www.brdr.com.cn/html/xiangmuzhanshi/600.html)
+
+地上燕南食堂位于百周年纪念讲堂北侧。留学生办公室将燕南地下餐厅的位置记在百讲地下一层。学生记者从两楼东侧的转角下半层、推对开玻璃门进入燕南咖啡。模型以这段室外步行为依据，台阶的数量、宽度及门位取近似值。公众能否经室内通往剧场尚待核实。[食堂改造验收](https://jjgcb.pku.edu.cn/gcdt/1059jjgcb148426.htm) · [餐厅位置](https://isdplus.pku.edu.cn/info/1208/1935.htm) · [咖啡馆现场采访](https://www.thepaper.cn/newsDetail_forward_29905224)
+
+艺园一层东门的四个深红字立在门罩顶边，玻璃上还有一排红字。门罩上方的一段竖窗紧贴浅色横带，窗带长度与竖框间距按照片比例估计。松林东门雨篷正面有金色字，侧面可见三角支架。勺园六号楼西餐厅入口照片可辨红毯和两只高花箱。成府园开业照片可辨弧形雨篷和五个分别架起的立体字。构件断面和字厚依据正面与斜视照片拟合。[艺园东门照片](https://www.dianping.com/photos/8187045045) · [松林东门照片](https://www.dianping.com/photos/8632900100) · [勺园西餐厅实景](https://shaoyuan.pku.edu.cn/images/content/2022-06/20220610152936241038.JPG) · [成府园开业组图](https://news.pku.edu.cn/info/7921/2918511.htm)
+
+## 本部公共教学楼
+
+总务部在 2025 至 2026 学年第一学期期末的开放通知中列出一教、二教、三教、四教、理教、老地学楼和文史楼。地点目录沿用这七个名称，保留各楼原有的冠名与简称。[总务部期末服务通知](https://zwb.pku.edu.cn/zbtb/xgtz/7ef48e7b0f6d40d380f630d72a6d06ff.htm)
+
+一教南主门的宽阶和灰瓦露台有校方文字与影像可相互核对。保护专题图则中，另一条长立面可见小灰瓦雨篷和沿墙坡道。根据两条长立面的窗列和门位，模型把小门放在北侧。改造后的一教于 2023 年春季学期正式投入使用。[一教保护图则](https://news.pku.edu.cn/info/7921/2826341.htm) · [教师教学发展中心南门外景](https://cetl.pku.edu.cn/peking/cetl/view1/jiaoxuezhicheng/08-4.html) · [教务长办公室开学记录](https://provost.pku.edu.cn/xwdt/df308c5ffa3745228484da7f8131dd51.htm)
+
+二教西侧外景可辨低翼上分组的高窗、顶层退台和西门前的路面。三教和四教相对的两面可在基建工程部同一张庭院照片中比较。2025 年 12 月校方考务通知明确标出三教西南门、东南门。地图上楼南侧的两段门阶分别抵达这两处。三教连续的屋面构件另以不同时期正射影像校核。各楼未拍到的门窗细部以及台阶尺寸仍有拟合。[二教设计院图集](https://www.brdr.com.cn/html/xiangmuzhanshi/599.html) · [二教西门前后对照](https://zwb.pku.edu.cn/zwdt/xwdt/50120zwb373614.htm) · [三教刘卿楼](https://www.pkuef.org/info/1034/4374.htm) · [三教两处南门](https://admission.pku.edu.cn/docs/20251216213609234453.pdf) · [三教、四教庭院实景](https://jjgcb.pku.edu.cn/gcjs/jgxmly/159257.htm) · [历史正射影像](https://livingatlas.arcgis.com/wayback/)
+
+理教西侧楼翼上的银白色楼名参考北京大学教育基金会原图。文史楼西南角腰线下的砖饰参考修缮竣工照片，西侧小门的位置另按原外景与道路对位。老地学楼两侧的灰瓦门棚、石刻和窗间距分别据宽门、窄门照片处理。照片所见入口与现行开放安排须分别核实。[理教外景](https://www.pkuef.org/old/info/1025/6206.htm) · [文史楼修缮](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159251.htm) · [文史楼西侧外景](https://cetl.pku.edu.cn/peking/cetl/view1/jiaoxuezhicheng/08-5.html) · [老地学楼宽门](https://news.pku.edu.cn/info/2981/2645211.htm) · [窄门照片](https://jjgcb.pku.edu.cn/images/content/2017-09/20240427163043545597.jpg)
+
 ## 燕园食堂的门面与到达
 
 农园在 2025 年重开后的玻璃转角由相邻的两片斜面相交，较短的一面靠着砖墙和檐下高窗。设计院的俯视照片补足地面照片看不到的转角关系。燕南北门檐上的题字后面能看见窗，东门门斗朝北的端面则是银灰金属板。玻璃分格、檐口出挑和字的厚度根据照片估计。[农园重开组图](https://photo.pku.edu.cn/detail/232.html) · [设计院俯照](https://www.brdr.com.cn/uploads/150420/26-15042014102C49.jpg) · [燕南改造前后](https://newsen.pku.edu.cn/news_events/news/campus/13384.html) · [燕南东门现场照片](https://note.com/seita21/n/nc93ec265f0ee)

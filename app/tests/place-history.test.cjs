@@ -4,7 +4,7 @@ const read=name=>fs.readFileSync(path.join(__dirname,'../src',name),'utf8');
 const app=read('app-v29.js'),historySource=read('place-history.js');
 const visits=app.slice(app.indexOf('const placeWalkButtons='),app.indexOf("$('walk-exit').onclick="));
 const restore=app.slice(app.indexOf('function restorePlaceAddress('),app.indexOf('Y.placeAddress=Y.PlaceHistory.create('));
-function session(entry){
+function session(entry,extraPlaces=[]){
  const entries=[entry],listeners={},buttons={},restored=[];
  let index=0;
  const browser={location:{href:entry},addEventListener:(k,fn)=>{listeners[k]=fn;},
@@ -14,7 +14,8 @@ function session(entry){
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
  const pose={p:[1,2],yaw:.2,pitch:.1};
- const Y={XuewuEastCourt:{approach:()=>pose},LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,128,133,181,144,195,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
+ const Y={NongyuanFocus:{approach:()=>pose},YannanHallCourt:{approach:()=>pose},XuewuEastCourt:{approach:()=>pose},LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,128,133,181,144,195,196,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
+ for(const f of extraPlaces)places.set(f.properties.pickId,f);
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
@@ -162,6 +163,61 @@ test('existing Langrun bridge URLs and offline visits keep their feature, entran
  }
 });
 
+test('dining hall footprints can be picked inside the larger west dormitory district',()=>{
+ const c=crossingDirectory({campusScope:true});
+ const by=vm.runInContext('by',c);
+ for(const id of [46,124,125,128,181,190,191]){
+  const f=by.get(id),q=f.properties.centre;
+  assert.ok(c.YY.Footprints.inside(q,f.geometry),'footprint '+id);
+  assert.equal(c.planPlaceAt(q,.1)?.properties.pickId,id);
+ }
+ const precinct=by.get(844),area=precinct.properties.bounds;
+ let around;
+ for(let x=area[0];x<area[2]&&!around;x+=7)for(let z=area[1];z<area[3];z+=7){
+  if(c.planPlaceAt([x,z],.1)===precinct){around=[x,z];break;}
+ }
+ assert.ok(around,'the district can still be selected outside other features');
+});
+test('classroom door bookmarks preserve both entrances and the existing courtyard and eaves walks',async()=>{
+ const directory=crossingDirectory({campusScope:true});
+ const buildings=Array.from(vm.runInContext('classroomBuildings.map(([id])=>by.get(id))',directory));
+ const doors=[[48,'south-door','north-ramp'],[92,'courtyard','west-door'],[90,'east-door'],
+  [91,'southwest-door','east-door','southeast-door'],[178,'eaves','west-door'],[183,'west-door'],[185,'wide-door','narrow-door']];
+ for(const base of ['https://example.org/campus','file:///offline/campus.html']){
+  const h=session(base,buildings);
+  for(const [id,...tokens] of doors){
+   h.c.select(id);await settle();
+   for(const [slot,token] of tokens.entries()){
+    const button=h.el(['walk-here','walk-stone','walk-south'][slot]);
+    assert.equal(button.hidden||false,false);button.onclick();await settle();
+    assert.equal(h.params().get('walk'),token);assert.equal(h.c.walk.id,id);
+    const direct=session(h.entries.at(-1),buildings);
+    assert.equal(direct.c.walk.id,id);assert.equal(direct.c.walk.walk,token);
+    h.c.exitFirstPerson();await settle();
+   }
+  }
+ }
+});
+test('the public classroom directory resolves all seven buildings and their door targets',()=>{
+ const c=crossingDirectory({campusScope:true});
+ function results(q){
+  c.filter='全部';c.$('search').value=q;c.renderCatalog();
+  return c.$('place-list').children.filter(button=>button.dataset.place).map(button=>button.dataset.place);
+ }
+ assert.deepEqual(results('公共教学楼').sort((a,b)=>a-b),[48,90,91,92,178,183,185]);
+ for(const [name,id] of [['一教',48],['老地学楼',185]])assert.ok(results(name).includes(id));
+ const ids=results('公共教学楼');
+ for(const id of ids){
+  const p=vm.runInContext('by.get('+id+').properties',c);
+  const doors=p.classroomDoors.filter(Boolean);
+  assert.ok(doors.length);
+  for(const d of doors){
+   assert.ok(d.label&&d.visit);
+   assert.ok(Math.hypot(d.p[0]-d.look[0],d.p[1]-d.look[1])>1);
+  }
+  if(id!==92)assert.deepEqual(p.routeApproach,doors[0].p);
+ }
+});
 test('the dining filter includes the hospital canteen and distinguishes Shaoyuan dining venues',()=>{
  const c=crossingDirectory({campusScope:true});
  function results(q,filter='食堂'){
@@ -182,8 +238,9 @@ test('the dining filter includes the hospital canteen and distinguishes Shaoyuan
 
 for(const origin of ['https://maps.example/campus','file:///campus%20map/index.html']){
  test(origin.split(':')[0]+' dining bookmarks select the canteen, north approach and west aisle independently',async()=>{
-  for(const [id,button,walk] of [[17,'walk-south','canteen'],[128,'walk-stone','east-court'],[181,'walk-here','entrance'],[133,'walk-here','entrance'],[190,'walk-here','north-road'],[854,'walk-stone','west-aisle']]){
+  for(const [id,button,walk] of [[17,'walk-south','canteen'],[128,'walk-stone','east-court'],[181,'walk-here','entrance'],[133,'walk-here','entrance'],[133,'walk-stone','escalator'],[196,'walk-stone','north-court'],[45,'walk-south','north-court'],[45,'walk-stone','carving'],[190,'walk-here','north-road'],[854,'walk-stone','west-aisle']]){
    const h=session(origin+'?place='+id+'&hour=11');
+   assert.notEqual(h.el(button).hidden,true);
    h.el(button).onclick();await settle();
    assert.equal(h.c.walk.id,id);assert.equal(h.params().get('walk'),walk);
    const reopen=session(h.entries.at(-1));

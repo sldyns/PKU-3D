@@ -13,13 +13,46 @@ function point(site,side,depth){
 // Nongyuan's west ramp returns towards the building before meeting the west road.
 const rampRing=[[-2.10,.12],[2.10,.12],[2.10,7.85],[9.35,7.85],[9.36,-2.55],
  [13.43,-2.55],[13.43,-.80],[11.04,-.80],[11.04,10.10],[9.35,10.14],
- [9.35,11.77],[13.48,11.79],[13.48,13.75],[2.10,13.78],[2.10,15.8],[-2.10,15.8],[-2.10,13.75],[-18.06,13.75],[-18.06,7.85],[-2.10,7.85],[-2.10,.12]];
+ [9.35,11.77],[13.48,11.79],[13.48,13.75],[2.10,13.78],[2.10,15.8],[-2.10,15.8],[-2.10,13.75],[-18.06,13.75],[-18.06,.12],[-2.10,.12]];
+// Two recessed closed doors sit just behind the mapped building outline.
+// Register the ends of their actual stone landings to carry the walking
+// capsule up to the drawn door and its projecting frame.
+const finishedDoorLandings=new Map();
+const xuewuApron='035-east-main-035-entrance-box',xuewuSill='035-east-main-035-entrance-035-threshold-box';
+const xueyiPortal='053-face-2-053-south-glazed-portal-box';
+function collectDoorLanding(key,geometry,rows,Y,floor,wall){
+ const owner=key===xueyiPortal?179:128,v=geometry().v;
+ for(let i=0;i<rows.length;i+=28){
+  const m=rows.subarray(i,i+28);
+  if(m[21]!==owner)continue;
+  const w=Math.hypot(m[0],m[2]),d=Math.hypot(m[8],m[10]),near=(n,x)=>Math.abs(n-x)<.002;
+  const jamb=key===xueyiPortal&&near(d,.11)&&(near(w,.065)||near(w,.062));
+  const landing=key===xuewuSill||key===xuewuApron&&near(d,2.20)||key===xueyiPortal&&near(w,7.53)&&near(d,1.79);
+  if(!landing&&!jamb)continue;
+  if(landing&&key!==xuewuApron){
+   // Xuewu's photographed sill overlaps its broader outer stone by 2 cm.
+   // Include a short strip of that actual slab on the street side of the cut.
+   const front=key===xuewuSill?.5+.55/d:.5;
+   const ring=[[-.5,-.5],[.5,-.5],[.5,front],[-.5,front],[-.5,-.5]].map(([x,z])=>
+    [m[12]+x*m[0]+z*m[8],m[14]+x*m[2]+z*m[10]]);
+   finishedDoorLandings.set(owner,{pickId:owner,ring});
+  }
+  for(let j=0;j<v.length;j+=24){
+   const tri=[0,8,16].map(k=>Y.M.apply(m,[v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
+   const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0])),length=Math.hypot(...n);
+   if(landing&&n[1]>.999*length)floor(owner,tri);
+   if(jamb&&Math.abs(n[1])<.01*length)wall(owner,tri);
+  }
+ }
+}
+
 function areas(){
- return sites.map(s=>{
+ const registered=sites.map(s=>{
   if(s.id===133)return {pickId:s.id,ring:rampRing.map(([u,d])=>point(s,u,d))};
   const a=point(s,-s.half,.12),b=point(s,s.half,.12),c=point(s,s.half,s.depth),d=point(s,-s.half,s.depth);
   return {pickId:s.id,ring:[a,b,c,d,a]};
  });
+ return registered.concat([...finishedDoorLandings.values()]);
 }
 const land='campus-land-pond-ground-cut-2';
 const floors=new Map([['v37-nong-forecourt-apron',133],['v37-nong-forecourt-step',133],
@@ -72,6 +105,7 @@ function tongyuanPaving(key,geometry,rows,Y,paving){
  if(faces!==expected)throw Error('Unexpected Tongyuan entrance floor triangles for '+key);
 }
 function collect(key,geometry,rows,Y,floor,wall,paving){
+ if(key===xuewuSill||key===xuewuApron||key===xueyiPortal){collectDoorLanding(key,geometry,rows,Y,floor,wall);return;}
  if(key===tongRamp||key===tongSteps||key===tongPorch){
   tongyuanPaving(key,geometry,rows,Y,paving);return;
  }
@@ -109,7 +143,9 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
      polys.push(clip(tri,site,key===land?site.landStart:.12,-site.half,site.half,far));
      if(site.id===133&&key!==land){
       polys.push(clip(tri,site,7.85,site.half,11.08,13.78));
-      polys.push(clip(tri,site,7.85,-18.10,-site.half,13.78));
+      // The new ground-level approach extends to the escalator, while the
+      // recessed north door still owns its original narrow first-floor bay.
+      polys.push(clip(tri,site,3.60,-18.10,-site.half,13.78));
      }
     }
     for(const poly of polys)for(let k=2;k<poly.length;k++)floor(site.id,[poly[0],poly[k-1],poly[k]]);

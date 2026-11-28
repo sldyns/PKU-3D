@@ -158,8 +158,84 @@ function shaoyuanRibbon(path,paving){
  }
  return mesh;
 }
+// These stations lie on photographed entrance approaches. The named OSM way
+// and centre-line coordinates identify the actual road even at a close fork.
+// No path from the centre line to the door is inferred.
+const classroomRoads=[
+ [48,'south-door',1151227555,[29.9804,73.7700]],
+ [91,'southwest-door',1159607772,[300.3154,491.6996]],
+ [91,'southeast-door',1159607776,[348.3258,489.0996]],
+ [90,'east-door',595592769,[361.4700,436.9392]],
+ [183,'west-door',1159305373,[216.8437,184.4086]],
+ [178,'west-door',272366719,[109.0387,124.3828]],
+ [185,'wide-door',1169804430,[149.7439,197.8628]]
+];
+const classroomCache=new WeakMap();
+function classroomStations(graph){
+ if(classroomCache.has(graph))return classroomCache.get(graph);
+ const stations=[];
+ for(const [index,[id,door,way,p]] of classroomRoads.entries()){
+  for(const edge of graph.edges){
+   if(edge.source!=='way/'+way||edge.points.length!==2)continue;
+   // Every audited leg is a straight segment between distinct mapped nodes.
+   // Recheck the published geometry so a later remap falls back to junctions.
+   const [a,b]=edge.points,dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   if(length<.02||Math.abs(length-edge.length)>.005)continue;
+   const t=((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(length*length);
+   if(t<=0||t>=1)continue;
+   const end=[a[0]+dx*t,a[1]+dz*t];
+   if(Math.hypot(end[0]-p[0],end[1]-p[1])>.005)continue;
+   const halves=[{node:edge.a,p:a,d:t*length,block:1},{node:edge.b,p:b,d:(1-t)*length,block:2}];
+   for(const [side,h] of halves.entries())h.overlay=9700+2*index+side;
+   if(graph.edges.length>9700)continue;
+   stations.push({id,door,end,edge:edge.id,halves});break;
+  }
+ }
+ classroomCache.set(graph,stations);return stations;
+}
+function planClassroom(campus,start,target,id,door){
+ const base=Y.WalkNetwork.plan(campus,start,target);
+ if(!base||base.mapOnly||!campus.walkAccess||Math.hypot(start[0]-target[0],start[1]-target[1])<.001)return base;
+ const graph=Y.WalkNetwork.walkingGraph(campus.network);
+ const stop=classroomStations(graph).find(s=>s.id===id&&(!door||s.door===door));
+ if(!stop||Math.hypot(stop.end[0]-target[0],stop.end[1]-target[1])>1)return base;
+ const mask=campus.walkAccess.find(code=>(code>>>2)===stop.edge)||0;
+ let best;
+ for(const h of stop.halves){
+  if(mask&h.block)continue;
+  const r=base.nodeIds.at(-1)===h.node?base:Y.WalkNetwork.plan(campus,start,h.p);
+  if(!r||r.mapOnly||r.nodeIds.at(-1)!==h.node)continue;
+  // A path through the station and back from the other end adds a false
+  // return. The alternative entry is evaluated with its own directed flag.
+  const previous=r.nodeIds.at(-2);
+  if(previous!==undefined&&graph.nodes[h.node].links.some(l=>l.to===previous&&l.edge===stop.edge))continue;
+  if(!best||r.length+h.d<best.length)best={r,h,length:r.length+h.d};
+ }
+ if(!best)return base;
+ // Complete road edges remain represented by nodeIds, with an independent
+ // last ribbon for this half. The same exact point drives playback and the map.
+ const ids=best.r.nodeIds,points=[graph.nodes[ids[0]].p.slice()];
+ let length=0;
+ function append(p){
+  const last=points.at(-1),d=Math.hypot(p[0]-last[0],p[1]-last[1]);
+  if(d>1e-7){points.push(p.slice());length+=d;}
+ }
+ for(const [i,edgeId] of Y.Network.pathEdges(graph,ids).entries()){
+  const edge=graph.edges[edgeId],line=edge.a===ids[i]?edge.points:edge.points.slice().reverse();
+  for(let j=1;j<line.length;j++)append(line[j]);
+ }
+ append(stop.end);
+ return {...best.r,points,length,arrivalOverlay:best.h.overlay};
+}
+function emitClassroomRoads(engine,graph){
+ for(const stop of classroomStations(graph))for(const h of stop.halves){
+  const surface=Y.Landscape42.warp(Y.Geo.ribbon([h.p,stop.end],1.8,.32));
+  engine.add('route-'+h.overlay,surface,Y.M.identity(),'#3a9a7d',[17,950000+h.overlay,0,0]);
+ }
+}
 function emit(engine,graph,shaoyuanPaving){
  if(!graph)return;
+ emitClassroomRoads(engine,graph);
  for(const [id,site] of sites){
   if(!site.along&&!site.path&&site.kind!=='garden')continue;
   const a=station(graph,id);if(a?.overlay==null)continue;
@@ -173,5 +249,5 @@ function emit(engine,graph,shaoyuanPaving){
   engine.add('route-'+a.overlay,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+a.overlay,0,0]);
  }
 }
-Y.CampusArrivals={has:id=>sites.has(id),kind:id=>sites.get(id)?.kind,plan,approach,emit};
+Y.CampusArrivals={has:id=>sites.has(id),kind:id=>sites.get(id)?.kind,plan,planClassroom,approach,emit};
 })(YY);

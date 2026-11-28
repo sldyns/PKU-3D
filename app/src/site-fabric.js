@@ -2239,7 +2239,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.ChangchunDiningWest?.emit(engine);
  Y.DiningWestFacades?.emit(engine);
  Y.DiningHallFrontages?.emit(engine);
- Y.DiningFocus?.emit(engine);
+ Y.PublicBuildingDetails?.emit(engine);
  Y.ScienceOneForecourt?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);
  Y.WestGateRoad?.emit(engine);

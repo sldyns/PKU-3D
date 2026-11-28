@@ -46,6 +46,7 @@ test('the pond entry follows the open east bend and the dry shoulder around the 
  const {campus}=JSON.parse(fs.readFileSync(scene));
  T.registerDecks(JSON.parse(fs.readFileSync(prepared)));
  const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ scope.by=new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f]));
  scope.Y=Y;vm.runInContext(visitor.slice(visitor.indexOf('const diningApproaches='),visitor.indexOf('function syncLandmarkWalks('))+'\n'+visitor.slice(visitor.indexOf('function landmarkApproach('),visitor.indexOf('function enterFirstPerson(')),scope);
  const entry=scope.landmarkApproach(392),branch=paths.paths.branch481;
  assert.deepEqual(Array.from(entry.p),Array.from(branch[7]));

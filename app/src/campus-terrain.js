@@ -1034,7 +1034,8 @@ function warp(key,g){
  if(!out.length)throw Error('No terrain support for '+key);
  const v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
  if(channelBank)channel.finishBank(v,height);
- return {v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
+ const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
+ return Y.YannanHallCourt?.cutGround(key,surface)||surface;
 }
 // A masonry wall spans its two posts. Each short coping stone sits on that
 // same straight bed, including where the terrain bends between the posts.
