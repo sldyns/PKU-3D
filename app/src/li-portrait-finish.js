@@ -12,7 +12,7 @@ const f=Y.CAMPUS.features.find(q=>q.properties.pickId===owner),[cx,cz]=f.propert
 const heritageLift=.10+(f.properties.supportOffset319||0);
 const heading=f.properties.rotation,turn=.061,seat=2.519,hairTop=1.222;
 const headY=.816,headBase=1.16-headY*hairTop;
-const colour={skin:'#737373',coat:'#707172',hair:'#55585a',beard:'#58595a',brow:'#606163',stone:'#93979a',foot:'#979996',cap:'#a5a6a1'};
+const colour={skin:'#737373',coat:'#707172',hair:'#606163',beard:'#616162',brow:'#606163',stone:'#93979a',foot:'#979996',cap:'#a5a6a1'};
 const sets=new Map([
  [.20,{h:.20,y:.10,w:1.85,d:1.55,c:null}],
  [.18,{h:.145,y:.319+.145/2,w:1.29,d:1.10,c:colour.foot}],
@@ -44,39 +44,78 @@ function sourcePoint(v,U,V,i,j){
  return [v[offset],v[offset+1],v[offset+2]];
 }
 function croppedCrown(p){
- if(p[1]>1.10){const t=(p[1]-1.10)/(.122);p[1]+=.023*Math.sin(Math.PI*Math.min(1,t));}
+ // The frontal and oblique views show a rounded crown above a short fringe.
+ if(p[1]>1.10){
+  const t=Math.min(1,(p[1]-1.10)/.122);
+  p[0]*=1-.031*Math.sin(Math.PI*t);
+  p[1]+=.003*Math.sin(Math.PI*t);
+ }
  return p;
 }
 function sculpt(x,y,z){
  if(z<.024||y<.705||y>1.07)return 0;
  const ga=(cx,cy,rx,ry)=>Math.exp(-(((x-cx)/rx)**2+((y-cy)/ry)**2));
  let d=.013*ga(0,.923,.034,.060)+.010*ga(0,.863,.048,.029);
+ // The narrow bridge continues below the glasses and broadens at the tip.
+ // Keep the saddle contact at y=.981 while deepening the two side planes.
+ const belowSaddle=Math.min(1,Math.max(0,(.974-y)/.023));
+ d+=belowSaddle*(.010*ga(0,.919,.022,.063)+.004*ga(0,.868,.027,.021));
+ // The museum photograph shows a short furrow above the nasal bridge,
+ // separating two heavy inner brows. It fades before the frontal hairline.
+ d-=.009*ga(.004,1.032,.011,.025);
  for(const side of [-1,1]){
   // The inner brows rise from the nasal root; the cheek turns again below
   // the lower lid and recedes at the outside of the nasal wing.
   d+=.018*ga(side*.082,1.016,.064,.021)-.009*ga(side*.072,.977,.041,.013);
+  d+=.010*ga(side*.044,1.030,.024,.027);
   d+=.023*ga(side*.122,.901,.054,.033)-.009*ga(side*.070,.932,.031,.017);
   d+=.012*ga(side*.041,.853,.022,.017)-.016*ga(side*.042,.837,.014,.008);
+  d-=.010*ga(side*.034,.927,.015,.051)+.007*ga(side*.030,.993,.013,.013);
+  d+=.010*ga(side*.050,.854,.016,.012)-.009*ga(side*.030,.861,.011,.018);
+  d-=.009*ga(side*.064,.849,.010,.015);
+  d+=.004*ga(side*.016,.806,.009,.016);
   d-=.011*ga(side*.119,.831,.034,.034)+.007*ga(side*.071,.772,.020,.013);
  }
- const seam=.774-.005*(x/.078)**2;
- return d+.010*ga(0,.755,.059,.012)-.012*ga(0,seam,.078,.006)-.007*ga(0,.734,.053,.008);
+ // The closed mouth has a narrow meeting line under a paired upper lip,
+ // a single softer lower lip and a shallow hollow above the chin.
+ const q=x/.075,lip=Math.exp(-(q**4)),seam=.774-.005*q*q+.002*Math.exp(-(((Math.abs(x)-.020)/.015)**2));
+ const zLip=(cy,h)=>Math.exp(-(((y-seam-cy)/h)**2));
+ const upper=.010+.005*Math.exp(-(((Math.abs(x)-.022)/.015)**2));
+ d+=.006*ga(0,.782,.060,.005);
+ return d+lip*(upper*zLip(.010,.008)-.015*zLip(0,.0045)+.008*zLip(-.010,.008))
+          +.005*ga(0,.753,.049,.010)-.008*ga(0,.741,.052,.008);
 }
 function head(g){
- const U=128,V=112,us=seq(U).filter(i=>i>=7&&i<=57||i%4===0),vs=seq(V).filter(j=>j>=34&&j<=85||j%2===0);
+ const U=128,V=112,us=seq(U).filter(i=>i>=7&&i<=57||i%4===0);
+ // Concentrate samples on the mouth and underside of the nose. The original
+ // neck under the collar and upper scalp need fewer transverse sections.
+ const vs=seq(V).filter(j=>j>=34&&j<=85||j%((j<18||j>89)?4:2)===0);
+ for(const row of [42.5,43.5,44.5,45.5,52.5,53.5,54.5,55.5,56.5,57.5])vs.push(row);
+ vs.sort((a,b)=>a-b);
  return surface(us,vs,(i,j)=>{
-  const p=croppedCrown(sourcePoint(g.v,U,V,i,j)),[x,y,z]=p;
+  const low=Math.floor(j),point=sourcePoint(g.v,U,V,i,low);
+  if(j!==low){
+   const high=sourcePoint(g.v,U,V,i,low+1);
+   for(let k=0;k<3;k++)point[k]+=(j-low)*(high[k]-point[k]);
+  }
+  const p=croppedCrown(point),[x,y,z]=p;
   p[2]+=sculpt(x,y,z);
   if(y>.63&&y<.83)p[0]*=1-.050*Math.sin(Math.PI*(y-.63)/.20)**2;
+  // Below the moustache tips the cheeks close around the narrower bearded chin.
+  if(y>.625&&y<.765)p[0]*=1-.045*Math.sin(Math.PI*(y-.625)/.140)**2;
   // The beard joins the chin below the closed mouth. Follow the same cast
   // surface through its ridge instead of hanging another shell off the jaw.
-  if(z>.025&&y>.624&&y<.785){
-   const t=(y-.624)/.161,w=.048+.095*Math.sqrt(t),q=x/w;
+  if(z>.025&&y>.624&&y<.745){
+   const t=(y-.624)/.121,w=.056+.114*Math.sqrt(t),q=x/w;
    if(Math.abs(q)<1){
     const rim=(1-q*q)**2,fade=Math.sin(Math.PI*t)**.7;
-    const flutes=.0034*(.58*Math.cos(17*q+2.6*t)+.42*Math.cos(29*q-5*t));
-    p[2]+=(.025*rim+flutes*(1-q*q))*fade;
-    p[1]-=.013*rim*fade*(1-t);
+    // Ridges converge under the chin in the front photograph. The area
+    // immediately below the lip stays smooth before the chin beard begins.
+    const part=Math.exp(-((q/.22)**2));
+    const sideBand=Math.exp(-(((Math.abs(q)-.65)/.26)**2));
+    const ridges=.0038*(Math.cos(21*q+3*q*t)+.42*Math.cos(31*q-3*t));
+    p[2]+=(.030*rim-.006*part+.012*sideBand+ridges*(1-q*q))*fade;
+    p[1]-=(.021*rim-.006*part)*fade*(1-t);
    }
   }
   return p;
@@ -108,12 +147,56 @@ function patchPoint(v,U,V,i,j,flip){
  const l=U*Math.min(j,V-1)+Math.min(i,U-1),ofs=(l*6+(i===U?(j===V?(flip?1:2):(flip?2:1)):j===V?(flip?4:5):0))*8;
  return [v[ofs],v[ofs+1],v[ofs+2]];
 }
-function moustache(g,side){
+// Frontal depth in millimetres on the unmodified native portrait, sampled
+// every 10 mm across x and 5 mm up y from .742 m. Both moustache halves
+// follow this continuous surface through the steep turn below the nostrils.
+const upperLipDepth=[
+ [162,162,161,159,157,154,151,147,143,139,134,128,122,115,107,98,88],
+ [165,165,164,162,160,157,153,149,145,141,136,130,124,117,109,100,90],
+ [168,168,167,165,162,159,155,150,147,142,137,132,125,118,111,102,92],
+ [172,171,170,168,165,161,156,152,148,144,139,133,127,120,112,104,94],
+ [174,174,172,170,167,163,158,153,149,145,140,134,128,121,114,105,95],
+ [176,175,174,172,168,164,158,153,150,146,141,136,129,123,115,107,97],
+ [176,175,174,172,168,163,158,153,150,147,142,136,130,124,116,108,98],
+ [173,173,172,170,167,162,156,152,150,147,142,137,131,125,117,109,100],
+ [168,168,167,165,163,159,153,150,148,146,142,138,132,125,118,110,101],
+ [169,169,168,167,164,159,153,150,148,147,143,138,133,126,119,111,102],
+ [171,171,170,168,165,160,153,150,149,148,144,139,134,127,120,112,103],
+ [171,170,169,168,165,159,153,149,149,148,145,140,134,128,121,113,104],
+ [171,170,169,168,165,159,152,149,149,148,145,141,135,129,122,114,104],
+ [172,171,170,169,166,160,153,149,149,149,146,141,136,130,123,114,105],
+ [174,174,173,171,168,162,154,150,150,150,147,142,137,130,123,115,106],
+ [177,177,176,175,171,165,156,151,151,150,147,143,137,131,124,116,107],
+ [182,182,181,180,176,169,159,154,153,152,148,144,138,132,125,117,107],
+ [189,189,189,188,184,176,164,157,155,153,149,145,139,133,126,118,108],
+ [197,197,198,197,193,184,171,161,157,154,151,146,140,134,127,118,109],
+ [206,207,208,208,203,192,177,165,160,156,152,147,141,135,128,119,110],
+ [216,216,218,219,214,201,184,170,162,158,153,148,143,136,129,121,111],
+ [225,226,228,228,222,208,190,174,165,159,155,150,144,138,131,122,112]
+];
+function moustacheSeat(x,y){
+ const col=Math.min(15,Math.floor(Math.abs(x)*100)),u=Math.abs(x)*100-col;
+ const q=(y-.742)/.005,row=Math.min(20,Math.max(0,Math.floor(q))),v=Math.max(0,Math.min(1,q-row));
+ const depth=r=>upperLipDepth[r][col]*(1-u)+upperLipDepth[r][col+1]*u;
+ const z=(depth(row)*(1-v)+depth(row+1)*v)/1000;
+ return z+sculpt(x,y,z);
+}
+function moustache(side){
  const flip=side<0;
  return openPatch(28,10,(i,j)=>{
-  const u=i/28,t=j/10,[x,y,z]=patchPoint(g.v,56,20,2*i,2*j,flip),centre=.832-.068*u+.027*u**6,amp=Math.sin(Math.PI*u)**.6;
-  const flow=.0018*Math.sin(28*u-5*t)*Math.sin(Math.PI*t);
-  return [x-side*.004*(1-u),centre+(y-centre)*1.35,z+sculpt(x,y,z)+amp*(.007*Math.sin(Math.PI*t)+flow)];
+  const u=i/28,t=j/10;
+  // A broad root just below the nostrils divides over the upper lip. The
+  // tips are thin and slightly upturned in both the frontal and oblique views.
+  const x=side*(.001+.150*u);
+  const centre=.825-.078*u+.042*u**6+.006*Math.sin(Math.PI*u);
+  const root=.32+.68*Math.min(1,u/.16);
+  const width=root*(.048*(1-u)**.61+.021*Math.sin(Math.PI*u));
+  const y=centre+(t-.5)*width;
+  const skin=moustacheSeat(x,y);
+  const ridge=Math.sin(Math.PI*t)*(1-u)**.65;
+  const grooves=.0024*Math.cos(17*t-6*u)+.0016*Math.cos(29*t-8*u);
+  return [x,y,skin-.0028+ridge*(.012+grooves)];
+
  },flip);
 }
 function eye(g,key,side){
@@ -132,13 +215,30 @@ function eye(g,key,side){
  },flip);
 }
 function hair(g){
- return surface(seq(112,2),seq(36,2),(i,j)=>{
-  const p=croppedCrown(sourcePoint(g.v,112,36,i,j)),a=2*Math.PI*i/112,t=j/36;
-  const front=Math.max(0,Math.sin(a)),w=.003*(Math.sin(25*a-4*t)+.45*Math.sin(43*a+2*t))*Math.sin(Math.PI*t);
-  p[0]+=Math.cos(a)*w;p[2]+=Math.sin(a)*w;
-  p[1]+=.005*front*Math.cos(27*a)*(1-t)**3;
-  return p;
+ // The rear and side meridians run from nape to crown in the source mesh.
+ // Use their measured radii at the revised forehead height so the short
+ // fringe hugs the forehead and continues around both temples.
+ const rings=seq(36).map(j=>{
+  const side=sourcePoint(g.v,112,36,56,j),back=sourcePoint(g.v,112,36,84,j);
+  return [side[1],-side[0],side[2]-back[2],side[2]];
  });
+ const meridians=seq(112).filter(i=>i<=56||i===58||i===110||i%4===0);
+ const bands=[0,1,2,3,4,6,8,10,13,16,20,24,28,32,36];
+ return surface(meridians,bands,(i,j)=>{
+  const a=2*Math.PI*i/112,t=j/36,front=Math.max(0,Math.sin(a));
+  const f=Math.min(1,front/.82),sweep=f*f*(3-2*f);
+  const scallop=.0045*Math.cos(12*a+.45)+.003*Math.cos(21*a-.7);
+  const edge=.990+sweep*(.151+scallop)-.007*Math.cos(a)*front;
+  const y=edge+(hairTop-edge)*t;
+  const k=Math.max(0,Math.min(35,Math.floor((y-rings[0][0])/(hairTop-rings[0][0])*36)));
+  const low=rings[k],high=rings[k+1],v=Math.max(0,Math.min(1,(y-low[0])/(high[0]-low[0])));
+  const r=n=>low[n]+v*(high[n]-low[n]);
+  // Low relief follows the cut hair behind its irregular short forelock.
+  const roll=.008*front*Math.exp(-(((t-.10)/.09)**2));
+  const grain=.0038*Math.sin(Math.PI*t)**.6*(.68*Math.cos(19*a-6*t)+.32*Math.cos(31*a+4*t));
+  return croppedCrown([(r(1)+roll+grain)*Math.cos(a),y,(r(2)+roll+grain)*Math.sin(a)+r(3)]);
+ });
+
 }
 const coatSections=[[0,.488,.205],[.075,.496,.215],[.165,.515,.223],[.224,.549,.222],[.270,.600,.213],[.300,.588,.217],[.356,.553,.226],[.420,.484,.217],[.470,.397,.197],[.514,.281,.163],[.545,.145,.128]];
 function robe(){
@@ -275,7 +375,7 @@ function fit(key,rows,bounds,g){
    if(key==='li318-portrait-continuous'){geometry=head(g);replaceMesh=true;}
    else if(coat){geometry=robe();replaceMesh=true;}
    else if(isHair){geometry=hair(g);replaceMesh=true;}
-   else if(key.includes('moustache')){geometry=moustache(g,key.endsWith('--1')?-1:1);replaceMesh=true;}
+   else if(key.includes('moustache')){geometry=moustache(key.endsWith('--1')?-1:1);replaceMesh=true;}
    else if(key.includes('eye-volume')||key.includes('lid-')){geometry=eye(g,key,key.includes('--1')?-1:1);replaceMesh=true;}
    else if(key.includes('brow')){geometry=brow(g,key.endsWith('--1')?-1:1);replaceMesh=true;}
    original[13]+=seat-1.9-heritageLift;

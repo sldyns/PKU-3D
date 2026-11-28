@@ -292,7 +292,7 @@ kbd{font-family:ui-monospace,monospace}
 #walk-view[aria-pressed="true"]{background:var(--accent);color:#fff}
 .walk-view-touch,#walk-pad{display:none}#app.first-person #map-controls,#app.first-person #catalog-restore{display:none}
 #app.first-person #scene{cursor:grab}#app.first-person.dragging #scene{cursor:grabbing}
-@media(pointer:coarse),(max-width:650px){
+@media(any-pointer:coarse),(max-width:650px){
  #walk-hud{max-width:calc(100vw - 158px);flex-wrap:wrap;justify-content:center;gap:0;padding:2px;border-radius:7px}
  #walk-hud .walk-status{display:flex;align-items:baseline;justify-content:space-between;flex:1 0 100%;margin:0;padding:4px 7px;border:0}
  #walk-hud .walk-status:has(#walk-distance[hidden]){position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden}
@@ -425,3 +425,69 @@ kbd{font-family:ui-monospace,monospace}
 .environment-advanced{margin-top:12px;border-top:1px solid var(--line)}
 .environment-advanced summary{cursor:pointer;padding:10px 0 2px;font-size:12px;color:var(--muted)}
 .environment-advanced .inline{margin-top:6px}
+
+
+/* Touch navigation uses the existing map dock and controls guide. */
+#app.touch-capable{--pan-display:flex;--gesture-order:-1}
+.touch-capable #map-controls button{min-width:44px;min-height:44px}
+@media(any-pointer:coarse){
+ #app{--pan-display:flex;--gesture-order:-1}
+ #map-controls button{min-width:44px;min-height:44px}
+}
+#map-controls #touch-pan{display:none;align-items:center;justify-content:center;gap:4px;padding:5px 8px;font-size:12px}
+#app:not(.first-person):has(#scene:not([hidden])) #touch-pan{display:var(--pan-display,none)}
+#touch-pan .pan-check,#touch-pan[aria-pressed="true"] .pan-arrows{display:none}
+#touch-pan[aria-pressed="true"] .pan-check{display:inline;stroke-width:2.3}
+#map-controls #touch-pan[aria-pressed="true"]{background:var(--wash);color:var(--accent);box-shadow:inset 0 0 0 2px currentColor;font-weight:650}
+.controls-sections{display:flex;flex-direction:column;gap:20px}
+.controls-touch{order:var(--gesture-order,1)}
+#controls-help .controls-sections h3{font-size:15px;margin:0 0 10px;color:var(--ink)}
+.touch-gestures{display:grid;grid-template-columns:max-content 1fr;gap:9px 14px;font-size:13px;line-height:1.6;margin:0}
+.touch-gestures dt{font-weight:600;color:var(--ink)}
+.touch-gestures dd{margin:0}
+@media(max-width:430px){
+ #map-controls{gap:0}
+ #map-controls .control-divider{display:none}
+ #map-controls :is(button,#walk-start,#north,#touch-pan){
+  width:clamp(40px,calc((100vw - 2 * var(--edge) - 8px) / 7),44px);min-width:0;min-height:44px;padding:2px;
+ }
+ #map-controls :is(#walk-start,#touch-pan){flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;line-height:1.1}
+ #map-controls :is(#walk-start,#touch-pan) svg{height:18px;width:18px}
+ #app:has(#environment:not([hidden]),#route-panel:not([hidden])) #map-controls{display:none}
+ #scene-views{bottom:calc(var(--bottom) + 57px)}
+}
+@media(max-width:760px) and (any-pointer:coarse){
+ #scene-views{bottom:calc(var(--bottom) + 57px)}
+ #app:not(.first-person) #status{bottom:calc(var(--bottom) + 104px)}
+}
+@media(max-width:760px){
+ .touch-capable #scene-views{bottom:calc(var(--bottom) + 57px)}
+ #app.touch-capable:not(.first-person) #status{bottom:calc(var(--bottom) + 104px)}
+}
+@media(max-width:350px){
+ #scene-views .scene-view-label{display:none}
+ #scene-views button{white-space:nowrap;padding-inline:8px}
+}
+
+/* Keep the same one-finger toggle available while inspecting a place.
+   On portrait phones it sits just above the card when CSS anchors are
+   available. The upper-left map corner also clears the landscape side card. */
+@media(max-width:650px), (max-width:1050px) and (max-height:560px){
+ #app.touch-capable:has(#detail:not([hidden])) #map-controls{display:none}
+ #app.touch-capable.catalog-hidden:not(.first-person):has(#detail:not([hidden])):not(:has(#scene[hidden],#environment:not([hidden]),#route-panel:not([hidden]),#map-sources[open],dialog[open])) #map-controls{
+  display:flex;top:var(--detail-pan-top,var(--panel-top));bottom:var(--detail-pan-bottom,auto);
+  left:var(--detail-pan-left,max(var(--edge),env(safe-area-inset-left)));right:var(--detail-pan-right,auto);
+  margin-bottom:var(--detail-pan-gap,0);position-anchor:--selected-place-card;padding:0;
+ }
+ #app.touch-capable:has(#detail:not([hidden])) #map-controls>:not(#touch-pan){display:none}
+ #app.touch-capable:has(#detail:not([hidden])) #touch-pan{width:44px;min-height:44px;flex-direction:column;gap:1px;padding:2px}
+}
+@supports(bottom:anchor(top)){
+ @media(max-width:650px) and (orientation:portrait) and (min-height:440px){
+  #detail{anchor-name:--selected-place-card}
+  #app.touch-capable{--detail-pan-top:auto;--detail-pan-bottom:anchor(top);--detail-pan-left:auto;--detail-pan-right:max(var(--edge),env(safe-area-inset-right));--detail-pan-gap:6px}
+ }
+}
+@media(max-width:650px) and (max-height:420px){
+ #app.touch-capable.catalog-hidden #detail{max-height:min(52dvh,calc(100dvh - var(--bottom) - var(--panel-top) - 52px))}
+}

@@ -9,7 +9,7 @@ function line(s,n){const q=s.split('\n').find(x=>x.startsWith('function '+n+'(')
 function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true,weixiuCards=false}={}){
  const elements=new Map(),reads=[];let c,now=0;
  const parents={'detail-category':'detail','detail-title':'detail','detail-overview':'detail','detail-summary':'detail-overview','focus':'detail-overview','isolate':'detail-overview','detail-expand':'detail','detail-information':'detail','walk-here':'detail-information','show-plan':'detail-information','route-open':'detail-information','reference-gallery':'detail-information','detail-facts':'detail-information','detail-links':'detail-information','detail-note':'detail-information','detail-reference':'detail-information','front-view':'detail','side-view':'detail','back-view':'detail','roof-view':'detail','ne-view':'detail','detail-close':'detail','isolation-exit':'isolation-banner','walk-exit':'walk-hud','walk-start':'map-controls'};
- function el(id){if(!elements.has(id)){const classes=new Set();const e={id,hidden:false,scrollTop:0,attrs:{},value:'',style:{},classList:{contains:k=>classes.has(k),add:(...keys)=>keys.forEach(k=>classes.add(k)),remove:(...keys)=>keys.forEach(k=>classes.delete(k)),toggle(k,on){if(on===undefined)on=!classes.has(k);on?classes.add(k):classes.delete(k);return on}},setAttribute(k,v){this.attrs[k]=String(v)},toggleAttribute(k,on){if(k==='hidden')this.hidden=on;on?this.attrs[k]='':delete this.attrs[k]},focus(){if(visible(this))c.document.activeElement=this},getClientRects(){return visible(this)?[this.getBoundingClientRect()]:[]},contains(n){while(n){if(n===this)return true;n=parents[n.id]?el(parents[n.id]):null}return false},getBoundingClientRect(){if(id==='detail'){const compact=this.classList.contains('detail-compact');reads.push({compact,overviewHidden:el('detail-overview').hidden,informationHidden:el('detail-information').hidden});return{top:compact?height-65-compactHeight:height*.47,left:width-344}}return{bottom:123,top:height-40}}};elements.set(id,e)}return elements.get(id)}
+ function el(id){if(!elements.has(id)){const classes=new Set();const e={id,hidden:false,scrollTop:0,attrs:{},value:'',style:{},classList:{contains:k=>classes.has(k),add:(...keys)=>keys.forEach(k=>classes.add(k)),remove:(...keys)=>keys.forEach(k=>classes.delete(k)),toggle(k,on){if(on===undefined)on=!classes.has(k);on?classes.add(k):classes.delete(k);return on}},setAttribute(k,v){this.attrs[k]=String(v)},getAttribute(k){return this.attrs[k]??null},toggleAttribute(k,on){if(k==='hidden')this.hidden=on;on?this.attrs[k]='':delete this.attrs[k]},focus(){if(visible(this))c.document.activeElement=this},getClientRects(){return visible(this)?[this.getBoundingClientRect()]:[]},contains(n){while(n){if(n===this)return true;n=parents[n.id]?el(parents[n.id]):null}return false},getBoundingClientRect(){if(id==='detail'){const compact=this.classList.contains('detail-compact');reads.push({compact,overviewHidden:el('detail-overview').hidden,informationHidden:el('detail-information').hidden});return{top:compact?height-65-compactHeight:height*.47,left:width-344}}return{bottom:123,top:height-40}}};elements.set(id,e)}return elements.get(id)}
  // Model only the exact hidden ancestry and map-controls display:none rules used
  // by these lifecycle paths. Production checks real DOM client rects; native QA
  // is still required for CSS/layout visibility beyond this CPU fixture.
@@ -27,6 +27,8 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  }
  const descriptions=source.indexOf('const landmarkDescriptions=');
  if(descriptions>=0)vm.runInContext(source.slice(descriptions,source.indexOf('function select(',descriptions)),c);
+ c.touchPan=el('touch-pan');c.touchPan.setAttribute('aria-pressed','false');
+ vm.runInContext(source.slice(source.indexOf('function touchBrowseLabel()'),source.indexOf('touchPan.onclick=')),c);
  vm.runInContext(line(source,'panelLayoutOffset'),c);c.panelOffset=new c.Y.PanelOffset(c.panelLayoutOffset());vm.runInContext(line(source,'finishPanelOffset'),c);
  c.browseCamera=new c.Y.BrowseCamera(c.orbit,{clock:()=>now,immediate:()=>reduced});
  if(source.includes('function setDetailCompact('))vm.runInContext(source.slice(source.indexOf('function setDetailCompact('),source.indexOf('function architectureView(')),c);
@@ -46,6 +48,27 @@ function fixture({source=src,width=390,height=844,compactHeight=180,reduced=true
  return {c,el,reads,visible,settle(){for(let i=0;c.browseCamera.goal&&i<240;i++){now+=16;c.browseCamera.step(now)}assert.equal(c.browseCamera.goal,null)}};
 }
 const diagnostics=[];
+test('opening the Li Dazhao card frames the west-facing bust and stone dedication in the exposed viewport',()=>{
+ const li=JSON.parse(fs.readFileSync(root+'/app/data/campus.json')).features.find(f=>f.properties.pickId===1111);
+ for(const [width,height] of [[390,844],[1024,768],[1440,900]]){
+  const h=fixture({width,height}),{c}=h;
+  c.by.set(1111,structuredClone(li));
+  vm.runInContext(src.slice(src.indexOf('const liSideCameraOverride1111='),src.indexOf('// Quality preference')),c);
+  c.Y.CampusTerrain={objectHeight:()=>1.82};
+  c.select(1111,true);h.settle();c.finishPanelOffset();
+  const cam=c.camera(),panel=h.el('detail').getBoundingClientRect(),[x,z]=li.properties.centre;
+  assert.deepEqual([cam.target[0],cam.target[2]],[x,z]);
+  assert(cam.eye[0]<x-4&&cam.eye[0]>x-21&&Math.abs(cam.eye[2]-z)<.25,'looks through the clear western aisle');
+  const proj=M.perspective(cam.fov,width/height,.15,6500);proj[8]=cam.offsetX;proj[9]=-cam.offsetY;
+  const vp=M.multiply(proj,M.lookAt(cam.eye,cam.target));
+  // Forehead, dedication and both corners of the lowest stone block in the baked scene.
+  for(const pos of [[x-.15,5.499,z],[x-.482,3.73,z],[x-.78,1.94,z-.92],[x-.78,1.94,z+.92]]){
+   const q=M.apply(vp,[...pos,1]),px=width*(1+q[0]/q[3])/2,py=height*(1-q[1]/q[3])/2;
+   assert(px>=16&&px<=(width>650?panel.left-16:width-16));
+   assert(py>=135&&py<=(width<=650?panel.top-12:height-60));
+  }
+ }
+});
 // Exact pre-compact desktop endpoints, generated from the unchanged observation fitter.
 const desktopEndpoints=[{"width":1440,"height":1000,"roof":false,"offset":0,"orbit":{"target":[78,4,486.48],"distance":14.311701858270656,"yaw":1.6269991174,"elevation":0.2}},{"width":1440,"height":1000,"roof":false,"offset":1.5707963267948966,"orbit":{"target":[67.5545,9.87,486.5475],"distance":124.09165476798555,"yaw":3.1977954441894405,"elevation":0.18}},{"width":1440,"height":1000,"roof":false,"offset":3.141592653589793,"orbit":{"target":[67.5545,9.87,486.5475],"distance":129.26163574287884,"yaw":4.768591770984337,"elevation":0.18}},{"width":1440,"height":1000,"roof":true,"offset":0,"orbit":{"target":[67.5545,9.87,486.5475],"distance":143.0584060127553,"yaw":0,"elevation":1.5}},{"width":1024,"height":768,"roof":false,"offset":0,"orbit":{"target":[78,4,486.48],"distance":20.389571763727528,"yaw":1.6269991174,"elevation":0.2}},{"width":1024,"height":768,"roof":false,"offset":1.5707963267948966,"orbit":{"target":[67.5545,9.87,486.5475],"distance":166.7369943429535,"yaw":3.1977954441894405,"elevation":0.18}},{"width":1024,"height":768,"roof":false,"offset":3.141592653589793,"orbit":{"target":[67.5545,9.87,486.5475],"distance":176.9482017642353,"yaw":4.768591770984337,"elevation":0.18}},{"width":1024,"height":768,"roof":true,"offset":0,"orbit":{"target":[67.5545,9.87,486.5475],"distance":159.55763261608743,"yaw":0,"elevation":1.5}}];
 function expanded(h){assert.equal(h.el('detail').classList.contains('detail-compact'),false);for(const id of ['detail-category','detail-overview','detail-information'])assert.equal(h.el(id).hidden,false);assert.equal(h.el('detail-expand').hidden,true);assert.equal(h.el('detail-expand').attrs['aria-expanded'],'true')}

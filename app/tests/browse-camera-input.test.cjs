@@ -160,3 +160,67 @@ test('invalid factors leave input state unchanged and queued interpolation stora
   assert(!Object.values(h.camera).some(value => Array.isArray(value)));
   near(h.orbit.distance, 1000);
 });
+
+function touchViewer(mode='3d'){
+ const attrs=new Map(),surface={setPointerCapture(){},setAttribute(){}};
+ const button={getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v)};
+ const h=vm.createContext({
+  mode,gesture:null,innerWidth:390,innerHeight:844,ready:true,
+  orbit:{target:[10,2,20],yaw:.65,elevation:.9,distance:100,fov:.8},planView:{x:10,z:20,w:200},
+  panelOffset:{offsetX:0,offsetY:.34},state:{firstPerson:false,isolate:0},
+  $:()=>button,navigator:{maxTouchPoints:5},canvas:surface,root:{classList:{toggle(){},add(){},remove(){}}},
+  M:{clamp:(v,a,b)=>Math.max(a,Math.min(v,b))},browseCamera:{cancel(){}},mapFrame45:()=>({x:180,y:425}),
+  drawPlan(){},finishPanelOffset(){},pauseTravel(){},say(){},engine:{pick:()=>1111},by:new Map([[1111,true]]),
+  select(){h.picks++;},picks:0
+ });
+ vm.runInContext(source.slice(source.indexOf('const pointers=new Map();'),source.indexOf('function planPlaceAt('))+
+  source.slice(source.indexOf('function pointerUp('),source.indexOf('for(const surface of [canvas,svg])')),h);
+ const send=(type,id,x,y,options={})=>h[{pointerdown:'pointerDown',pointermove:'pointerMove',pointerup:'pointerUp',pointercancel:'pointerUp',lostpointercapture:'pointerUp'}[type]](
+  {type,pointerType:'touch',pointerId:id,clientX:x,clientY:y,button:0,currentTarget:surface,...options});
+ return {h,button,send};
+}
+
+test('parallel fingers translate the campus without rotating or zooming, and lifting either finger rebases the drag',()=>{
+ const {h,send}=touchViewer(),before=[...h.orbit.target],yaw=h.orbit.yaw;
+ send('pointerdown',1,100,300);send('pointerdown',2,220,300);
+ send('pointermove',2,270,300);send('pointermove',1,150,300);
+ near(h.orbit.distance,100);near(h.orbit.yaw,yaw);assert.notDeepEqual([...h.orbit.target],before);
+ const after=[...h.orbit.target];send('pointerup',1,150,300);send('pointermove',2,270,300);
+ near(h.orbit.yaw,yaw);send('pointermove',2,290,300);near(h.orbit.yaw,yaw-.12);
+ assert.deepEqual([...h.orbit.target],after);send('pointerup',2,290,300);assert.equal(h.picks,0);
+ send('pointerdown',3,170,300);send('pointerup',3,170,300);assert.equal(h.picks,1);
+});
+
+test('one-handed pan and pinch pin the same ground point at the new contact, independently of event order',()=>{
+ function run(reverse){
+  const {h,send,button}=touchViewer();
+  button.onclick();send('pointerdown',1,70,520);send('pointermove',1,100,532);
+  assert.notDeepEqual([...h.orbit.target],[10,2,20]);near(h.orbit.yaw,.65);
+  send('pointerdown',2,220,532);
+  const world=h.touchOffset(160,532,100,null).map((v,i)=>v+h.orbit.target[i]);
+  const moves=[[1,80,560],[2,280,600]];for(const [id,x,y] of (reverse?moves.reverse():moves))send('pointermove',id,x,y);
+  near(h.orbit.distance,100*120/Math.hypot(200,40));near(h.orbit.elevation,.9);
+  h.touchOffset(180,580,h.orbit.distance,null).forEach((v,i)=>near(v+h.orbit.target[i],world[i]));
+  return [...h.orbit.target,h.orbit.distance];
+ }
+ assert.deepEqual(run(false),run(true));
+});
+
+test('plan pinch zooms about the fingers, clamps without drift and suppresses selection when cancelled',()=>{
+ const {h,send}=touchViewer('plan');h.planView.w=55;
+ send('pointerdown',1,80,350);send('pointerdown',2,200,350);
+ const worldX=10+(140-180)*55/390,worldZ=20+(350-425)*55/390;
+ send('pointermove',1,40,360);send('pointermove',2,260,370);
+ near(h.planView.w,55);near(h.planView.x+(150-180)*55/390,worldX);near(h.planView.z+(365-425)*55/390,worldZ);
+ send('pointermove',1,100,350);send('pointermove',2,180,350);near(h.planView.w,82.5);
+ send('pointercancel',1,100,350);send('pointerup',2,180,350);assert.equal(h.picks,0);
+});
+
+test('the touch preference leaves mouse orbit and right-drag pan intact on a hybrid screen',()=>{
+ const {h,send,button}=touchViewer(),mouse={pointerType:'mouse'};
+ button.onclick();send('pointerdown',4,150,320,mouse);send('pointermove',4,190,320,mouse);send('pointerup',4,190,320,mouse);
+ near(h.orbit.yaw,.65-.24);assert.deepEqual([...h.orbit.target],[10,2,20]);
+ const right={...mouse,button:2};send('pointerdown',4,150,320,right);send('pointermove',4,185,324,right);
+ near(h.orbit.yaw,.65-.24);assert.notDeepEqual([...h.orbit.target],[10,2,20]);
+ send('lostpointercapture',4,185,324,right);send('pointerup',4,185,324,right);assert.equal(h.picks,0);
+});

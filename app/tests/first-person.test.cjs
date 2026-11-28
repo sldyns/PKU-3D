@@ -108,10 +108,10 @@ function navigationClock({gpuBusy=false}={}){
  const context=vm.createContext({
   YY:{},qualityPreset:'high',performance,innerWidth:800,innerHeight:600,browseMotion:{matches:false},lastLabelCameraKey:'',
   ready:true,mode:'3d',animation:true,last:0,lastDraw:0,lastInput:null,labelTick:0,frameRequest:0,lastVisualKey:'',labelsPending:false,
-  state:{firstPerson:true,time:0,routeEdges:new Set()},keys:new Set(),walker:walk,engine,noWalkRoute:new Set(),
+  state:{firstPerson:true,time:0,routeEdges:new Set()},keys:new Set(),pointers:new Map(),gesture:null,walker:walk,engine,noWalkRoute:new Set(),
   route:null,routePlaying:false,routeDistance:0,walkDetached:false,
   document:{hidden:false,querySelectorAll:()=>[],addEventListener:(name,callback)=>events.set(name,callback)},
-  window:{addEventListener:(name,callback)=>events.set(name,callback)},root:{querySelector:()=>null,classList:{contains:()=>true}},canvas:{width:800,height:600},
+  window:{addEventListener:(name,callback)=>events.set(name,callback)},root:{querySelector:()=>null,classList:{contains:()=>true,remove(){}}},canvas:{width:800,height:600},
   requestAnimationFrame:()=>1,camera:()=>walk.camera(),$:()=>({hidden:true}),browseCamera:{step(){},cancel(){}},
   syncWalkUI(){},syncWalkProgress(){},syncWalkPosition(){},drawLabels(){},moveAlong(){},say(){}
  });
@@ -123,7 +123,7 @@ function navigationClock({gpuBusy=false}={}){
  engine.frameAvailable=vm.runInContext('({'+gate[0]+'}).frameAvailable',context);
  const start=source.indexOf('function tick(now){'),end=source.indexOf('\nasync function loadRenderResources',start);assert(start>=0&&end>start);
  vm.runInContext([
-  line('function pauseTravel(){'),line('function detachFromRoute(){'),line('function stopWalkInput(){'),
+  line('function resetMapPointers(){'),line('function pauseTravel(){'),line('function detachFromRoute(){'),line('function stopWalkInput(){'),
   line("window.addEventListener('blur'"),line("window.addEventListener('focus'"),line("document.addEventListener('visibilitychange'"),source.slice(start,end)
  ].join('\n'),context);
  return {context,walk,step:now=>context.tick(now),emit:name=>events.get(name)(),get renders(){return renders;}};
@@ -148,9 +148,9 @@ test('viewer navigation preserves one-second walking distance at 10, 15, 20 and 
 test('blur and hidden events discard held input and elapsed time even without a hidden rAF',()=>{
  for(const event of ['blur','visibilitychange']){
   const f=navigationClock();f.context.keys.add('KeyW');f.step(100);f.step(110);near(-f.walk.position[1],.021);
-  f.context.routePlaying=true;
+  f.context.routePlaying=true;f.context.pointers.set(7,{x:32,y:12});f.context.gesture={moved:true};
   if(event==='visibilitychange')f.context.document.hidden=true;
-  f.emit(event);assert.equal(f.context.keys.size,0);assert.equal(f.context.routePlaying,false);
+  f.emit(event);assert.equal(f.context.pointers.size,0);assert.equal(f.context.gesture,null);assert.equal(f.context.keys.size,0);assert.equal(f.context.routePlaying,false);
   // No background rAF is delivered. A fresh press before the first resumed tick
   // must not inherit the interval before blur/hidden; the next tick moves normally.
   f.context.document.hidden=false;f.context.keys.add('KeyW');f.step(10000);near(-f.walk.position[1],.021);

@@ -68,7 +68,7 @@ test('cast eye slits are narrower than the previous almond and the mouth and nos
   }return z;
  }
  for(const [x,y,sign] of [[.123,.901,1],[.078,1.016,1],[.072,.977,-1],[0,.753,1],[0,.774,-1]]){
-  assert(sign*(near(f.geometry.v,x,y)-near(h.g.v,x,y))>.002);
+  assert(sign*(near(f.geometry.v,x,y)-near(h.g.v,x,y))>.002, 'landmark '+x+','+y+' difference '+(near(f.geometry.v,x,y)-near(h.g.v,x,y)));
  }
 });
 
@@ -81,5 +81,75 @@ test('separately emitted wire rims surround both inherited eyes in the heritage 
   const y=(eye.lo[1]+eye.hi[1])/2;
   assert(rim.lo[1]<y-.02&&rim.hi[1]>y+.015);
   assert(Math.abs((rim.lo[1]+rim.hi[1])/2-y)<.020);
+ }
+});
+
+test('the cropped fringe has a visible frontal band and continues down both temples',()=>{
+ const key='li318-swept-hair',{g,rows}=meshes[key];
+ const hair=P.fit(key,rows,Y.Visibility.prepare(rows,g),g).geometry.v;
+ let front=Infinity,left=Infinity,right=Infinity,top=-Infinity;
+ for(let i=0;i<hair.length;i+=8){
+  const [x,y,z]=hair.slice(i,i+3);
+  if(z>.03&&Math.abs(x)<.013)front=Math.min(front,y);
+  if(z>0&&z<.030&&x<0)left=Math.min(left,y);
+  if(z>0&&z<.030&&x>0)right=Math.min(right,y);
+  top=Math.max(top,y);
+ }
+ const chin=.626,band=(top-front)/(top-chin);
+ assert(band>.115&&band<.16);
+ assert(left<front-.085&&right<front-.085);
+});
+
+test('both moustache roots meet beneath the nose and taper to an upturned point',()=>{
+ for(const side of [-1,1]){
+  const key='li318-moustache-'+side,{g,rows}=meshes[key];
+  const v=P.fit(key,rows,Y.Visibility.prepare(rows,g),g).geometry.v;
+  function section(u){
+   const target=.001+.15*u,ys=[];
+   for(let i=0;i<v.length;i+=8)if(Math.abs(side*v[i]-target)<.0001)ys.push(v[i+1]);
+   assert(ys.length);return [Math.min(...ys),Math.max(...ys)];
+  }
+  const root=section(0),full=section(6/28),curve=section(21/28),tip=section(1);
+  assert(root[1]-root[0]>.010);
+  assert(full[1]-full[0]>.040);
+  assert(tip[1]-tip[0]<.0001);
+  assert(tip[0]>(curve[0]+curve[1])/2+.007);
+ }
+});
+
+test('the bridge, alae and closed lips have distinct side depths and the moustache margins return to skin',()=>{
+ const {g,rows}=meshes['li318-portrait-continuous'];
+ const head=P.fit('li318-portrait-continuous',rows,null,g).geometry.v;
+ function depth(x,y){
+  let z=-Infinity;
+  for(let i=0;i<head.length;i+=24){
+   const ax=head[i],ay=head[i+1],bx=head[i+8]-ax,by=head[i+9]-ay,cx=head[i+16]-ax,cy=head[i+17]-ay;
+   const det=bx*cy-by*cx;
+   if(Math.abs(det)<1e-12)continue;
+   const u=((x-ax)*cy-(y-ay)*cx)/det,v=(bx*(y-ay)-by*(x-ax))/det;
+   if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001)z=Math.max(z,head[i+2]+u*(head[i+10]-head[i+2])+v*(head[i+18]-head[i+2]));
+  }
+  assert(Number.isFinite(z));return z;
+ }
+ assert(depth(0,.930)-depth(.034,.930)>.035);
+ for(const side of [-1,1]){
+  assert(depth(side*.049,.854)-depth(side*.066,.854)>.035);
+  assert(depth(side*.049,.854)-depth(side*.049,.837)>.030);
+ }
+ const closure=depth(0,.775),upper=depth(0,.785),lower=depth(0,.765);
+ assert(upper-closure>.008&&lower-closure>.009);
+ assert(Math.abs(upper-lower)<.012);
+ // Probe the two actual long edges at root, middle and curled tip. Their
+ // ridge stands proud but each section seats back into the bronze face.
+ for(const side of [-1,1]){
+  const key='li318-moustache-'+side,m=meshes[key],v=P.fit(key,m.rows,null,m.g).geometry.v;
+  for(const column of [2,7,14,21,27]){
+   const ys=new Map(),x=side*(.001+.150*column/28);
+   for(let i=0;i<v.length;i+=8)if(Math.abs(v[i]-x)<1e-6)ys.set(v[i+1],v[i+2]);
+   const ends=Array.from(ys.keys()).sort((a,b)=>a-b);
+   for(const y of [ends[0],ends.at(-1)])assert(ys.get(y)-depth(x,y)<.001);
+   const mid=ends[Math.floor(ends.length/2)];
+   assert(ys.get(mid)-depth(x,mid)>0);
+  }
  }
 });

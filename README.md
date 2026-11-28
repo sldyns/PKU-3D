@@ -57,9 +57,9 @@ Orbiting the lake on High remains one of the more demanding views. The release n
 | `V` while walking | Switch between first-person and third-person views |
 | `Esc` | Leave walking mode or close the open panel |
 
-On touchscreens, drag with one finger and pinch with two fingers to zoom. The corner-frame button returns to the campus overview; **操作指南** opens the controls guide.
+On a touchscreen, drag with one finger to orbit in 3D. Tap **平移** to pan with one finger, and tap it again to return to orbit. Drag with two fingers to pan, pinch or spread to zoom, or combine both gestures. In plan view, a one-finger drag pans the map. The corner-frame button returns to the campus overview. **操作指南** opens the controls guide.
 
-Choose **步行** in the bottom-right dock or **在附近步行** in place details for a first-person view. Move with `WASD` or arrow keys, hold `Shift` to move faster, and drag to look around. Touchscreens have directional buttons. `Esc` or **退出** restores the previous view. **沿路探索** plans a route with automatic walking, pause/resume and a progress slider. Free walking follows the modeled ground. Automatic routes use the mapped roads.
+Choose **步行** in the bottom-right dock or **在附近步行** in place details for a first-person view. Move with `WASD` or arrow keys, hold `Shift` to move faster, and drag to look around. On a touchscreen, hold a directional button to walk while dragging the scene with another finger to look around. `Esc` or **退出** restores the previous view. **沿路探索** plans a route with automatic walking, pause/resume and a progress slider. Free walking follows the modeled ground. Automatic routes use the mapped roads.
 
 A desktop browser with WebGL 2 support is recommended. The interface currently uses Chinese.
 

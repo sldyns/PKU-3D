@@ -261,9 +261,15 @@ Y.PanelOffset=PanelOffset;
 (function(Y){'use strict';const D=Y.CAMPUS,F=Y.Footprints,M=Y.M,$=id=>document.getElementById(id),root=$('app'),svg=$('plan'),canvas=$('scene'),NS='http://www.w3.org/2000/svg';
 const developmentReferences=new URLSearchParams(location.search).get('dev')==='1'&&(['localhost','127.0.0.1','[::1]'].includes(location.hostname)||location.protocol==='file:');
 const by=new Map(D.features.map(f=>[f.properties.pickId,f])),bySource=new Map(D.features.map(f=>[f.properties.id,f]));
-// Observation-button camera override only: retain canonical geography and model dimensions.
-// Fixed bounds enclose the reviewed full statue and base; oblique side avoids the foreground trunk.
-const liSideCameraOverride1111=by.get(1111);if(liSideCameraOverride1111?.properties.id==='node/2773008893')liSideCameraOverride1111.properties.sideObservation46={"target":[-168.7591552734375,1.6809999905526638,43.56147384643555],"bounds":[-169.93510984982132,-0.08000000268220903,42.235674161603676,-167.58320069705368,3.441999983787537,44.88727353126742],"yaw":-0.27896754852838135,"elevation":0.18};
+const liSideCameraOverride1111=by.get(1111);
+if(liSideCameraOverride1111?.properties.id==='node/2773008893'){
+ const p=liSideCameraOverride1111.properties,[x,z]=p.centre;
+ // Keep the oblique observation button clear of its foreground trunk.
+ p.sideObservation46={"target":[-168.7591552734375,1.6809999905526638,43.56147384643555],"bounds":[-169.93510984982132,-0.08000000268220903,42.235674161603676,-167.58320069705368,3.441999983787537,44.88727353126742],"yaw":-0.27896754852838135,"elevation":0.18};
+ // The dedication faces west. Fit the bust and its stone base to the space
+ // above or beside the open card, along the clear sightline from the west walk.
+ p.focusObservation46={target:[x,1.90,z],bounds:[x-.81,.10,z-.95,x+.81,3.72,z+.95],yaw:-Math.PI/2,elevation:.10};
+}
 // Quality preference is independent of camera and scene selection.
 const qualityNames=new Set(['low','medium','high']),qualityStorageKey='yanyuan.quality.preset';
 function readQualityPreset(){try{const value=localStorage.getItem(qualityStorageKey);if(qualityNames.has(value))return value;}catch{}return 'high';}
@@ -880,8 +886,90 @@ function blocked(q,w,h,occupied,panels){
 let labelNodes=new Map();
 function drawLabels(){Y.Dorm45Basement338?.hide();if(!ready||mode!=='3d')return;if(!state.labels){for(const n of labelNodes.values())if(!n.hidden)n.hidden=true;return;}Y.Dorm45Basement338?.draw3D({engine:{project:p=>engine.project([p[0],p[1]+(Y.CampusTerrain?.objectHeight(139,p[0],p[2])||0),p[2]])},state,selected,ready,mode,container:$('labels'),viewport:{width:innerWidth,height:innerHeight}});const occupied=engine.people?.labelBoxes()||[],chosen=[],panels=labelPanels();for(const f of labelCandidates(orbit.distance>1500)){const p=f.properties;if(state.isolate&&p.pickId!==state.isolate)continue;if(selected&&orbit.distance<180&&p.pickId!==selected&&Math.hypot(p.centre[0]-orbit.target[0],p.centre[1]-orbit.target[2])>100)continue;const q=engine.project([p.centre[0],p.height+4+(Y.Landscape42?.elevation(...p.centre)||0)+(Y.CampusTerrain?.objectHeight(p.pickId,...p.centre)||0),p.centre[1]],innerWidth,innerHeight),w=Math.min(205,p.label.length*10+14),h=22;if(!q.visible||blocked([q.x,q.y],w,h,occupied,panels))continue;occupied.push([q.x-w/2,q.y-h/2,w,h]);chosen.push({p,q});if(occupied.length>=(innerWidth<=650?8:18))break;}const chosenIds=new Set(chosen.map(({p})=>p.pickId));for(const [id,n] of labelNodes)if(!chosenIds.has(id)&&!n.hidden)n.hidden=true;for(const {p,q} of chosen){let n=labelNodes.get(p.pickId);if(!n){n=document.createElement('button');n.className='world-label';n.textContent=p.label;n.setAttribute('aria-label','查看'+p.label);n.onclick=()=>select(p.pickId,true);$('labels').append(n);labelNodes.set(p.pickId,n)}if(n.hidden)n.hidden=false;const left=q.x+'px',top=q.y+'px',current=String(p.pickId===selected);if(n.style.left!==left)n.style.left=left;if(n.style.top!==top)n.style.top=top;if(n.getAttribute('aria-current')!==current)n.setAttribute('aria-current',current);}}
 function zoom(f,smooth=true){if(state.firstPerson){if(state.walkView==='third')walker.thirdDistance=M.clamp(walker.thirdDistance*f,2,8);return;}finishPanelOffset();if(mode==='3d'){if(smooth)browseCamera.zoom(f);else{browseCamera.cancel();orbit.distance=Math.max(3,Math.min(10000,orbit.distance*f));}}else{planView.w=Math.max(55,Math.min(6500,planView.w*f));drawPlan();}}
-const pointers=new Map();function pointerDown(e){if(e.button>2||(state.firstPerson&&pointers.size))return;browseCamera.cancel();finishPanelOffset();pauseTravel();pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});e.currentTarget.setPointerCapture(e.pointerId);gesture={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false,button:e.button,shift:e.shiftKey};if(pointers.size===2){const a=[...pointers.values()];gesture.pinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}root.classList.add('dragging')}
-function pointerMove(e){if(!pointers.has(e.pointerId)||!gesture)return;browseCamera.cancel();finishPanelOffset();const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(state.firstPerson){walker.look(dx,dy);}else if(pointers.size===2){const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(gesture.pinch)zoom(gesture.pinch/d,false);gesture.pinch=d;gesture.moved=true;}else if(mode!=='3d'){const m=planView.w/innerWidth;planView.x-=dx*m;planView.z-=dy*m;drawPlan();}else if(gesture.button===2||gesture.shift){const m=orbit.distance*.0008,c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);orbit.target[0]-=(dx*c+dy*s)*m;orbit.target[2]-=(-dx*s+dy*c)*m;}else{orbit.yaw-=dx*.006;orbit.elevation=M.clamp(orbit.elevation+dy*.005,Math.min(.18,Math.asin(M.clamp((1.68-orbit.target[1])/orbit.distance,-1,1))),1.56)}gesture.moved ||= Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY)>5;gesture.x=e.clientX;gesture.y=e.clientY;}
+const pointers=new Map();
+const touchPan=$('touch-pan');
+root.classList.toggle('touch-capable',navigator.maxTouchPoints>0);
+function touchBrowseLabel(){
+ const drag=touchPan.getAttribute('aria-pressed')==='true'?'单指平移':'单指旋转';
+ return '燕园三维校园，'+drag+'，双指拖动平移，捏合缩放。鼠标左键旋转，右键平移，点击地点查看。';
+}
+touchPan.onclick=()=>{
+ const enabled=touchPan.getAttribute('aria-pressed')!=='true';
+ touchPan.setAttribute('aria-pressed',String(enabled));canvas.setAttribute('aria-label',touchBrowseLabel());
+};
+function touchOffset(x,y,size,frame){
+ if(frame)return [(x-frame.x)*size/innerWidth,0,(y-frame.y)*size/innerWidth];
+ // Project the contact into the orbit frame, including the shift for the place card.
+ const focal=Math.tan(orbit.fov/2),u=(2*x/innerWidth-1+panelOffset.offsetX)*focal*innerWidth/innerHeight;
+ const v=(1-2*y/innerHeight-panelOffset.offsetY)*focal;
+ const sin=Math.sin(orbit.elevation),cos=Math.cos(orbit.elevation),c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);
+ let across,along,up=0;
+ if(state.isolate){
+  // A single building can also be dragged vertically for inspection.
+  across=u*size;along=-v*sin*size;up=v*cos*size;
+ }else{
+  // Intersect the horizontal plane through the orbit target. Limit the
+  // leverage of near-horizontal rays, especially above the horizon.
+  const depth=size/Math.max(.40,sin-v*cos);
+  across=u*Math.max(.40,sin)*depth;along=-v*depth;
+ }
+ return [across*c+along*s,up,-across*s+along*c];
+}
+function rebaseGesture(moved){
+ const [a,b]=pointers.values();
+ gesture={x:a.x,y:a.y,startX:a.x,startY:a.y,moved,pan:a.pan,touch:a.touch};
+ if(!state.firstPerson&&(b||a.touch&&(mode!=='3d'||a.pan))){
+  const x=b?(a.x+b.x)/2:a.x,y=b?(a.y+b.y)/2:a.y;
+  const frame=mode==='3d'?null:mapFrame45(),size=frame?planView.w:orbit.distance;
+  const target=frame?[planView.x,0,planView.z]:orbit.target;
+  const offset=touchOffset(x,y,size,frame);
+  gesture.map={frame,size,span:b?Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)):0,anchor:target.map((v,i)=>v+offset[i])};
+ }
+}
+function moveTouchMap(){
+ // Use the original pair, not the last pointer event. Browsers deliver a
+ // moving pair one finger at a time, including at zoom limits.
+ const [a,b]=pointers.values(),{frame,size,span,anchor}=gesture.map;
+ const next=b?M.clamp(size*span/Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),frame?55:3,frame?6500:10000):size;
+ const offset=touchOffset(b?(a.x+b.x)/2:a.x,b?(a.y+b.y)/2:a.y,next,frame);
+ if(frame){
+  planView.w=next;planView.x=anchor[0]-offset[0];planView.z=anchor[2]-offset[2];drawPlan();
+ }else{
+  orbit.distance=next;
+  for(let i=0;i<3;i++)orbit.target[i]=anchor[i]-offset[i];
+ }
+}
+function pointerDown(e){
+ if(e.button>2||(state.firstPerson&&pointers.size))return;
+ browseCamera.cancel();finishPanelOffset();pauseTravel();
+ const touch=e.pointerType==='touch';
+ const pan=touch?touchPan.getAttribute('aria-pressed')==='true':e.button===2||e.shiftKey;
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,pan});
+ e.currentTarget.setPointerCapture(e.pointerId);
+ rebaseGesture(pointers.size>1);root.classList.add('dragging');
+}
+function pointerMove(e){
+ const p=pointers.get(e.pointerId);
+ if(!p||!gesture)return;
+ p.x=e.clientX;p.y=e.clientY;
+ if(pointers.size>2)return;
+ if(!gesture.moved){
+  gesture.moved=Math.hypot(p.x-gesture.startX,p.y-gesture.startY)>5;
+  if(gesture.touch&&!gesture.moved)return;
+ }
+ const dx=p.x-gesture.x,dy=p.y-gesture.y;
+ if(state.firstPerson)walker.look(dx,dy);
+ else if(gesture.map)moveTouchMap();
+ else if(mode!=='3d'){
+  const m=planView.w/innerWidth;planView.x-=dx*m;planView.z-=dy*m;drawPlan();
+ }else if(gesture.pan){
+  const m=orbit.distance*.0008,c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);
+  orbit.target[0]-=(dx*c+dy*s)*m;orbit.target[2]-=(-dx*s+dy*c)*m;
+ }else{
+  orbit.yaw-=dx*.006;orbit.elevation=M.clamp(orbit.elevation+dy*.005,Math.min(.18,Math.asin(M.clamp((1.68-orbit.target[1])/orbit.distance,-1,1))),1.56);
+ }
+ gesture.x=p.x;gesture.y=p.y;
+}
 function planPlaceAt(q,metresPerPixel){
  // The span shares its footprint with the water or garden polygon below.
  let nearest=null,best=Infinity;
@@ -901,8 +989,28 @@ function planPlaceAt(q,metresPerPixel){
  }
  return nearest||planPickOrder.find(f=>f.geometry.type==='Point'?Math.hypot(q[0]-point(f)[0],q[1]-point(f)[1])<5:F.inside(q,f.properties.modelPlan||f.geometry));
 }
-function pointerUp(e){const click=gesture&&!gesture.moved&&pointers.size===1;pointers.delete(e.pointerId);if(click&&ready&&!state.firstPerson){if(mode==='3d'){const id=engine.pick(e.clientX,e.clientY);if(by.has(id))select(id,false);}else{const v=planBox(),q=[v[0]+e.clientX/innerWidth*v[2],v[1]+e.clientY/innerHeight*v[3]];const hit=planPlaceAt(q,v[2]/innerWidth);if(hit)select(hit.properties.pickId,false);}}if(!pointers.size){gesture=null;root.classList.remove('dragging')}else{const a=[...pointers.values()][0];gesture={x:a.x,y:a.y,startX:a.x,startY:a.y,moved:true,button:0};}}
-for(const e of [canvas,svg]){e.addEventListener('pointerdown',pointerDown);e.addEventListener('pointermove',pointerMove);e.addEventListener('pointerup',pointerUp);e.addEventListener('pointercancel',()=>{gesture=null;pointers.clear();root.classList.remove('dragging')});e.addEventListener('contextmenu',e=>e.preventDefault());e.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false})}
+function pointerUp(e){
+ if(!pointers.has(e.pointerId))return;
+ const click=e.type==='pointerup'&&e.button===0&&!gesture.moved&&pointers.size===1&&
+  Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY)<=5;
+ pointers.delete(e.pointerId);
+ if(pointers.size)rebaseGesture(true);
+ else{gesture=null;root.classList.remove('dragging');}
+ if(!click||!ready||state.firstPerson)return;
+ if(mode==='3d'){
+  const id=engine.pick(e.clientX,e.clientY);if(by.has(id))select(id,false);
+ }else{
+  const v=planBox(),q=[v[0]+e.clientX/innerWidth*v[2],v[1]+e.clientY/innerHeight*v[3]];
+  const hit=planPlaceAt(q,v[2]/innerWidth);if(hit)select(hit.properties.pickId,false);
+ }
+}
+function resetMapPointers(){pointers.clear();gesture=null;root.classList.remove('dragging');}
+for(const surface of [canvas,svg]){
+ surface.addEventListener('pointerdown',pointerDown);surface.addEventListener('pointermove',pointerMove);
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(event,pointerUp);
+ surface.addEventListener('contextmenu',e=>e.preventDefault());
+ surface.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
+}
 function routeOptions(){for(const sel of ['route-from','route-to']){const list=sel==='route-from'?selectable.filter(f=>f.properties.kind==='gate'||f.properties.pairedBridge):selectable;for(const f of list){const o=document.createElement('option');o.value=f.properties.pickId;o.textContent=f.properties.label;$(sel).append(o)}}}
 function setRouteDestination(id){
  const target=$('route-to'),next=String(id);
@@ -1470,7 +1578,7 @@ function enterFirstPerson(start=null,entrance=null,visit='free',place=selected){
 function exitFirstPerson(){
  if(!state.firstPerson)return;
  stopWalkInput();state.firstPerson=false;root.classList.remove('first-person');$('walk-hud').hidden=true;$('walk-pad').hidden=true;
- canvas.setAttribute('aria-label','燕园三维校园，拖动旋转，右键拖动平移，滚轮缩放，点击建筑查看');
+ canvas.setAttribute('aria-label',touchBrowseLabel());
  const saved=walkBackup;walkBackup=null;
  if(saved){state.labels=saved.labels;$('show-labels').checked=state.labels;if(saved.mode!==mode)changeMode(saved.mode);Object.assign(orbit,saved.orbit);Object.assign(planView,saved.plan);root.classList.toggle('catalog-hidden',!saved.catalog);if(saved.detail&&saved.selected)select(saved.selected,false,true);$('route-panel').hidden=!saved.route;}
  Y.placeAddress?.change(selected);
@@ -1489,7 +1597,7 @@ function syncWalkUI(){
  syncWalkProgress();
  const third=state.walkView==='third';$('walk-view').setAttribute('aria-pressed',String(third));
  label('route-play',routePlaying?'暂停步行':done?'再走一遍':'开始步行');
- if(state.firstPerson){label('view-hint',`${third?'第三人称':'第一人称'} · WASD 移动 · Shift 加速 · V 切换视角`);canvas.setAttribute('aria-label',`${third?'第三人称':'第一人称'}校园漫游，WASD 或方向键移动，Shift 加速，拖动环顾，V 切换视角，Esc 退出`);}
+ if(state.firstPerson){label('view-hint',`${third?'第三人称':'第一人称'} · WASD 移动 · Shift 加速 · V 切换视角`);canvas.setAttribute('aria-label',`${third?'第三人称':'第一人称'}校园漫游，长按屏幕方向键移动，同时拖动画面环顾。键盘 WASD 或方向键移动，Shift 加速，V 切换视角，Esc 退出`);}
 }
 function syncWalkProgress(){
  const distance=$('walk-distance'),progress=$('route-progress');
@@ -1599,8 +1707,8 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('focus',()=>{state.navigationBlurred=false;lastInput=null;});
-window.addEventListener('blur',()=>{state.navigationBlurred=true;browseCamera.cancel();finishPanelOffset();stopWalkInput();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){browseCamera.cancel();finishPanelOffset();stopWalkInput();}});
+window.addEventListener('blur',()=>{state.navigationBlurred=true;resetMapPointers();browseCamera.cancel();finishPanelOffset();stopWalkInput();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){resetMapPointers();browseCamera.cancel();finishPanelOffset();stopWalkInput();}});
 document.addEventListener('focusin',e=>{if(e.target.matches('input,select,textarea,[contenteditable="true"]')||e.target.closest('dialog'))stopWalkInput();});
 function resize(){browseCamera.cancel();if(innerWidth>650&&(innerWidth>1050||innerHeight>560))setDetailCompact(false);finishPanelOffset();if(engine)engine.resize(innerWidth,innerHeight);drawPlan()}window.addEventListener('resize',resize);
 const noWalkRoute=new Set();
