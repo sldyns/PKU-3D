@@ -1,7 +1,7 @@
 {
-  "version": "1.5.6",
-  "htmlBytes": 16172,
-  "scriptBytes": 15459500,
+  "version": "2.0.0",
+  "htmlBytes": 18611,
+  "scriptBytes": 15348988,
   "runtimeData": [
     {
       "file": "data-25ea5ae72b953f7f.js",
@@ -19,19 +19,27 @@
       "sha256": "64000b288ad43f6b846b9213887859874da2d926db189716dbf8286fc9c2ad1b"
     },
     {
-      "file": "data-2f5f558f333bbd54.js",
-      "bytes": 7505503,
-      "sha256": "2f5f558f333bbd54fa74e34f154d8b7efe4a15705751ed156a57178bf9ad579f"
+      "file": "data-e0bf1793c3c6f6bd.js",
+      "bytes": 6004718,
+      "sha256": "e0bf1793c3c6f6bdfef626582d0672ebdc290d445676a4a692e9dd784edefb18"
     }
   ],
-  "sceneCompressedBytes": 112351892,
-  "sceneSourceHash": "886e3dec81d5491f2eb62380cd8c062fdd20afc12a103ce891d29b0c2bd06e18",
+  "sceneCompressedBytes": 144121826,
+  "sceneSourceHash": "fe6bc664a2070b991db3ef26d813c0c5f175eef632bbd91840ef8218367e1cd9",
   "images": 0,
-  "copiedAssets": 244,
-  "bundle": "app-ec88f54d7c617eac.js",
+  "copiedAssets": 425,
+  "bundle": "app-8c63d26dd10a9885.js",
+  "walkSupport": {
+    "sha256": "85e8b9ac4f9c8ae2f664f0f4e326b3332869b2daeaca2f89abb0a83097910242",
+    "gzip": "walk-support-7ab42e8250a02bc0.json.gz",
+    "script": "walk-support-6ecee7d007b0d867.js",
+    "rawBytes": 4679665,
+    "gzipBytes": 2465193,
+    "scriptBytes": 4679687
+  },
   "sceneTransport": {
-    "parts": 3,
-    "bytes": 86273657,
-    "maxPartBytes": 31570401
+    "parts": 4,
+    "bytes": 109439369,
+    "maxPartBytes": 33430466
   }
 }
