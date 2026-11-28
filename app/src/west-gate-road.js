@@ -201,5 +201,5 @@ function emit(engine){
  engine.add('site-verge-west-road-mondo',Y.Landscape42.warp(herbs),Y.M.identity(),'#6b804a',[3,0,0,0]);
 }
 function approach(stone=false){const p=stone?[-453.55,-53.82]:[-454.25,-71.6],q=stone?[-441.094,-56.683]:[-454.48,-82];return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:stone?-.125:-.105};}
-Y.WestGateRoad={sourceKeys,fit,emit,approach};
+Y.WestGateRoad={sourceKeys,fit,emit,approach,outside,face};
 })(YY);

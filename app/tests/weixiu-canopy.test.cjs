@@ -17,7 +17,10 @@ const teaching=read(path.join(__dirname,'fixtures/teaching-tree-changes.json'));
 const roadGrade=read(path.join(__dirname,'fixtures/yiyuan-tree-grade.json'));
 const roadTin=read(path.join(root,'data/campus-relief.json'));
 const graded=hash(roadTin)!==roadGrade.priorTin;
-let terrain;
+let terrain,garden;
+function gardenGrade(){
+ return garden??=require('./yannan-tree-grade.cjs')(root,roadTin);
+}
 function verifyRoadRows(key,data,spatial){
  const changes=roadGrade.changes[key];
  if(!changes)return;
@@ -31,7 +34,7 @@ function verifyRoadRows(key,data,spatial){
   const offset=index*112;
   assert.equal(data.readFloatLE(offset+84),id);
   const x=data.readFloatLE(offset+48),z=data.readFloatLE(offset+56);
-  assert.equal(data.readFloatLE(offset+52),Math.fround(terrain.height(x,z)),key+' root '+id);
+  assert.equal(data.readFloatLE(offset+52),Math.fround(gardenGrade().previousHeight(id)??terrain.height(x,z)),key+' root '+id);
   for(const [slot,before,after] of fields){
    assert.ok(slot===13||slot===29||(key.endsWith('-wood')&&[19,24,25,26,27].includes(slot)));
    const isSpatial=slot===29,buffer=isSpatial?spatial:data;
@@ -75,6 +78,7 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits){
+ fits=gardenGrade().historicalRoots(fits);
  if(hasDining){
   assert.deepEqual(fits.filter(fit=>fit[0]===dining.id),[dining.fit]);
   fits=fits.filter(fit=>fit[0]!==dining.id);
@@ -279,7 +283,10 @@ for(const [stage,previousHash] of [
      spatial=spatial.subarray(0,addition.i*20);
      count--;
     }
-    if(stage==='relief'&&graded)verifyRoadRows(bucket.key,data,spatial);
+    if(stage==='relief'){
+     gardenGrade().historicalRows(bucket.key,data,spatial);
+     if(graded)verifyRoadRows(bucket.key,data,spatial);
+    }
     for(const change of teaching.stages[stage].patch[bucket.key]||[]){
      const row=change.index;
      assert.equal(data.readFloatLE(112*row+84),change.id);

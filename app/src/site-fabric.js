@@ -1412,6 +1412,18 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry,spatial){
+ if(key===Y.YannanSouthPaving?.sourceKey){
+  const west=Y.WestGateRoad?.fit(key,source,geometry);
+  const south=Y.YannanSouthPaving.fit(key,source,west?.geometry||geometry,spatial);
+  if(!south||!west)return south||west;
+  // The baker indexes cuts against the shared original draw, while the second
+  // fit sees the shorter stream left by the existing West Gate replacement.
+  const originalSouth=south.removedTriangles.map(face=>{
+   for(const previous of west.removedTriangles)if(previous<=face)face++;
+   return face;
+  });
+  return {...south,removedTriangles:[...west.removedTriangles,...originalSouth].sort((a,b)=>a-b)};
+ }
  if(Y.ZhihuaEastCourt?.handles(key))return Y.ZhihuaEastCourt.fit(key,source);
  if(key==='box'){
   const removed=Y.LiandaSteleSeat?.oldRows(source)||[],west=Y.CampusTerrain?.westPlateRow(source)??-1;
@@ -2334,6 +2346,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.WeixiuEastRange?.emit(engine);
  Y.SacklerSundial?.emit(engine);
  Y.QianlongStele?.emit(engine);
+ Y.YannanFlowerSteles?.emit(engine);
+ Y.YannanSouthPaving?.emit(engine);
+ Y.Yannan51WestGable?.emit(engine);
 }
 function treesWithForms(trees){
  return trees.map(t=>{

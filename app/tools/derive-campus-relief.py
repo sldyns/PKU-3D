@@ -694,6 +694,247 @@ def fit_science_road(spec, features, survey):
     return displace_surface(clipped,delta,west,north,1,tolerance=1)
 
 
+def terrace_mesh(spec, contours, approach_lines, shoulder, lift):
+    """Node the old ground edges and the terrace breaklines in one planar graph."""
+    from shapely import STRtree, polygons
+    from shapely.ops import polygonize
+
+    old = np.asarray(spec['vertices'],dtype=float).reshape(-1,3)
+    faces = np.asarray(spec['triangles']).reshape(-1,3)
+    base = old[faces]
+    west,north,east,south = contours[0].bounds
+    local = ((base[:,:,0].max(1)>=west)&(base[:,:,0].min(1)<=east)&
+             (base[:,:,1].max(1)>=north)&(base[:,:,1].min(1)<=south))
+    parents = base[local]
+    tree = STRtree(polygons(parents[:,:,:2]))
+    lines = [r.boundary.difference(shoulder) for r in contours] + approach_lines
+    edges = {tuple(sorted((a,b))) for face in faces[local] for a,b in zip(face,np.roll(face,-1))}
+    lines.extend(LineString(old[[a,b],:2]) for a,b in sorted(edges))
+
+    nodes = old.tolist()
+    lookup = {tuple(np.round(row[:2],10)):i for i,row in enumerate(old)}
+    replacements = {i:[] for i in np.flatnonzero(local)}
+    original_indices = np.flatnonzero(local)
+    for cell in polygonize(unary_union(lines)):
+        choices = tree.query(cell.representative_point(),predicate='intersects')
+        if not len(choices):
+            continue
+        parent = parents[choices[0]]
+        original_index = original_indices[choices[0]]
+        for tri in get_parts(constrained_delaunay_triangles(cell)):
+            face = []
+            for pos in get_coordinates(tri)[:3]:
+                key = tuple(np.round(pos,10))
+                if key not in lookup:
+                    uv = np.linalg.solve((parent[1:,:2]-parent[0,:2]).T,pos-parent[0,:2])
+                    base_cm = parent[0,2]+uv@(parent[1:,2]-parent[0,2])
+                    lookup[key] = len(nodes)
+                    nodes.append([*key,base_cm])
+                face.append(lookup[key])
+            if len(set(face))==3:
+                replacements[original_index].extend(face)
+    revised_faces = []
+    for i,face in enumerate(faces):
+        part = replacements.get(i)
+        if part is None or len(part)==3 and set(part)==set(face):
+            revised_faces.extend(face.tolist())
+        else:
+            revised_faces.extend(part)
+    check_edges(nodes,revised_faces)
+    for row in nodes:
+        if west<=row[0]<=east and north<=row[1]<=south:
+            row[2] += lift(*row[:2])
+    return dict(spec,vertices=[int(v) if float(v).is_integer() else float(v)
+                               for row in nodes for v in row],triangles=revised_faces)
+
+
+def fit_yannan_garden(spec, features):
+    """Reconstruct the residential terrace behind the existing masonry enclosure.
+
+    Visitors' accounts and street panoramas locate the three inclined approaches.
+    There is no surveyed terrace datum. The lift and approach lengths below are
+    fitted to the exposed stone face, existing roads and historic house aprons.
+    Records: PKU property office, Yannan Garden historical buildings (6b647acc);
+    Wen Hui Bao, 24 February 2024; Bilibili BV1UNdzYMEwF at 06:36 and 08:40.
+    """
+    from shapely.ops import substring
+    import re
+
+    source = Path(__file__).resolve().parents[1]/'src/yannan-perimeter319.js'
+    segments = json.loads(re.search(r'^const INPUT=(.*);$', source.read_text(), re.M)[1])['segments']
+    east, north, west = [s['localXZ'] for s in segments]
+    # The large northwest opening includes the lower turn off Erti South Road
+    # and the upper branch past house 50. The northeast road also turns inwards.
+    outline = Polygon(east + [[-46.4,306.8],[-51.5,307.0],[-57.8,309.1]] + north[::-1] +
+                      [[-177,310.3],[-188,309.8],[-196.6,312.4]] + west)
+    north_lane = features[234]['geometry']['coordinates']
+    south_lane = features[465]['geometry']['coordinates']
+    # Feet first. Stations are measured along each actual paved centreline.
+    entrances = [(north_lane, 4.8, 59, 3.2, 7),
+                 (north_lane[::-1], 6.8, 25, 3.2, 6),
+                 (south_lane[::-1], 29.1, 45.6, 2.9, 4.3)]
+    ramps = []
+    approach_lines = []
+    cores = []
+    for coords, toe, crown, half_width, shoulder in entrances:
+        a,b = np.asarray(coords[:2])
+        extension = a + (a-b)*12/np.linalg.norm(a-b)
+        axis = LineString([extension,*coords])
+        toe += 12
+        crown += 12
+        ramps.append((axis,toe,crown,half_width,shoulder))
+        run = substring(axis, toe-1.8, crown+2.5)
+        core = run.buffer(1.04,cap_style='flat',join_style='mitre')
+        cores.append((core.buffer(1e-7),axis,toe,crown))
+        approach_lines.append(core.boundary)
+        for station in np.arange(toe,crown+.001,3):
+            middle = np.asarray(axis.interpolate(station).coords[0])
+            delta = np.asarray(axis.interpolate(station+.01).coords[0])-middle
+            perpendicular = np.array([-delta[1],delta[0]])/np.linalg.norm(delta)*1.05
+            approach_lines.append(LineString([middle-perpendicular,middle+perpendicular]).intersection(core))
+    high_apron = shape(features[266]['geometry'])
+    # The university trade union building occupies the lower approach. Its east doors open onto
+    # the lane from the street; the two bollards and the stone-edged incline
+    # lie beyond its north face. Hold the whole forecourt at the street grade.
+    office = shape(features[1339]['geometry'])
+    west_x, north_z, east_x, south_z = office.bounds
+    office_court = Polygon([(west_x-2.7,north_z-1.8),(east_x+3.9,north_z-1.8),
+                            (east_x+5.3,south_z+6.5),(west_x-3,south_z+6.5)])
+
+
+    # Contours remain behind both faces and cap of the 40 cm stone wall.
+    # At the entrances the contours turn in and cross the whole paved width.
+    # Feather the flanks into the planted verge, leaving the public lanes open.
+    # South of the northwest turn the enclosure resumes at the end of the
+    # mapped west wall. The open garden ground in front of house 50 falls
+    # across a planted verge, with room for a wider bank before the foundation.
+    west_rim = [(-188,309.8),(-196.6,312.4),west[0]]
+    verge_sections = [(309.82,0),(310.5,3.2),(311.5,6.5),(312.4,7.3),(315,6.0),
+                      (324,5.4),(326,5.0),(328.4,4.0),(330.6,3.1),(332.0,1.97),
+                      (333.4,1.03),(334.14,0)]
+    rim_z = [q[1] for q in west_rim]
+    rim_x = [q[0] for q in west_rim]
+    stations = (0, .16, .38, .62, .84, 1)
+    contours = []
+    for t in stations:
+        ring = outline.buffer(-(.37+.45*t),join_style='mitre')
+        border = [(np.interp(z,rim_z,rim_x)+(.35+width*t)*min(1,width),z)
+                  for z,width in verge_sections]
+        ring = ring.difference(Polygon([(-205,border[0][1]),*border,(-205,border[-1][1])]))
+        for axis, toe, crown, half_width, shoulder in ramps:
+            width = half_width+shoulder*t
+            lower = substring(axis, 12, toe+(crown-toe)*t)
+            # Round the outside end at the actual street junction. A remote
+            # flat end here would cut an artificial return through the garden.
+            mouth = lower.buffer(width,cap_style='flat',join_style='bevel')
+            mouth = mouth.union(Point(lower.coords[0]).buffer(width,quad_segs=5))
+            ring = ring.difference(mouth)
+        ring = ring.difference(office_court.buffer(5*t,join_style='mitre'))
+        # House 62 is on the raised east side of the same narrow alley.
+        ring = ring.union(high_apron.buffer(.47+2.4*(1-t),join_style='mitre'))
+        contours.append(ring)
+    walls = unary_union([LineString(line) for line in (east,north,west)])
+    outer_road = shape(features[122]['geometry']).buffer(features[122]['properties']['width']/2+.02)
+    approach_lines.append(outer_road.boundary.intersection(box(-198.1,296,-43,315)))
+    outer_road = outer_road.buffer(1e-7)
+    # At both forks the roadways diverge in front of the north retaining wall.
+    # Across each opening carry the soil continuously from the outer street
+    # to the upper pavement, tightening the return only beside the actual wall.
+    fork_controls = [
+        (ramps[0], north[0], -1, (-192,-191.5,-190.8,-189.5,-187.5,-186,-185.01,-184.6,
+                                  -183.9,-182.3,-180,-177,-174,-171,-169.4,-168,-167.2,
+                                  -166.65,-166.045,-165.3,-164,-162)),
+        (ramps[1], north[-1], 1, (-67,-65,-63.7,-62.934,-62.55,-62.13,-61.5,-60.5,-59,
+                                  -57.4,-55.8,-54.3,-53,-52.1,-51.5))]
+    forks = []
+    cut_areas = []
+    for (axis,ramp_toe,crown,_,_), (wall_x,wall_z),direction,columns in fork_controls:
+        ramp_edge = substring(axis,12,crown+4).buffer(1.04,cap_style='flat',join_style='mitre')
+        sections = []
+        for x in columns:
+            section = LineString([(x,301),(x,317)])
+            # Enter the graded pavement on the high side. Sampling the old earth
+            # just short of this edge leaves a thin abrupt strip at the fork toe.
+            low_z = outer_road.intersection(section).bounds[3]+.055
+            high_z = ramp_edge.intersection(section).bounds[1]+.11
+            if high_z>low_z:
+                # Only the length of masonry at the western end retains a steep
+                # bank. Its return opens out over the first 3.5 m of the fork.
+                end = wall_x+direction*.2
+                open_fraction = smooth(direction*(x-end)/3.5)
+                toe_z = low_z + (1-open_fraction)*(min(wall_z+.37,high_z-.35)-low_z)
+                sections.append((x,low_z,high_z,max(low_z,toe_z)))
+        low_edge = [(x,lo) for x,lo,hi,toe in sections]
+        high_edge = [(x,hi) for x,lo,hi,toe in sections]
+        shoulder = Polygon(low_edge+high_edge[::-1])
+        approach_lines = [line.difference(shoulder) for line in approach_lines]
+        approach_lines.append(shoulder.boundary)
+        for x,lo,hi,toe in sections[1:-1]:
+            approach_lines.append(LineString([(x,lo),(x,hi)]))
+        for t in (0,.5,1):
+            approach_lines.append(LineString([(x,toe+t*(hi-.13-toe)) for x,lo,hi,toe in sections]))
+        cut_areas.append(shoulder)
+        xs,_,high,toes = zip(*sections)
+        forks.append((shoulder.buffer(1e-8),axis,ramp_toe,crown,xs,toes,high))
+    shoulder = unary_union(cut_areas)
+    gain_cm = 90
+    levels = [gain_cm*(.40*t+.60*smooth(t)) for t in stations]
+
+    # Cut only where a contour crosses an existing triangle. Each physical
+    # edge remains an exact breakline shared by soil, pavement and the walker.
+    def bank_lift(p):
+        if not contours[0].covers(p):
+            return 0
+        for i in range(1,len(contours)):
+            if not contours[i].covers(p):
+                d0 = p.distance(contours[i-1].boundary)
+                d1 = p.distance(contours[i].boundary)
+                return levels[i-1]+(levels[i]-levels[i-1])*d0/max(1e-12,d0+d1)
+        return gain_cm
+
+    def original_lift(p):
+        base = bank_lift(p)
+        if outer_road.covers(p):
+            return 0
+        for core,axis,toe,crown in cores:
+            gap = p.distance(core)
+            if gap>=1.25:
+                continue
+            if gap>1e-6 and base<1e-7:
+                return 0
+            progress = np.clip((axis.project(p)-toe)/(crown-toe),0,1)
+            paved_cm = gain_cm*(.40*progress+.60*smooth(progress))
+            # Keep the full paved section fair at its bend and ease the
+            # adjacent verge into it up to the masonry face.
+            clearance = min(p.distance(walls)-.370001, p.distance(outer_road))
+            weight = (1-smooth(gap/1.25))*smooth(clearance/.28)
+            return base+weight*(paved_cm-base)
+        return base
+    def lift(x,z):
+        p = Point(x,z)
+        for region,axis,ramp_toe,crown,xs,toes,high in forks:
+            if not region.covers(p):
+                continue
+            toe,hi = np.interp(x,xs,toes),np.interp(x,xs,high)
+            progress = np.clip((axis.project(p)-ramp_toe)/(crown-ramp_toe),0,1)
+            paved_cm = gain_cm*(.40*progress+.60*smooth(progress))
+            grade = paved_cm*np.clip((z-toe)/max(.02,hi-.13-toe),0,1)
+            blend = smooth(min(x-xs[0],xs[-1]-x)/1.5)
+            return grade if blend>=1 else original_lift(p)*(1-blend)+grade*blend
+        return original_lift(p)
+
+    revised = terrace_mesh(spec, contours, approach_lines, shoulder, lift)
+    anchors = []
+    for owner,height_cm in spec['anchors']:
+        feature = features.get(owner)
+        offset = 0
+        if feature:
+            point = shape(feature['geometry']).representative_point()
+            offset = round(lift(point.x,point.y))
+        anchors.append([owner,height_cm+offset])
+    return dict(revised, anchors=anchors)
+
+
 def fit_yiyuan_road(spec, features, profile):
     """Apply the independently checked, laser-constrained south approach."""
     west, north = profile['origin']
@@ -1068,6 +1309,7 @@ def derive(campus, sources, output, receipt):
     profile=json.loads((Path(__file__).resolve().parents[1]/'data/yiyuan-road-survey.json').read_text())
     spec,yiyuan_error=fit_yiyuan_road(spec,features,profile)
     metrics['yiyuanRoadMaxFitErrorCM']=yiyuan_error
+    spec=fit_yannan_garden(spec,features)
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

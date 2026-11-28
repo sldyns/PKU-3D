@@ -535,6 +535,17 @@ for(const [id,label,alias,source] of [
  p.publicReferences=[reference,...(p.publicReferences||[])];
  p.references=[reference,...(p.references||[])];
 }
+const gardenPrecinct=by.get(838)?.properties;
+if(gardenPrecinct){
+ const references=[
+  {title:'从西北长坡走到花神庙碑 · 实拍 06:36',url:'https://www.bilibili.com/video/BV1UNdzYMEwF/?t=396'},
+  {title:'从燕南路走进南口 · 实拍 17:21',url:'https://www.youtube.com/watch?v=K6V1bZF4h_U&t=1041s'},
+  {title:'燕南园现场走访 · 人民日报海外版',url:'https://paper.people.com.cn/rmrbhwb/html/2024-04/25/content_26054455.htm'},
+  {title:'园路与历史景观保护 · 北京大学',url:'https://news.pku.edu.cn/info/7921/2825611.htm'}
+ ];
+ gardenPrecinct.publicReferences=[...references,...(gardenPrecinct.publicReferences||[])];
+ gardenPrecinct.references=[...references,...(gardenPrecinct.references||[])];
+}
 // The same model ring determines the dining hall's plan, pick area and physical
 // walls. The raw OSM layer stays available for comparison.
 function registerYannanPlan(){
@@ -613,6 +624,7 @@ function renderCatalog(){
  $('place-list').replaceChildren(fragment);
 }
 const landmarkDescriptions=new Map([
+ [838,'燕南园的住宅和园路位于台地上。由二体旁的西北长坡进园，走到 51 号西侧能看到两通花神庙碑。东北坡通向二体南路，南口通向燕南路。'],
  [863,by.get(863)?.properties.summary],[864,by.get(864)?.properties.summary],
  [48,'南主门前有宽台阶。绕到北面，小门盖着灰瓦雨篷，坡道沿墙通向门前。'],
  [92,'从西侧步道登阶可到李兆基楼西门。楼内侧另有下沉庭院，从桥面可以沿阶梯下行。'],
@@ -1029,6 +1041,16 @@ const diningApproaches={
  196:{front:true,label:'走向燕南北门',p:[-.68,287.55],look:[-.46,295.13],pitch:.16},
  854:{label:'走向畅春园食堂东门',p:[-513.334,-92.213],look:[-524.269,-91.017],pitch:.12}
 };
+const yannanGardenGates={
+ 'northwest-slope':{label:'从西北长坡进园',road:234,fromEnd:false},
+ 'northeast-slope':{label:'从东北坡进园',road:234,fromEnd:true},
+ 'south-entrance':{label:'从南口进园',road:465,fromEnd:true}
+};
+function gardenGateApproach(gate){
+ const line=by.get(gate.road).geometry.coordinates;
+ const p=gate.fromEnd?line.at(-1):line[0],look=gate.fromEnd?line.at(-2):line[1];
+ return {p:[...p],yaw:Math.atan2(look[0]-p[0],p[1]-look[1]),pitch:.045};
+}
 function syncLandmarkWalks(id){
  const stone=$('walk-stone'),spring=id===Y.AlumniSpring?.feature.properties.pickId,garden=id===842||id===472,westGate=id===54||id===762;
  const fourth=$('walk-north-tablet');
@@ -1042,7 +1064,15 @@ function syncLandmarkWalks(id){
  side.textContent=id===390?'看红湖题名石':id===842?'看东桥头垂柳':id===1108?'沿柳岸走走':'南侧台阶';
  side.setAttribute('aria-label',id===390?'从校景亭南坡石阶前看红湖题名石':id===842?'从朗润园东桥头步道看垂柳':id===1108?'沿慈济寺门前的柳岸步行':'从新太阳南侧台阶下行');
  const primary=$('walk-here');
- primary.textContent=id===1108?'到山门前':id===527||id===1120?'穿过石坊上桥':id===710?'走上西桥':garden?'从朗润桥进园':id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===144?'到鲁斯亭前':id===154?'沿竹径走近':id===838?'沿燕南路看园墙':id===1102?'到西岸看石鱼':id===1103?'到湖石前':id===1109?'从石阶进亭':id===1110?'过桥登岛':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ primary.textContent=id===1108?'到山门前':id===527||id===1120?'穿过石坊上桥':id===710?'走上西桥':garden?'从朗润桥进园':id===195?'北侧台阶':id===92?'走进下沉庭院':id===45?'从广场走近':id===125?'走到东门廊':id===143?'从岛岸登舫':id===144?'到鲁斯亭前':id===154?'沿竹径走近':id===1102?'到西岸看石鱼':id===1103?'到湖石前':id===1109?'从石阶进亭':id===1110?'过桥登岛':id===Y.AlumniSpring?.feature.properties.pickId?'从泉边看百讲':'在附近步行';
+ if(id===838){
+  const buttons=[primary,stone,side,fourth];
+  for(const [i,button] of buttons.entries()){
+   const visit=placeWalkButton(id,i);
+   const label=yannanGardenGates[visit]?.label||'沿燕南路看园墙';
+   button.hidden=false;button.textContent=label;button.setAttribute('aria-label',label);
+  }
+ }
  if(id===36||id===88){
   stone.hidden=false;stone.textContent='沿健康步道走';
   stone.setAttribute('aria-label','沿'+by.get(id).properties.label+'东侧的健康步道步行');
@@ -1425,7 +1455,7 @@ const placeWalkButtons={
  527:['bridge'],710:['bridge','bank'],1120:['bridge'],842:['bridge','rock','willow'],
  472:['bridge','rock'],195:['stairs','inscription','south-stairs','north-inscription'],
  45:['plaza','carving','north-court'],143:['deck','shore'],144:['porch'],154:['garden','path'],92:['courtyard'],
- 15:['west-porch'],124:['nearby','west-restaurant'],125:['porch'],838:['wall'],1102:['shore'],1103:['shore'],1110:['island'],
+ 15:['west-porch'],124:['nearby','west-restaurant'],125:['porch'],838:[...Object.keys(yannanGardenGates),'wall'],1102:['shore'],1103:['shore'],1110:['island'],
  1121:['lane','bridge'],741:['bridge'],298:['bridge'],1131:['bridge']
 };
 function placeWalkButton(id,slot){
@@ -1445,6 +1475,8 @@ function openPlaceWalk(id,visit){
   const p=world([65.8,v]),q=world([41.25,v]);
   approach={p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.04};
  }else if(id===195&&visit==='lightwell')approach=Y.NewSunNorthCourt.wellApproach();
+ else if(id===838&&Object.hasOwn(yannanGardenGates,visit))approach=gardenGateApproach(yannanGardenGates[visit]);
+ else if(id===838&&visit==='wall')approach=landmarkApproach(id);
  else if(id===195&&visit==='court')approach=Y.NewSunCourt.approach();
  else if(id===195&&visit==='north-inscription')approach=landmarkApproach(id,visit);
  else if(id===390&&visit==='north-slope'&&YY.PavilionNorthTerrace)approach=YY.PavilionNorthTerrace.approach();

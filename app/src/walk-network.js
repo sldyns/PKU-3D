@@ -222,6 +222,8 @@ function createWalker(D,campus,options={}){
   if(f.properties.pickId!==1106&&f.properties.pickId!==1107)continue;
   solids.push(footprintObstacle(Y.HuabiaoEnclosures.footprint(f.properties.pickId,f.properties.centre),'open fence'));
  }
+ for(const geometry of Y.YannanFlowerSteles?.footprints||[])solids.push(footprintObstacle(geometry,'open fence'));
+ for(const geometry of Y.YannanFlowerSteles?.retainingFootprints||[])solids.push(footprintObstacle(geometry,'wall'));
  if(Y.LaoziWestGate)solids.push(footprintObstacle(Y.LaoziWestGate.footprint,'monument'));
  const wallWidths={rubble:.42,masonry:.40,'tiled-wall':.36,screen:.09};
  const qiuGate=Y.QiuPlazaRoutes?.gateFootprint();

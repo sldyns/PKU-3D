@@ -76,6 +76,7 @@ node_modules/
 !/app/tools/dining-west-walk.cjs
 !/app/tools/dining-north-walk.cjs
 !/app/tools/dining-focus-nongyuan-walk.cjs
+!/app/tools/yannan-house-steps.cjs
 !/app/tools/teaching-one-walk.cjs
 !/app/tools/teaching-two-west-walk.cjs
 !/app/tools/teaching-entrances-walk.cjs
@@ -156,6 +157,7 @@ node_modules/
 !/app/tests/fixtures/
 /app/tests/fixtures/*
 !/app/tests/fixtures/teaching-tree-changes.json
+!/app/tests/fixtures/yannan-tree-grade.json
 !/app/tests/fixtures/yiyuan-tree-grade.json
 !/app/tests/fixtures/changchun-tree-rows.json
 !/app/tests/fixtures/visibility-before46.js
@@ -231,6 +233,12 @@ node_modules/
 !/app/tests/nongyuan-escalator-ride.test.cjs
 !/app/tests/nongyuan-treads.test.cjs
 !/app/tests/teaching-court-entries.test.cjs
+!/app/tests/yannan-house-steps.test.cjs
+!/app/tests/yannan-flower-steles.test.cjs
+!/app/tests/yannan-garden-grade.test.cjs
+!/app/tests/yannan-south-guide.test.cjs
+!/app/tests/yannan51-west-gable.test.cjs
+!/app/tests/yannan-south-paving.test.cjs
 !/app/tests/teaching-one-entry.test.cjs
 !/app/tests/teaching-two-west-walk.test.cjs
 !/app/tests/teaching-two-west.test.cjs
@@ -314,6 +322,7 @@ node_modules/
 !/app/data/weixiu-canopy.json
 !/app/data/changchun-dining-tree.json
 !/app/tests/weixiu-canopy.test.cjs
+!/app/tests/yannan-tree-grade.cjs
 !/app/tests/weixiu-residence-floors.test.cjs
 !/app/tools/weixiu-residence-rows.cjs
 !/app/src/weixiu-residence-floors.js

@@ -271,3 +271,36 @@ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.h
   assert.equal(session(origin+'?place=133&walk=nearby').c.walk.id,133);
  });
 }
+
+
+test('Yannan Garden bookmarks start on each mapped approach, and the old roadside walk still reopens',async()=>{
+ const {features}=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/campus.json'),'utf8'));
+ const places=features.filter(f=>[234,465,838].includes(f.properties.pickId));
+ const west=places.find(f=>f.properties.pickId===234).geometry.coordinates;
+ const south=places.find(f=>f.properties.pickId===465).geometry.coordinates;
+ const gates=[
+  ['walk-here','northwest-slope',west[0],west[1]],
+  ['walk-stone','northeast-slope',west.at(-1),west.at(-2)],
+  ['walk-south','south-entrance',south.at(-1),south.at(-2)]
+ ];
+ for(const base of ['https://maps.example/campus','file:///campus%20map/index.html']){
+  const h=session(base+'?place=838&hour=10.5',places);
+  for(const [button,token,p,look] of gates){
+   assert.equal(h.el(button).hidden,false);
+   h.el(button).onclick();await settle();
+   assert.equal(h.params().get('walk'),token);
+   const reopened=session(h.entries.at(-1),places);
+   assert.equal(reopened.c.walk.id,838);
+   assert.deepEqual(Array.from(reopened.c.walk.pose.p),p);
+   assert.equal(reopened.c.walk.pose.yaw,Math.atan2(look[0]-p[0],p[1]-look[1]));
+   assert.equal(reopened.params().get('hour'),'10.5');
+   h.go(-1);await settle();assert.ok(!h.c.state.firstPerson);
+   h.go(1);await settle();assert.equal(h.c.walk.walk,token);
+   h.c.exitFirstPerson();await settle();
+  }
+  const wall=h.el('walk-north-tablet');assert.equal(wall.textContent,'沿燕南路看园墙');
+  wall.onclick();await settle();assert.equal(h.params().get('walk'),'wall');
+  const legacy=session(h.entries.at(-1),places);assert.equal(legacy.c.walk.id,838);assert.equal(legacy.c.walk.pose.detail,false);
+  legacy.c.select(187);assert.equal(legacy.el('walk-north-tablet').hidden,true);
+ }
+});
