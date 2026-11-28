@@ -55,6 +55,27 @@ function resourceRibbon(g){
  }
  return {v:out,detailWidth:g.detailWidth||0};
 }
+// The short west path at Beigong Hall joins two existing junctions. Its
+// paving, plan and route highlights all use the same photographed door axis.
+let officeSourcePath;
+function beigongGuide(geometry){
+ const v=geometry.v,path=Y.BeigongGarden?.path68;
+ if(!path||v.length!==48)return null;
+ // Every connected guide is contained in the west forecourt.
+ if(v[0]<-362||v[0]>-323||v[2]<-182||v[2]>-119)return null;
+ // The source ribbon is a single quad. Read its two centre points from
+ // opposite corners, so adjacent guides follow the junction even if their
+ // generated edge IDs change on the next map bake.
+ const ends=[[0,40],[8,16]].map(([a,b])=>[(v[a]+v[b])/2,(v[a+2]+v[b+2])/2]);
+ if(!officeSourcePath)officeSourcePath=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825508')?.geometry.coordinates;
+ if(!officeSourcePath)return null;
+ let moved=false;
+ for(let i=0;i<2;i++){
+  const joint=officeSourcePath.findIndex(p=>Math.abs(p[0]-ends[i][0])<.001&&Math.abs(p[1]-ends[i][1])<.001);
+  if(joint>=0){ends[i]=path.points[joint];moved=true;}
+ }
+ return moved?Y.Landscape42.warp(Y.Geo.ribbon(ends,1.8,.32)):null;
+}
 const walkingGraphs=new WeakMap();
 function walkingGraph(graph){
  const fitted=Y.Water392Road316;
@@ -72,6 +93,14 @@ function walkingGraph(graph){
  }
  // Fit the shared bridge nodes before updating any incident edge, including
  // the closed indoor approach. Keep source geometries and edge IDs for the map.
+ const entrancePath=Y.BeigongGarden?.path68;
+ if(entrancePath)for(const edge of graph.edges){
+  if(edge.source!=='way/240825508')continue;
+  const [west,east]=entrancePath.points;
+  const westFirst=edge.points[0][0]<edge.points.at(-1)[0];
+  movedNodes.set(edge.a,westFirst?west:east);
+  movedNodes.set(edge.b,westFirst?east:west);
+ }
  const courtPaths=new Map();
  for(const edge of graph.edges){
   const line=Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge);if(!line)continue;
@@ -243,7 +272,8 @@ function createWalker(D,campus,options={}){
  // The solid core also keeps a procedural visitor or a graph snap out of
  // these trunks when the prepared root and stem triangles are unavailable.
  for(const tree of campus.trees||[]){
-  if(!terrain?.fittedPathTrunks?.has(tree.id)&&tree.zone!=='weixiu-observed'&&tree.zone!=='changchun-observed')continue;
+  const officeTrunk=tree.zone==='office-photo42'&&(tree.id===805420||tree.id===805421)&&tree.trunkRadius>0;
+  if(!terrain?.fittedPathTrunks?.has(tree.id)&&tree.zone!=='weixiu-observed'&&tree.zone!=='changchun-observed'&&!officeTrunk)continue;
   const [x,z]=tree.point,ring=[];
   for(let i=0;i<10;i++){
    const a=i*Math.PI/5;
@@ -552,5 +582,5 @@ function plan(campus,start,end){
  original.mapOnly=true;
  return original;
 }
-Y.WalkNetwork={createWalker,plan,walkingGraph,resourceRibbon};
+Y.WalkNetwork={createWalker,plan,walkingGraph,resourceRibbon,beigongGuide};
 })(YY);

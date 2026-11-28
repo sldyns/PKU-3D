@@ -128,3 +128,35 @@ test('Changchun adds one recorded west-verge tree after the existing rows',()=>{
   assert.ok(Math.abs(moved.data[40]-x)<.0001&&Math.abs(moved.data[42]-z)<.0001);
  }
 });
+
+test('the west steps reuse the two office trees, keeping the taller southern crown and an open central axis',()=>{
+ const survey=JSON.parse(fs.readFileSync(path.join(app,'data/campus-canopy.json'),'utf8'));
+ const src=JSON.parse(fs.readFileSync(path.join(app,'assets/runtime-v46/scene/manifest.json'),'utf8')).campus.trees;
+ const originals=src.filter(t=>t.zone==='office-photo42');
+ const officePlan=api.layout({...survey,heights:[],crowns:[]},originals,()=>0);
+ assert.equal(officePlan.trees.length,4);
+ assert.deepEqual(officePlan.trees.slice(2),originals.slice(2));
+ const [south,north]=officePlan.trees;
+ assert(south.point[1]>-146.8&&north.point[1]<-146.8&&south.height>north.height);
+ for(const tree of [north,south]){
+  const old=originals.find(t=>t.id===tree.id),rows=new Float32Array(56),bounds=new Float32Array(10);
+  rows[0]=rows[5]=rows[10]=old.height;rows[15]=1;
+  rows.set([old.point[0],0,old.point[1]],12);rows.set([46,tree.id,1,0],20);
+  rows.set(rows.subarray(0,28),28);rows[49]=805422;bounds.set([old.point[0],6,old.point[1],8,4]);
+  bounds.set([10,11,12,13,14],5);
+  for(const key of ['cyl8_1','cyl10_0.45','conifer42-needles-'+tree.id]){
+   assert.equal(api.handles(key),true);
+   const f=api.fitBucket(officePlan,key,rows,bounds);
+   assert.equal(f.count,2);assert.deepEqual(f.data.subarray(28),rows.subarray(28));assert.deepEqual(f.spatial.subarray(5),bounds.subarray(5));
+   assert.equal(f.data[21],tree.id);assert.equal(f.data[22],1);
+   assert(Math.abs(f.data[12]-tree.point[0])<.0001);
+   assert(Math.abs(f.data[14]-tree.point[1]-f.data[13]*tree.tipOffsetZ/tree.height)<.0001);
+   if(key.startsWith('conifer42')){
+    assert(Math.abs(f.data[13]+.134*f.data[5]-tree.crownBase)<.0001);
+    assert(Math.abs(f.data[13]+1.057*f.data[5]-tree.height)<.0001);
+   }
+  }
+  assert(Math.abs(tree.point[1]+146.8)-tree.trunkRadius>4);
+  assert(Math.abs(tree.point[1]+146.8)-tree.crownRadius>1);
+ }
+});

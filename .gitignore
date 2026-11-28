@@ -440,5 +440,8 @@ node_modules/
 !/app/tests/office-qilin.test.cjs
 !/app/tools/beigong-forecourt.cjs
 !/app/tests/beigong-forecourt-walk.test.cjs
+!/app/tests/beigong-west-stairs.test.cjs
+!/app/tests/beigong-garden.test.cjs
+!/app/tests/beigong-porch.test.cjs
 !/app/tools/west-gate-lion-walls.cjs
 !/app/tests/west-gate-lion-walk.test.cjs

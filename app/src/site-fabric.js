@@ -1412,17 +1412,26 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry,spatial){
- if(key===Y.YannanSouthPaving?.sourceKey){
-  const west=Y.WestGateRoad?.fit(key,source,geometry);
-  const south=Y.YannanSouthPaving.fit(key,source,west?.geometry||geometry,spatial);
-  if(!south||!west)return south||west;
-  // The baker indexes cuts against the shared original draw, while the second
-  // fit sees the shorter stream left by the existing West Gate replacement.
-  const originalSouth=south.removedTriangles.map(face=>{
-   for(const previous of west.removedTriangles)if(previous<=face)face++;
-   return face;
-  });
-  return {...south,removedTriangles:[...west.removedTriangles,...originalSouth].sort((a,b)=>a-b)};
+ if(Y.WestGateRoad?.sourceKeys.has(key)||key===Y.YannanSouthPaving?.sourceKey||Y.BeigongGarden?.handles(key)){
+  let fitted=Y.WestGateRoad?.fit(key,source,geometry);
+  // Each revision finds faces by their original positions in the surviving
+  // stream. Translate its indices back into the common parent draw for the
+  // index-only baker and preserve the order of all surviving vertices.
+  function combine(next){
+   if(!next)return;
+   if(!fitted){fitted=next;return;}
+   const previous=fitted.removedTriangles;
+   const added=next.removedTriangles.map(face=>{
+    for(const removed of previous)if(removed<=face)face++;
+    return face;
+   });
+   fitted={...next,removedTriangles:[...previous,...added].sort((a,b)=>a-b)};
+  }
+  if(key===Y.YannanSouthPaving?.sourceKey)
+   combine(Y.YannanSouthPaving.fit(key,source,fitted?.geometry||geometry,spatial));
+  if(Y.BeigongGarden?.handles(key))
+   combine(Y.BeigongGarden.fit(key,source,fitted?.spatial||spatial,fitted?.geometry||geometry));
+  return fitted||null;
  }
  if(Y.ZhihuaEastCourt?.handles(key))return Y.ZhihuaEastCourt.fit(key,source);
  if(key==='box'){
@@ -1435,7 +1444,6 @@ function fitCourtyard(key,source,geometry,spatial){
  if(key===Y.ScienceTwoSouthPorch?.shellKey)return Y.ScienceTwoSouthPorch.fitShell(key,source,geometry);
  if(Y.PavilionEaves?.handles(key))return Y.PavilionEaves.fit(key,source,geometry);
  if(Y.AlumniBridgeSite?.body(key))return Y.AlumniBridgeSite.fitBody(key,source,geometry);
- if(Y.WestGateRoad?.sourceKeys.has(key))return Y.WestGateRoad.fit(key,source,geometry);
  if(Y.OldBiologyEntry?.sourceKeys.has(key))return Y.OldBiologyEntry.fit(key,source,geometry);
  if(key==='v30-v9-painted-diamond')return withoutRows(source,geometry,null,fieldRows(source,false));
  if(key===Y.QiuNorthPlaza?.wheelKey)return Y.QiuNorthPlaza.fitWheels(source,geometry);

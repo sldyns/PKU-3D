@@ -888,6 +888,7 @@ function warp(key,g){
  if(key===westPlateKey)return westPlateMesh();
  if(key.startsWith('route-')){
   const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
+  g=Y.WalkNetwork?.beigongGuide?.(g)||g;
   if(Y.WalkNetwork?.resourceRibbon)g=Y.WalkNetwork.resourceRibbon(g);
  }
  const willow=Y.CijiWillowBank?.fit(key,Y.CampusTerrain);if(willow)return willow;

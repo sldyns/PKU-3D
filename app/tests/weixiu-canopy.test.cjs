@@ -58,6 +58,13 @@ function previousRoadRoots(fits){
  return previous;
 }
 const dining=read(path.join(__dirname,'fixtures/changchun-tree-rows.json'));
+// These two existing native landscape trees were registered to the Beigong stair flanks.
+const officeTrees=[
+ {id:805420,index:882,point:[-318.24,-142.36],old:[-338,-137],
+  tree:'ac95b014548d4194cd65956e9bd8c3693565f7cb522898fd16de7febc1acf6e1',wall:'078f11fff9d8bcb85ec37631720b2d53049aae4e65d0cf4ebbdd364b86501b24'},
+ {id:805421,index:883,point:[-318.23,-151.13],old:[-338.3,-154.5],
+  tree:'bdfd4f7e769f4901b7938bc88bd2709b7f7155f0ddb7b5bc56364e1f913cd145',wall:'82508cd74ddfa98dd250c095b8460973dd29f70de989f9ad9eebea9fc610b4f5'}
+];
 const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
 function historicalTrees(trees,stage){
  if(trees.at(-1)?.id===dining.id){
@@ -66,6 +73,12 @@ function historicalTrees(trees,stage){
   trees=trees.slice(0,-1);
  }
  assert.equal(trees.length,1453);
+ trees=Array.from(trees);
+ for(const office of officeTrees){
+  assert.equal(trees[office.index].id,office.id);
+  assert.equal(hash(trees[office.index]),office.tree);
+  trees[office.index]=originals[office.index];
+ }
  const tree=trees[teaching.treeIndex],reference=teaching.stages[stage];
  assert.equal(tree.id,teaching.newId);assert.equal(hash(tree),reference.newTree);
  const previous=trees.filter((_,i)=>i!==teaching.treeIndex).map(t=>{
@@ -97,12 +110,18 @@ function historicalRoots(fits){
 }
 function historicalWalls(walls){
  const targets=new Set(Object.keys(teaching.walls).map(Number));
+ const officeTargets=new Map(officeTrees.map(tree=>[tree.id,tree.wall]));
  const previous=walls.filter(wall=>{
+  if(officeTargets.has(wall.owner)){
+   assert.equal(hash(wall),officeTargets.get(wall.owner));
+   officeTargets.delete(wall.owner);
+   return false;
+  }
   if(!Object.hasOwn(teaching.walls,wall.owner))return true;
   assert.ok(targets.delete(wall.owner));assert.equal(hash(wall),teaching.walls[wall.owner]);
   return false;
  });
- assert.equal(targets.size,0);
+ assert.equal(officeTargets.size,0);assert.equal(targets.size,0);
  return previous;
 }
 const originals=read(path.join(scene,'manifest.json')).campus.trees;
@@ -234,6 +253,49 @@ function assertNaturalRootContact(manifest,wood,instance,bytes){
  }
 }
 
+// Sign every instance and visibility row of the four affected legacy buckets, in place.
+function verifyOfficeRows(manifest,bytes,stage){
+ const sha=()=>require('node:crypto').createHash('sha256'),other=sha(),fitted=sha(),counts=[[],[]];
+ const keys=['cyl8_1','cyl10_0.45','conifer42-needles-805420','conifer42-needles-805421'];
+ for(const [k,key] of keys.entries()){
+  const bucket=manifest.buckets.find(b=>b.key===key),data=bytes(bucket.data),spatial=bytes(bucket.spatial);
+  for(const rowCounts of counts)rowCounts[k]=0;
+  for(let i=0;i<bucket.count;i++){
+   const row=data.subarray(i*112,(i+1)*112),owner=row.readFloatLE(84);
+   const target=officeTrees.findIndex(tree=>owner===tree.id);
+   if(target>=0)counts[target][k]++;
+   (target>=0?fitted:other).update(key+'#'+i+':').update(row).update(spatial.subarray(i*20,(i+1)*20));
+  }
+ }
+ assert.deepEqual(counts,[[54,1,1,0],[54,1,0,1]]);
+ assert.equal(other.digest('hex'),stage==='canopy'?'231efed85ae74ca73f21ebc218c84b8edaa1a8303665a8af27e37b2163387eb3':'94a24bd1297188f1d8e1258814f33a39967225601fbecf329f2768974b1192e2');
+ assert.equal(fitted.digest('hex'),stage==='canopy'?'60b724d7526b7c8da660d0bfc01bb72adf5db19c1c225d82330dbf883dbca932':'d62c0f5fc9bce2f5805016785fce7fb1785aaa63fb0db1dadf8245847874eec4');
+}
+
+test('Beigong tree owners have native trunk walls at their fitted roots and the former sites are walkable',
+ {skip:!fs.existsSync(path.join(scene,'relief-walkways.json'))},()=>{
+ const env=vm.createContext({YY:{},Float32Array,atob,performance});
+ const source=name=>fs.readFileSync(path.join(root,'src',name+'.js'),'utf8');
+ for(const name of ['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','walk-network'])vm.runInContext(source(name),env);
+ const app=source('app-v29');vm.runInContext(app.slice(0,app.indexOf('/* Time-based orbit transitions')),env);
+ const Y=env.YY,T=Y.CampusTerrain,packet=read(path.join(scene,'relief-walkways.json'));
+ T.configure(roadTin);
+ const hit=([x,z])=>{const y=T.height(x,z);return T.wallHits(x+.1,z,y+.23,y+1.68,.22);};
+ for(const {id,point,old} of officeTrees){
+  const regions=packet.obstacles.regions.filter(r=>r.owner===id);
+  assert.equal(regions.length,1);assert.equal(regions[0].mesh.indexCount,120);
+  T.registerDecks({obstacles:{version:2,regions}});
+  assert.ok(hit(point));assert.ok(!hit(old));assert.ok(!hit([point[0]+1,point[1]]));
+ }
+ T.registerDecks(packet);
+ const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,read(path.join(scene,'relief-effective.json')).campus);
+ for(const {point,old} of officeTrees){
+  assert.ok(hit(point));assert.ok(!walker.allowed(point));
+  assert.ok(!hit(old));assert.ok(walker.allowed(old));assert.ok(walker.enterNearby(old));
+  assert.deepEqual([...walker.position],old);
+ }
+});
+
 for(const [stage,previousHash] of [
  ['canopy','99ca5d4d02e6f7e431a50a63bfda6039158e070874d841d954b6eb484218cc61'],
  ['relief','9c0caf3e8582ed8a4269b3264ffec3c6de00d184bbd83bde8935d73e48080811'],
@@ -261,6 +323,7 @@ for(const [stage,previousHash] of [
     }
     return chunks.get(ref.chunk).subarray(ref.offset,ref.offset+4*ref.length);
    }
+   verifyOfficeRows(manifest,bytes,stage);
    const previous=[],priorTen=[],full=[],addedParts=new Map(),standParts=[];
    const mature={1:[870681],2:[870683,870684,870686,870687],4:[870685],5:[870682]};
    for(const bucket of manifest.buckets){

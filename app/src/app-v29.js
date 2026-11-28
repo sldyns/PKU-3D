@@ -600,6 +600,14 @@ function registerYannanPlan(){
  p.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
 }
 registerYannanPlan();
+const westOfficePath=by.get(68),officePaving=Y.BeigongGarden?.path68;
+if(westOfficePath?.properties.id==='way/240825508'&&officePaving){
+ const p=westOfficePath.properties,[a,b]=officePaving.points;
+ p.modelPlan={type:'LineString',coordinates:officePaving.points};
+ p.modelPlanWidth=officePaving.width;
+ p.modelPlanBounds=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
+}
+
 const selectable=D.features.filter(f=>(f.properties.kind!=='road'||f.properties.landmarkCrossing||f.properties.healthWalk)&&f.properties.kind!=='boundary'&&!f.properties.supersededBy43);
 // Water and precincts fill the gaps around their mapped landmarks.
 const topDownPlanPlaces=selectable.slice().reverse();
@@ -815,7 +823,7 @@ function drawPlanNow(){Y.Dorm45Basement338?.hide();if(mode==='3d')return;const v
    const fill=publicMap||kind==='road'?'none':active?'#edc396':fills[kind];
    const title=kind==='road'&&!p.landmarkCrossing?null:p.label;
    if(g.type==='Point')paint.mark(id,'circle',{cx:g.coordinates[0],cy:g.coordinates[1],r:3*m,fill:active?'#934529':'#956e49','data-id':p.pickId},null,title);
-   else paint.mark(id,'path',{d:path(g),fill,stroke,'fill-rule':'evenodd','stroke-width':kind==='road'?(publicMap?m*.8:Math.max(m*.6,p.width)):m*(active?2.2:.9),'stroke-linejoin':'round','data-id':p.pickId},null,title);
+   else paint.mark(id,'path',{d:path(g),fill,stroke,'fill-rule':'evenodd','stroke-width':kind==='road'?(publicMap?m*.8:Math.max(m*.6,p.modelPlanWidth||p.width)):m*(active?2.2:.9),'stroke-linejoin':'round','data-id':p.pickId},null,title);
   }
  }
  if(show)for(const [i,s] of promenades.entries()){

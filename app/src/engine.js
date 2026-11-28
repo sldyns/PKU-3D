@@ -1283,11 +1283,23 @@ void main(){
  // The New Sun court's square pavers follow the wing. The library forecourt
  // uses the mapped axes and its larger rectangular flagstones.
  if(mat==26.){
-  vec2 t=vId==195.?vUV/.60:st/vec2(1.25,.85),q=fract(t),fw=fwidth(t);
-  vec2 a=smoothstep(vec2(.004),vec2(.010)+fw,q)*smoothstep(vec2(.004),vec2(.010)+fw,1.-q);
-  float joint=a.x*a.y,fade=1.-smoothstep(.16,.70,max(fw.x,fw.y));
-  base*=.9425+.045*(noise(floor(t))-.5)*fade+.020*filteredNoise(st*27.);
-  base*=1.-(1.-joint)*.34*fade;rough=.93;if(dist<65.)n=bump(n,joint*.0015*fade);
+  if(vId==105.){
+   // Local U follows the facade, V the west entrance. Resolve a shallow
+   // 2.6 mm joint in metres and fade it once an entire flag is subpixel.
+   vec2 pitch=vec2(.53,.79),metric=vUV/pitch;
+   vec2 edge=abs(fract(metric+.5)-.5)*pitch;
+   vec2 footprint=max(fwidth(metric)*pitch,vec2(.0001));
+   vec2 line=clamp((min(edge+.5*footprint,vec2(.0013))-max(edge-.5*footprint,vec2(-.0013)))/footprint,0.,1.);
+   float fade=1.-smoothstep(.13,.50,max(footprint.x,footprint.y));
+   base*=.958+.018*(noise(floor(metric))-.5)*fade+.010*filteredNoise(vUV*30.);
+   base*=1.-max(line.x,line.y)*.20*fade;rough=.94;
+  }else{
+   vec2 t=vId==195.?vUV/.60:st/vec2(1.25,.85),q=fract(t),fw=fwidth(t);
+   vec2 a=smoothstep(vec2(.004),vec2(.010)+fw,q)*smoothstep(vec2(.004),vec2(.010)+fw,1.-q);
+   float joint=a.x*a.y,fade=1.-smoothstep(.16,.70,max(fw.x,fw.y));
+   base*=.9425+.045*(noise(floor(t))-.5)*fade+.020*filteredNoise(st*27.);
+   base*=1.-(1.-joint)*.34*fade;rough=.93;if(dist<65.)n=bump(n,joint*.0015*fade);
+  }
  }
  if(mat==23.){base*=.92+.08*noise(vWorld.xz*4.);rough=.94;if(uSeason>2.5)base=mix(base,vec3(.84,.87,.84),smoothstep(.4,.95,gn.y)*.50);}
  if(mat==22.){

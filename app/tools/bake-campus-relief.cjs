@@ -5,7 +5,7 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n)
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
 const c=vm.createContext({YY:{},Float32Array,Map,Set,Math,atob});
-for(const f of ['data','math','geometry','models','footprints','network','water392-road316','walk-network','yannan-hall-court','jiayuan-plaza-focus','wusi-track-apron','zhihua-east-court','wusi-court-fence','honghu-marker','honghu-floor','honghu-woodland','pavilion-north-terrace','pavilion-north-rail','pavilion-eaves','pavilion-north-planting','architecture-v30','building050-v46','qianlong-poem-stele','yannan-flower-steles','snow-memorial','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','vertex-uv','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','bell-pavilion','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingyuan-four-gate','haiyantang-display','old-biology-entry','changchun-dining-west','shaoyuan-east-portico','science1-west-entry15','science-one-forecourt','science-two-south-porch','philosophy-porch','qiu-plaza-routes','site-fabric','canopy-branches','pond-terrain-profile','water244-details','minghe-pond','kangqiao-channel','bridge-guides','lake-island-bridge-guide','laozi-west-gate','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const f of ['data','math','geometry','models','footprints','network','water392-road316','walk-network','beigong-garden','yannan-hall-court','jiayuan-plaza-focus','wusi-track-apron','zhihua-east-court','wusi-court-fence','honghu-marker','honghu-floor','honghu-woodland','pavilion-north-terrace','pavilion-north-rail','pavilion-eaves','pavilion-north-planting','architecture-v30','building050-v46','qianlong-poem-stele','yannan-flower-steles','snow-memorial','linhu-court','south-studentcenter46','new-sun-north-court','new-sun-court','landscape-v42','visibility','vertex-uv','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','bell-pavilion','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingyuan-four-gate','haiyantang-display','old-biology-entry','changchun-dining-west','shaoyuan-east-portico','science1-west-entry15','science-one-forecourt','science-two-south-porch','philosophy-porch','qiu-plaza-routes','site-fabric','canopy-branches','pond-terrain-profile','water244-details','minghe-pond','kangqiao-channel','bridge-guides','lake-island-bridge-guide','laozi-west-gate','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const observedTrunks=new Set(manifest.campus.trees.filter(t=>t.zone==='weixiu-observed').map(t=>t.id));
 const scienceOneWest=require('./science-one-west-walk.cjs');
@@ -477,8 +477,9 @@ function collectWalkways(key,geometry,rows){
  const willowTrunk=/^site-willow-[345]-wood$/.test(key);
  const honghuWood=key==='honghu-woodland-stems';
  const gardenTree=key.startsWith('tree46-')&&key.endsWith('-wood');
+ const officeTrunk=key==='cyl10_0.45';
  const linhuFurniture=/^linhu-garden-(?:sign-frame|enamel|verge-panel|lanterns|lantern-glass)$/.test(key);
- const pavilionWalls=Y.YannanFlowerSteles?.barriers.has(key)||key==='wusi248-flag-sides'||key==='wusi248-flag-metal'||linhuFurniture||Y.HaiyantangDisplay?.wall(key)||key==='pavilion-north-retaining-wall'||honghuWood||key==='site-verge-kang741-parapet'||Y.QiuNorthPlaza?.canopyWall?.(key)||gardenTree||willowTrunk||key.startsWith('ciji-bench-')||key.startsWith('ciji-rail-')||key.startsWith('ciji-notice-')||langrunWall||lucePart==='wall'||key==='luce-court-gate'||key==='luce-court-bamboo'||/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
+ const pavilionWalls=Y.YannanFlowerSteles?.barriers.has(key)||key==='wusi248-flag-sides'||key==='wusi248-flag-metal'||linhuFurniture||Y.HaiyantangDisplay?.wall(key)||key==='pavilion-north-retaining-wall'||honghuWood||key==='site-verge-kang741-parapet'||Y.QiuNorthPlaza?.canopyWall?.(key)||gardenTree||officeTrunk||willowTrunk||key.startsWith('ciji-bench-')||key.startsWith('ciji-rail-')||key.startsWith('ciji-notice-')||langrunWall||lucePart==='wall'||key==='luce-court-gate'||key==='luce-court-bamboo'||/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  const sciencePorch=/^(?:science2-entry299-|science2-south-|site-walk-science2-)/.test(key);
  const philosophyPart=Y.PhilosophyPorch.collisionPart(key);
@@ -487,6 +488,7 @@ function collectWalkways(key,geometry,rows){
  const hill=Y.Landscape42.hill;
  for(let i=0;i<rows.length;i+=28){
   const owner=rows[i+21];
+  if(officeTrunk&&owner!==805420&&owner!==805421)continue;
   if(pavilionPosts&&owner!==1109||gardenTree&&!T.fittedPathTrunks.has(owner)&&!observedTrunks.has(owner))continue;
   if(philosophyPart&&owner!==294)continue;
   // The dining-hall canopy, piers and glazing share this box bucket. Only

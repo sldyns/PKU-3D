@@ -17,6 +17,9 @@
   Y.LiPortraitFinish,
   Y.OfficeQilinFinish,
   Y.CervantesManuscript,
-  Y.EastLionCollar
+  Y.EastLionCollar,
+  Y.BeigongWestStairs,
+  {emit:Y.BeigongGarden.emit},
+  Y.BeigongPorch
  ]);
 })(YY);

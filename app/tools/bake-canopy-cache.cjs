@@ -15,7 +15,7 @@ function unpack(index){if(decoded.has(index))return decoded.get(index);const ch=
 function floats(ref){const raw=unpack(ref.chunk);return new Float32Array(raw.buffer,raw.byteOffset+ref.offset,ref.length);}
 function append(view){const b=Buffer.from(view.buffer,view.byteOffset,view.byteLength),ref={chunk:base.chunks.length,offset:bytes,length:view.length};parts.push(b);bytes+=b.length;return {ref,hash:hash(b)};}
 for(let i=0;i<base.buckets.length;i++){
- const b=base.buckets[i];if(!b.key.startsWith('tree46-'))continue;const result=api.fitBucket(plan,b.key,floats(b.data),floats(b.spatial));if(!result)continue;
+ const b=base.buckets[i];if(!api.handles(b.key))continue;const result=api.fitBucket(plan,b.key,floats(b.data),floats(b.spatial));if(!result)continue;
  const d=append(result.data),s=append(result.spatial),n=result.count-b.count;instances+=n;triangles+=n*base.meshes[b.mesh].vertexCount/3;
  records.push([i,{key:b.key,count:result.count,data:d.ref,spatial:s.ref,dataHash:d.hash,spatialHash:s.hash}]);
 }

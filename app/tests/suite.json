@@ -201,6 +201,9 @@
     "li-portrait-finish.test.cjs",
     "office-qilin.test.cjs",
     "beigong-forecourt-walk.test.cjs",
+    "beigong-west-stairs.test.cjs",
+    "beigong-garden.test.cjs",
+    "beigong-porch.test.cjs",
     "west-gate-lion-walk.test.cjs"
   ],
   "packagingTests": [

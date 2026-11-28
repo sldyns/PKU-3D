@@ -1,6 +1,10 @@
 /* A separate instance cache fits mature grove structure to satellite canopy heights.
    Each new group reuses the complete wood, light and shade meshes of a local tree. */
 (function(Y){'use strict';
+// Four native components make up the two older office conifers: shared
+// branch cylinders, shared tapered trunks and one seeded crown per tree.
+const officeKeys=new Set(['cyl8_1','cyl10_0.45','conifer42-needles-805420','conifer42-needles-805421']);
+function handles(key){return key.startsWith('tree46-')||officeKeys.has(key);}
 function layout(survey,trees,elevation){
  const byId=new Map(trees.map(t=>[t.id,t])),fits=new Map();
  function original(id){const t=byId.get(id);if(!t||!(t.height>0))throw Error('Unknown canopy template');let f=fits.get(id);if(!f){f={source:t,height:t.height,extra:[]};fits.set(id,f);}return f;}
@@ -38,10 +42,50 @@ function layout(survey,trees,elevation){
    basis:row.siteObservation?row.siteObservation.interpretation+row.siteObservation.rootBasis:
     '多季影像支持阔叶冠域，树高取自光学冠高模型。树根位置按冠域拟合，单株树种未定。'});
  }
- const adjusted=trees.map(t=>{const f=fits.get(t.id);if(!f||f.height===t.height)return t;const scale=f.height/t.height;return {...t,height:f.height,crownRadius:(t.crownRadius??t.height*.5)*scale,trunkRadius:(t.trunkRadius||t.height*.027)*scale,basis:'原有树带落点，冠层高度参考 2019 年卫星估计；单株树高与树种为景观近似'};});
- return {fits,trees:adjusted.concat(added)};
+ const office=new Map();
+ for(const observed of survey.officeFront?.trees||[]){
+  const source=byId.get(observed.id);
+  if(!source||source.zone!=='office-photo42'||source.type!=='conifer')throw Error('Unknown office conifer');
+  office.set(observed.id,{source,observed,fromY:elevation(...source.point),toY:elevation(...observed.point)});
+ }
+ const adjusted=trees.map(t=>{
+  const observation=office.get(t.id);
+  if(observation)return {...t,...observation.observed,basis:survey.officeFront.basis,source:survey.officeFront.source};
+  const f=fits.get(t.id);if(!f||f.height===t.height)return t;const scale=f.height/t.height;return {...t,height:f.height,crownRadius:(t.crownRadius??t.height*.5)*scale,trunkRadius:(t.trunkRadius||t.height*.027)*scale,basis:'原有树带落点，冠层高度参考 2019 年卫星估计；单株树高与树种为景观近似'};});
+ return {fits,office,trees:adjusted.concat(added)};
+}
+function fitOfficeTrees(plan,key,data,spatial){
+ let rows=null,bounds;
+ for(let i=0;i<data.length;i+=28){
+  const f=plan.office.get(data[i+21]);if(!f)continue;
+  if(!rows){rows=new Float32Array(data);bounds=new Float32Array(spatial);}
+  const {source,observed}=f,h=source.height,trunk=key==='cyl10_0.45';
+  // The existing seeded foliage spans about .134–1.057 of its nominal
+  // height and .435 across. Move low branches with those same needles.
+  const vertical=trunk?observed.height/(1.057*h):(observed.height-observed.crownBase)/(.923*h);
+  const radial=trunk?observed.trunkRadius/(.25+h*.012):2*observed.crownRadius/(.435*h);
+  const lift=trunk?0:observed.crownBase-.134*h*vertical;
+  const from=[source.point[0],f.fromY,source.point[1]],to=[observed.point[0],f.toY+lift,observed.point[1]];
+  const j=i/28*5,scale=[radial,vertical,radial];
+  for(let k=0;k<3;k++){
+   for(const col of [0,4,8])rows[i+col+k]*=scale[k];
+   rows[i+12+k]=to[k]+(data[i+12+k]-from[k])*scale[k];
+   bounds[j+k]=to[k]+(spatial[j+k]-from[k])*scale[k];
+  }
+  // The north leader leans towards the door in the unmirrored works photo.
+  // Apply the same lean to wood and needles, rotating neither tree around the axis.
+  const shear=observed.tipOffsetZ/observed.height;
+  for(const col of [0,4,8])rows[i+col+2]+=shear*rows[i+col+1];
+  rows[i+14]+=shear*(rows[i+13]-f.toY);
+  bounds[j+2]+=shear*(bounds[j+1]-f.toY);
+  const stretch=Math.max(radial,vertical)*(1+Math.abs(shear));
+  bounds[j+3]=(spatial[j+3]-1.2)*stretch+1.201;
+  bounds[j+4]=spatial[j+4]*stretch;
+ }
+ return rows?{data:rows,spatial:bounds,count:rows.length/28}:null;
 }
 function fitBucket(plan,key,data,spatial){
+ if(plan?.office?.size&&officeKeys.has(key))return fitOfficeTrees(plan,key,data,spatial);
  if(!plan||!key.startsWith('tree46-'))return null;
  let extra=0,changed=false;for(let i=0;i<data.length;i+=28){const fit=plan.fits.get(data[i+21]);if(fit){extra+=fit.extra.length;changed=changed||fit.height!==fit.source.height||fit.extra.length>0;}}
  if(!changed)return null;
@@ -94,5 +138,5 @@ function buildFallback(engine,build){
  try{upload.call(engine);}finally{delete engine.canopyPlan;}
  return {...campus,fenceRuns:Y.WusiCourtFence?.align(campus.fenceRuns)??campus.fenceRuns,network,trees:Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,treeCount:plan.trees.length};
 }
-Y.CanopySurvey={layout,fitBucket,applyPackage,buildFallback};
+Y.CanopySurvey={layout,handles,fitBucket,applyPackage,buildFallback};
 })(YY);
