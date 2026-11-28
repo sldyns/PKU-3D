@@ -75,6 +75,7 @@ node_modules/
 !/app/tools/dining-entrance-walk.cjs
 !/app/tools/dining-west-walk.cjs
 !/app/tools/dining-north-walk.cjs
+!/app/tools/dining-focus-nongyuan-walk.cjs
 !/app/tools/dining-south-walk.cjs
 !/app/tools/science-two-porch-guide.cjs
 !/app/tools/audit-entrance-renderers.cjs
@@ -215,6 +216,10 @@ node_modules/
 !/app/tests/dining-north-walk.test.cjs
 !/app/tests/dining-south-entrances-walk.test.cjs
 !/app/tests/dining-south-facades.test.cjs
+!/app/tests/dining-focus-models.test.cjs
+!/app/tests/dining-plaza-walk.test.cjs
+!/app/tests/xuewu-focus.test.cjs
+!/app/tests/xuewu-east-court.test.cjs
 !/app/tests/science-two-south-porch.test.cjs
 !/app/tests/philosophy-porch.test.cjs
 !/app/tests/shaoyuan-east-portico.test.cjs

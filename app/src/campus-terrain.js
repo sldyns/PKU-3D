@@ -542,7 +542,7 @@ function exposeWeixiuBed(vertices){
  return excavate(vertices,{bounds:pond.properties.bounds,cutPolygons});
 }
 function isSurface(key){
- if(key===westPlateKey||Y.ZhihuaEastCourt?.handles(key))return true;
+ if(key===westPlateKey||Y.ZhihuaEastCourt?.handles(key)||Y.JiayuanPlazaFocus?.handles(key))return true;
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
  return key===Y.MinghePond?.bankKey||key==='water278-submerged-side'&&!!Y.KangqiaoChannel||key===museumConnector||key==='museum-plaza-bedding'||Y.QianlongStele?.isSurface(key)||key.startsWith('langrun-crossing-')||key==='langrun-bridge-balustrades'||key==='langrun-bridge-paving-joints'||key==='sport-177'||key==='teaching-court-bed-soil-upper'||key==='teaching-court-upper-lawn'||key.startsWith('heritage31-stone-paving307-')||/^(?:ground-plate-|geographic-basemap|campus-land|mapped-green|roads-pond|footpaths-pond|road-plazas|water-edge|route-|lawn-|site-verge-|site-walk-|site-steps-|yannan319-|sports36-apron|weiming310-|water3-bridge309-|water358-crossing-|water3.*approach|water392.*approach|water(?:244|275|278|280|358|866)-ground-section|honghu242-natural-bank|water(?:275|278)-natural-bank)/.test(key);

@@ -2472,7 +2472,7 @@ class Engine{
    if(bridgeFit){this.stats.instances+=bridgeFit.count-b.count;Object.assign(b,bridgeFit);}
    const diningWest=Y.DiningWestFacades?.fit(key,b.data,b.spatial,b.geometry);
    if(diningWest){this.stats.instances+=diningWest.count-b.count;Object.assign(b,diningWest);}
-   const originalGeometry=b.geometry;
+   let originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
    const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);
    if(siteFit){this.stats.instances+=siteFit.count-b.count;Object.assign(b,siteFit);}
@@ -2480,6 +2480,8 @@ class Engine{
    if(courtFence){this.stats.instances+=courtFence.count-b.count;Object.assign(b,courtFence);}
    const crownFit=Y.SiteFabric?.fitCrowns(key,b.data,b.spatial,b.geometry);
    if(crownFit)Object.assign(b,crownFit);
+   const diningFocus=Y.DiningFocus?.fit(key,b.data,b.spatial,b.geometry);
+   if(diningFocus){this.stats.instances+=diningFocus.count-b.count;Object.assign(b,diningFocus);originalGeometry=b.geometry;}
    Y.SiteFabric?.paint(key,b.data);
    if(Y.CampusTerrain?.ready){
     const surface=Y.CampusTerrain.warp(key,originalGeometry);

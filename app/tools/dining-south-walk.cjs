@@ -5,7 +5,7 @@
 const owners=new Map([
  ['yiyuan46-platform-box',46],['yiyuan46-threshold-box',46],
  ...['door-glass','fixed-glass','door-lower-panel','fixed-lower-panel','central-stone','stone-pier'].map(part=>['yiyuan46-'+part+'-box',46]),
- ['035-east-main-035-entrance-box',128],['035-east-main-035-entrance-035-threshold-box',128],
+ ['xuewu128-focus-door-pier',128], ['035-east-main-035-entrance-box',128],['035-east-main-035-entrance-035-threshold-box',128],
  ['053-face-1-053-east-canopy-user-confirmed-box',179],['053-face-1-053-east-canopy-user-confirmed-cyl8_1',179],
  ['053-face-1-box',179],['053-face-2-box',179]
 ]);
@@ -16,6 +16,7 @@ function part(key,rows,i){
  const h=rows[i+5],width=Math.hypot(rows[i],rows[i+2]),depth=Math.hypot(rows[i+8],rows[i+10]);
  const close=(value,expected)=>Math.abs(value-expected)<.002;
  if(owner===128){
+  if(key==='xuewu128-focus-door-pier')return 'wall';
   if(close(h,.20)&&(key.endsWith('-threshold-box')||close(depth,2.20)))return 'landing';
   return rows[i+20]===5?'wall':null;
  }

@@ -14,7 +14,7 @@ function session(entry){
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
  const pose={p:[1,2],yaw:.2,pitch:.1};
- const Y={LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,133,144,195,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
+ const Y={XuewuEastCourt:{approach:()=>pose},LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,128,133,181,144,195,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
@@ -182,7 +182,7 @@ test('the dining filter includes the hospital canteen and distinguishes Shaoyuan
 
 for(const origin of ['https://maps.example/campus','file:///campus%20map/index.html']){
  test(origin.split(':')[0]+' dining bookmarks select the canteen, north approach and west aisle independently',async()=>{
-  for(const [id,button,walk] of [[17,'walk-south','canteen'],[133,'walk-here','entrance'],[190,'walk-here','north-road'],[854,'walk-stone','west-aisle']]){
+  for(const [id,button,walk] of [[17,'walk-south','canteen'],[128,'walk-stone','east-court'],[181,'walk-here','entrance'],[133,'walk-here','entrance'],[190,'walk-here','north-road'],[854,'walk-stone','west-aisle']]){
    const h=session(origin+'?place='+id+'&hour=11');
    h.el(button).onclick();await settle();
    assert.equal(h.c.walk.id,id);assert.equal(h.params().get('walk'),walk);

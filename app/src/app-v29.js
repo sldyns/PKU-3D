@@ -913,7 +913,7 @@ const diningApproaches={
  133:{front:true,label:'走向农园北门',p:[167.72,442.89],look:[168.45,458.60],pitch:.15},
  179:{label:'走向学一南门',p:[-196.00401,655.59053],look:[-196.38387,646.59855],pitch:.169},
  180:{label:'走到松林东门前',p:[-150.25205,609.79591],look:[-160.23740,610.33707],pitch:.071},
- 181:{front:true,label:'从广场走向家园南门',p:[-191.20,601.60],look:[-191.67,585.08],pitch:.19},
+ 181:{front:true,label:'从广场走向家园南门',p:[-191.02937,607.59757],look:[-191.67,585.08],pitch:.20},
  190:{label:'从北侧看五乙楼',p:[-377.55,137.92],look:[-381.05,153.28],pitch:.22},
  191:{label:'走到佟园门厅前',p:[-284.50,261.72],look:[-279.90,257.008],pitch:.13},
  196:{front:true,label:'走向燕南北门',p:[-.68,287.55],look:[-.46,295.13],pitch:.16},
@@ -936,6 +936,10 @@ function syncLandmarkWalks(id){
  if(id===36||id===88){
   stone.hidden=false;stone.textContent='沿健康步道走';
   stone.setAttribute('aria-label','沿'+by.get(id).properties.label+'东侧的健康步道步行');
+ }
+ if(id===128&&Y.XuewuEastCourt){
+  stone.hidden=false;stone.textContent='从东广场看学五';
+  stone.setAttribute('aria-label','从东侧喷泉和草坪看学五食堂');
  }
  if(id===187){
   stone.hidden=false;stone.textContent='去东草坪';
@@ -1023,6 +1027,10 @@ function landmarkApproach(id,stone=false,south=false){
   return {p,yaw:Math.atan2(look[0]-p[0],p[1]-look[1]),pitch};
  }
  if((id===36||id===88)&&stone)return Y.TeachingHealthWalk.approach(id);
+ if(id===128&&stone&&Y.XuewuEastCourt){
+  // In portrait the eastern stone edge keeps both the nozzles and the hall sign in view.
+  return innerWidth/innerHeight<.85 ? {p:[-203.4,480],yaw:-1.57,pitch:-.12} : Y.XuewuEastCourt.approach();
+ }
  if(id===187&&stone){
   const world=Y.ZhihuaEastCourt.world,p=world(39.5,8.8),q=world(33.4,4.2);
   return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.22};
@@ -1259,7 +1267,7 @@ function toggleTravel(){
 }
 // Each card button and its bookmark share the same entrance resolver.
 const placeWalkButtons={
- 854:['entrance','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
+ 128:['entrance','east-court'],854:['entrance','west-aisle'],392:['path'],766:['nearby','junction'],40:['north'],846:['plaza'],761:['inside'],
  1:['east'],57:['forecourt'],14:['passage'],17:['nearby','lane','canteen'],178:['eaves'],
  1117:['memorial'],1111:['forecourt'],54:['drums','paintings'],762:['drums','paintings'],
  96:['road','windows'],390:['slope','road','south-stairs','north-slope'],288:['pitch'],289:['courts'],

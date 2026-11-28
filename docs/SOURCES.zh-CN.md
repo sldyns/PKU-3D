@@ -27,6 +27,12 @@
 
 ## 燕园食堂的门面与到达
 
+农园在 2025 年重开后的玻璃转角由相邻的两片斜面相交，较短的一面靠着砖墙和檐下高窗。设计院的俯视照片补足地面照片看不到的转角关系。燕南北门檐上的题字后面能看见窗，东门门斗朝北的端面则是银灰金属板。玻璃分格、檐口出挑和字的厚度根据照片估计。[农园重开组图](https://photo.pku.edu.cn/detail/232.html) · [设计院俯照](https://www.brdr.com.cn/uploads/150420/26-15042014102C49.jpg) · [燕南改造前后](https://newsen.pku.edu.cn/news_events/news/campus/13384.html) · [燕南东门现场照片](https://note.com/seita21/n/nc93ec265f0ee)
+
+家园南廊有独立的白色书法题字，东端另题「郑格如楼」。招生简章中的双语方字依阳台转角和四条窄窗配准，照片未标朝向。南广场安装后的照片能辨认铺石、叶形不锈钢隔离墩及其折向。模型依近处廊柱估算位置，只还原能看清的近段。各墩的尺寸、叶形次序和广场外缘仍属拟合。[基建工程部竣工照](https://jjgcb.pku.edu.cn/gcjs/jgxmly/124872.htm) · [招生简章第 12 页](https://bkzs.pku.edu.cn/docs/2026-05/9ca7f304e69d4b56a23aeae3e058a64f.pdf#page=12) · [校园服务中心广场实拍](https://xyfwzx.pku.edu.cn/gzdt/xwdt/74de14e0f328484b95513eac9860d08b.htm)
+
+学一 2026 年南门现场照片可以区分三开间的浅色石饰、灰砖、横檐和门上红色双语字。学五的昼夜照片共同显示四开间、两块暖黄门楣、二层的四个红字和圆环栏杆。校方 2026 年仍记载学五东侧有草坪与喷水池。校方 2024 年的燕南路影像拍到从草坪望向食堂时的喷水。Esri 元数据标出当地两幅清晰影像分别摄于 2023 年 9 月 14 日和 2024 年 4 月 18 日。两幅均可辨认小矩形草坪和紧邻其东、距食堂东门约 43 米的灰色喷泉铺地，铺地约 7 × 9 米。模型表现停喷时的石面。两图南北配准相差约 2 米，喷口间距和构件大小按可辨图案拟合。[燕南路实拍](https://zwb.pku.edu.cn/images/content/2024-10/20241014143543411239.gif) · [2023 年影像](https://www.arcgis.com/home/item.html?id=27fb7e1ab34946d4b04aed6f32f8e184) · [2024 年影像](https://www.arcgis.com/home/item.html?id=43de8c81a70545798e34d8d4579010d0) · [学一南门四月照片](https://www.bjnews.com.cn/detail/1776310817019682.html) · [北京大学五月活动](https://news.pku.edu.cn/xwzh/8c1936db57634e29b37837a7722c8bfa.htm) · [学五白天](https://pkussi.wordpress.com/2018/04/13/pku-canteens-guide/) · [学五夜间](https://newsen.pku.edu.cn/news_events/news/campus/12819.html) · [学五东侧草坪](https://zwb.pku.edu.cn/zwdt/xwdt/98f1306c9def4218893ab0f5bdb7a4d5.htm)
+
 家园南广场照片能辨认八根廊柱的柱脚和二层栏板的分缝。农园翻新后的外景中，种植土、低矮植物和浅色石沿紧挨斜玻璃的底边。燕南改造前后的同页照片可区分新门头的中央拼板柱、门上横框与左上方的百叶。三处的板缝宽度、花池进深与百叶间距按影像比例估计。[家园南广场](https://xyfwzx.pku.edu.cn/gzdt/xwdt/74de14e0f328484b95513eac9860d08b.htm) · [2025 年农园外景](https://photo.pku.edu.cn/detail/232.html) · [燕南入口对照](https://newsen.pku.edu.cn/news_events/news/campus/13384.html)
 
 艺园东门近柱的石材嵌带绕过转角，金属挑棚边缘有两道折边。学五东侧大窗两旁可辨实墙板缝，学一南门的上下层窗有不同的竖向分格。松林吊牌后能辨出带靠背的长椅，椅长和拍摄日期尚不能确定。[艺园门廊照片](https://pkussi.wordpress.com/2018/04/13/pku-canteens-guide/) · [学五东立面](https://newsen.pku.edu.cn/news_events/news/campus/12819.html) · [学一南门方位](https://news.pku.edu.cn/xwzh/8c1936db57634e29b37837a7722c8bfa.htm) · [学一门窗近照](https://mposs.bjnews.com.cn/2026/04/16/3517763105495970012_c65ec0f9a694c710c27c1507f7302f1e.jpg) · [松林门前照片](https://www.dianping.com/photos/8522366867)

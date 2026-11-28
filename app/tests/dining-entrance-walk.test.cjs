@@ -42,7 +42,10 @@ test('Dining entrances use their actual exterior floor triangles up to the close
   for(const q of trace.slice(0,-1).reverse())assert(walker.tryStep(q));
  }
  roundTrip([[14,-1.6],[10.2,-1.6],[10.2,9.86],[0,9.86],[0,.55]].map(([u,d])=>at(168.451,458.596,-.046681,-.998910,u,d)));
- for(const u of [-7,-3.6,3.6,7])roundTrip([16.5,.55].map(d=>at(-191.668,585.084,.028494,.999594,u,d)));
+ for(const u of [-3.6,3.6,7])roundTrip([16.5,.55].map(d=>at(-191.668,585.084,.028494,.999594,u,d)));
+ // The western transect passes the end leaf on its east side and returns
+ // to the same bay at the colonnade.
+ roundTrip([[-7,16.4],[-5.45,14],[-5.45,10.2],[-7,8.8],[-7,.55]].map(([u,d])=>at(-191.668,585.084,.028494,.999594,u,d)));
  // Traverse both sides of the central approach at fine increments. A broad
  // footing under the rim must never carry the visitor beneath the visible slab.
  for(const u of [-.52,0,.52]){

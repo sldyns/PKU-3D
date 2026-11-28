@@ -23,7 +23,7 @@ function areas(){
 }
 const land='campus-land-pond-ground-cut-2';
 const floors=new Map([['v37-nong-forecourt-apron',133],['v37-nong-forecourt-step',133],
- ['v37-nong-forecourt-platform',133],['v30-jiayuan181-south223-floor',181]]);
+ ['v37-nong-forecourt-platform',133],['v30-jiayuan181-south223-floor',181],['site-walk-jiayuan181-forecourt',181]]);
 const rampFaces=['v37-nong-ramp-upper-landing','v37-nong-ramp-bottom-landing','nong37-side-ramp',
  'nong37-ramp-road-connection','nong37-apron-road-connection'];
 for(const key of rampFaces)floors.set(key,133);
@@ -103,7 +103,10 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
     const polys=[];
     if(rampFaces.includes(key))polys.push(tri);
     else{
-     polys.push(clip(tri,site,key===land?site.landStart:.12));
+     // At Jiayuan the outdoor edge of the footprint and the packed soil use
+     // different precision. Carry its actual soil just past the opening.
+     const far=site.depth+(key===land&&site.id===181?.02:0);
+     polys.push(clip(tri,site,key===land?site.landStart:.12,-site.half,site.half,far));
      if(site.id===133&&key!==land){
       polys.push(clip(tri,site,7.85,site.half,11.08,13.78));
       polys.push(clip(tri,site,7.85,-18.10,-site.half,13.78));
