@@ -118,7 +118,7 @@ test('a context recovery applies the walking bookmark on the first published sce
   root:{dataset:{}},state:{},window:{},D:{features:[]},canvas:{},campus:undefined,
   qualityPreset:'high',innerWidth:864,innerHeight:678,renderGeneration:0,frameRequest:0,
   orbit:{},planView:{},developmentReferences:false,URLSearchParams,
-  location:{search:'?place=195&walk=inscription'},by:new Map([[195,{}]]),selected:0,
+  location:{search:'?place=195&walk=inscription'},by:new Map([[195,{properties:{kind:'building',pickId:195}}]]),selected:0,
   openPlaceWalk:(_id,visit)=>visits.push(visit),
   select:id=>visits.push(id),landmarkApproach:(id,close)=>({id,close}),
   enterFirstPerson:(_,p)=>visits.push(p.close?'inscription':'stairs'),

@@ -203,6 +203,11 @@
     "beigong-forecourt-walk.test.cjs",
     "beigong-west-stairs.test.cjs",
     "beigong-garden.test.cjs",
+    "campus-road-junctions.test.cjs",
+    "zhai-courtyard-trees.test.cjs",
+    "xiaoyun-paths.test.cjs",
+    "road-surface-materials.test.cjs",
+    "dorm31-ginkgo.test.cjs",
     "beigong-porch.test.cjs",
     "west-gate-lion-walk.test.cjs"
   ],

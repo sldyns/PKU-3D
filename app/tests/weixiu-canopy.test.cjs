@@ -65,6 +65,39 @@ const officeTrees=[
  {id:805421,index:883,point:[-318.23,-151.13],old:[-338.3,-154.5],
   tree:'bdfd4f7e769f4901b7938bc88bd2709b7f7155f0ddb7b5bc56364e1f913cd145',wall:'82508cd74ddfa98dd250c095b8460973dd29f70de989f9ad9eebea9fc610b4f5'}
 ];
+const courtyardConifers=read(path.join(__dirname,'fixtures/zhai-courtyard-tree-rows.json'));
+// These six parts changed tree families. Preserve original bucket order and
+// verify the new instance and visibility bytes before replaying the old pair.
+function previousCourtyardParts(key,data,spatial){
+ const splice=(buf,start,size,replacement)=>Buffer.concat([buf.subarray(0,start),replacement,buf.subarray(start+size)]);
+ for(const [i,id,digest] of courtyardConifers.remove[key]||[]){
+  const row=data.subarray(i*112,(i+1)*112),bounds=spatial.subarray(i*20,(i+1)*20);
+  assert.equal(row.readFloatLE(84),id);
+  assert.equal(require('node:crypto').createHash('sha256').update(row).update(bounds).digest('hex'),digest);
+  data=splice(data,i*112,112,Buffer.alloc(0));spatial=splice(spatial,i*20,20,Buffer.alloc(0));
+ }
+ for(const [i,id,instance,bounds] of courtyardConifers.insert[key]||[]){
+  const row=Buffer.from(instance,'base64'),sphere=Buffer.from(bounds,'base64');
+  assert.equal(row.length,112);assert.equal(sphere.length,20);assert.equal(row.readFloatLE(84),id);
+  data=splice(data,i*112,0,row);spatial=splice(spatial,i*20,0,sphere);
+ }
+ return [data,spatial];
+}
+const xiaoyunTree=read(path.join(__dirname,'fixtures/xiaoyun-tree-row.json'));
+const dormGinkgos=read(path.join(__dirname,'fixtures/dorm31-ginkgo-rows.json'));
+// Verify the full fitted instance and sphere before replaying changed binary32 words.
+function previousFittedRows(key,data,spatial){
+ for(const [index,id,fitted,prior] of [...(dormGinkgos.rows[key]||[]),...(xiaoyunTree.rows[key]||[])]){
+  const row=data.subarray(index*112,(index+1)*112),sphere=spatial.subarray(index*20,(index+1)*20);
+  assert.equal(row.readFloatLE(84),id);
+  const digest=require('node:crypto').createHash('sha256').update(row).update(sphere).digest('hex');
+  assert.equal(digest,fitted,key+' '+id);
+  for(const [slot,bits] of prior){
+   if(slot<28)row.writeUInt32LE(bits,slot*4);
+   else sphere.writeUInt32LE(bits,(slot-28)*4);
+  }
+ }
+}
 const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
 function historicalTrees(trees,stage){
  if(trees.at(-1)?.id===dining.id){
@@ -79,6 +112,13 @@ function historicalTrees(trees,stage){
   assert.equal(hash(trees[office.index]),office.tree);
   trees[office.index]=originals[office.index];
  }
+ if(stage==='relief')for(const [index,id,fitted] of dormGinkgos.trees){
+  assert.equal(trees[index].id,id);assert.equal(hash(trees[index]),fitted);
+  assert.equal(originals[index].id,id);trees[index]=originals[index];
+ }
+ if(stage==='relief')for(const [i,id,fitted,before] of [...courtyardConifers.trees,xiaoyunTree.tree]){
+  assert.equal(trees[i].id,id);assert.equal(hash(trees[i]),fitted);trees[i]={...trees[i],...before};
+ }
  const tree=trees[teaching.treeIndex],reference=teaching.stages[stage];
  assert.equal(tree.id,teaching.newId);assert.equal(hash(tree),reference.newTree);
  const previous=trees.filter((_,i)=>i!==teaching.treeIndex).map(t=>{
@@ -91,6 +131,14 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits){
+ const roots=[...dormGinkgos.roots,...courtyardConifers.roots,...xiaoyunTree.roots].sort((a,b)=>a[0]-b[0]);
+ const owners=new Set(roots.map(([,prior])=>prior[0]));
+ const current=fits.filter(row=>owners.has(row[0]));
+ const fitted=roots.filter(r=>r[2]).sort((a,b)=>a[3]-b[3]);
+ assert.deepEqual(current,fitted.map(r=>r[2]));
+ for(const [,,record,index] of fitted)assert.deepEqual(fits[index],record);
+ fits=fits.filter(row=>!owners.has(row[0]));
+ for(const [index,prior] of roots)fits.splice(index,0,prior);
  fits=gardenGrade().historicalRoots(fits);
  if(hasDining){
   assert.deepEqual(fits.filter(fit=>fit[0]===dining.id),[dining.fit]);
@@ -109,6 +157,9 @@ function historicalRoots(fits){
  return previous;
 }
 function historicalWalls(walls){
+ const {tree:[,id],wall}=xiaoyunTree;
+ assert.deepEqual(walls.filter(w=>w.owner===id).map(hash),[wall]);
+ walls=walls.filter(w=>w.owner!==id);
  const targets=new Set(Object.keys(teaching.walls).map(Number));
  const officeTargets=new Map(officeTrees.map(tree=>[tree.id,tree.wall]));
  const previous=walls.filter(wall=>{
@@ -272,6 +323,26 @@ function verifyOfficeRows(manifest,bytes,stage){
  assert.equal(fitted.digest('hex'),stage==='canopy'?'60b724d7526b7c8da660d0bfc01bb72adf5db19c1c225d82330dbf883dbca932':'d62c0f5fc9bce2f5805016785fce7fb1785aaa63fb0db1dadf8245847874eec4');
 }
 
+test('the Xiaoyun west fork clears the fitted trunk on both path edges',
+ {skip:!fs.existsSync(path.join(scene,'relief-walkways.json'))},()=>{
+ const context=vm.createContext({YY:{},atob,Float32Array});
+ vm.runInContext(fs.readFileSync(path.join(root,'src/campus-terrain.js'),'utf8'),context);
+ const terrain=context.YY.CampusTerrain,packet=read(path.join(scene,'relief-walkways.json'));
+ const {tree:[i,id,,before]}=xiaoyunTree;
+ const tree=read(path.join(scene,'relief-effective.json')).campus.trees[i];
+ const regions=packet.obstacles.regions.filter(w=>w.owner===id);
+ assert.equal(tree.id,id);assert.equal(tree.height,13);assert.equal(tree.trunkRadius,.351);
+ assert.equal(regions.length,1);assert.equal(regions[0].mesh.indexCount,474);
+ terrain.configure(roadTin);terrain.registerDecks({obstacles:{version:2,regions}});
+ const body=(x,z)=>{const y=terrain.height(x,z);return terrain.wallHits(x,z,y+.23,y+1.68,.22);};
+ assert.ok(terrain.fittedPathTrunks.has(id));assert.ok(body(tree.point[0]+.3,tree.point[1]));
+ assert.ok(!body(...before.point));
+ const a=[-227.05,-91.99],b=[-212.15,-83.52],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+ for(let j=0;j<=86;j++)for(const side of [-1,-.75,-.5,0,.5,.75,1]){
+  assert.ok(!body(a[0]+dx*j/86-dz*side/len,a[1]+dz*j/86+dx*side/len));
+ }
+});
+
 test('Beigong tree owners have native trunk walls at their fitted roots and the former sites are walkable',
  {skip:!fs.existsSync(path.join(scene,'relief-walkways.json'))},()=>{
  const env=vm.createContext({YY:{},Float32Array,atob,performance});
@@ -347,6 +418,9 @@ for(const [stage,previousHash] of [
      count--;
     }
     if(stage==='relief'){
+     [data,spatial]=previousCourtyardParts(bucket.key,data,spatial);
+     count=data.length/112;
+     previousFittedRows(bucket.key,data,spatial);
      gardenGrade().historicalRows(bucket.key,data,spatial);
      if(graded)verifyRoadRows(bucket.key,data,spatial);
     }

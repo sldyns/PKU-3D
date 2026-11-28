@@ -20,6 +20,7 @@
   Y.EastLionCollar,
   Y.BeigongWestStairs,
   {emit:Y.BeigongGarden.emit},
+  {emit:Y.CampusRoadJunctions.emit},
   Y.BeigongPorch
  ]);
 })(YY);

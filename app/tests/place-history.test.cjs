@@ -14,10 +14,11 @@ function session(entry,extraPlaces=[],viewport={innerWidth:1280,innerHeight:800}
    entries.splice(++index,Infinity,url);browser.location.href=url;
   },replaceState(_,__,url){entries[index]=url;browser.location.href=url;}}};
  const pose={p:[1,2],yaw:.2,pitch:.1};
- const Y={OfficeQilinFinish:{centres:{north:[-319.16,-154.73],south:[-317.60,-137.70]}},NongyuanFocus:{approach:()=>pose},YannanHallCourt:{approach:()=>pose},XuewuEastCourt:{approach:()=>pose},LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,128,133,181,144,195,196,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
+ const Y={TeachingHealthWalk:{approach:()=>pose},OfficeQilinFinish:{centres:{north:[-319.16,-154.73],south:[-317.60,-137.70]}},NongyuanFocus:{approach:()=>pose},YannanHallCourt:{approach:()=>pose},XuewuEastCourt:{approach:()=>pose},LinhuCourt:{visitorPath:()=>[]},PhilosophyPorch:{approach:()=>pose},PavilionNorthTerrace:{approach:()=>pose}},state={firstPerson:false},places=new Map([17,128,133,181,144,195,196,134,45,154,187,190,294,390,472,842,854].map(id=>[id,{properties:{kind:'building'}}]));
  for(const f of extraPlaces)places.set(f.properties.pickId,f);
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({...viewport,YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
+  root:{classList:{add(){}}},focusFeature(feature){c.focused=feature.properties.pickId;c.focusCentre=feature.properties.centre;},
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
   landmarkApproach:(id,detail=false,south=false)=>({id,detail,south}),
   select(id){c.selected=id;c.syncLandmarkWalks(id);Y.placeAddress.change(id);return id;},
@@ -97,12 +98,13 @@ for(const origin of ['https://maps.example/campus','file:///campus%20map/index.h
    h.c.exitFirstPerson();await settle();
   }
  });
-function crossingDirectory({campusScope=false,yannanContact=false}={}){
+function crossingDirectory({campusScope=false,yannanContact=false,healthWalk=false}={}){
  const el=()=>({dataset:{},children:[],setAttribute(){},append(child){this.children.push(child);},replaceChildren(fragment){this.children=fragment.children;}});
  const elements={},document={createElement:el,createDocumentFragment:el};
  const c=vm.createContext({YY:{},document,filter:'园林',selected:0,$:id=>elements[id]||=(el()),select(id){c.selected=id;}});
  vm.runInContext(read('data.js'),c);vm.runInContext(read('footprints.js'),c);
  if(campusScope)vm.runInContext(read('scope-v45.js'),c);
+ if(healthWalk)for(const name of ['math.js','geometry.js','teaching-health-walk.js'])vm.runInContext(read(name),c);
  if(yannanContact){
   for(const name of ['math.js','geometry.js','yannan-hall-court.js'])vm.runInContext(read(name),c);
  }
@@ -110,6 +112,44 @@ function crossingDirectory({campusScope=false,yannanContact=false}={}){
  const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b));
  vm.runInContext(part('const featured=','const landmarkDescriptions=')+part('function planPlaceAt(','function pointerUp(')+part('function routeOptions(','function setRouteDestination('),c);
  return c;
+}
+test('the teaching promenade remains visible scenery across searches, route choices and map hit tests',()=>{
+ const c=crossingDirectory({healthWalk:true});
+ const ids=new Set([36,88]),roads=c.YY.CAMPUS.features.filter(f=>ids.has(f.properties.pickId));
+ assert.equal(roads.length,2);
+ for(const text of ['理教西路','二教西路','健康步道']){
+  c.$('search').value=text;c.renderCatalog();
+  assert.ok(c.$('place-list').children.every(b=>!ids.has(b.dataset.place)));
+ }
+ c.routeOptions();
+ for(const name of ['route-from','route-to'])assert.ok(c.$(name).children.every(o=>!ids.has(o.value)));
+ for(const line of c.YY.TeachingHealthWalk.mapLines){
+  const [a,b]=line.geometry.coordinates;
+  const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  assert.ok(!ids.has(c.planPlaceAt(mid,.15)?.properties.pickId));
+ }
+ // Real 3D pick IDs also pass through select(), including dedicated pavement.
+ c.state={firstPerson:false};
+ vm.runInContext(app.slice(app.indexOf('function select('),app.indexOf('function closeDetail(')),c);
+ for(const road of roads)assert.equal(c.select(road.properties.pickId),undefined);
+ assert.equal(c.selected,0);
+});
+for(const page of ['https://maps.example/campus','file:///campus/index.html']){
+ test('old road links keep a camera or walk, with no selected place on '+page.split(':')[0],()=>{
+  const roads=[36,88].map(pickId=>({properties:{pickId,kind:'road'}}));
+  for(const f of roads){
+   const id=f.properties.pickId,entry=page+'?hour=14&place='+id,h=session(entry,roads);
+   assert.equal(h.c.focused,id);assert.equal(h.c.selected,0);assert.equal(h.entries.length,1);
+   assert.equal(h.params().get('place'),String(id));assert.equal(h.params().get('hour'),'14');
+   const walk=session(entry+'&walk=health-walk',roads);
+   assert.equal(walk.c.selected,0);assert.equal(walk.c.walk.id,id);
+   assert.equal(walk.c.state.firstPerson,true);assert.equal(walk.params().get('walk'),'health-walk');
+  }
+  const corrected={properties:{kind:'road',pickId:160,centre:[0,0],modelPlanBounds:[-30,-10,-2,4]}};
+  const link=session(page+'?place=160',[corrected]);
+  assert.deepEqual(Array.from(link.c.focusCentre),[-16,-3]);assert.equal(link.c.selected,0);
+  assert.deepEqual(corrected.properties.centre,[0,0]);
+ });
 }
 test('the southeast span is selectable from the directory, route list and its mapped width over water',()=>{
  const c=crossingDirectory();

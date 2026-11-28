@@ -1082,12 +1082,27 @@ bool leafSilhouette(float form,vec2 uv){
  bool curtain=uv.y< -5.;vec2 q=curtain?vec2(fract(uv.x),clamp(uv.y+8.,0.,1.)):fract(uv);
  // The analytic shape remains available on very close leaf cards and on
  // missing assets. The prefiltered lookup is shared by all ordinary views.
- if(textureSize(uCanopyMask,0).x==2064&&max(fwidth(uv.x),fwidth(uv.y))>.0012){
+ float footprint=max(fwidth(uv.x),fwidth(uv.y))*512.;
+ if(textureSize(uCanopyMask,0).x==2064&&footprint>.6144){
   float id=curtain?9.:form-1.;vec2 tile=vec2(mod(id,4.),floor(id*.25));
-  vec2 at=(tile*516.+2.+q*512.)/vec2(2064.,1548.);
-  return textureLod(uCanopyMask,at,0.).r>.50;
+  // Four levels resolve a 32-sample spray. Keep the filter inside this tile.
+  float lod=clamp(log2(footprint),0.,4.),inset=.5*exp2(ceil(lod));
+  vec2 at=(tile*516.+2.+clamp(q*512.,vec2(inset),vec2(512.-inset)))/vec2(2064.,1548.);
+  // Area-matched thresholds for the thin pine needles and willow curtain.
+  float cutoff=curtain?mix(.45,.30,smoothstep(0.,4.,lod)):
+   mix(.5,form==4.?.40:form==8.?.45:.49,smoothstep(2.,4.,lod));
+  return textureLod(uCanopyMask,at,lod).r>cutoff;
  }
  return curtain?willowCurtain(uv):canopySpray(form,uv);
+}
+// The older conifer cards hold nine short sprays. Show their lateral scales
+// while they subtend pixels and integrate the fringe when it becomes subpixel.
+bool coniferScale(vec2 r,vec2 uv){
+ float rows=(r.y-.64*abs(r.x))*7.5+.37*step(0.,r.x);
+ float fringe=4.*abs(fract(rows)-.5)-1.;
+ float visible=1.-smoothstep(.10,.60,max(fwidth(uv.x),fwidth(uv.y))*22.5);
+ vec2 shape=r*vec2(5.2/(1.+.24*fringe*visible),1.60);
+ return dot(shape,shape)<=1.;
 }
 `;
 const FRAG=`#version 300 es
@@ -1140,7 +1155,21 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(
 // Equal-frequency foliage grain without four per-fragment sine evaluations.
 float leafHash(vec2 p){uvec2 q=uvec2(ivec2(p));uint h=q.x*1664525u+q.y*1013904223u;h^=h>>16;h*=2246822519u;h^=h>>13;return float(h&16777215u)/16777216.;}
 float leafNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(leafHash(i),leafHash(i+vec2(1,0)),f.x),mix(leafHash(i+vec2(0,1)),leafHash(i+vec2(1,1)),f.x),f.y);}
-vec4 material(float m,vec2 uv){float mm=clamp(floor(m+.2),0.,15.);return textureGrad(uMaterials,vec3(uv,mm),dFdx(uv),dFdy(uv));}
+vec4 material(float m,vec2 uv,vec2 offset){
+ float layer=clamp(floor(m+.2),0.,15.);
+ return textureGrad(uMaterials,vec3(uv+offset,layer),dFdx(uv),dFdy(uv));
+}
+// Both pieces of asphalt at an intersection must give the same light return
+// where their plan footprints overlap. Nearby stretches of the twelve side
+// streets taper back into their ordinary surfacing outside the teaching road.
+float teachingRoadBed(vec2 p){
+ if(p.x<185.||p.x>233.||p.y<30.||p.y>512.)return 0.;
+ float z=clamp(p.y,42.326,500.110);
+ float x=197.676+dot(clamp(vec3(z)-vec3(42.326,192.456,369.356),vec3(0.),vec3(150.130,176.900,130.754)),
+                       vec3(.03658,.06735,.04507));
+ vec2 edge=p-vec2(x,z);
+ return 1.-smoothstep(4.8*4.8,11.*11.,dot(edge,edge));
+}
 // Explicit tent weights interpolate coverage across shadow texel centers.
 // Receiver-plane derivatives retain sloped roof self-shadow protection.
 float shadow(vec3 n,float directLight){
@@ -1190,8 +1219,9 @@ bool vegetation46Visible(float mat,vec2 uv,float season){
  // Only nine leaf orientations exist; evaluate their trigonometry at compile time.
  const vec2 turns[9]=vec2[9](vec2(cos(0.*2.399),sin(0.*2.399)),vec2(cos(1.*2.399),sin(1.*2.399)),vec2(cos(2.*2.399),sin(2.*2.399)),vec2(cos(3.*2.399),sin(3.*2.399)),vec2(cos(4.*2.399),sin(4.*2.399)),vec2(cos(5.*2.399),sin(5.*2.399)),vec2(cos(6.*2.399),sin(6.*2.399)),vec2(cos(7.*2.399),sin(7.*2.399)),vec2(cos(8.*2.399),sin(8.*2.399)));
  vec2 turn=turns[int(cell)];vec2 r=mat2(turn.x,-turn.y,turn.y,turn.x)*q;
- vec2 shape=mat==46.?vec2(5.2,1.60):vec2(3.1,2.05);
- if(dot(r*shape,r*shape)>1.)return false;
+ if(mat==46.)return coniferScale(r,uv);
+ vec2 shape=r*vec2(3.1,2.05);
+ if(dot(shape,shape)>1.)return false;
  if(mat==45.&&season>2.5)return false;
  return true;
 }
@@ -1208,6 +1238,11 @@ void main(){
  if(mat<18.&&mat!=4.&&mat!=5.&&mat!=8.&&mat!=12.&&mat!=3.&&mat!=16.){
   float scale=2.4;if(mat==14.)scale=4.8;if(mat==0.)scale=3.6;if(mat==2.)scale=2.;if(mat==6.)scale=2.1;
   vec2 dx=dFdx(st),dy=dFdy(st);vec4 t;
+  // These two original road tints identify the merged campus surfaces. The
+  // surveyed west-gate asphalt and the entrance courts have their own finishes.
+  bool asphalt=mat==15.&&vId==0.&&abs(vColor.g-159./255.)<.001;
+  bool paving=mat==7.&&vId==0.&&abs(vColor.g-199./255.)<.001;
+  bool concrete=paving&&vUV.y< -159.5;
   bool bark=mat==6.&&vColor.a< -32.,willow=vColor.a< -96.;
   if(bark&&(willow?textureSize(uBarkWillow,0).x:textureSize(uBarkBroad,0).x)>1){
    // Both scans cover one metre. Offset each tree within the repeating
@@ -1215,7 +1250,31 @@ void main(){
    vec2 dir=vec2(1.,-1.),uv=st*dir+vec2(mod(vId,37.)/37.,mod(vId,23.)/23.);
    t=willow?textureGrad(uBarkWillow,uv,dx*dir,dy*dir):textureGrad(uBarkBroad,uv,dx*dir,dy*dir);
    t.rgb*=2.04;
-  }else t=material(mat,st/scale);
+  }else{
+   vec2 uv=st/scale,offset=vec2(0.);float layer=mat;
+   if(asphalt||concrete){
+    // Change aggregate phase slowly without breaking its metric gradients.
+    vec2 phase=abs(fract(st.yx*vec2(.083,.067))*2.-1.);
+    uv=st/1.26+.76*phase*phase*(3.-2.*phase);
+    layer=15.;
+    float teaching=asphalt?max(clamp(-vUV.y/36.,0.,1.),teachingRoadBed(vWorld.xz)):0.;
+    base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722))),.82)*(asphalt?mix(.84,.80,teaching):.91);
+   }else if(paving){
+    // The array upload flips the photo: the first row has a half stone at
+    // its origin. Offset whole blocks and even courses, preserving the joints.
+    vec2 course=uv*vec2(4.,8.);
+    vec2 cell=floor(vec2(course.x+.5*(1.-mod(floor(course.y),2.)),course.y));
+    float stone=floor(hash(cell)*16.);
+    offset=vec2(mod(stone,4.),floor(stone*.25))*.25;
+    base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722))),.64)*.93;
+    rough=.89;
+   }
+   // One original atlas lookup in every path. The per-block offset must not
+   // enter the gradients, or each grout line would choose the wrong mip.
+   t=material(layer,uv,offset);
+   if(concrete)t.rgb=mix(vec3(.88),t.rgb,.42);
+   if(asphalt||concrete)t.a=t.r; // RGB JPEG, sub-millimetre mineral relief.
+  }
   if(bark&&vUV.x>5.5){
    // Limewash follows the bark relief and the local foot of this trunk.
    float edge=1.19+.027*noise(vWorld.xz*19.)+.015*mod(vId,5.);
@@ -1224,7 +1283,7 @@ void main(){
    t.rgb=mix(t.rgb,mix(vec3(.79),vec3(1.05),clamp(t.a,0.,1.)),wash*.56);
   }
   float footprint=max(length(dx),length(dy));base*=mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));
-  float relief=bark?.011:.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
+  float relief=bark?.011:.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;if(asphalt||concrete)relief=.0025;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
 
  campusMaterialDetail(mat,st,dist,base,n,rough);
  // Existing road atlas stays full-resolution; separate its mineral body from
@@ -1397,11 +1456,13 @@ void main(){
   rough=.88;}
  // Trees46: evergreen needles stay green, deciduous crowns reveal the branch hierarchy in winter.
  if(mat==45.||mat==46.){float tone=leafHash(vec2(vId,41.));
-  base*=mix(vec3(.79,.85,.73),vec3(1.,1.02,.91),tone)*(.94+.09*leafNoise(vWorld.xz*1.7));rough=.89;
+  // One coherent shoot tone follows each bough through height as well as plan.
+  float shoot=leafNoise(vWorld.xz*.91+vWorld.y*vec2(.39,-.52));
+  base*=mix(vec3(.79,.85,.73),vec3(1.,1.02,.91),tone)*mix(.88,1.085,shoot);rough=.89;
   if(vUV.y< -5.){float tuft=fract(floor(fract(vUV.x)*15.)*.618+tone);base*=mix(vec3(.73,.79,.72),vec3(.99,.95,.80),tuft);}
   if(mat==45.){if(uSeason>1.5&&uSeason<2.5){
    vec3 greenLeaf=base;
-   float branch=leafNoise(vWorld.xz*.72+vWorld.y*.19);
+   float branch=shoot;
    float form=floor(vUV.x*.5);
    if(form==6.){float fringe=smoothstep(.53,.91,branch*.74+tone*.26);
     base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);
@@ -1419,8 +1480,29 @@ void main(){
    if(form==8.)base=mix(base,mix(vec3(.59,.36,.055),vec3(.96,.78,.17),branch),.88);
    if(form==9.)base=mix(base,mix(vec3(.48,.42,.092),vec3(.82,.75,.22),branch),.83);
    if(form==7.)base=mix(base,mix(vec3(.41,.085,.035),vec3(.79,.27,.065),branch),.85);
-  }if(uSeason<.5)base=mix(base,vec3(.48,.65,.28),.18);}
-  else if(uSeason>2.5)base=mix(base,vec3(.83,.87,.86),smoothstep(.72,.98,gn.y)*.22);
+  }if(uSeason<.5)base=mix(base,vec3(.50,.66,.25),.13+.18*shoot);
+   if(floor(vUV.x*.5)==8.&&dist<38.&&vUV.y>=0.){
+    // Fan veins diverge from the petiole. Use the same blade axes as the cutout.
+    vec2 q=fract(vUV);
+    float x=q.x-.5-(.18*q.y*(1.-q.y)+.017*(2.*q.y-1.));
+    float radial=abs(x)/(.49*(.56+.44*(1.-abs(q.y*1.76-.83))));
+    float row=(q.y-.155*radial)*3.-.39-step(0.,x)*.34;
+    float across=fract(row+.5)-.5;
+    float veinPhase=across/max(.18,radial)*13.;
+    float resolve=(1.-smoothstep(.14,.48,fwidth(veinPhase)))*(1.-smoothstep(20.,38.,dist));
+    float vein=1.-smoothstep(.04,.24,abs(fract(veinPhase+.5)-.5));
+    base*=1.+resolve*(.095*vein-.025);
+   }
+  }
+  else{
+   // Sunlit tips stay olive, inner foliage stays cool. Clear winter crowns
+   // retain their needles; fresh snow rests on upward-facing sprays.
+   base*=mix(vec3(.85,.94,.97),vec3(1.10,1.025,.90),shoot);
+   float neutral=dot(base,vec3(.25,.60,.15));
+   base=mix(base,vec3(neutral),uSeason>2.5?.40:.12);
+   if(uSeason>2.5)base*=vec3(1.06,.965,.94);
+   if(uWeather==3.)base=mix(base,vec3(.83,.87,.86),smoothstep(.72,.98,gn.y)*.22);
+  }
  }
  if(mat==8.){base=texture(uAtlas,vUV).rgb;rough=.8;}
  if(mat>=48.&&mat<=53.&&abs(vId-1119.)<.1){base=texture(uScan1119,vec3(vUV,mat-48.)).rgb;rough=.8;}
@@ -1485,7 +1567,12 @@ void main(){
 
  if(mat==3.||mat==16.||mat==45.||mat==46.){
   float through=pow(max(0.,dot(-uSun,V)),3.);
-  col+=base*vec3(.83,1.09,.55)*sunCol*(.052+.27*through)*(1.-ndl)*mix(.42,1.,sh);
+  // Broad blades transmit light through the lamina. Dense evergreen sprays
+  // transmit less, especially within already-shadowed boughs.
+  vec3 transmission=vec3(.83,1.09,.55)*(.052+.27*through);
+  if(mat==45.)transmission=vec3(1.05,1.02,.60)*(.060+.38*through);
+  if(mat==46.)transmission=vec3(.79,.91,.61)*(.028+.13*through);
+  col+=base*transmission*sunCol*(1.-ndl)*mix(.42,1.,sh);
  }
  if(mat==5.||mat==28.){
   vec3 R=reflect(-V,n);
@@ -1726,8 +1813,9 @@ bool vegetation46Visible(float mat,vec2 uv,float season){
  // Only nine leaf orientations exist; evaluate their trigonometry at compile time.
  const vec2 turns[9]=vec2[9](vec2(cos(0.*2.399),sin(0.*2.399)),vec2(cos(1.*2.399),sin(1.*2.399)),vec2(cos(2.*2.399),sin(2.*2.399)),vec2(cos(3.*2.399),sin(3.*2.399)),vec2(cos(4.*2.399),sin(4.*2.399)),vec2(cos(5.*2.399),sin(5.*2.399)),vec2(cos(6.*2.399),sin(6.*2.399)),vec2(cos(7.*2.399),sin(7.*2.399)),vec2(cos(8.*2.399),sin(8.*2.399)));
  vec2 turn=turns[int(cell)];vec2 r=mat2(turn.x,-turn.y,turn.y,turn.x)*q;
- vec2 shape=mat==46.?vec2(5.2,1.60):vec2(3.1,2.05);
- if(dot(r*shape,r*shape)>1.)return false;
+ if(mat==46.)return coniferScale(r,uv);
+ vec2 shape=r*vec2(3.1,2.05);
+ if(dot(shape,shape)>1.)return false;
  if(mat==45.&&season>2.5)return false;
  return true;
 }
@@ -2834,8 +2922,10 @@ fenceInstancePool239(pass,cached=null){
      // Both lookups sample only the red channel of a grayscale image.
      const monochrome=key==='springStone'||key==='canopyMask';
      g.texImage2D(g.TEXTURE_2D,0,monochrome?g.R8:g.RGBA8,monochrome?g.RED:g.RGBA,g.UNSIGNED_BYTE,img);
-     // These lookups explicitly sample level zero and retain the LINEAR filter.
-     if(key!=='facadeEnvironment'&&key!=='canopyMask'&&key!=='mountainProfile'&&key!=='campusShelter'){
+     // The cutout atlas uses four lower levels. Limit its allocation and keep
+     // the smaller neighbouring species tiles out of its sampled footprint.
+     if(key==='canopyMask')g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAX_LEVEL,4);
+     if(key!=='facadeEnvironment'&&key!=='mountainProfile'&&key!=='campusShelter'){
       g.generateMipmap(g.TEXTURE_2D);
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
      }

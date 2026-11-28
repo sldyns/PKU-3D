@@ -52,6 +52,47 @@ test('over-water willow shoots approach the water while landward branches leave 
   }
  }
 });
+test('the lower-detail crowns retain the same photographed bough groups and physical endpoints',()=>{
+ for(const [id] of roots){
+  const pieces=items.filter(part=>part.meta[1]===id&&part.key.startsWith('site-willow-'));
+  const leaf=pieces.find(part=>part.key.endsWith('-light')).g;
+  const layers=[leaf,...leaf.qualityLods],ends=layers.map(({v})=>{
+   const points=new Set();for(let i=0;i<v.length;i+=8)if(v[i+7]===-7)
+    points.add([v[i],v[i+1],v[i+2]].map(n=>Math.round(n*100000)).join(','));
+   return points;
+  });
+  assert.ok(ends[2].size>=32&&ends[2].size<ends[1].size&&ends[1].size<ends[0].size);
+  for(const level of [1,2])for(const p of ends[level])assert.ok(ends[0].has(p));
+  const budgets=[5708,2496,1730];
+  for(let level=0;level<3;level++){
+   const faces=pieces.reduce((n,part)=>n+(level?part.g.qualityLods[level-1]:part.g).v.length/24,0);
+   assert.ok(faces<=budgets[level],'three reused draws must fit the existing detail budget');
+  }
+ }
+});
+test('the water-facing crown keeps a visible lower fringe at all three detail levels',()=>{
+ for(const [id] of roots){
+  const profile=B.profiles.get(id),leaf=items.find(part=>part.meta[1]===id&&part.key.endsWith('-light')).g;
+  for(const mesh of [leaf,...leaf.qualityLods]){
+   const v=mesh.v,h=profile.height;let projectedArea=0;
+   for(let i=0;i<v.length;i+=24){
+    if(v[i+7]>-6.5)continue;
+    const p=[0,8,16].map(k=>[v[i+k]*h,v[i+k+1]*h,v[i+k+2]*h]);
+    if(p.reduce((sum,[x,,z])=>sum-.165*x-.986*z,0)<=0)continue;
+    const cross=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
+    const area=Math.abs(-.165*cross[0]-.986*cross[2])/2;
+    // The curtain mask has strand ends distributed from 72 to 100 percent
+    // of its height. Integrate the surviving fraction in the lower 2 metres.
+    for(const a of [.1,.3,.5,.7,.9])for(const b of [.13,.36,.62,.87]){
+     const c=1-a-b;if(c<0||a*p[0][1]+b*p[1][1]+c*p[2][1]>=2)continue;
+     const t=8+a*v[i+7]+b*v[i+15]+c*v[i+23];
+     projectedArea+=area*Y.M.clamp((1-t)/.28,0,1)/10;
+    }
+   }
+   assert.ok(projectedArea>(id===800200?12:8),'lower fringe projected area '+id+' '+projectedArea);
+  }
+ }
+});
 test('the benches share their detailed meshes and all four iron shoes stand on the registered paving',()=>{
  const frames=items.filter(q=>q.key==='ciji-bench-iron'),slats=items.filter(q=>q.key==='ciji-bench-slats');
  assert.equal(frames.length,4);assert.equal(slats.length,18);assert.ok(frames.every(r=>r.g===frames[0].g));assert.ok(slats.every(r=>r.g===slats[0].g));

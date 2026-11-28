@@ -6,8 +6,8 @@ const islandMaples=new Set();
 // These retained crown roots represent documented groups. The sources identify
 // species at the stone boat and northeast bank, not individual tree survey tags.
 const stoneBoatAsh=new Set([800001]),frontageGinkgo=Y.SiteFabric?.frontageTrees||new Set();
-// The mature tree enclosed by the photographed stone railing at the south huabiao.
-const ginkgo=new Set([800417,850227,850266,...frontageGinkgo]);
+// The lakeshore, south huabiao, Wusi Road and the planted approach to 31 Hall.
+const ginkgo=new Set([800417,850227,850266,...frontageGinkgo,...(Y.SiteFabric?.dormGinkgoRoots?.keys()||[])]);
 function configure(trees,island){
  islandMaples.clear();if(!island||!trees)return;
  const xs=island.geometry.coordinates[0].map(p=>p[0]),east=Math.min(...xs)+.57*(Math.max(...xs)-Math.min(...xs));

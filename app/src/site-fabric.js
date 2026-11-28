@@ -19,6 +19,16 @@ const islandBankTree={id:800001,point:[-23.12,-164.55],lean:.38};
 // Teaching Building. The 2023 ground photos and repeat imagery locate the
 // strip; individual stems are fitted to the sidewalk and west entrance.
 const teachingWestRoots=new Map([[813588,[224.12,398.86]],[813515,[225.14,407.83]],[814000,[225.70,424.65]]]);
+// The 31 Hall approach runs north–south. The rebuilt courtyard photograph
+// locates its two planted verges; individual stems are representative fits.
+const dormGinkgoRoots=new Map([
+ [816011,[-105.55,537.60]],[816000,[-96.36,534.10]],
+ [817001,[-104.92,555.40]],[817010,[-94.72,557.78]]
+]);
+// The west fork runs beside the existing 13 m crown. Fit its generated root
+// within that crown at the south-west shoulder visible in repeat imagery.
+const xiaoyunTree={id:800251,point:[-222.85250606302066,-87.20793806450409]};
+const fittedPlantings=new Map([...teachingWestRoots,...dormGinkgoRoots,[xiaoyunTree.id,xiaoyunTree.point]]);
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
 const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
 // The 2018 south-wall close-up shows a charcoal coping course and muted
@@ -128,9 +138,13 @@ function bevelBox(r){
 // Rotate and fit only observed crown axes. The same transform applies to every
 // wood and leaf instance, keeping the stem, branch junctions and LODs together.
 function fitCrowns(key,rows,spatial,geometry){
+ const survey=fitSurveyCrowns(key,rows,spatial,geometry);
+ return Y.ZhaiCourtyardTrees?.fit(key,survey?.data||rows,survey?.spatial||spatial,geometry)||survey;
+}
+function fitSurveyCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
  const indices=[];
- for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||teachingWestRoots.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId||rows[i+21]===Y.KangqiaoBankPlants?.treeId)indices.push(i);
+ for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||fittedPlantings.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId||rows[i+21]===Y.KangqiaoBankPlants?.treeId)indices.push(i);
  if(!indices.length)return null;
  const out=rows.slice(),bounds=spatial.slice(),changed=new Float32Array(indices.length*28);
  for(const [n,i] of indices.entries()){
@@ -139,7 +153,7 @@ function fitCrowns(key,rows,spatial,geometry){
    const [yaw,sx,sz]=shape,h=rows[i+5];
    out.set(M.transform([rows[i+12],rows[i+13],rows[i+14]],[h*sx,h,h*sz],yaw),i);
   }
-  const planting=teachingWestRoots.get(rows[i+21]);
+  const planting=fittedPlantings.get(rows[i+21]);
   if(planting){
    const [x,z]=planting;
    out[i+12]=x;out[i+13]=Y.Landscape42.elevation(x,z);out[i+14]=z;
@@ -210,6 +224,115 @@ function filterPosts(key,rows,spatial){
  keep.forEach((i,n)=>{out.set(rows.subarray(i*28,(i+1)*28),n*28);space.set(spatial.subarray(i*5,(i+1)*5),n*5);});
  return {data:out,spatial:space,count:keep.length};
 }
+// The Stone Boat and the two Ciji Gate trees can be distinguished in the same
+// university photo essay. Grow each group of hanging shoots from a connected
+// limb. Short inner fans, long outer leaders and open spaces between boughs
+// are visible in both the oblique and across-water views (24 November 2026).
+function bankWillowBoughs(tree,anchors,variant,tipHeight){
+ const groups=[];
+ for(const [root,c,s] of anchors){
+  const group=groups.find(g=>Math.hypot(...M.sub(g.root,root))<.038);
+  if(group){group.dx+=c;group.dz+=s;}else groups.push({root,dx:c,dz:s});
+ }
+ const broad=variant===4,island=variant===3;
+ function stem(mesh,a,b,r0,r1,sides){
+  const axis=M.norm(M.sub(b,a)),right=M.norm(M.cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])),up=M.cross(axis,right);
+  const vertex=(p,r,i)=>{const ang=2*Math.PI*i/sides;return M.add(p,M.add(M.mul(right,r*Math.cos(ang)),M.mul(up,r*Math.sin(ang))));};
+  for(let i=0;i<sides;i++)mesh.quad(vertex(a,r0,i),vertex(a,r0,i+1),vertex(b,r1,i+1),vertex(b,r1,i));
+ }
+ for(let k=0;k<groups.length;k++){
+  const {root,dx,dz}=groups[k],size=Math.hypot(dx,dz),c=dx/size,s=dz/size;
+  const rng=M.rng(41263+variant*719+k*517);
+  const wet=M.clamp(((island?c:-.165*c-.986*s)+.38)/1.20,0,1);
+  const reach=.082+.085*rng()+wet*(island?.31:broad?.205:.158);
+  const arch=.022+.040*rng(),sag=.039+.067*rng(),curve=(rng()-.5)*.135;
+  const pos=(t,side=0,rise=0)=>{
+   const u=reach*t,across=curve*t*t+side;
+   return [root[0]+c*u-s*across,root[1]+arch*Math.sin(t*Math.PI)-sag*t*t+rise,root[2]+s*u+c*across];
+  };
+  const stems=[],fans=[];
+  const radius=.0032+.0023*rng();
+  for(let j=0;j<4;j++)stems.push([pos(j*.135),pos((j+1)*.135),radius*(1-j*.185),radius*(.815-j*.185)]);
+  const spread=(broad?.132:island?.118:.095)*(.72+.45*rng());
+  for(let j=0;j<9;j++){
+   // Secondary limbs diverge from different positions on this arch, instead
+   // of fanning a set of equal-length planes from the same wood vertex.
+   const tier=j%3,side=(Math.floor(j/3)-1)*spread+(rng()-.5)*spread*.40;
+   const t=.29+.25*tier+.12*rng(),start=pos(t*.36,side*.21);
+   const forkT=Math.min(1,t+.15+.12*rng());
+   const origin=pos(Math.min(1,forkT+.075),side*1.13,-.038-.038*rng());
+   const extra=.025+.053*rng(),sway=(rng()-.5)*.040+side*.17;
+   const x=origin[0]+c*extra-s*sway,z=origin[2]+s*extra+c*sway;
+   const terminal=tipHeight(x,z,j%5);
+   // Every level retains at least one water-skimming and one intermediate
+   // group. Landward galleries are raised above the headroom beside the rail.
+   const layer=tier===2?1:tier===1?.83+.15*rng():.47+.27*rng();
+   const short=Math.min(origin[1]-.095,.29+.21*rng());
+   const floor=island&&wet<.35?Math.max(terminal,.205):terminal;
+   const waterward=M.clamp((wet-.05)*2.20,0,1);
+   const y=Math.max(floor,short+(floor-short)*waterward*layer);
+   const half=(broad?.097:island?.091:.081)*(.83+.39*rng());
+   const ang=(rng()-.5)*.83,twist=(rng()-.50)*.48;
+   fans.push({origin:start,end:[x,y,z],sway,half,ang,twist,phase:.018+.11*rng(),band:.66+.18*rng(),j});
+  }
+  for(let lod=0;lod<3;lod++){
+   const wood=lod?tree.wood.qualityLods[lod-1]:tree.wood,leaves=lod?tree.light.qualityLods[lod-1]:tree.light;
+   function fineStem(a,b,r0,r1){
+    const by=M.norm(M.sub(b,a)),edge=M.norm(M.cross(by,Math.abs(by[1])>.90?[c,0,s]:[0,1,0]));
+    wood.quad(M.add(a,M.mul(edge,-r0)),M.add(b,M.mul(edge,-r1)),M.add(b,M.mul(edge,r1)),M.add(a,M.mul(edge,r0)));
+   }
+   if(!lod){for(let j=0;j<4;j++)stem(wood,...stems[j],4);}
+   else{
+    // At distance the mid-arch remains, with two spans; the narrow end
+    // already has the silhouette of real twig edges in the foliage mask.
+    for(let j=0;j<4;j+=2){
+     const a=stems[j],b=stems[j+1];
+     if(lod===1)stem(wood,a[0],b[1],a[2],b[3],3);
+     else fineStem(a[0],b[1],a[2],b[3]);
+    }
+   }
+   for(const fan of fans){
+    const {origin,end,sway,half,ang,twist,phase,band,j}=fan;
+    if(lod===1&&j%3===0||lod===2&&![1,2,5,8].includes(j))continue;
+    const steps=lod===2?2:lod===1?3:6;
+    function section(t){
+     const e=1-(1-t)**3,w=half*(.39+.79*Math.sin(Math.PI*(.11+.78*t)))*(1-.41*t+wet*.59*t);
+     const az=ang+twist*t,sideX=-s*Math.cos(az)+c*Math.sin(az),sideZ=c*Math.cos(az)+s*Math.sin(az);
+     const curl=Math.sin(t*Math.PI*1.26)*sway*.28;
+     const cx=origin[0]+(end[0]-origin[0])*e-s*curl,cz=origin[2]+(end[2]-origin[2])*e+c*curl;
+     const cy=origin[1]+(end[1]-origin[1])*(.14*t+.86*t*t)+.036*Math.sin(Math.PI*t);
+     return [[cx-w*sideX,cy,cz-w*sideZ],[cx+w*sideX,cy,cz+w*sideZ]];
+    }
+    const pairs=Array.from({length:steps+1},(_,i)=>section(i/steps));
+    const normals=pairs.map(([a,b],i)=>[0,1].map(j=>M.norm(M.cross(M.sub(b,a),M.sub(pairs[Math.min(steps,i+1)][j],pairs[Math.max(0,i-1)][j])))));
+    for(let i=0;i<steps;i++){
+     const y=-8+(i/steps)**1.42,v=-8+((i+1)/steps)**1.42,[a,b]=pairs[i],[d,q]=pairs[i+1],right=phase+band;
+     leaves.tri(a,b,q,[[phase,y],[right,y],[right,v]],[...normals[i],normals[i+1][1]]);
+     leaves.tri(a,q,d,[[phase,y],[right,v],[phase,v]],[normals[i][0],normals[i+1][1],normals[i+1][0]]);
+    }
+    // A few individual shoots remain legible from underneath. Alternate
+    // lanceolate leaves lean down from one thin continuous twig.
+    if(lod===1?j!==5:j!==1&&j!==5&&j!==8)continue;
+    const segments=lod===2?4:lod===1?6:9;
+    let a=origin;
+    for(let i=1;i<=segments;i++){
+     const t=i/segments,edge=section(t),b=M.lerp(edge[0],edge[1],j===5?.18:.83);
+     if(!lod&&i>1)fineStem(a,b,.0008*(1-.56*(i-1)/segments),.0008*(1-.56*t));
+     for(const sign of [-1,1]){
+      const node=M.lerp(a,b,sign<0?.29:.69),lean=sign*(.012+.008*Math.sin(i*1.45+j)**2);
+      const mid=[node[0]-s*lean*.58,node[1]-.009,node[2]+c*lean*.58];
+      const tip=[node[0]-s*lean,node[1]-.031-.012*t,node[2]+c*lean];
+      const w=.0031*(1-.33*t),l=[mid[0]+c*w,mid[1],mid[2]+s*w],r=[mid[0]-c*w,mid[1],mid[2]-s*w];
+      const uv=[[0,-2],[.5,-1.4],[1,-2]];leaves.tri(node,l,tip,uv);leaves.tri(node,tip,r,uv);
+     }
+     a=b;
+    }
+   }
+  }
+ }
+ return tree;
+}
+
 function willowGeometry(variant,profile){
  const landing=variant===3&&willowRoots.get(boatWillow);
  const island=landing&&Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531')?.geometry;
@@ -230,6 +353,10 @@ function willowGeometry(variant,profile){
   for(let i=0;i<wood.length;i+=8){const x=wood[i],y=wood[i+1],z=wood[i+2];if(y<.55||y>.91)continue;
    const score=x*c+z*s-Math.abs(z*c-x*s)*.6;if(score>best){best=score;pt=[x,y,z];}}
   if(pt)anchors.push([pt,c,s]);
+ }
+ if(profile||island){
+  const tip=profile?(x,z,n)=>Y.CijiWillowBank.tipHeight(profile,x,z,n):terminalHeight;
+  return bankWillowBoughs(tree,anchors,variant,tip);
  }
  for(let lod=0;lod<3;lod++){
   const leaves=lod?tree.light.qualityLods[lod-1]:tree.light,twigs=lod?tree.wood.qualityLods[lod-1]:tree.wood;
@@ -1412,7 +1539,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry,spatial){
- if(Y.WestGateRoad?.sourceKeys.has(key)||key===Y.YannanSouthPaving?.sourceKey||Y.BeigongGarden?.handles(key)){
+ if(Y.WestGateRoad?.sourceKeys.has(key)||key===Y.YannanSouthPaving?.sourceKey||Y.BeigongGarden?.handles(key)||Y.CampusRoadJunctions?.handles(key)||Y.XiaoyunPaths?.handles(key)){
   let fitted=Y.WestGateRoad?.fit(key,source,geometry);
   // Each revision finds faces by their original positions in the surviving
   // stream. Translate its indices back into the common parent draw for the
@@ -1431,6 +1558,10 @@ function fitCourtyard(key,source,geometry,spatial){
    combine(Y.YannanSouthPaving.fit(key,source,fitted?.geometry||geometry,spatial));
   if(Y.BeigongGarden?.handles(key))
    combine(Y.BeigongGarden.fit(key,source,fitted?.spatial||spatial,fitted?.geometry||geometry));
+  if(Y.CampusRoadJunctions?.handles(key))
+   combine(Y.CampusRoadJunctions.fit(key,source,fitted?.spatial||spatial,fitted?.geometry||geometry));
+  if(Y.XiaoyunPaths?.handles(key))
+   combine(Y.XiaoyunPaths.fit(key,source,fitted?.spatial||spatial,fitted?.geometry||geometry));
   return fitted||null;
  }
  if(Y.ZhihuaEastCourt?.handles(key))return Y.ZhihuaEastCourt.fit(key,source);
@@ -2232,6 +2363,7 @@ function emitOfficeGinkgoRail(engine,trees){
 
 function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,hillFloor,genericBoxes){
  if(!data)return;
+ Y.ZhaiCourtyardTrees?.configure(trees);
  Y.CampusTerrain?.emitWestPlate(engine,genericBoxes||engine.buckets?.get('box')?.instances);
  const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
  emitWestGateStones(engine,boxes);
@@ -2249,6 +2381,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.QiuNorthSteps?.emit(engine);
  Y.QiuWestRamp?.emit(engine);
  Y.QiuPlazaRoutes?.emit(engine,network);
+ Y.XiaoyunPaths?.emit(engine,network);
  Y.CampusArrivals?.emit(engine,network,shaoyuanPaving);
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
@@ -2360,6 +2493,12 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
 }
 function treesWithForms(trees){
  return trees.map(t=>{
+  if(Y.ZhaiCourtyardTrees)t=Y.ZhaiCourtyardTrees.describe(t);
+  if(t.id===xiaoyunTree.id)return {...t,point:xiaoyunTree.point.slice(),
+   basis:'2019 年冠高栅格和 2022 年冬、2025 年春的影像支持小云路西支旁的树冠。树根按冠域和步道边缘拟合，树高沿用 13 米估计，树种未经现场确认。'};
+  const ginkgoPoint=dormGinkgoRoots.get(t.id);
+  if(ginkgoPoint)return {...t,point:ginkgoPoint.slice(),zone:'dorm31-frontage',zoneLabel:'31楼前 · 学宿北一街',
+   basis:'校友记载31楼前路旁有两排银杏，改建照片可辨门前道路、两侧树带和院内混植。四个代表树位按路缘和楼门拟合，单株位置与树高未经测绘。'};
   const planting=teachingWestRoots.get(t.id);
   if(planting)return {...t,point:planting.slice(),basis:'二教西侧种植带见于2023年校方地面照片及多期影像。单株根位按红色跑道、路口及树带拟合，树种未实测。'};
   if(t.id===Y.KangqiaoBankPlants?.treeId)return Y.KangqiaoBankPlants.describe(t);
@@ -2385,9 +2524,10 @@ function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geome
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
 function walkNetwork(graph){
  const base=Y.QiuPlazaRoutes?.extend(graph)??graph;
- return Y.TeachingHealthWalk?.extend(base)??base;
+ const health=Y.TeachingHealthWalk?.extend(base)??base;
+ return Y.XiaoyunPaths?.extend(health)??health;
 }
-Y.SiteFabric={walkNetwork,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees};
+Y.SiteFabric={walkNetwork,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

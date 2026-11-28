@@ -111,7 +111,7 @@ function walkingGraph(graph){
  for(const edge of graph.edges){
   // A route ending on the Qiu terrace must retain the fitted bends of its
   // entire approach, so its final sample and deck span end at the same metre.
-  if(edge.qiuLanding||edge.healthWalk)polylineEdges.add(edge.id);
+  if(edge.qiuLanding||edge.healthWalk||edge.xiaoyunBends)polylineEdges.add(edge.id);
   const porch=Y.ScienceOneForecourt?.passage(edge);
   if(porch){
    const points=porch.points,length=points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
@@ -389,7 +389,7 @@ function createWalker(D,campus,options={}){
  for(const f of D.features){
   const q=f.properties;
   if(!['road','landscape','sport'].includes(q.kind)||q.supersededBy43||terrain?.hasFittedPath?.(q.id))continue;
-  let mesh;
+  let mesh=Y.XiaoyunPaths?.walkGeometry(f);
   if(q.pickId===482&&q.id==='way/1101010421'&&f.geometry.type==='LineString'){
    // Red Lake Road links two garden junctions. Its drawn bends join the
    // neighbouring ribbon edges directly; a round distance cap covers soil.

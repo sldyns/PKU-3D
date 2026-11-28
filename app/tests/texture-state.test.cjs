@@ -105,7 +105,7 @@ test('sampler calls outside a draw remain unconditional after a rendered pass',(
 test('appearance bitmaps keep their source channels and release decoded memory on upload or disposal',async()=>{
  const engineSource=fs.readFileSync(engineFile,'utf8');
  async function load(mode){
-  const closed=[],images=[],uploads=[],sources=[],filters=new Map(),mipped=new Set();
+  const closed=[],images=[],uploads=[],sources=[],filters=new Map(),mipped=new Set(),maxLevel=new Map();
   let bound;
   let e;
   const scope=vm.createContext({YY:{},location:{protocol:mode==='offline'?'file:':'http:'},
@@ -119,17 +119,18 @@ test('appearance bitmaps keep their source channels and release decoded memory o
    Image:class{async decode(){images.push(this.src);}}
   });
   vm.runInContext(engineSource,scope);
-  const gl={TEXTURE_MIN_FILTER:10241,LINEAR:9729,LINEAR_MIPMAP_LINEAR:9987,
+  const gl={TEXTURE_MIN_FILTER:10241,TEXTURE_MAX_LEVEL:33085,LINEAR:9729,LINEAR_MIPMAP_LINEAR:9987,
    createTexture:()=>({}),bindTexture(target,tex){bound=tex;},getParameter(){},pixelStorei(){},
-   texParameteri(target,key,value){if(key===this.TEXTURE_MIN_FILTER)filters.set(bound,value);},
+   texParameteri(target,key,value){if(key===this.TEXTURE_MIN_FILTER)filters.set(bound,value);if(key===this.TEXTURE_MAX_LEVEL)maxLevel.set(bound,value);},
    generateMipmap(){mipped.add(bound);},
    texImage2D(...args){if(args.length===6)uploads.push(args[5]);}};
   e={gl,applyTextureAnisotropy(){}};
   await scope.YY.Engine.prototype.loadAppearance.call(e);
   if(mode!=='dispose'){
    for(const key of Object.keys(e.appearanceStatus)){
-    const lowerLevels=!['facadeEnvironment','canopyMask','mountainProfile','campusShelter'].includes(key);
+    const lowerLevels=!['facadeEnvironment','mountainProfile','campusShelter'].includes(key);
     assert.equal(mipped.has(e[key]),lowerLevels,key);
+    assert.equal(maxLevel.get(e[key]),key==='canopyMask'?4:undefined,key);
     assert.equal(filters.get(e[key]),lowerLevels?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR,key);
    }
   }
@@ -180,5 +181,24 @@ test('linked scene and sky shaders only request level zero of the shelter and mo
    }
   }
   assert.ok(calls>0,name);
+ }
+});
+
+test('leaf coverage and winter removal agree in the primary, reflected, picking and shadow programs',()=>{
+ const scope=vm.createContext({YY:{}});
+ for(const file of [path.resolve(__dirname,'../src/material-detail.js'),engineFile])vm.runInContext(fs.readFileSync(file,'utf8'),scope);
+ const e=Object.create(scope.YY.Engine.prototype);
+ e.gl={isContextLost:()=>false,getExtension:()=>null};
+ e.program=(vertex,fragment)=>({fragment});
+ e.compilePrograms(true);
+ const section=(shader,start,end)=>shader.slice(shader.indexOf(start),shader.indexOf(end,shader.indexOf(start)));
+ const mask='bool leafSilhouette(',test='bool vegetation46Visible(';
+ const shaders=[e.main,e.foliage,e.shadow].map(program=>program.fragment);
+ for(const shader of shaders){
+  assert.equal(section(shader,mask,'\n}\n'),section(shaders[0],mask,'\n}\n'));
+  assert.equal(section(shader,test,'void main()'),section(shaders[0],test,'void main()'));
+  assert.match(shader,/textureLod\(uCanopyMask,at,lod\)/);
+  assert.match(shader,/if\(mat==46\.\)return coniferScale\(r,uv\)/);
+  assert.match(shader,/mat!=45\.\|\|season<=2\.5/);
  }
 });

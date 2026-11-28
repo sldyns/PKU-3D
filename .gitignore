@@ -160,6 +160,9 @@ node_modules/
 !/app/tests/fixtures/yannan-tree-grade.json
 !/app/tests/fixtures/yiyuan-tree-grade.json
 !/app/tests/fixtures/changchun-tree-rows.json
+!/app/tests/fixtures/dorm31-ginkgo-rows.json
+!/app/tests/fixtures/zhai-courtyard-tree-rows.json
+!/app/tests/fixtures/xiaoyun-tree-row.json
 !/app/tests/fixtures/visibility-before46.js
 !/app/tests/fixtures/visibility-fixed46.js
 !/app/tests/fixtures/shared-pages208.json
@@ -442,6 +445,11 @@ node_modules/
 !/app/tests/beigong-forecourt-walk.test.cjs
 !/app/tests/beigong-west-stairs.test.cjs
 !/app/tests/beigong-garden.test.cjs
+!/app/tests/campus-road-junctions.test.cjs
+!/app/tests/zhai-courtyard-trees.test.cjs
+!/app/tests/xiaoyun-paths.test.cjs
+!/app/tests/road-surface-materials.test.cjs
+!/app/tests/dorm31-ginkgo.test.cjs
 !/app/tests/beigong-porch.test.cjs
 !/app/tools/west-gate-lion-walls.cjs
 !/app/tests/west-gate-lion-walk.test.cjs

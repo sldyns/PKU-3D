@@ -199,7 +199,7 @@ function deckTop(key){
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
-const fittedPathTrunks=new Set([813515,813588,814000,850085,850113,850123,850546,850547]);
+const fittedPathTrunks=new Set([800251,813515,813588,814000,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
@@ -878,6 +878,71 @@ function closeWeimingBankReturns(source){
  vertices.set(source);vertices.set(face.v,source.length);
  return vertices;
 }
+// The 2023 works photographs cover the west teaching corridor. The concrete
+// connector is identified by its OSM surface tag. The source batches also
+// contain adjoining paths and elevated decks, so match all three positions.
+function mappedRoadUV(src,footway){
+ if(!Y.CAMPUS?.features||!Y.Geo?.ribbon)return src;
+ const marker=footway?-160:-36;
+ const starts=new Map();
+ for(const {properties:p,geometry} of Y.CAMPUS.features){
+  if(footway?p.id!=='way/272355339'||p.tags?.surface!=='concrete':
+     ![36,88].includes(p.pickId)||p.tags?.highway!=='residential')continue;
+  const ribbon=Float32Array.from(Y.Geo.ribbon(geometry.coordinates,p.width,.12).v);
+  for(let j=0;j<ribbon.length;j+=24){
+   if(!starts.has(ribbon[j]))starts.set(ribbon[j],[]);
+   starts.get(ribbon[j]).push(ribbon.subarray(j,j+24));
+  }
+ }
+ let result=src;
+ for(let i=0;i<src.length;i+=24){
+  const candidates=starts.get(src[i]);
+  if(!candidates||src[i+7]===marker)continue;
+  const match=candidates.some(tri=>[0,1,2,8,9,10,16,17,18].every(k=>tri[k]===src[i+k]));
+  if(!match)continue;
+  if(result===src)result=src.slice();
+  result[i+7]=result[i+15]=result[i+23]=marker;
+ }
+ return result;
+}
+// Two mapped footways end on the centre line of a carriageway. Their flat
+// paving flickered against asphalt at the same elevation. Keep the walk graph
+// and original paving up to the actual road edge.
+function fitFootwayMouths(src){
+ if(!Y.Geo?.ribbon||!Y.CAMPUS?.features)return src;
+ function ribbon(id){
+  const f=Y.CAMPUS.features.find(f=>f.properties.pickId===id);
+  return f&&Float32Array.from(Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v);
+ }
+ const starts=new Map();
+ for(const [id,arms] of [[299,[[88,1],[88,2],[87,1]]],[619,[[75,0],[75,1]]]]){
+  const foot=ribbon(id);
+  if(!foot)continue;
+  const cutPolygons=[];
+  for(const [road,segment] of arms){
+   const v=ribbon(road),at=segment*48;
+   if(!v||at+48>v.length)continue;
+   // Reverse the clockwise ribbon corners for the convex excavation.
+   cutPolygons.push([40,16,8,0].map(k=>[v[at+k],v[at+k+2]]));
+  }
+  const bounds=[Math.min(foot[0],foot[8],foot[16],foot[40]),Math.min(foot[2],foot[10],foot[18],foot[42]),
+                Math.max(foot[0],foot[8],foot[16],foot[40]),Math.max(foot[2],foot[10],foot[18],foot[42])];
+  starts.set(foot[0],{foot,cut:{bounds,cutPolygons}});
+ }
+ const pieces=[];let from=0;
+ for(let i=0;i<src.length;i+=24){
+  const mouth=starts.get(src[i]);
+  if(!mouth)continue;
+  const matches=[0,24].some(j=>[0,1,2,8,9,10,16,17,18].every(k=>src[i+k]===mouth.foot[j+k]));
+  if(!matches)continue;
+  const tri=src.subarray(i,i+24),rest=excavate(tri,mouth.cut);
+  if(rest===tri)continue;
+  pieces.push(src.subarray(from,i),rest);from=i+24;
+ }
+ if(!from)return src;
+ pieces.push(src.subarray(from));const out=new Float32Array(pieces.reduce((n,p)=>n+p.length,0));
+ let offset=0;for(const p of pieces){out.set(p,offset);offset+=p.length;}return out;
+}
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
  if(Y.ZhihuaEastCourt?.handles(key))return {v:new Float32Array(Y.ZhihuaEastCourt.shape(key,height).v),detailWidth:0};
@@ -888,6 +953,7 @@ function warp(key,g){
  if(key===westPlateKey)return westPlateMesh();
  if(key.startsWith('route-')){
   const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
+  if(Y.XiaoyunPaths)g=Y.XiaoyunPaths.guide(key,g);
   g=Y.WalkNetwork?.beigongGuide?.(g)||g;
   if(Y.WalkNetwork?.resourceRibbon)g=Y.WalkNetwork.resourceRibbon(g);
  }
@@ -905,6 +971,8 @@ function warp(key,g){
  if(key.startsWith('site-steps-')&&Y.SiteFabric){const steps=Y.SiteFabric.gradedSteps(key,height);if(steps)return {v:new Float32Array(steps.v)};}
  const out=[];
  let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
+ if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
+ if(key==='footpaths-pond-ground-cut-6')src=fitFootwayMouths(src);
  const channel=Y.KangqiaoChannel,channelBank=key===channel?.bankKey;
  const pond=Y.MinghePond,gradedBank=channelBank||key===pond?.bankKey;
  if(channel?.oldShore(key)){
