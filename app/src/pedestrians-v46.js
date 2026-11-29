@@ -85,7 +85,7 @@ class Walkers{
  }
  local(key,p,x,y,z,sx,sy,sz,col,pitch=0){const q=p.root,k=p.scale;this.add(key,p,q.x+(q.fz*x+q.fx*z)*k,q.y+y*k,q.z+(-q.fx*x+q.fz*z)*k,sx,sy,sz,col,q.fx,q.fz,pitch);}
  segment(key,p,a,b,width,depth,col){const m=this.meshes.get(key),o=m.count++*28,d=m.data,dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,L=Math.hypot(dx,dy,dz),ux=dx/L,uy=dy/L,uz=dz/L;let rx=p.root.fz,ry=0,rz=-p.root.fx,dot=rx*ux+rz*uz;rx-=ux*dot;ry-=uy*dot;rz-=uz*dot;const rl=Math.hypot(rx,ry,rz);rx/=rl;ry/=rl;rz/=rl;const fx=ry*uz-rz*uy,fy=rz*ux-rx*uz,fz=rx*uy-ry*ux;
-  d[o]=rx*width;d[o+1]=ry*width;d[o+2]=rz*width;d[o+3]=0;d[o+4]=dx;d[o+5]=dy;d[o+6]=dz;d[o+7]=0;d[o+8]=fx*depth;d[o+9]=fy*depth;d[o+10]=fz*depth;d[o+11]=0;d[o+12]=a.x;d[o+13]=a.y;d[o+14]=a.z;d[o+15]=1;d[o+16]=col[0];d[o+17]=col[1];d[o+18]=col[2];d[o+19]=1;d[o+20]=MAT;d[o+21]=d[o+22]=d[o+23]=d[o+24]=p.gx;d[o+25]=p.gz;d[o+26]=p.plane;d[o+27]=1;
+  d[o]=rx*width;d[o+1]=ry*width;d[o+2]=rz*width;d[o+3]=0;d[o+4]=dx;d[o+5]=dy;d[o+6]=dz;d[o+7]=0;d[o+8]=fx*depth;d[o+9]=fy*depth;d[o+10]=fz*depth;d[o+11]=0;d[o+12]=a.x;d[o+13]=a.y;d[o+14]=a.z;d[o+15]=1;d[o+16]=col[0];d[o+17]=col[1];d[o+18]=col[2];d[o+19]=1;d[o+20]=MAT;d[o+21]=0;d[o+22]=0;d[o+23]=0;d[o+24]=p.gx;d[o+25]=p.gz;d[o+26]=p.plane;d[o+27]=1;
  }
  pose(p,d){const r=p.playerRoute||this.routes[p.ri],q=sample(r,d,p.root),k=p.scale,[coat,pants,sole,pack,skin]=p.colors,hairCol=HAIR,pale=PALE,dark=DARK,bob=p.idle?0:.014*Math.cos(d/STRIDE*TAU*2),hip=.858+bob;
   groundPlane(p,r,q);

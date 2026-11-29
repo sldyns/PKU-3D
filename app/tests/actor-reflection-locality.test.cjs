@@ -5,6 +5,15 @@ const file=name=>fs.readFileSync(path.join(appRoot,'src',name),'utf8');
 const YY={M:{color:()=>[0,0,0],sphereVisible:(_,p)=>p[0]===0}};
 vm.runInNewContext(file('pedestrians-v46.js'),{YY});
 const actor=YY.Pedestrians46,identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+test('posed limbs on sloping paths keep rigid flags and a usable reflection bound',()=>{
+ const mesh={data:new Float32Array(28),count:0,vertices:Float32Array.of(.5,.5,.5,0,0,0,0,0),ranges:[{start:0,count:1}]};
+ const layer={meshes:new Map([['limb',mesh]]),mask:1,version:1,routes:[{}],
+  engine:{activeWaterMask:{},reflectedActorVisible(vp,bounds){assert.ok(bounds?.every(Number.isFinite));return false;}}};
+ const walker={root:{fx:0,fz:1},gx:.125,gz:-.25,plane:2};
+ actor.Walkers.prototype.segment.call(layer,'limb',walker,{x:0,y:1,z:0},{x:0,y:2,z:0},.2,.2,[1,1,1]);
+ assert.deepEqual(Array.from(mesh.data.subarray(20,28)),[47,0,0,0,.125,-.25,2,1]);
+ assert.equal(actor.reflectedRoutes(layer,identity),0);
+});
 test('a travelling hidden walker clock advances while pose construction remains offscreen',()=>{
  const planes=()=>Array.from({length:6},()=>[0,0,0,0]);
  const w={routes:[{bound:[0,0,0],boundRadius:3},{bound:[20,0,0],boundRadius:3}],state:{people:true},mainPlanes:planes(),refPlanes:planes(),pending:.1,animate:true,
