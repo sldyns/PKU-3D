@@ -59,3 +59,20 @@ test('unchanged projection preserves the original label cadence during normal an
  h.tick(230);h.tick(260);assert.equal(h.labels.length,count);assert.equal(h.rendered.length,3);
  h.tick(380);assert.equal(h.labels.length,count+1);assert(h.c.state.time>0);
 });
+
+test('environment and route panels refresh labels on a stationary paused view without a scene submission',()=>{
+ const h=fixture(),get=h.c.$;let open='';
+ h.c.$=id=>id==='environment'||id==='route-panel'?{hidden:id!==open}:get(id);
+ h.tick(200);const count=h.rendered.length,n=h.labels.length;
+ open='environment';h.tick(216);open='route-panel';h.tick(232);
+ assert.equal(h.rendered.length,count);assert.equal(h.labels.length,n+2);
+ h.c.state.weather=2;h.tick(248);assert.equal(h.rendered.length,count+1);
+});
+
+test('editing routes hidden during walking leaves the paused GL view idle',()=>{
+ const h=fixture();h.tick(200);const pose=h.rendered.at(-1);
+ Object.assign(h.c,{walker:{camera:()=>pose},keys:new Set(),noWalkRoute:new Set()});
+ h.c.state.firstPerson=true;h.tick(216);
+ const n=h.rendered.length;h.c.state.routeEdges.add(3);h.tick(232);assert.equal(h.rendered.length,n);
+ h.c.state.firstPerson=false;h.tick(248);assert.equal(h.rendered.length,n+1);
+});

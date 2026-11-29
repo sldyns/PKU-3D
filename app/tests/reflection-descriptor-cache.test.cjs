@@ -52,3 +52,48 @@ test('only the current main plan can supply compact inputs to the original refle
  f.e.reflectionScissor=function(visible,...rest){assert.equal(visible,plan);return scissor.call(this,visible,...rest);};
  assert.deepEqual(plain(f.call()),expected);
 });
+
+test('unrelated selection, isolation and explosion reuse the original water descriptor',()=>{
+ const f=fixture(),d=plain(warm(f));
+ for(const id of [133,1343,801234,0]){
+  Object.assign(f.state,{selected:id,isolate:id,explode:13.9});
+  assert.deepEqual(plain(f.call()),d);
+ }
+ assert.equal(f.calls(),1);
+ f.state.selected=1;f.state.explode=.0123456789;
+ const lifted=plain(f.call());assert.equal(f.calls(),2);assert.deepEqual(lifted,originalResult(f));
+});
+test('changes in visible water membership still bypass the previous descriptor',()=>{
+ const f=fixture();warm(f);f.visible.items=[];f.state.isolate=133;
+ assert.deepEqual(plain(f.call()),originalResult(f));
+});
+test('shadow and mirror owner changes use original buckets beyond the previous draw list',()=>{
+ const id=133,routeId=950003,vis=vm.createContext({YY:{}});vm.runInContext(fs.readFileSync(path.join(source,'math.js'),'utf8'),vis);
+ vm.runInContext(fs.readFileSync(path.join(source,'visibility.js'),'utf8'),vis);
+ vm.runInContext(fs.readFileSync(path.join(source,'engine.js'),'utf8'),vis);
+ const en=Object.create(vis.YY.Engine.prototype),vp=vis.YY.M.identity(),state={selected:31,explode:0,isolate:0,routeEdges:new Set()};
+ const far={ids:new Set([id,31]),coarse:[60,0,0,4]},near={ids:new Set([routeId,22]),coarse:[0,0,0,1]};
+ Object.assign(en,{buckets:new Map([['initially-culled',far],['route',near]]),lightVP:vp,refVP:vp,lastReflection:42,shadowDirty:false});
+ en.syncSceneOwners(state);state.selected=id;en.syncSceneOwners(state);
+ assert.equal(en.shadowDirty,false);assert.equal(en.lastReflection,42);
+ state.routeEdges.add(3);en.syncSceneOwners(state);assert.equal(en.shadowDirty,true);assert.equal(en.lastReflection,-1);
+ en.shadowDirty=false;en.lastReflection=45;en.syncSceneOwners(state);assert.equal(en.shadowDirty,false);
+ state.routeEdges.delete(3);state.routeEdges.add(8);en.syncSceneOwners(state);assert.equal(en.shadowDirty,true);
+ en.shadowDirty=false;state.selected=22;en.syncSceneOwners(state);assert.equal(en.shadowDirty,true);
+ en.shadowDirty=false;state.selected=31;en.syncSceneOwners(state);assert.equal(en.shadowDirty,true);
+ en.shadowDirty=false;state.explode=1;state.selected=id;en.syncSceneOwners(state);assert.equal(en.shadowDirty,true);
+});
+
+test('protected shadow detail checks prior focus, mixed rows and both quality paths',()=>{
+ const c=vm.createContext({YY:{}});for(const n of ['math','visibility','engine'])vm.runInContext(fs.readFileSync(path.join(source,n+'.js'),'utf8'),c);
+ const e=Object.create(c.YY.Engine.prototype),vp=c.YY.M.identity(),owner=new Set([0]),state={selected:133,isolate:0,explode:0,detailLOD:true};
+ const b={count:2,data:new Float32Array(56),spatial:new Float32Array([0,0,0,.1,.001,200,0,0,.1,.001])};
+ b.data[21]=0;b.data[49]=133;b.data[20]=b.data[48]=33;c.YY.Visibility.compile(b);
+ Object.assign(e,{qualityPreset:'high',camera:{eye:[0,0,0]},canvas:{clientHeight:1000},buckets:new Map([['mixed',b]]),shadowDetailView:[0,0,0,1000]});
+ assert.equal(e.sceneOwnersInView(owner,vp,true,state),false);
+ assert.equal(e.sceneOwnersInView(new Set([133]),vp,false,state),false);
+ b.essentialFlags[0]=0;e.shadowDetailView[0]=300;assert.equal(e.sceneOwnersInView(owner,vp,true,state),true);
+ e.shadowDetailView[0]=0;e.camera.eye[0]=300;assert.equal(e.sceneOwnersInView(owner,vp,true,state),true);
+ e.camera.eye[0]=0;e.qualityPreset='medium';b.lodViews=[{},{},{}];assert.equal(e.sceneOwnersInView(owner,vp,true,state),true);
+ assert.equal(e.sceneOwnersInView(owner,vp,false,state),true);
+});

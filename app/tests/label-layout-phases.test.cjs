@@ -49,3 +49,33 @@ test('plan, not-ready and disabled-label paths preserve their original hide and 
  h.c.mode='3d';h.c.ready=false;h.run();assert.equal(retained.hidden,false);assert.deepEqual(h.events,[{type:'dorm',detail:'hide'}]);
  h.c.ready=true;h.c.state.labels=false;h.run();assert.equal(retained.hidden,true);assert.deepEqual(h.events.map(e=>e.type),['dorm','hide']);
 });
+
+test('all points in the exact clip viewport survive the height-independent label filter',()=>{
+ const M=require('../src/math.js'),h=harness(),rng=M.rng(1129);let visible=0,rejected=0;
+ for(const aspect of [390/844,1.44])for(const elevation of [-1.52,-.4,0,.12,1.22,1.56])for(const offset of [-.35,0,.22]){
+  const target=[30,7,-110],eye=[30+125*Math.cos(elevation),7+125*Math.sin(elevation),-110+130*Math.cos(elevation)];
+  const projection=M.perspective(.72,aspect,.25,6500);projection[8]=offset;projection[9]=-.17;
+  const m=M.multiply(projection,M.lookAt(eye,target)),contains=h.c.labelFootprint(m);
+  for(let i=0;i<1500;i++){
+   const x=rng()*1100-490,z=rng()*1700-920,y=rng()*150-40;
+   const w=m[3]*x+m[7]*y+m[11]*z+m[15],clipX=m[0]*x+m[4]*y+m[8]*z+m[12],clipY=m[1]*x+m[5]*y+m[9]*z+m[13];
+   const accepted=!contains||contains([x,z]);
+   if(w>0&&Math.abs(clipX)<=w&&Math.abs(clipY)<=w){assert(accepted);visible++;}
+   if(!accepted)rejected++;
+  }
+ }
+ assert(visible>1000&&rejected>1000);
+});
+
+test('switching to plan, hiding and reopening 3D labels preserves the existing nodes and live order',()=>{
+ const h=harness();h.c.featured=[];h.c.selectable=[feature(10,150,230),feature(11,430,340)];h.run();
+ const label=h.c.labelNodes.get(10),handler=label.onclick;
+ h.c.mode='plan';h.run();h.c.selected=11;h.c.state.labels=false;h.c.mode='3d';h.run();
+ assert.deepEqual(shown(h),[]);h.c.drawLabels();h.events.length=0;
+ for(let i=0;i<50;i++)h.c.drawLabels();
+ assert.deepEqual(h.events,[],'no repeated annotation or DOM work while hidden');
+ h.c.state.labels=true;h.c.selectable.reverse();h.c.selectable[0].properties.height+=8;h.run();
+ assert.deepEqual(Array.from(h.c.labelCandidates(),f=>f.properties.pickId),[11,10]);
+ assert.deepEqual(shown(h),[10,11]);assert.equal(h.c.labelNodes.get(10),label);assert.equal(label.onclick,handler);
+ assert.equal(h.c.labelNodes.get(11).attrs['aria-current'],'true');handler();assert.deepEqual(h.click().slice(0,1),[[10,true]]);
+});

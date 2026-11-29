@@ -4,6 +4,20 @@
 
 The release retains High geometry, shadow and reflection settings, the bounded upload path and the two-worker decoder. In the final sculpture comparison, all six campus and lake metrics stayed within the existing thresholds relative to the immediately preceding campus build. The two Beigong Hall qilin add nine draw calls to the measured forecourt view. The older frozen scene remains faster in the matched campus and lake tests. Larger visible geometry and higher draw counts are especially apparent around the lake. The older reference, thresholds and original verdicts remain available for subsequent comparisons.
 
+## Lake orbit
+
+In an unselected overview more than 180 metres above the water level, opaque draws whose published instance rows all carry the same supported material can use a program compiled for that material. Closer views use the shared opaque program to keep fine shoreline edges stable between frames. The program uses the original vertex transforms, texture samples, shadow filter and lighting equations. Mixed-material draws, combined mesh pages, picking and shadow-map rendering continue through their existing programs.
+
+In **高 · 流畅远景**, distant ceramic roof columns can join the tops of consecutive tile courses. The alternate index buffer references the original vertices. It preserves each eave and ridge course and uses per-mesh bounds on projected tile pitch and surface error. The native mesh is drawn when the pitch exceeds one physical pixel, surface error exceeds 0.20 pixels, or the view approaches the underside. Shadow maps and reflections use the native columns.
+
+During a clear-weather orbit more than 180 metres above the water, the same preset can reuse reflected geometry for up to a quarter of a second of animation and 12 metres of camera travel. The capture stores colour, depth and its actual camera transform. Its guard band preserves the original reflection pixel density. The water shader projects into the capture and uses the current sky where old geometry no longer covers the reflected ray. The water surface and ripples are drawn for each new frame. Stationary, close, selected and off-axis views use the ordinary mirror.
+
+Reflected people and sports use the visible water window. When that window excludes a complete group of posed bodies, the renderer skips its reflection draws. Tests compare the final colour image from both paths at the same poses. Keep walkers' route progress independent of pose uploads. Sports resume their simulation when they return to view.
+
+For selection and routing, invalidate the shadow map when a changed owner can contribute to its depth. Use both the previous and current selection, route membership and detail state. A change to a panel can require placing labels again without changing the 3D image. For cross-campus performance checks, count actual draw submissions, shadow refreshes and uploads separately from resources loaded once per WebGL context.
+
+The five-second motion benchmark covers approximately 43 degrees. For an entire lake orbit, keep its camera distance, render targets and angular velocity of 0.00015 radians per millisecond, and continue through 360 degrees. Report whole-circle frame rate, P95 frame interval and the slowest 45-degree sector. Run with animation enabled to include moving foliage, water and pedestrians. Keep reduced-motion results separate. Compare the same preset on the preceding build and retain the independent frozen reference.
+
 ## Tree rendering
 
 The two canopy materials share a dedicated lighting program in the main scene and its reflection. The program retains the authored leaf cutouts, wind displacement, seasonal colour, transmitted light and shadow sampling. Non-uniform instance transforms use the same normal calculation as the general surface shader. Picking and shadow-map draws retain their own programs.

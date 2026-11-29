@@ -9,12 +9,16 @@ function compiler(failCompile=0,failLink=0){let shaderId=0,programId=0;const sha
  const e=Object.create(c.YY.Engine.prototype);e.gl=gl;return{e,shaders,programs,events};
 }
 test('initial programs share identical stages, then release every temporary shader exactly once',()=>{
- const {e,shaders,programs}=compiler();e.compilePrograms();assert.equal(programs.length,programNames.length);assert.deepEqual(programNames.map(name=>e[name].p),programs);assert.equal(shaders.length,5+programNames.length);assert.equal(e.shaderCache,null);assert.ok(e.membrane);
+ const {e,shaders,programs}=compiler();e.compilePrograms();
+ const singles=Array.from(e.materialPrograms.values(),program=>program.p);
+ assert.deepEqual([...programNames.map(name=>e[name].p),...singles],programs);
+ const vertices=5+singles.length,fragments=programNames.length+singles.length;
+ assert.equal(shaders.length,vertices+fragments);assert.equal(e.shaderCache,null);assert.ok(e.membrane);
  // Ceramic uses its own vertex stage; the remaining identical stages stay shared.
- assert.equal(shaders.filter(s=>s.type===e.gl.VERTEX_SHADER).length,5);assert.equal(shaders.filter(s=>s.type===e.gl.FRAGMENT_SHADER).length,programNames.length);
+ assert.equal(shaders.filter(s=>s.type===e.gl.VERTEX_SHADER).length,vertices);assert.equal(shaders.filter(s=>s.type===e.gl.FRAGMENT_SHADER).length,fragments);
  assert.equal(new Set(shaders.map(s=>s.type+'\0'+s.source)).size,shaders.length);
  assert.ok(shaders.every(s=>s.deleted===1));assert.ok(programs.every(p=>!p.deleted&&!p.attached.size));
- e.program('dynamic vertex','dynamic fragment');assert.equal(shaders.length,7+programNames.length);assert.ok(shaders.every(s=>s.deleted===1));
+ e.program('dynamic vertex','dynamic fragment');assert.equal(shaders.length,vertices+fragments+2);assert.ok(shaders.every(s=>s.deleted===1));
 });
 test('compile and link failures release partial programs and shared stages without invalid detach calls',()=>{
  for(const [compile,link]of [[3,0],[0,3]]){const {e,shaders,programs}=compiler(compile,link);assert.throws(()=>e.compilePrograms(),/failure/);assert.equal(e.shaderCache,null);assert.ok(shaders.every(s=>s.deleted===1));assert.ok(programs.every(p=>p.deleted===1));}
@@ -68,7 +72,7 @@ test('uncached scene construction remains available and propagates errors',async
 });
 
 test('initial program batch submits every link before synchronizing shader status',()=>{
- const {e,events}=compiler();e.compilePrograms();assert.equal(events.filter(x=>x==='link').length,programNames.length);
+ const {e,events}=compiler();e.compilePrograms();assert.equal(events.filter(x=>x==='link').length,programNames.length+e.materialPrograms.size);
  assert.ok(events.lastIndexOf('link')<events.indexOf('shader-status'));
  assert.ok(events.lastIndexOf('shader-status')<events.indexOf('program-status'));assert.equal(e.programBatch,null);
 });
@@ -85,9 +89,9 @@ test('renderer construction failure releases decoders started before it',async()
 
 test('deferred compilation issues links without blocking status queries and validates once',()=>{
  const {e,events,shaders}=compiler();e.compilePrograms(true);
- assert.equal(events.filter(x=>x==='link').length,programNames.length);assert.equal(events.includes('shader-status'),false);
+ assert.equal(events.filter(x=>x==='link').length,programNames.length+e.materialPrograms.size);assert.equal(events.includes('shader-status'),false);
  assert.ok(shaders.every(s=>s.deleted===0));e.finishPrograms();e.finishPrograms();
- assert.equal(events.filter(x=>x==='program-status').length,programNames.length);assert.ok(shaders.every(s=>s.deleted===1));
+ assert.equal(events.filter(x=>x==='program-status').length,programNames.length+e.materialPrograms.size);assert.ok(shaders.every(s=>s.deleted===1));
 });
 test('deferred shader failures cannot pass readiness and cancelled stages release once',async()=>{
  for(const [compile,link]of [[3,0],[0,3]]){

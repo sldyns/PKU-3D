@@ -567,12 +567,15 @@ class Matches{
   }
  }
  ensureGPU(){return WP.ensureGPU.call(this);} shadowVAO(m,ri,start){return WP.shadowVAO.call(this,m,ri,start);} upload(){return WP.upload.call(this);}
- draw(vp,eye,pass){if(!this.active||!this.mask||this.disposed)return;this.ensureGPU();this.upload();const e=this.engine,g=e.gl;let calls=0,shadows=0;
+ draw(vp,eye,pass){if(!this.active||!this.mask||this.disposed)return;
+  const drawMask=pass===3?P.reflectedRoutes(this,vp):this.mask;
+  if(!drawMask){this.metrics.reflectionCalls=0;return;}
+  this.ensureGPU();this.upload();const e=this.engine,g=e.gl;let calls=0,shadows=0;
   if(pass===0&&e.day>.01){const p=this.shadow;g.useProgram(p.p);e.uniform(p,'uVP',vp);e.uniform(p,'uSun',e.sun);e.uniform(p,'uResolution',[e.canvas.width,e.canvas.height]);e.uniform(p,'uHDR',e.hdr?1:0);e.uniform(p,'uOpacity',.23*e.day*(this.state.weather===1||this.state.weather===2?.40:1));g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthFunc(g.LESS);g.depthMask(true);
    this.games.forEach((gm,i)=>{if(!(this.mask&(1<<i)))return;const F=gm.F,depth=P.planeDepth(vp,F.shadowY+.007,F.c[0],F.c[1]);if(!depth)return;e.uniform(p,'uPlaneDepth',depth);e.uniform(p,'uGround',F.shadowY);for(let j=0;j<4;j++)e.uniform(p,'uClip'+j,F.clip[j]);for(const m of this.meshes.values()){const range=m.ranges[i];if(!range.count)continue;this.shadowVAO(m,i,range.start);g.drawElementsInstanced(g.TRIANGLES,m.indices.length,g.UNSIGNED_SHORT,0,range.count);shadows++;}});
    g.disable(g.BLEND);g.depthFunc(g.LEQUAL);}
   e.stateUniforms(e.main,vp,eye,pass);e.sampler(e.main,'uShadowMap',0,e.shadowTarget.tex);e.sampler(e.main,'uReflectionMap',1,pass===3?e.dummy:e.reflectTarget.tex);e.sampler(e.main,'uAtlas',2,e.atlas||e.dummy);e.sampler(e.main,'uMaterials',3,e.materials||e.dummy);
-  for(const m of this.meshes.values())if(m.count){g.bindVertexArray(m.vao);g.drawElementsInstanced(g.TRIANGLES,m.indices.length,g.UNSIGNED_SHORT,0,m.count);calls++;}g.bindVertexArray(null);this.metrics[pass===3?'reflectionCalls':'mainCalls']=calls;this.metrics.shadowCalls=shadows;
+  calls=P.drawBodies(this,drawMask);g.bindVertexArray(null);this.metrics[pass===3?'reflectionCalls':'mainCalls']=calls;this.metrics.shadowCalls=shadows;
  }
  view(i=0){const g=this.games[i],F=g.F,b=g.ball,w=F.toW(b.u*.6,b.v*.6),side=F.dirW(0,-1),dist=F.sport==='football'&&!F.small?62:F.sport==='football'?30:22;return{target:[w[0],F.y+1,w[1]],distance:dist,elevation:F.sport==='football'?.42:.36,yaw:Math.atan2(side[0],side[1])};}
  dispose(){if(this.disposed)return;WP.dispose.call(this);}

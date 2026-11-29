@@ -51,9 +51,10 @@ test('extension-free fallback still validates all shaders and programs',async()=
 
 test('compile/link failure remains rejected on later waits and releases failed handles once',async()=>{
  for(const failure of ['compile','link']){
-  const f=fixture({failure});f.complete();
+  const f=fixture({failure}),singles=Array.from(f.e.materialPrograms.values(),p=>p.p);f.complete();
   const rejected=assert.rejects(f.e.waitForPrograms(),new RegExp(failure+' failure'));f.step();await rejected;
   await assert.rejects(f.e.waitForPrograms(),new RegExp(failure+' failure'));
+  assert.equal(f.e.materialPrograms,null);assert(singles.every(p=>p.deleted===1));
   f.e.dispose();f.e.dispose();f.released();
  }
 });
@@ -76,4 +77,31 @@ test('disposal, context loss and stage cancellation terminate waits without dupl
   assert.deepEqual(f.queries,[],'cancel before driver status queries');
   f.e.dispose();f.e.dispose();f.released();
  }
+});
+
+test('single-material handles join initial validation and are replaced on recompile',async()=>{
+ const f=fixture();
+ const handles=()=>Array.from(f.e.materialPrograms.values(),program=>program.p);
+ const before=handles();assert(before.length>0);
+ assert(before.every(p=>f.e.pendingPrograms.programs.includes(p)&&p.deleted===0));
+ f.complete();const ready=f.e.waitForPrograms();f.step();await ready;
+ f.e.compilePrograms(true);
+ const after=handles();assert.equal(after.length,before.length);
+ assert(before.every(p=>p.deleted===1));assert(after.every(p=>!before.includes(p)&&p.deleted===0));
+ f.complete();const rebuilt=f.e.waitForPrograms();f.step();await rebuilt;
+ f.e.dispose();f.e.dispose();assert.equal(f.e.materialPrograms,null);f.released();
+});
+
+test('a failure partway through creating single-material programs releases the partial map',()=>{
+ const f=fixture(),built=[];
+ const program=f.e.program.bind(f.e);
+ f.e.program=(v,s)=>{
+  if(f.e.materialPrograms?.size===3)throw Error('single-material submission failed');
+  const linked=program(v,s);
+  if(f.e.materialPrograms)built.push(linked.p);
+  return linked;
+ };
+ assert.throws(()=>f.e.compilePrograms(true),/single-material submission failed/);
+ assert.equal(built.length,3);assert(built.every(p=>p.deleted===1));
+ assert.equal(f.e.materialPrograms,null);f.e.dispose();f.e.dispose();f.released();
 });

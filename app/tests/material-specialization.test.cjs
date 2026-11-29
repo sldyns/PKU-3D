@@ -44,13 +44,18 @@ test('mixed instance data cannot route as constant material or merge across prog
   assert.equal(grouped.drawItems.reduce((n,x)=>n+x.record.count,0),2);
  }
 });
-function draw(pass,ordinary,ground){
+function draw(pass,ordinary,ground,{items,primary=false,state={},eyeHeight=600,waterLevel=0}={}){
  let active;const drawn=[],samplers=[],uniforms=[];
- const gl={useProgram(p){active=p.name},bindVertexArray(){},drawArraysInstanced(){drawn.push(active)},enable(){},disable(){},blendFunc(){},depthMask(){}};
- const e=Object.assign(Object.create(P),{gl,state:{season:1,specializedFoliage:false,specializedCeramic:false,specializedOrdinary:ordinary,specializedGround:ground,skyAfterOpaque:false},stats:{},shadowTarget:{tex:{}},reflectTarget:{tex:{}},dummy:{},
-  stateUniforms(p){active=p.p.name;uniforms.push(active)},sampler(p,n,u){samplers.push([p.p.name,n,u])},visibleScene(){return{drawItems:[0,6,21,0,9,44,47].map((m,i)=>item(m,i*28)),drawClearStart:5,submitted:7,triangles:7,culled:0}}});
+ const gl={useProgram(p){active=p.name},bindVertexArray(){},drawArraysInstanced(){drawn.push(active)},drawElementsInstanced(){drawn.push(active)},enable(){},disable(){},blendFunc(){},depthMask(){}};
+ const e=Object.assign(Object.create(P),{gl,state:{season:1,specializedFoliage:false,specializedCeramic:false,specializedOrdinary:ordinary,specializedGround:ground,skyAfterOpaque:false,...state},stats:{},shadowTarget:{tex:{}},reflectTarget:{tex:{}},dummy:{},
+  stateUniforms(p){active=p.p.name;uniforms.push(active)},sampler(p,n,u){samplers.push([p.p.name,n,u])},visibleScene(){if(items)return{drawItems:items,drawClearStart:items.length,submitted:items.length,triangles:items.length,culled:0};return{drawItems:[0,6,21,0,9,44,47].map((m,i)=>item(m,i*28)),drawClearStart:5,submitted:7,triangles:7,culled:0}}});
  for(const name of ['main','ground','mapped','stone','glass','membrane','shadow'])e[name]={p:{name}};
- e.draw(pass===2?e.shadow:e.main,[],[],pass);return{drawn,samplers,uniforms};
+ if(primary){
+  e.primaryOpaque={p:{name:'opaque'}};
+  e.materialPrograms=new Map([9,20].map(mat=>[mat,{p:{name:'mono'+mat},singleMaterial:true}]));
+ }
+ e.waterLevel=waterLevel;
+ e.draw(pass===2?e.shadow:e.main,[],[0,eyeHeight,0],pass);return{drawn,samplers,uniforms};
 }
 test('ground and ordinary switches independently preserve draw order and all six sampler units',()=>{
  const units=['uShadowMap','uReflectionMap','uAtlas','uMaterials','uShoreDistance','uScan1119'];
@@ -83,4 +88,61 @@ test('discard-free main shading requires actual opaque values in every instance'
  }
  for(const program of [e.main,e.water])assert.match(program.f,/bool gardenPool=/);
  assert.match(e.main.f,/\bdiscard;/);assert.match(e.foliage.f,/\bdiscard;/);
+});
+
+test('registered single-material programs retain all nonmaterial shader inputs and arithmetic',()=>{
+ const e=Object.assign(Object.create(P),{gl:{isContextLost:()=>false,getExtension:()=>null},program(v,f){return{p:{},v,f}}});
+ e.compilePrograms(true);
+ assert.deepEqual(Array.from(e.materialPrograms.keys()),[2,3,5,7,9,10,14,15,17,18,19,20,22,24,26,27,28,29,30,34,37,40,41]);
+ for(const [mat,program] of e.materialPrograms){
+  const literal=mat.toFixed(1);
+  assert.equal(program.v,e.main.v.replace(/\biMeta\.x(?=[!=<>])/g,literal),'vertex material '+mat);
+  assert.equal(program.f,e.primaryOpaque.f.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal),'fragment material '+mat);
+  assert.equal(program.singleMaterial,true);
+ }
+});
+
+test('single-material dispatch checks published records and falls back on mixed buckets, pages and merged streams',()=>{
+ const mixed=item(9,0);mixed.b=bucket(9,2);mixed.b.data[48]=20;
+ P.compileBucket.call(Object.create(P),mixed.b,{});
+ assert.equal(mixed.b.primaryOpaque,true);assert.equal(mixed.b.singleMaterial,null);
+ const mislabeled=item(9,0);mislabeled.b.uniformMaterial=20;
+ P.compileBucket.call(Object.create(P),mislabeled.b,{});
+ assert.equal(mislabeled.b.singleMaterial,null);
+ const clipped=item(9,0);clipped.b=bucket(9,2);clipped.b.data[48]=55;clipped.b.data[49]=687;
+ P.compileBucket.call(Object.create(P),clipped.b,{});assert.equal(clipped.b.primaryOpaque,false);
+ const resource={},merged=P.groupDraws.call(Object.create(P),[item(9,0,resource),item(20,28,resource)],2).drawItems;
+ assert.equal(merged.length,1);assert.equal(merged[0].record.count,2);assert(merged[0].combinedBuckets);
+ const terrainPage={...item(9,0),pageRange208:[0,3],terrainOpaque:true};
+ const otherPage={...item(9,0),pageRange208:[0,3]};
+ const items=[item(9,0),item(20,28),mixed,mislabeled,item(1,0),clipped,...merged,terrainPage,otherPage,item(9,0)];
+ const r=draw(0,false,false,{items,primary:true});
+ assert.deepEqual(r.drawn,['mono9','mono20','opaque','opaque','opaque','main','main','opaque','main','mono9']);
+ for(const name of ['mono9','mono20']){
+  assert.equal(r.uniforms.filter(n=>n===name).length,1);
+  assert.deepEqual(r.samplers.filter(s=>s[0]===name).map(s=>s.slice(1)),
+   ['uShadowMap','uReflectionMap','uAtlas','uMaterials','uShoreDistance','uScan1119'].map((s,i)=>[s,i]));
+ }
+});
+
+test('single-material shading stays on the normal primary opaque pass',()=>{
+ const items=[item(9,0)];
+ for(const [pass,expected] of [[0,'mono9'],[1,'main'],[2,'shadow'],[3,'main']]){
+  assert.deepEqual(draw(pass,false,false,{items,primary:true}).drawn,[expected]);
+ }
+ for(const state of [{isolate:true},{primaryDepth:false}]){
+  assert.deepEqual(draw(0,false,false,{items,primary:true,state}).drawn,['main']);
+ }
+});
+
+
+test('eye-height views retain shared opaque shading across shoreline animation frames',()=>{
+ const items=[item(9,0)];
+ for(const eyeHeight of [1.7,170,195]){
+  assert.deepEqual(draw(0,false,false,{items,primary:true,eyeHeight,waterLevel:15}).drawn,['opaque']);
+ }
+ assert.deepEqual(draw(0,false,false,{items,primary:true,eyeHeight:196,waterLevel:15}).drawn,['mono9']);
+ for(const state of [{firstPerson:true},{selected:849},{explode:2}]){
+  assert.deepEqual(draw(0,false,false,{items,primary:true,state}).drawn,['opaque']);
+ }
 });

@@ -53,10 +53,9 @@ class Walkers{
  setMotion(dt,enabled){this.pending=Math.min(.16,Math.max(0,dt));this.animate=enabled&&!this.motion.matches;}
  setPlayer(walker){this.playerWalker=walker;}
  prepare(vp,refVP,state=this.state){this.state=state;const dt=this.pending;this.pending=0;const pedestrians=this.state.people!==false&&!this.state.isolate,walker=this.playerWalker,showPlayer=!!walker&&state.firstPerson&&state.walkView==='third';this.active=pedestrians||showPlayer;if(!this.active){this.mask=-1;return;}const planes=fillFrustum(vp,this.mainPlanes),ref=fillFrustum(refVP,this.refPlanes);let mask=0;
-  for(let i=0;i<this.routes.length;i++){const r=this.routes[i],p=r.bound,radius=r.boundRadius;if(pedestrians&&(M.sphereVisible(planes,p,radius)||M.sphereVisible(ref,p,radius))){mask|=1<<i;if(this.animate&&dt){// Each walker uses the same route clock: spacing remains ordered.
-     // Integrate travel time, not one leader's speed: the distance field below
-     // slows each person smoothly at either turnaround independently.
-     this.progress[i]+=dt;}}
+  for(let i=0;i<this.routes.length;i++){const r=this.routes[i],p=r.bound,radius=r.boundRadius;if(!pedestrians)continue;
+   if(this.animate&&dt)this.progress[i]+=dt;
+   if(M.sphereVisible(planes,p,radius)||M.sphereVisible(ref,p,radius))mask|=1<<i;
   }
   const playerKey=showPlayer?[...walker.position,walker.yaw,walker.travel,walker.moving,walker.supportPoint===walker.position?walker.supportY:null].join(','):'';
   const moving=this.animate&&dt>0&&mask!==0;if(showPlayer)mask|=1<<this.routes.length;if(mask===this.mask&&!moving&&this.version&&playerKey===this.playerKey)return;this.playerKey=playerKey;this.mask=mask;for(const m of this.meshes.values())m.count=0;
@@ -122,7 +121,10 @@ class Walkers{
  // by the mesh and never replaced. Main/reflection reuse the same body VAO.
  shadowVAO(m,ri,start){const g=this.engine.gl;let v=m.shadowVAOs[ri];if(!v){v=m.shadowVAOs[ri]=g.createVertexArray();g.bindVertexArray(v);g.bindBuffer(g.ARRAY_BUFFER,m.vertex);for(let a=0;a<3;a++){g.enableVertexAttribArray(a);g.vertexAttribPointer(a,a===2?2:3,g.FLOAT,false,32,[0,12,24][a]);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.index);g.bindBuffer(g.ARRAY_BUFFER,m.buffer);for(let a=3;a<=9;a++){g.enableVertexAttribArray(a);g.vertexAttribDivisor(a,1);}m.shadowStarts[ri]=-1;}g.bindVertexArray(v);if(m.shadowStarts[ri]!==start){g.bindBuffer(g.ARRAY_BUFFER,m.buffer);for(let a=3;a<=9;a++)g.vertexAttribPointer(a,4,g.FLOAT,false,112,start*112+(a-3)*16);m.shadowStarts[ri]=start;}return v;}
  upload(){if(this.uploadVersion===this.version)return;const g=this.engine.gl;let bytes=0;for(const m of this.meshes.values())if(m.count){g.bindBuffer(g.ARRAY_BUFFER,m.buffer);g.bufferSubData(g.ARRAY_BUFFER,0,m.data,0,m.count*28);bytes+=m.count*112;}this.uploadVersion=this.version;this.metrics.uploads++;this.metrics.uploadedBytes+=bytes;}
- draw(vp,eye,pass){if(!this.active||!this.mask||this.disposed)return;this.ensureGPU();this.upload();const e=this.engine,g=e.gl;let calls=0,shadows=0;
+ draw(vp,eye,pass){if(!this.active||!this.mask||this.disposed)return;
+  const drawMask=pass===3?reflectedRoutes(this,vp):this.mask;
+  if(!drawMask){this.metrics.reflectionCalls=0;return;}
+  this.ensureGPU();this.upload();const e=this.engine,g=e.gl;let calls=0,shadows=0;
   // Directional silhouette projected onto each walker’s local road plane. Equal-depth
   // LESS writes form one union, so overlapping body triangles do not darken it.
   // No moving object is baked into the cached campus shadow map.
@@ -134,16 +136,74 @@ class Walkers{
    g.disable(g.BLEND);g.depthFunc(g.LEQUAL);
   }
   e.stateUniforms(e.main,vp,eye,pass);e.sampler(e.main,'uShadowMap',0,e.shadowTarget.tex);e.sampler(e.main,'uReflectionMap',1,pass===3?e.dummy:e.reflectTarget.tex);e.sampler(e.main,'uAtlas',2,e.atlas||e.dummy);e.sampler(e.main,'uMaterials',3,e.materials||e.dummy);
-  for(const m of this.meshes.values())if(m.count){g.bindVertexArray(m.vao);g.drawElementsInstanced(g.TRIANGLES,m.indices.length,g.UNSIGNED_SHORT,0,m.count);calls++;}g.bindVertexArray(null);this.metrics[pass===3?'reflectionCalls':'mainCalls']=calls;this.metrics.shadowCalls=shadows;
+  calls=drawBodies(this,drawMask);g.bindVertexArray(null);this.metrics[pass===3?'reflectionCalls':'mainCalls']=calls;this.metrics.shadowCalls=shadows;
  }
  labelBoxes(){if(!this.active||!this.mask)return[];const boxes=[];for(const p of this.people)if(this.mask&(1<<p.ri)){const q=p.root,a=this.engine.project([q.x,q.y+1.86*p.scale,q.z]),b=this.engine.project([q.x,q.y,q.z]),h=Math.abs(b.y-a.y);if(a.visible&&b.visible&&h>30){const w=h*.44;boxes.push([(a.x+b.x)/2-w/2,Math.min(a.y,b.y)-4,w,h+8]);}}return boxes;}
  closeView(){const p=this.people[0],r=this.routes[0],q={};sample(r,this.distance(r,this.progress[0],p.offset),q);const ox=r.uz*2.6-q.fx*7,oz=-r.ux*2.6-q.fz*7;return{target:[q.x+q.fx*1.5,q.y+.80,q.z+q.fz*1.5],distance:9.7,elevation:.09,yaw:Math.atan2(ox,oz)};}
  dispose(){if(this.disposed)return;this.disposed=true;const g=this.engine.gl;if(this.gpu){for(const m of this.meshes.values()){g.deleteVertexArray(m.vao);for(const v of m.shadowVAOs)if(v)g.deleteVertexArray(v);g.deleteBuffer(m.vertex);g.deleteBuffer(m.index);g.deleteBuffer(m.buffer);}if(this.shadow!==this.engine.peopleShadow)g.deleteProgram(this.shadow.p);}this.meshes.clear();}
+}
+// Bound the actual posed body, ball and goal matrices. Their vertex shader
+// applies the affine matrix directly (material 47, static animation flag).
+function reflectedRoutes(layer,vp){
+ const engine=layer.engine;
+ if(!engine.reflectedActorVisible||(!engine.activeWaterMask&&!engine.reflectionCullRect))return layer.mask;
+ let visible=layer.mask;
+ const maxRoutes=layer.routes.length+(layer.player?1:0);
+ if(layer.poseBoundsVersion!==layer.version){
+  const result=Array.from({length:maxRoutes},()=>[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);
+  for(const mesh of layer.meshes.values()){
+   let ext=mesh.localExtents;
+   if(!ext){
+    ext=mesh.localExtents=[0,0,0];
+    for(let i=0;i<mesh.vertices.length;i+=8)for(let axis=0;axis<3;axis++)ext[axis]=Math.max(ext[axis],Math.abs(mesh.vertices[i+axis]));
+   }
+   for(let route=0;route<maxRoutes;route++){
+    const range=mesh.ranges[route],a=result[route],data=mesh.data;
+    for(let i=28*range.start,end=i+28*range.count;i<end;i+=28){
+     // Future animated or non-affine actor records need a swept bound.
+     if(data[i+20]!==47||data[i+21]!==0||data[i+22]!==0||data[i+3]!==0||data[i+7]!==0||data[i+11]!==0||data[i+15]!==1){a.fill(NaN);break;}
+     for(let k=0;k<3;k++){
+      const centre=data[i+12+k],extent=Math.abs(data[i+k])*ext[0]+Math.abs(data[i+4+k])*ext[1]+Math.abs(data[i+8+k])*ext[2];
+      a[k]=Math.min(a[k],centre-extent);a[k+3]=Math.max(a[k+3],centre+extent);
+     }
+    }
+   }
+  }
+  layer.poseBounds=result.map(a=>{
+   if(!a.every(Number.isFinite))return null;
+   const h=[(a[3]-a[0])*.5,(a[4]-a[1])*.5,(a[5]-a[2])*.5];
+   return [a[0]+h[0],a[1]+h[1],a[2]+h[2],h[0]+.003,h[1]+.003,h[2]+.003];
+  });
+  layer.poseBoundsVersion=layer.version;
+ }
+ for(let i=0;i<maxRoutes;i++)if((visible&(1<<i))&&!engine.reflectedActorVisible(vp,layer.poseBounds[i]))visible&=~(1<<i);
+ return visible;
+}
+function drawBodies(layer,mask){
+ const g=layer.engine.gl;let calls=0;
+ for(const mesh of layer.meshes.values()){
+  if(!mesh.count)continue;
+  if(mask===layer.mask){
+   g.bindVertexArray(mesh.vao);g.drawElementsInstanced(g.TRIANGLES,mesh.indices.length,g.UNSIGNED_SHORT,0,mesh.count);calls++;continue;
+  }
+  // Native ranges retain the original route order and body attributes.
+  // Merge adjacent visible ranges, including zero-count intervening routes.
+  let open=-1,start=0,count=0;
+  function flush(){if(count){layer.shadowVAO(mesh,open,start);g.drawElementsInstanced(g.TRIANGLES,mesh.indices.length,g.UNSIGNED_SHORT,0,count);calls++;count=0;}}
+  for(let i=0;i<mesh.ranges.length;i++){
+   const range=mesh.ranges[i];if(!range.count)continue;
+   if(!(mask&(1<<i))){flush();continue;}
+   if(!count){start=range.start;open=i;}
+   count+=range.count;
+  }
+  flush();
+ }
+ return calls;
 }
 function groundPlane(p,r,q){
  const d=.24,gx=(floorAt(r,q.x+d,q.z)-floorAt(r,q.x-d,q.z))/(2*d),gz=(floorAt(r,q.x,q.z+d)-floorAt(r,q.x,q.z-d))/(2*d);
  p.gx=gx;p.gz=gz;p.plane=q.y-gx*q.x-gz*q.z;
 }
 const HAIR=M.color('#302a26'),PALE=M.color('#ddd3bc'),DARK=M.color('#303332'),LIP=M.color('#976552');
-Y.Pedestrians46={createShadowProgram:e=>e.program(SHADOW_VERT,SHADOW_FRAG),create:(e,c,s)=>new Walkers(e,c,s),routes:ROUTES,sample,foot,knee,planeDepth,Walkers};
+Y.Pedestrians46={reflectedRoutes,drawBodies,createShadowProgram:e=>e.program(SHADOW_VERT,SHADOW_FRAG),create:(e,c,s)=>new Walkers(e,c,s),routes:ROUTES,sample,foot,knee,planeDepth,Walkers};
 })(YY);

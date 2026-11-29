@@ -120,7 +120,10 @@ node_modules/
 !/app/tests/material-specialization.test.cjs
 !/app/tests/canopy-shader-family.test.cjs
 !/app/tests/distant-trees.test.cjs
+!/app/tests/distant-roofs.test.cjs
+!/app/tools/derive-distant-roofs.py
 !/app/tests/observation-framing.test.cjs
+!/app/tests/actor-reflection-locality.test.cjs
 !/app/tests/pedestrian-program-prewarm.test.cjs
 !/app/tests/pick-range-cull.test.cjs
 !/app/tests/program-readiness.test.cjs
@@ -461,3 +464,6 @@ node_modules/
 !/app/tests/beigong-porch.test.cjs
 !/app/tools/west-gate-lion-walls.cjs
 !/app/tests/west-gate-lion-walk.test.cjs
+
+!/app/src/reflection-probe.js
+!/app/tests/reflection-probe.test.cjs
