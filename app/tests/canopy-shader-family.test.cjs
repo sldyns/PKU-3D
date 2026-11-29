@@ -47,3 +47,24 @@ test('switching colour and reflected buckets restores normals and keeps mixed, m
  e.state.specializedFoliage=false;drawn.length=0;e.draw(e.main,[],[0,0,0],0);
  assert.deepEqual(drawn,Array(items.length).fill('main'));
 });
+
+test('only clear summer HDR overview leaves in the main pass use the linked summer program',()=>{
+ let active,count;
+ const gl={useProgram(p){active=p;},bindVertexArray(){},drawArraysInstanced(){count=active;}};
+ const leaves=[item([[45,1]])];
+ const state={season:1,weather:0,selected:0,isolate:0,specializedOrdinary:false,specializedGround:false,specializedCeramic:false,skyAfterOpaque:false};
+ const e=Object.assign(Object.create(P),{gl,state,waterLevel:4,qualityPreset:'high',hdr:true,stats:{},shadowTarget:{},reflectTarget:{},
+  stateUniforms(p){active=p.p;},sampler(){},visibleScene(){return {drawItems:leaves,drawClearStart:1,submitted:1,culled:0,triangles:1};}});
+ for(const n of ['primaryOpaque','main','summerFoliage','foliage','shadow'])e[n]={p:n};
+ function drawn(pass=0,height=186){
+  e.draw(pass===2?e.shadow:e.main,[],[0,height,0],pass);return count;
+ }
+ assert.equal(drawn(),'summerFoliage');assert.equal(drawn(0,184),'foliage');
+ for(const [key,value] of [['selected',7],['isolate',7],['explode',1],['firstPerson',true],['season',0],['season',2],['season',3],['weather',1],['weather',2],['weather',3]]){
+  const original=state[key];state[key]=value;assert.equal(drawn(),'foliage');state[key]=original;
+ }
+ for(const [key,value] of [['qualityPreset','medium'],['hdr',false],['summerFoliage',null]]){
+  const original=e[key];e[key]=value;assert.equal(drawn(),'foliage');e[key]=original;
+ }
+ assert.equal(drawn(1),'main');assert.equal(drawn(2),'shadow');assert.equal(drawn(3),'foliage');
+});

@@ -1,19 +1,19 @@
 /* A captured reflection is reusable only while the entire scene and its
-   reflected camera volume remain valid. All ordinary modes use the original
+   reflected camera volume remain valid. All other views use the original
    mirror. The caller owns cached color/depth resources and records the actual
    producing camera after a complete draw. */
 (function(G){
  'use strict';
  const Y=G.YY=G.YY||{};
  function eligible(engine,camera,state,visible){
-  return engine.qualityPreset==='high'&&state.distantDetail===true&&visible.hasWater&&
+  return engine.qualityPreset==='high'&&visible.hasWater&&
    camera.eye[1]-engine.waterLevel>180&&!camera.offsetX&&!camera.offsetY&&
    (!camera.up||camera.up[0]===0&&camera.up[1]===1&&camera.up[2]===0)&&
    state.weather===0&&!state.selected&&!state.isolate&&!state.explode;
  }
  function sceneKey(engine,camera,state){
   return [...camera.target,camera.fov||.80,engine.waterLevel,state.hour,state.weather,state.season,
-   state.vegetation,state.people,state.detailLOD,engine.daylightGrade,engine.bucketIndexGeneration,
+   state.vegetation,state.people,state.detailLOD,state.distantDetail===true,engine.daylightGrade,engine.bucketIndexGeneration,
    engine.aspect,engine.reflectTarget.w,engine.reflectTarget.h,engine.canvas.width,engine.canvas.height].join(',');
  }
  function distance(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);}

@@ -17,7 +17,7 @@ function fixture({extension=true,failure=null,idle=false}={}){
   getExtension(name){assert.equal(name,'KHR_parallel_shader_compile');return extension?{COMPLETION_STATUS_KHR:5}:null;},
   isContextLost:()=>lost,ALREADY_SIGNALED:6,CONDITION_SATISFIED:7,TIMEOUT_EXPIRED:8,WAIT_FAILED:9,
   clientWaitSync(f,flags,timeout){assert.equal(flags,0);assert.equal(timeout,0);return f.status;},
-  createShader(){const s={deleted:0};shaders.push(s);return s;},shaderSource(){},compileShader(){},
+  createShader(){const s={deleted:0};shaders.push(s);return s;},shaderSource(s,source){s.source=source;},compileShader(){},
   getShaderParameter(){queries.push('compile');if(extension)assert(programs.every(p=>p.complete));return failure!=='compile';},
   getShaderInfoLog:()=> 'compile failure',deleteShader(s){s.deleted++;},
   createProgram(){const p={complete:false,deleted:0};programs.push(p);return p;},attachShader(){},detachShader(){},linkProgram(){},
@@ -118,7 +118,7 @@ test('first GPU fence, live camera and idle budget gate one optional link per vi
   }
   for(let i=1;i<=materials.length;i++){
    f.complete();frame(f);assert.equal(f.programs.length,18+Math.min(materials.length,i+1));
-   if(i<materials.length)assert.equal(e.materialPrograms,null,'no partially active specializations');
+   if(i<materials.length)assert.equal(e.materialPrograms,null,'the final table is published when the whole set completes');
   }
   assert.deepEqual(Array.from(e.materialPrograms.keys()),materials);assert.equal(e.materialWarmup,null);
   const after=f.queries.length;for(let i=0;i<100;i++)frame(f);
@@ -154,4 +154,48 @@ test('pending and staged optional programs retire once on failure, timeout, loss
   assert.equal(e.materialPrograms,null);assert(handles.every(p=>p.deleted===1));
   e.dispose();e.dispose();f.released();
  }
+});
+
+test('summer foliage starts after the first completed frame, verifies the link, and releases once',async()=>{
+ for(const cause of ['completed','failed','lost during link','recompile after link']){
+  const f=await readyCore(),e=f.e;
+  Object.assign(e,{qualityPreset:'high',hdr:true});
+  Object.assign(e.state,{season:1,weather:0});
+  assert.equal(e.summerFoliage,null);assert.equal(f.programs.length,18);
+  present(f,e.gl.CONDITION_SATISFIED);f.step();
+  const leaf=f.programs.at(-1);
+  assert.equal(f.programs.length,19);assert.equal(e.summerFoliage,null);
+  const fragment=f.shaders.at(-1).source;
+  for(const literal of ['const float uSelected=0.','const float uIsolate=0.','const float uSeason=1.',
+                        'const float uWeather=0.','const int uPass=0;','const float uHDR=1.'])assert(fragment.includes(literal));
+  assert(fragment.includes('vegetation46Visible(vMat,vUV,uSeason)'));
+  if(cause==='lost during link'){f.lose();frame(f);assert.equal(e.summerFoliage,null);}
+  else{
+   frame(f);assert.equal(e.summerFoliage,null);
+   leaf.complete=true;leaf.failed=cause==='failed';frame(f);
+   if(leaf.failed){
+    assert.equal(e.summerFoliage,null);assert.equal(e.summerFoliageFailed,true);
+    assert.equal(leaf.deleted,1);frame(f);f.complete();frame(f);
+    assert(e.materialWarmup.staged.has(materials[0]),'failed foliage does not prevent ordinary material warmup');
+   }else{
+    assert.equal(e.summerFoliage.p,leaf);assert.equal(leaf.deleted,0);
+    assert.equal(f.programs.length,20,'only one link in flight at a time');
+    if(cause==='recompile after link'){
+     e.compilePrograms(true);assert.equal(leaf.deleted,1);assert.equal(e.summerFoliage,null);
+     f.complete();const ready=e.waitForPrograms();f.step();await ready;
+    }
+   }
+  }
+  e.dispose();e.dispose();f.released();
+ }
+});
+test('a later change into clear summer warms one leaf after all ordinary programs are active',async()=>{
+ const f=await readyCore(),e=f.e;Object.assign(e,{qualityPreset:'high',hdr:true});
+ Object.assign(e.state,{season:3,weather:0});present(f,e.gl.CONDITION_SATISFIED);f.step();
+ for(let i=0;i<materials.length;i++){f.complete();frame(f);}
+ const published=e.materialPrograms;assert.equal(published.size,materials.length);assert.equal(e.summerFoliage,null);
+ e.state.season=1;e.state.weather=2;frame(f);assert.equal(e.materialWarmup,null);
+ e.state.weather=0;frame(f);assert(e.materialWarmup.pending);const leaf=e.materialWarmup.pending;
+ f.complete();frame(f);assert.equal(e.summerFoliage,leaf);assert.equal(e.materialPrograms,published);assert.equal(e.materialWarmup,null);
+ e.dispose();f.released();
 });

@@ -44,7 +44,7 @@ test('mixed instance data cannot route as constant material or merge across prog
   assert.equal(grouped.drawItems.reduce((n,x)=>n+x.record.count,0),2);
  }
 });
-function draw(pass,ordinary,ground,{items,primary=false,state={},eyeHeight=600,waterLevel=0}={}){
+function draw(pass,ordinary,ground,{items,primary=false,staged=false,state={},eyeHeight=600,waterLevel=0}={}){
  let active;const drawn=[],samplers=[],uniforms=[];
  const gl={useProgram(p){active=p.name},bindVertexArray(){},drawArraysInstanced(){drawn.push(active)},drawElementsInstanced(){drawn.push(active)},enable(){},disable(){},blendFunc(){},depthMask(){}};
  const e=Object.assign(Object.create(P),{gl,state:{season:1,specializedFoliage:false,specializedCeramic:false,specializedOrdinary:ordinary,specializedGround:ground,skyAfterOpaque:false,...state},stats:{},shadowTarget:{tex:{}},reflectTarget:{tex:{}},dummy:{},
@@ -52,7 +52,9 @@ function draw(pass,ordinary,ground,{items,primary=false,state={},eyeHeight=600,w
  for(const name of ['main','ground','mapped','stone','glass','membrane','shadow'])e[name]={p:{name}};
  if(primary){
   e.primaryOpaque={p:{name:'opaque'}};
-  e.materialPrograms=new Map([9,20].map(mat=>[mat,{p:{name:'mono'+mat},singleMaterial:true}]));
+  const programs=new Map([9,20].map(mat=>[mat,{p:{name:'mono'+mat},singleMaterial:true}]));
+  if(staged)e.materialWarmup={staged:new Map([[9,programs.get(9)]]),pending:programs.get(20)};
+  else e.materialPrograms=programs;
  }
  e.waterLevel=waterLevel;
  e.draw(pass===2?e.shadow:e.main,[],[0,eyeHeight,0],pass);return{drawn,samplers,uniforms};
@@ -146,4 +148,11 @@ test('eye-height views retain shared opaque shading across shoreline animation f
  for(const state of [{firstPerson:true},{selected:849},{explode:2}]){
   assert.deepEqual(draw(0,false,false,{items,primary:true,state}).drawn,['opaque']);
  }
+});
+
+test('partially linked materials route only completed entries in distant main views',()=>{
+ const items=[item(9,0),item(20,28),item(9,56)],options={items,primary:true,staged:true};
+ assert.deepEqual(draw(0,false,false,options).drawn,['mono9','opaque','mono9']);
+ assert.deepEqual(draw(0,false,false,{...options,eyeHeight:1.7}).drawn,Array(3).fill('opaque'));
+ for(const pass of [1,2,3])assert.deepEqual(draw(pass,false,false,options).drawn,Array(3).fill(pass===2?'shadow':'main'));
 });

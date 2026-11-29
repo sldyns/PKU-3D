@@ -1838,6 +1838,13 @@ void main(){
  shaderSection(FRAG,' if(uWeather>1.5&&uWeather<2.5)col*=.88;',' if(false){float ring=')+
  shaderSection(FRAG,' if(uIsolate>.5&&vId>999998.)col=',' // Polished wet stone')+
  shaderSection(FRAG,' float fog=min(.96',' frag=vec4(col,1.);')+' frag=vec4(col,1.);\n}';
+// Keep the same wind, canopy mask, normals, daylight and shadow equations.
+const SUMMER_FOLIAGE_FRAG=FOLIAGEFRAG
+ .replace('uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;',
+          'const float uSelected=0.;const float uIsolate=0.;const float uSeason=1.;const float uWeather=0.;')
+ .replace('uniform int uPass;','const int uPass=0;')
+ .replace('uniform float uHDR;','const float uHDR=1.;');
+
 // Same ceramic equations, with a compile-time material ID so unreachable branches
 // and their vertex varyings can be removed by the GPU compiler.
 // Ceramic route guarantees material 25 for every original instance.
@@ -2158,6 +2165,29 @@ function vertexStride(resource,length){
  return resource.halfUV===true?28:32;
 }
 function vertexBytes(length,stride){return length/8*stride+(stride===24?4:0);}
+// Each subdraw uses the already bound VAO and identical instance records.
+// Multi-draw element offsets are signed byte offsets; drawElements also
+// accepts larger pointer offsets, which must stay on the individual path.
+function multiDrawRanges(engine,resource,ranges,instances){
+ const g=engine.gl,ext=engine.rangeDrawExtension??=(g.getExtension?.('WEBGL_multi_draw')||false);
+ const indexed=!!resource.indexBuffer;
+ if(typeof (indexed?ext.multiDrawElementsInstancedWEBGL:ext.multiDrawArraysInstancedWEBGL)!=='function'||instances>0x7fffffff)return false;
+ const n=ranges.length,short=resource.indexType==='uint16',width=indexed?(short?2:4):1,base=indexed?(resource.indexByteOffset||0):0;
+ let args=engine.rangeDrawArgs;
+ if(!args||args.first.length<n){
+  const capacity=Math.max(32,n);
+  engine.rangeDrawArgs=args={first:new Int32Array(capacity),counts:new Int32Array(capacity),instances:new Int32Array(capacity)};
+ }
+ for(let i=0;i<n;i++){
+  const [first,count]=ranges[i],offset=base+first*width;
+  if(offset>0x7fffffff||count>0x7fffffff)return false;
+  args.first[i]=offset;args.counts[i]=count;args.instances[i]=instances;
+ }
+ if(indexed)ext.multiDrawElementsInstancedWEBGL(g.TRIANGLES,args.counts,0,short?g.UNSIGNED_SHORT:g.UNSIGNED_INT,args.first,0,args.instances,0,n);
+ else ext.multiDrawArraysInstancedWEBGL(g.TRIANGLES,args.first,0,args.counts,0,args.instances,0,n);
+ return true;
+}
+
 class Engine{
  static packVertexUV(vertices,storage=null,byteOffset=0){
   if((!storage&&vertices.byteLength<=524288)||vertices.BYTES_PER_ELEMENT!==4||vertices.length%8)return null;
@@ -2297,6 +2327,7 @@ class Engine{
   this.releaseMaterialPrograms();
   for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
   this.programError=null;this.programsReady=false;
+  this.rangeDrawExtension=undefined;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
   try{this.main=this.program(VERT,FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
@@ -2320,6 +2351,11 @@ class Engine{
   const s=this.state;
   return this.primaryOpaque&&s&&!s.isolate&&s.primaryDepth!==false&&!s.firstPerson&&!s.selected&&!s.explode&&eye&&eye[1]-this.waterLevel>180;
  }
+ summerFoliageView(eye){
+  const s=this.state;
+  return this.qualityPreset==='high'&&this.hdr&&s.season===1&&s.weather===0&&
+   s.specializedFoliage!==false&&this.overviewMaterialView(eye);
+ }
  createMaterialProgram(material,primary){
   const literal=material.toFixed(1);
   const vertex=VERT.replace(/\biMeta\.x(?=[!=<>])/g,literal);
@@ -2331,8 +2367,10 @@ class Engine{
  // Driven by the existing visible 3D frame loop. There is at most one idle
  // callback and one outstanding link. Low views and hidden tabs never repoll.
  scheduleMaterialPrograms(){
-  if(!this.materialFrameReady||!this.programsReady||!this.parallelShaderCompile||this.materialPrograms||
+  if(!this.materialFrameReady||!this.programsReady||!this.parallelShaderCompile||
      this.materialWarmupFailed||this.disposed||!this.overviewMaterialView(this.camera?.eye))return;
+  if(this.materialPrograms&&!this.materialWarmup&&
+     (this.summerFoliage||this.summerFoliageFailed||!this.summerFoliageView(this.camera.eye)))return;
   const job=this.materialWarmup||(this.materialWarmup={staged:new Map(),primary:primaryOpaque(FRAG),nextPoll:0});
   if(job.cancel||performance.now()<job.nextPoll)return;
   const run=deadline=>{
@@ -2349,17 +2387,27 @@ class Engine{
       job.nextPoll=performance.now()+32;return;
      }
      if(!g.getProgramParameter(job.pending.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(job.pending.p));
-     job.staged.set(specializedMaterials[job.staged.size],job.pending);
+     // The completion flag alone does not establish a successful link.
+     if(job.linkingFoliage)this.summerFoliage=job.pending;
+     else job.staged.set(specializedMaterials[job.staged.size],job.pending);
      job.pending=null;
     }
     if(job.staged.size===specializedMaterials.length){
      this.materialPrograms=job.staged;this.materialWarmup=null;return;
     }
-    job.pending=this.createMaterialProgram(specializedMaterials[job.staged.size],job.primary);
+    job.linkingFoliage=!this.summerFoliage&&!this.summerFoliageFailed&&this.summerFoliageView(this.camera.eye);
+    if(job.linkingFoliage)job.pending=this.program(FOLIAGEVERT,SUMMER_FOLIAGE_FRAG,true);
+    else if(!this.materialPrograms)job.pending=this.createMaterialProgram(specializedMaterials[job.staged.size],job.primary);
+    else {this.materialWarmup=null;return;}
     job.pendingPolls=0;job.nextPoll=performance.now()+16;
    }catch(error){
-    this.releaseMaterialPrograms();
-    this.materialWarmupFailed=true;
+    if(job.linkingFoliage){
+     if(job.pending)g.deleteProgram(job.pending.p);
+     job.pending=null;this.summerFoliageFailed=true;
+    }else{
+     this.releaseMaterialPrograms();
+     this.materialWarmupFailed=true;
+    }
    }
   };
   if(typeof requestIdleCallback==='function'){
@@ -2372,6 +2420,8 @@ class Engine{
   const job=this.materialWarmup;this.materialWarmup=null;
   if(job){job.cancel?.();if(job.pending)this.gl.deleteProgram(job.pending.p);}
   for(const programs of [job?.staged,this.materialPrograms])if(programs)for(const program of programs.values())this.gl.deleteProgram(program.p);
+  if(this.summerFoliage)this.gl.deleteProgram(this.summerFoliage.p);
+  this.summerFoliage=null;this.summerFoliageFailed=false;
   this.materialPrograms=null;this.materialFrameReady=false;this.materialFrameFence=null;this.materialWarmupFailed=false;
  }
  // Completion queries do not force shader compilation to finish on the main
@@ -3630,7 +3680,8 @@ fenceInstancePool239(pass,cached=null){
   // Texture bindings are local to this pass; external drawing uses no snapshot.
   let textureState=[];
   const g=this.gl,foliage=p===this.main&&(pass===0||pass===3)&&this.state.specializedFoliage!==false;
-  if(foliage){this.stateUniforms(this.foliage,vp,eye,pass,textureState);this.sampler(this.foliage,'uShadowMap',0,this.shadowTarget.tex,textureState);}
+  const leafProgram=foliage&&pass===0&&this.summerFoliage&&this.summerFoliageView(eye)?this.summerFoliage:this.foliage;
+  if(foliage){this.stateUniforms(leafProgram,vp,eye,pass,textureState);this.sampler(leafProgram,'uShadowMap',0,this.shadowTarget.tex,textureState);}
   this.stateUniforms(p,vp,eye,pass,textureState);
   if(p===this.main){this.sampler(p,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(p,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(p,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(p,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(p,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(p,'uScan1119',5,this.scan1119,textureState);}
   const ceramic=p===this.main&&(pass===0||pass===3)&&this.state.specializedCeramic!==false;
@@ -3641,7 +3692,8 @@ fenceInstancePool239(pass,cached=null){
   const primary=p===this.main&&pass===0&&!this.state.isolate&&this.state.primaryDepth!==false&&this.primaryOpaque;
   // At eye height, sparse shoreline edge samples can vary between frames
   // across specialized programs on Metal. Keep one opaque program for close views.
-  const overviewMaterials=primary&&this.materialPrograms&&this.overviewMaterialView(eye)?this.materialPrograms:null;
+  const linkedMaterials=this.materialPrograms||this.materialWarmup?.staged;
+  const overviewMaterials=primary&&linkedMaterials&&this.overviewMaterialView(eye)?linkedMaterials:null;
   const stoneProgram=primary?this.primaryStone:this.stone,mappedProgram=primary?this.primaryMapped:this.mapped,groundProgram=primary?this.primaryGround:this.ground;
   const ordinaryReady=new Set();
   const cached=this.visibleScene(vp,pass===1?0:pass);
@@ -3738,11 +3790,11 @@ fenceInstancePool239(pass,cached=null){
     const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
     const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
     const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&distantCeramic(b,eye);
-    const next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?this.ceramic:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?this.foliage:
+    const next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?this.ceramic:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:
      ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
      primary&&b.primaryOpaque&&!combinedBuckets&&(!pageRange208||item.terrainOpaque)?
       (!pageRange208&&overviewMaterials?.get(b.singleMaterial)||this.primaryOpaque):p;
-    if(next===this.foliage){
+    if(next===leafProgram){
      const general=b.foliageIsotropic?0:1;
      // A newly linked program starts at zero, including after context recovery.
      if(general!==(next.generalCrownNormal??0)){
@@ -3807,6 +3859,7 @@ fenceInstancePool239(pass,cached=null){
     }
     this.instanceVAO(b,pass,stream,offset,record.count);splitDraws+=instanceRuns.length;
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
+   else if(pass!==1&&ranges?.length>1&&multiDrawRanges(this,b.resource,ranges,record.count)){calls++;}
    else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
    if(b.escalatorTreads)g.useProgram(active.p);
@@ -3850,7 +3903,8 @@ fenceInstancePool239(pass,cached=null){
    }
    g.deleteSync(q.shift());
   }
-  if(q.length<2&&this.materialFrameReady&&!this.materialPrograms&&!this.materialWarmupFailed)this.scheduleMaterialPrograms();
+  if(q.length<2&&this.materialFrameReady&&!this.materialWarmupFailed&&
+     (!this.materialPrograms||(!this.summerFoliage&&!this.summerFoliageFailed)))this.scheduleMaterialPrograms();
   // Bound GPU work in flight so buffer uploads never wait on an ever-growing queue.
   return q.length<2;
  }
