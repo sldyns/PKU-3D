@@ -3503,7 +3503,7 @@ fenceInstancePool239(pass,cached=null){
      }
     }
     const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));culled+=result.culled;if(!result.count)continue;
-    const optical=b.resource.opticalCrowns&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count);
+    const optical=b.resource?.opticalCrowns&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count);
     const parts=optical||(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
      this.qualityPreset!=='high'&&b.lodViews?Y.QualityLOD.partition(this,b,context,stream,result.count):null);
     if(parts){
