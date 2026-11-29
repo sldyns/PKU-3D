@@ -77,18 +77,27 @@ class DeferredRuntimeData(unittest.TestCase):
             script = r'''
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
+for(const hasProbe of [false,true]){
 const realm=vm.createContext({assert});
 vm.runInContext('var YY={};',realm);
 for(const source of input.scripts)vm.runInContext(source,realm);
 vm.runInContext('assert.equal(Object.keys(YY).length,0);',realm);
+const registrations=[];
+if(hasProbe) realm.YY.ReflectionProbe={registerScene(scene,digest){registrations.push({scene,digest});}};
 for(let i=0;i<input.sources.length;i++){
  const [name,source]=input.sources[i],key=name.slice(3);
  vm.runInContext(input.adapters[i],realm);
+ if(hasProbe&&name==='YY.SCENE_PACKAGE46'){
+  assert.equal(registrations.length,1);
+  assert.strictEqual(registrations[0].scene,realm.YY.SCENE_PACKAGE46);
+  assert.equal(registrations[0].digest,input.digests[i]);
+ }else assert.equal(registrations.length,0);
  vm.runInContext(`assert.deepStrictEqual(YY[${JSON.stringify(key)}],(function(){const YY={};${source}return YY[${JSON.stringify(key)}];})());assert.equal(Object.hasOwn(globalThis.__PKU_RUNTIME_DATA,${JSON.stringify(name)}),false);`,realm);
 }
 vm.runInContext('assert.deepStrictEqual(YY.DATA.places,[]);assert.deepStrictEqual(YY.DATA.toWorld([2,7]),[2,7]);assert.equal(Object.keys(globalThis.__PKU_RUNTIME_DATA).length,0);delete globalThis.__PKU_RUNTIME_DATA;assert.equal(Object.hasOwn(globalThis,"__PKU_RUNTIME_DATA"),false);',realm);
+}
 '''
-            subprocess.run(['node', '-e', script], input=json.dumps({'sources': sources, 'adapters': adapters, 'scripts': scripts}), text=True, capture_output=True, check=True)
+            subprocess.run(['node', '-e', script], input=json.dumps({'sources': sources, 'adapters': adapters, 'scripts': scripts, 'digests': [item['sha256'] for item in scope['runtime_data']]}), text=True, capture_output=True, check=True)
 
     def test_descriptor_layouts_preserve_signed_zero_optional_fields_and_order(self):
         first = '{"key":"廊","data":{"chunk":0,"offset":-0,"length":28},"spatial":null,"future":[5e-324]}'

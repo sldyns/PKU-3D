@@ -273,7 +273,7 @@ def emit_runtime_payload(name, payload):
     access = 'globalThis.__PKU_RUNTIME_DATA[' + key + ']'
     registration = ''
     if name == 'YY.SCENE_PACKAGE46':
-        registration = 'YY.ReflectionProbe.registerScene(YY.SCENE_PACKAGE46,' + json.dumps(digest) + ');'
+        registration = 'YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,' + json.dumps(digest) + ');'
     return name + '=' + access + ';' + registration + 'delete ' + access + ';'
 
 asset_scripts = {'src/assets.js', 'src/materials.js', 'src/reference-gallery.js', 'src/scene-package46.js'}
