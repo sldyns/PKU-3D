@@ -2563,7 +2563,8 @@ class Engine{
   if(this.disposed)return;this.disposed=true;this.vertexUploadScratch=null;this.sceneLoading46?.();this.cancelHighVisibilityBatch?.();this.releaseProgramStages();const g=this.gl;this.people?.dispose();this.people=null;
   for(const fence of this.frameFences||[])g.deleteSync(fence);this.frameFences=[];
   for(const b of this.buckets.values())for(const view of b.lodViews||[b])for(const p of view.passes?.values()||[])g.deleteVertexArray(p.vao);this.qualityHistory?.clear();this.qualityScratch=null;this.qualityLevels=null;
-  for(const mesh of this.meshResources||[])Y.DistantRoofs?.release(this.gl,mesh);
+  this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
+  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);}
   this.releaseInstancePool239?.();
   for(const stream of this.instanceStreams?.values()||[])g.deleteBuffer(stream.buffer);this.instanceStreams?.clear();
   if(this.staticInstanceBindings){g.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings.entries.clear();this.staticInstanceBindings=null;}
@@ -2603,7 +2604,8 @@ class Engine{
  resize(w,h){if(this.disposed)return;pickR5Invalidate(this,'resize');this.updateQualityTargets(this.qualityPreset||'high',w,h,true);}
  add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,plantSeasons:geometry.plantSeasons||0,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
  beginPrepared(manifest){pickR5Prepare(this,manifest);this.geometryUploadPlans=new WeakMap();this.geometryPagesDisabled=false;
-  for(const mesh of this.meshResources||[])Y.DistantRoofs?.release(this.gl,mesh);
+  this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
+  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);}
   if(this.geometryPages?.size){for(const page of this.geometryPages)this.gl.deleteBuffer(page.buffer);this.geometryPages.clear();}
   if(manifest.version===3&&![1,2].includes(manifest.normalTransformFormat194))throw Error('Unsupported normal transform format194');
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
@@ -2752,7 +2754,7 @@ class Engine{
   if(dedicated&&(page||oldStride!==m.vertexByteStride||oldMarker!==m.uvMarkerOffset)){
    this.invalidateGeometryVAOs(m);if(page)g.deleteBuffer(dedicated);
   }
-  this.preparedVertexPublished?.(m);verify?.(vertices);Y.DistantRoofs?.published(g,m,'vertex',vertices);
+  this.preparedVertexPublished?.(m);verify?.(vertices);Y.DistantRoofs?.published(g,m,'vertex',vertices);Y.OpticalCrowns?.vertices(this,m,vertices);
  }
  preparedIndices(index,indices,page=null){
   pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');
@@ -2764,7 +2766,7 @@ class Engine{
   this.replaceGeometryBinding(m,true);m.indexPage=page?.owner||null;m.indexByteOffset=page?indices.byteOffset-page.base:0;
   if(page){m.indexBuffer=page.owner.buffer;page.owner.users++;}
   else{m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
-  verify?.(indices);Y.DistantRoofs?.published(g,m,'index',indices);
+  verify?.(indices);Y.DistantRoofs?.published(g,m,'index',indices);Y.OpticalCrowns?.indices(this,m,indices);
  }
  preparedInstances(record,data,spatial,compiled,displayPrepared=false){pickR5Publication(this,'instance-republication');
   if(this.disposed)throw Error('Scene loading was interrupted');const b=this.buckets.get(record.key);
@@ -2774,6 +2776,7 @@ class Engine{
   // Prepared workers supply identical CPU visibility bounds; the uncached path
   // still compiles locally. GPU setup keeps the loader's existing upload budget.
   this.compileBucket(b,compiled);this.prepareRanges(b);if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.preparedCompiled=true;
+  Y.OpticalCrowns?.waterInstances(this,record.key,b);
   if(firstPublication&&++this.preparedInstanceCount===this.buckets.size)this.onInstanceDataReady?.();
  }
  compileBucket(b,compiled){this.invalidateBucketIndex();delete b.waterDrawBounds;delete b.waterPieceCache;delete b.wallPanelCache;delete b.courtSphereSource;if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
@@ -2830,7 +2833,8 @@ class Engine{
   if(!b.preparedCompiled){this.compileBucket(b);this.prepareRanges(b);b.preparedCompiled=true;}if(b.lodResources){if(b.lodResources.length!==2||b.lodResources.some(m=>!m?.vertexBuffer||(m.indexType&&!m.indexBuffer)))throw Error('Incomplete quality meshes');if(!b.lodViews)Y.QualityLOD.attach(b,b.lodResources);}if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
  }this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
  upload(){pickR5Publication(this,'fallback-upload');
-  for(const mesh of this.meshResources||[])Y.DistantRoofs?.release(this.gl,mesh);
+  this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
+  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);}
   const g=this.gl;this.stats.triangles=0;this.meshResources=[];
   Y.SiteFabric?.registerGardenTrees?.(this.buckets.get('080-garden-trees-cyl7_0.58')?.instances);
   const sharedColumns=Y.RoofCourses?.sharedColumnKeys?.(this.buckets);
@@ -3439,6 +3443,7 @@ fenceInstancePool239(pass,cached=null){
   let key=[this.qualityPreset,...vp,...lodEye,focal,state.selected,state.isolate,state.explode,state.detailLOD!==false,state.vegetation!==false,state.season>2.5,state.meshCulling!==false,state.deferredInstanceVAO!==false,state.bucketSpatialIndex!==false,slot===3?waterLevel:0,slot===3&&state.reflectionFrustum!==false?reflection.scissor:null,slot===3?reflection.footprintPlanes:null,[...(state.routeEdges||[])].join('/'),hidden?[...hidden].join('/'):null].join(',');
   // Both paths bind the complete reflection descriptor, including null fallbacks.
   if(this.qualityPreset==='high'&&state.distantDetail===true&&(slot===0||slot===3))key+='|distant-trees';
+  if(slot===0&&this.qualityPreset==='high'&&state.distantDetail!==true)key+='|optical-crowns:'+!!state.firstPerson+':'+!!this.opticalPicking+':'+this.canvas.width+'x'+this.canvas.height;
   if(state.courtyardOcclusion===false)key+='|open-court';
   if(state.roofCourseOcclusion===false)key+='|full-roofs';
   if(state.landmarkOcclusion===false)key+='|open-landmarks';
@@ -3498,8 +3503,9 @@ fenceInstancePool239(pass,cached=null){
      }
     }
     const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));culled+=result.culled;if(!result.count)continue;
-    const parts=distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
-     this.qualityPreset!=='high'&&b.lodViews?Y.QualityLOD.partition(this,b,context,stream,result.count):null;
+    const optical=b.resource.opticalCrowns&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count);
+    const parts=optical||(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
+     this.qualityPreset!=='high'&&b.lodViews?Y.QualityLOD.partition(this,b,context,stream,result.count):null);
     if(parts){
      for(const part of parts){recordWater(part.b);const record=this.instanceCache(part.b,slot,part.count,stream,null,state.deferredInstanceVAO!==false);items.push({b:part.b,record,ranges:null});submitted+=part.count;triangles+=part.b.vertexCount/3*part.count;}
      continue;
@@ -3696,7 +3702,8 @@ fenceInstancePool239(pass,cached=null){
   const overviewMaterials=primary&&linkedMaterials&&this.overviewMaterialView(eye)?linkedMaterials:null;
   const stoneProgram=primary?this.primaryStone:this.stone,mappedProgram=primary?this.primaryMapped:this.mapped,groundProgram=primary?this.primaryGround:this.ground;
   const ordinaryReady=new Set();
-  const cached=this.visibleScene(vp,pass===1?0:pass);
+  let cached;this.opticalPicking=pass===1;
+  try{cached=this.visibleScene(vp,pass===1?0:pass);}finally{this.opticalPicking=false;}
   const waterMask=pass===3&&this.activeWaterMask,rect=waterMask?new Float64Array(4):null;
   let skippedDraws=0,skippedTriangles=0,splitDraws=0,roofTriangleSavings=0;
   const groundProof=pass===3&&p===this.main&&this.qualityPreset==='high'&&!this.state.isolate&&!this.state.explode&&this.state.reflectionGround!==false&&Y.GroundReflection;
@@ -4201,8 +4208,8 @@ function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMembe
    if(p.indexRemaining208===0){g.bindVertexArray(null);p.indexBuffer=g.createBuffer();if(!p.indexBuffer)throw Error('Page208 index buffer allocation failed');for(const x of p.members)x.indexBuffer=p.indexBuffer;g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);releaseIndices208(p);}
   }catch(error){p.failed=true;releaseIndices208(p);throw error;}
 }
-P.preparedVertices=function(index,v,arena,verifiedHash){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena,verifiedHash);if(m.measureWaterBounds)this.measureWaterMesh(m,v,verifiedHash);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
-P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);if(m.roofSource){m.roofIndices=v.slice();this.occluderPublished();}if(m.courtWall){m.wallIndices=v.slice();this.occluderPublished();}indexUpload(this,m,v);};
+P.preparedVertices=function(index,v,arena,verifiedHash){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena,verifiedHash);if(m.measureWaterBounds)this.measureWaterMesh(m,v,verifiedHash);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);Y.OpticalCrowns?.vertices(this,m,v);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
+P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);if(m.roofSource){m.roofIndices=v.slice();this.occluderPublished();}if(m.courtWall){m.wallIndices=v.slice();this.occluderPublished();}indexUpload(this,m,v);Y.OpticalCrowns?.indices(this,m,v);};
 P.finishPrepared=function(...args){for(const p of this.pages208||[])if(p.failed||!p.vertexSeen.every(Boolean)||!p.indexSeen.every(Boolean)||p.indexRemaining208!==0||!p.indexBuffer||p.packedIndices208){releasePages208(this,true);throw Error('Incomplete logical page208 uploads');}this.pageIndexScratch208=null;return finish.apply(this,args);};
 P.dispose=function(...args){releasePages208(this,true);return dispose.apply(this,args);};
 P.mergePage208=function(a,b){const ma=a.b.resource,mb=b.b.resource,p=ma.page208;

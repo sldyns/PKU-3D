@@ -20,6 +20,8 @@ The five-second motion benchmark covers approximately 43 degrees. For an entire 
 
 ## Tree rendering
 
+For the default High aerial view, 36 original deciduous leaf meshes have three calibrated sets of leaf cards. Selection uses physical projected size, the live camera, and the verified original tree transform. Each retained card keeps its original UVs, normal, seasonal colour and wind inputs. The data also records the water footprints used to exclude shoreline crowns. Both dedicated and shared-page mesh uploads must publish their water geometry before these sets can be used. Walking, nearby trees, willows, winter, picking, shadows and reflections use the original meshes. To verify an aerial optimization, count the alternate geometry actually submitted across the orbit and compare close views and reflection attachments at the same animation time.
+
 The two canopy materials share a dedicated lighting program in the main scene and its reflection. The program retains the authored leaf cutouts, wind displacement, seasonal colour, transmitted light and shadow sampling. Non-uniform instance transforms use the same normal calculation as the general surface shader. Picking and shadow-map draws retain their own programs.
 
 The quality selector also offers **高 · 流畅远景**. It uses the High render targets and the existing native tree meshes at three levels of detail. Screen coverage is evaluated separately for the main view and the reflection. Close trees, selected trees, isolated objects, picking and shadow maps keep the full-detail tree. Different entry and exit thresholds limit visible switching as the camera moves. The regular High preset retains full tree meshes at all distances.

@@ -1,6 +1,7 @@
 {
   "runtimeAndModelTests": [
     "canopy-survey.test.cjs",
+    "optical-crowns.test.cjs",
     "weixiu-canopy.test.cjs",
     "weixiu-residence-floors.test.cjs",
     "zhibeizi-gable-foot.test.cjs",

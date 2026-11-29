@@ -337,6 +337,7 @@ node_modules/
 !/app/tools/weixiu-residence-rows.cjs
 !/app/src/weixiu-residence-floors.js
 !/app/tests/canopy-survey.test.cjs
+!/app/tests/optical-crowns.test.cjs
 
 !/app/data/site-survey.json
 !/app/data/facade-finishes.json
