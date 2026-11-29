@@ -96,3 +96,68 @@ test('picking maps CSS client coordinates into each preset target at the existin
  for(const name of ['high','medium','low']){e.setQualityPreset(name);assert.equal(e.pick(720,500),73);assert.deepEqual(f.reads.at(-1),[Math.floor(e.pickTarget.w/2),e.pickTarget.h-1-Math.floor(e.pickTarget.h/2),1,1]);}
  e.dispose();assert.equal(f.live.size,0);
 });
+
+function probeFixture(preset='high'){
+ const f=fixture({preset}),{e,gl,c}=f;
+ vm.runInContext(fs.readFileSync(path.join(source,'reflection-probe.js'),'utf8'),c);
+ c.YY.Atmosphere={fog:()=>0};c.YY.DATA={toWorld:()=>[0,0]};
+ e.resize(1440,1000);
+ const state={hour:10,weather:0,season:1,time:0,selected:0,isolate:0,explode:0};
+ const camera={eye:[0,300,50],target:[0,0,0]};
+ const visible={hasWater:true,water:[],items:[],drawItems:[]};visible.reflectionSources=visible;
+ e.main={};e.water={};e.draw=(p,v,eye,pass)=>{events.push('draw'+pass);if(pass===3)draws.push(bindings.draw);};
+ e.sky=()=>{};e.visibleScene=()=>visible;
+ e.present=()=>{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,e.sceneTarget.depth);};
+ const bindings={draw:null,read:null,texture:null},draws=[],checked=[],events=[];
+ gl.bindFramebuffer=(target,fbo)=>{
+  if(target===gl.FRAMEBUFFER||target===gl.DRAW_FRAMEBUFFER)bindings.draw=fbo;
+  if(target===gl.FRAMEBUFFER||target===gl.READ_FRAMEBUFFER)bindings.read=fbo;
+ };
+ gl.bindTexture=(target,texture)=>{bindings.texture=texture;};
+ const oldGet=gl.getParameter,oldCheck=gl.checkFramebufferStatus;
+ gl.getParameter=key=>key===gl.DRAW_FRAMEBUFFER_BINDING?bindings.draw:oldGet(key);
+ gl.checkFramebufferStatus=key=>{events.push('check');checked.push([bindings.draw,key]);return oldCheck(key);};
+ gl.fenceSync=()=>Object.assign(gl.createSync(),{status:gl.TIMEOUT_EXPIRED});
+ gl.clientWaitSync=(fence,flags,timeout)=>{assert.equal(flags,0);assert.equal(timeout,0);return fence.status;};
+ function tick(x){camera.eye[0]=x;state.time+=.02;if(!e.frameAvailable())return false;e.render(camera,state);assert(e.frameFences.length<=2);return true;}
+ function signal(){for(const fence of e.frameFences)fence.status=gl.CONDITION_SATISFIED;}
+ return {...f,draws,events,bindings,checked,state,visible,tick,signal};
+}
+test('a naturally empty frame prepares the verified aerial target before any shadow or mirror draw',()=>{
+ const {e,tick,signal,draws,events,checked,gl}=probeFixture();
+ assert(tick(0));assert(!e.reflectionProbeActive);assert(e.probeTarget);
+ assert.deepEqual(events.slice(0,3),['check','draw2','draw3']);assert.equal(draws.at(-1),e.reflectTarget.f);
+ assert.equal(e.probeTarget.w,e.reflectTarget.w+2*Math.ceil(e.reflectTarget.w*.035));
+ assert.equal(e.probeTarget.h,e.reflectTarget.h+2*Math.ceil(e.reflectTarget.h*.035));
+ assert.deepEqual(checked,[[e.probeTarget.f,gl.FRAMEBUFFER]]);
+ signal();tick(1);assert(e.reflectionProbeActive);assert.equal(draws.at(-1),e.probeTarget.f);
+ signal();tick(1);assert(!e.reflectionProbeActive);assert.equal(draws.at(-1),e.reflectTarget.f);
+ assert.equal(checked.length,1);
+});
+test('continuous movement with one busy slot qualifies on its first movement without draining both frame slots',()=>{
+ const {e,tick,gl,events,checked}=probeFixture();e.frameFences=[gl.fenceSync()];
+ assert(tick(0));assert(!e.probeTarget);assert.equal(checked.length,0);assert.equal(e.frameFences.length,2);
+ e.frameFences[0].status=gl.CONDITION_SATISFIED;events.length=0;e.shadowDirty=true;
+ assert(tick(1));assert(e.reflectionProbeActive);assert.equal(e.frameFences.length,2);
+ assert.deepEqual(events.slice(0,3),['check','draw2','draw3']);
+});
+test('quality, camera altitude, visible water, weather and selection gate all early allocations',()=>{
+ for(const mode of ['low','medium','dry','near','rain','selected']){
+  const f=probeFixture(mode==='low'||mode==='medium'?mode:'high'),{e,tick,signal,checked}=f;
+  if(mode==='dry')f.visible.hasWater=false;
+  if(mode==='rain'){f.state.weather=1;e.particles={p:{},u:{}};}
+  if(mode==='selected')f.state.selected=1;
+  if(mode==='near')e.reflectionLevel=()=>140;
+  tick(0);signal();tick(1);assert.equal(checked.length,0);assert(!e.probeTarget);assert(!e.reflectionProbeActive);
+ }
+});
+test('resource failures leave a native mirror and retries use the replacement target and original size',()=>{
+ for(const failure of ['incomplete','allocation']){
+  const f=probeFixture(),{e,tick,signal,checked}=f,owner=e.reflectTarget;
+  if(failure==='incomplete')f.failCheck(1);else f.failAllocation(2);
+  tick(0);assert(!e.probeTarget);assert.equal(e.reflectionProbeState.failed,owner);
+  const n=checked.length;signal();tick(1);assert.equal(checked.length,n);assert(!e.reflectionProbeActive);assert.equal(f.draws.at(-1),owner.f);
+  e.resize(700,400);signal();tick(2);assert.notEqual(e.reflectTarget,owner);assert(e.probeTarget);
+  const t=e.probeTarget;e.setQualityPreset('medium');assert(!e.probeTarget);assert([t.f,t.tex,t.depth].every(v=>f.deleted.has(v)));
+ }
+});

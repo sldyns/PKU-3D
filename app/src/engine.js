@@ -4070,14 +4070,6 @@ fenceInstancePool239(pass,cached=null){
  this.ambientSky=light.ambientSky;this.ambientGround=light.ambientGround;this.sunColor=light.sunColor;
  this.daylightGrade=light.shape;this.fogSky=light.fogSky;this.fog=Y.Atmosphere.fog(state,camera);
  const proj=frame.projection;this.projection=proj;this.vp=frame.vp;if(frame.shadowChanged){this.shadowDirty=true;this.shadowCenter=frame.shadowCenter;this.shadowRadius=frame.shadowRadius;}this.lightVP=frame.lightVP;const mainVisible=this.visibleScene(this.vp,0,true);const reflection=this.reflectionView(mainVisible,camera,state,proj);this.waterLevel=reflection.waterLevel;const refEye=reflection.eye,nextRefVP=reflection.vp;if(!this.refVP)this.refVP=nextRefVP;g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.disable(g.CULL_FACE);g.disable(g.BLEND);
- this.syncSceneOwners(state);
- this.people?.prepare(this.vp,nextRefVP,this.state);
- if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDetailView=[...camera.eye,this.canvas.clientHeight/(2*Math.tan((camera.fov||.80)/2))];this.shadowDirty=false}
-
- const reflectionSources=mainVisible.generation===(this.bucketIndexGeneration||0)&&mainVisible.reflectionSources||mainVisible;
- this.gardenReflectionWindow=this.qualityPreset==='high'&&this.water?
-  ReflectionCoverage.gardenWindow(reflectionSources,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
- const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',')+(distant?'|tree:'+state.selected+':'+(state.detailLOD!==false):'');
  const probe=Y.ReflectionProbe;
  const tracker=this.reflectionProbeState||(this.reflectionProbeState={});
  const previousEye=tracker.previous;
@@ -4089,13 +4081,25 @@ fenceInstancePool239(pass,cached=null){
  // A stop, change of scene/light/quality, or a jump uses the native mirror.
  const jump=previousEye&&Math.hypot(refEye[0]-previousEye[0],refEye[1]-previousEye[1],refEye[2]-previousEye[2])>12;
  let use=!!(supported&&moving&&!jump&&(!tracker.live||tracker.live.key===key));
- if(use&&!this.probeTarget&&tracker.failed!==this.reflectTarget){
+  // Prepare on a naturally idle, eligible view. Under continuous load the
+ // first real movement also reaches this point, before this frame submits
+ // any shadow or mirror draws. All draw targets and samplers bind per pass.
+ const prepare=supported&&(!this.frameFences?.length||use);
+ if(prepare&&!this.probeTarget&&tracker.failed!==this.reflectTarget){
   try{
    const t=this.reflectTarget,padX=Math.ceil(t.w*.035),padY=Math.ceil(t.h*.035);
    this.probeTarget=this.target(t.w+2*padX,t.h+2*padY,false,this.hdr,true);
   }catch{tracker.failed=this.reflectTarget;}
  }
  use=use&&!!this.probeTarget;
+ this.syncSceneOwners(state);
+ this.people?.prepare(this.vp,nextRefVP,this.state);
+ if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDetailView=[...camera.eye,this.canvas.clientHeight/(2*Math.tan((camera.fov||.80)/2))];this.shadowDirty=false}
+
+ const reflectionSources=mainVisible.generation===(this.bucketIndexGeneration||0)&&mainVisible.reflectionSources||mainVisible;
+ this.gardenReflectionWindow=this.qualityPreset==='high'&&this.water?
+  ReflectionCoverage.gardenWindow(reflectionSources,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
+ const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',')+(distant?'|tree:'+state.selected+':'+(state.detailLOD!==false):'');
  const probeScene=use&&pickR5Ready.has(this)&&pickR5Prepared.get(this)===Y.SCENE_PACKAGE46?Y.SCENE_PACKAGE46:null;
  const refresh=use&&!probe.decide(tracker,key,state.time,refEye,this.reflectTarget,this.lastReflection<0,12,this,probeScene,nextRefVP);
  if(!use){tracker.previous=Array.from(refEye);tracker.live=null;if(wasActive)this.lastReflection=-1;}
