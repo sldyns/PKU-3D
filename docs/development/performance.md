@@ -4,6 +4,12 @@
 
 The release retains High geometry, shadow and reflection settings, the bounded upload path and the two-worker decoder. In the final sculpture comparison, all six campus and lake metrics stayed within the existing thresholds relative to the immediately preceding campus build. The two Beigong Hall qilin add nine draw calls to the measured forecourt view. The older frozen scene remains faster in the matched campus and lake tests. Larger visible geometry and higher draw counts are especially apparent around the lake. The older reference, thresholds and original verdicts remain available for subsequent comparisons.
 
+## Tree rendering
+
+The two canopy materials share a dedicated lighting program in the main scene and its reflection. The program retains the authored leaf cutouts, wind displacement, seasonal colour, transmitted light and shadow sampling. Non-uniform instance transforms use the same normal calculation as the general surface shader. Picking and shadow-map draws retain their own programs.
+
+The quality selector also offers **高 · 流畅远景**. It uses the High render targets and the existing native tree meshes at three levels of detail. Screen coverage is evaluated separately for the main view and the reflection. Close trees, selected trees, isolated objects, picking and shadow maps keep the full-detail tree. Different entry and exit thresholds limit visible switching as the camera moves. The regular High preset retains full tree meshes at all distances.
+
 ## Lake reflections
 
 High quality derives its reflection coverage from the published water triangles. A grid with a target cell width of seven metres follows the shoreline. Neighbouring occupied cells can share one projected rectangle, up to eight cells on either axis. An empty cell ends the rectangle. This keeps the CPU projection cost bounded while allowing more geometry behind dry parts of a bend to be culled. The existing ripple and filter padding, clipping fallbacks and reflection target still apply.

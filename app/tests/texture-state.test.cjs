@@ -191,12 +191,26 @@ test('leaf coverage and winter removal agree in the primary, reflected, picking 
  e.gl={isContextLost:()=>false,getExtension:()=>null};
  e.program=(vertex,fragment)=>({fragment});
  e.compilePrograms(true);
- const section=(shader,start,end)=>shader.slice(shader.indexOf(start),shader.indexOf(end,shader.indexOf(start)));
- const mask='bool leafSilhouette(',test='bool vegetation46Visible(';
+ function functionSource(shader,name){
+  const start=shader.indexOf('bool '+name+'(');assert.ok(start>=0,name+' missing');
+  const open=shader.indexOf('{',start);assert.ok(open>=0);
+  let depth=1;
+  for(let end=open+1;end<shader.length;end++){
+   if(shader[end]==='{')depth++;
+   if(shader[end]==='}'&&--depth===0)return shader.slice(start,end+1);
+  }
+  assert.fail('Incomplete '+name);
+ }
+ // All colour routes (including reflection), generic picking and shadow must
+ // use the same leaf predicates and the same silhouette texture sample.
  const shaders=[e.main,e.foliage,e.shadow].map(program=>program.fragment);
  for(const shader of shaders){
-  assert.equal(section(shader,mask,'\n}\n'),section(shaders[0],mask,'\n}\n'));
-  assert.equal(section(shader,test,'void main()'),section(shaders[0],test,'void main()'));
+  for(const fn of ['willowCurtain','canopySpray','coniferScale','leafSilhouette','vegetation46Visible'])
+   assert.equal(functionSource(shader,fn),functionSource(shaders[0],fn));
+  const main=shader.slice(shader.indexOf('void main(){'));
+  const cut=main.indexOf('!vegetation46Visible(vMat,vUV,uSeason))discard;');
+  assert.ok(cut>=0,'the active fragment path applies the common leaf predicate');
+  if(shader===shaders[0])assert.ok(cut<main.indexOf('if(uPass==1)'),'picking rejects holes before emitting IDs');
   assert.match(shader,/textureLod\(uCanopyMask,at,lod\)/);
   assert.match(shader,/if\(mat==46\.\)return coniferScale\(r,uv\)/);
   assert.match(shader,/mat!=45\.\|\|season<=2\.5/);

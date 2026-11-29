@@ -118,6 +118,8 @@ node_modules/
 !/app/tests/jianzhai200-details.test.cjs
 !/app/tests/material-routing46.test.cjs
 !/app/tests/material-specialization.test.cjs
+!/app/tests/canopy-shader-family.test.cjs
+!/app/tests/distant-trees.test.cjs
 !/app/tests/observation-framing.test.cjs
 !/app/tests/pedestrian-program-prewarm.test.cjs
 !/app/tests/pick-range-cull.test.cjs

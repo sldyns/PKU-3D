@@ -1,4 +1,4 @@
-/* Lower-tier geometry selection. High and unknown geometry use the original path. */
+/* Screen-space selection of the authored tree and roof meshes. */
 (function(Y){'use strict';
  function level(pixels,preset,previous=0,role='tree'){
   const a=role==='roof'?(preset==='low'?3:2):(preset==='low'?90:55),b=preset==='low'?(role==='roof'?1.1:32):0;
@@ -37,5 +37,139 @@
   }
   return parts;
  }
- Y.QualityLOD={level,attach,partition};
+ // Optional High mode uses only the authored ordinary deciduous tree families.
+ const eligible=/^tree46-(?:broad|upright|spreading)-[0-5]-(?:wood|light|shade)$/;
+ const treeParts=['wood','light','shade'];
+ function fittedRootReach(rows,i,weight){
+  if(rows[i+19]>=-32)return 0;
+  const word=rows[i+27],packed=word>4095;
+  const shift=Math.max(Math.abs(rows[i+24]),Math.abs(rows[i+25]),Math.abs(rows[i+26]),
+   Math.abs(packed?(word%8192-4096)*.001:word),Math.abs(rows[i+19]+(rows[i+19]<-96?128:64)));
+  return shift*weight+(packed?Math.floor(word/8192)*.001:0);
+ }
+ function family(engine,b){
+  if(!eligible.test(b.qualityKey)||!b.lodViews)return null;
+  const byName=engine.distantTreeFamilies ||= new Map();
+  const group=b.qualityKey.slice(0,b.qualityKey.lastIndexOf('-')+1);
+  if(byName.has(group))return byName.get(group);
+  const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+  let rootWeight=1;const alternatives=new Map();
+  for(const part of treeParts){
+   const source=engine.buckets.get(group+part),views=source?.lodViews;
+   if(!source?.data?.length||source.data.length!==source.count*28||source.spatial?.length!==source.count*5||
+      source.qualityRole!=='tree'||!views||views.length!==3)return null;
+   const box=views[0].resource.distantTreeBounds?.waterLocalBox;if(!box)return null;
+   let extendsHigh=false;
+   for(const view of views){
+    const r=view.resource,a=r.distantTreeBounds?.waterLocalBox;if(!a||!Number.isFinite(r.distantTreeBounds.rootWeight)||!r.vertexBuffer||r.indexType&&!r.indexBuffer)return null;
+    rootWeight=Math.max(rootWeight,r.distantTreeBounds.rootWeight);
+    for(let k=0;k<3;k++){
+     const lo=a[k]-a[k+3],hi=a[k]+a[k+3];
+     if(!Number.isFinite(lo+hi)){byName.set(group,null);return null;}
+     if(lo<box[k]-box[k+3]-1e-8||hi>box[k]+box[k+3]+1e-8)extendsHigh=true;
+     low[k]=Math.min(low[k],lo);high[k]=Math.max(high[k],hi);
+    }
+   }
+   // The lower tree's authored branches occasionally extend beyond its High
+   // box. Keep the cut if all eight alternate-box corners remain inside
+   // the original spatial sphere for each instance.
+   if(extendsHigh){
+    for(const view of views.slice(1)){
+     const a=view.resource.distantTreeBounds.waterLocalBox,m=source.data,sp=source.spatial;
+     for(let i=0,j=0;i<m.length;i+=28,j+=5){
+      const root=fittedRootReach(m,i,rootWeight);
+      const margin=part==='wood'?root:Math.max(0,a[1]+a[4]+.5)*.48;
+      for(let corner=0;corner<8;corner++){
+       const x=a[0]+(corner&1?a[3]:-a[3]),y=a[1]+(corner&2?a[4]:-a[4]),z=a[2]+(corner&4?a[5]:-a[5]);
+       const dx=m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12]-sp[j],dy=m[i+1]*x+m[i+5]*y+m[i+9]*z+m[i+13]-sp[j+1],dz=m[i+2]*x+m[i+6]*y+m[i+10]*z+m[i+14]-sp[j+2];
+       if(!(Math.hypot(dx,dy,dz)+margin+.001<sp[j+3])){byName.set(group,null);return null;}
+      }
+     }
+    }
+   }
+   // Each alternate has its own geometric bounds. Share the native mesh's
+   // buffers and the existing LOD view's VAOs (including their disposal).
+   // Indexed ranges and block caches from a different mesh cannot be reused.
+   alternatives.set(source,[source,...views.slice(1).map(view=>{
+    const resource=Object.assign(Object.create(view.resource),view.resource.distantTreeBounds);
+    return Object.assign(Object.create(view),{resource,rangeAccept:null,worldRanges:null,
+     waterDrawBounds:undefined,waterDrawBlocks:null,waterBoundSource:undefined});
+   })]);
+  }
+  const wood=engine.buckets.get(group+'wood').data,rootPadding=new Map();
+  const woodRows=new Map();
+  for(let i=0;i<wood.length;i+=28){
+   const id=wood[i+21];
+   if(woodRows.has(id)){rootPadding.delete(id);continue;}
+   woodRows.set(id,i);rootPadding.set(id,fittedRootReach(wood,i,rootWeight));
+  }
+  // A site correction can replace just one part of a tree. Only unify the
+  // three-part bounds when the original affine instance transforms agree.
+  for(const [bucket]of alternatives){
+   const data=bucket.data,isWood=bucket.qualityKey.endsWith('-wood');
+   for(let i=0;i<data.length;i+=28){
+    const id=data[i+21],j=woodRows.get(id);
+    if(!rootPadding.has(id))continue;
+    const material=data[i+20],animation=data[i+22];
+    if((isWood?material!==6||animation!==0&&animation!==6:(material!==45&&material!==46)||animation!==1)||
+       !Number.isSafeInteger(id)||data[i+3]||data[i+7]||data[i+11]||data[i+15]!==1){rootPadding.delete(id);continue;}
+    for(let k=0;k<16;k++)if(!Number.isFinite(data[i+k])||data[i+k]!==wood[j+k]){rootPadding.delete(id);break;}
+   }
+  }
+  const f={alternatives,rootPadding,center:low.map((n,k)=>(n+high[k])*.5),half:low.map((n,k)=>(high[k]-n)*.5),wind:Math.max(0,high[1]+.5)*.4,rootWeight};
+  byName.set(group,f);return f;
+ }
+ function prepare(engine,b,context){
+  const {slot,state}=context;
+  if(state.distantDetail!==true||engine.qualityPreset!=='high'||slot!==0&&slot!==3||
+     state.isolate||state.explode||state.detailLOD===false||state.vegetation===false||!eligible.test(b.qualityKey))return null;
+  const f=family(engine,b);if(!f||!f.alternatives.has(b))return null;
+  // One projection for each bucket, normalized to physical render-target pixels.
+  const w=slot===3?engine.reflectTarget?.w:engine.canvas.width,h=slot===3?engine.reflectTarget?.h:engine.canvas.height;
+  if(!Number.isFinite(w*h)||w<=0||h<=0)return null;
+  return {f,w,h,views:f.alternatives.get(b)};
+ }
+ function projected(d,i,s,c){
+  const {f,w,h}=s,{vp:m}=c,x=d[i+12],y=d[i+13],z=d[i+14],v=c.lodEye;
+  // A nearby tree stays High in its reflected image as well as in the main scene.
+  if((x-v[0])**2+(z-v[2])**2+(y-v[1])**2<65**2)return Infinity;
+  const a=f.center,b=f.half,root=f.rootPadding.get(d[i+21]);if(!Number.isFinite(root))return Infinity;
+  const cx=d[i]*a[0]+d[i+4]*a[1]+d[i+8]*a[2]+x,cy=d[i+1]*a[0]+d[i+5]*a[1]+d[i+9]*a[2]+y,cz=d[i+2]*a[0]+d[i+6]*a[1]+d[i+10]*a[2]+z;
+  const ex=Math.abs(d[i])*b[0]+Math.abs(d[i+4])*b[1]+Math.abs(d[i+8])*b[2]+f.wind+.01;
+  const ey=Math.abs(d[i+1])*b[0]+Math.abs(d[i+5])*b[1]+Math.abs(d[i+9])*b[2]+root+.01;
+  const ez=Math.abs(d[i+2])*b[0]+Math.abs(d[i+6])*b[1]+Math.abs(d[i+10])*b[2]+f.wind+.01;
+  const cw=m[3]*cx+m[7]*cy+m[11]*cz+m[15],rw=Math.abs(m[3])*ex+Math.abs(m[7])*ey+Math.abs(m[11])*ez,near=cw-rw;
+  if(!(near>1))return Infinity;
+  const sx=(Math.abs(m[0])*ex+Math.abs(m[4])*ey+Math.abs(m[8])*ez+Math.abs((m[0]*cx+m[4]*cy+m[8]*cz+m[12])/cw)*rw)*w;
+  const sy=(Math.abs(m[1])*ex+Math.abs(m[5])*ey+Math.abs(m[9])*ez+Math.abs((m[1]*cx+m[5]*cy+m[9]*cz+m[13])/cw)*rw)*h;
+  return Math.max(sx,sy)/near;
+ }
+ function partitionDistant(engine,b,context,stream,count,setup){
+  let history=engine.distantTreeHistory?.get(context.slot);
+  if(!history){engine.distantTreeHistory||=new Map();history=new Map();engine.distantTreeHistory.set(context.slot,history);}
+  if(!engine.qualityLevels||engine.qualityLevels.length<count)engine.qualityLevels=new Uint8Array(count);
+  const levels=engine.qualityLevels,offset=stream.used,source=stream.data,leaf=!b.qualityKey.endsWith('-wood'),modeBit=leaf?2:1;
+  const farBit=leaf?8:4,counts=[0,0,0];
+  for(let k=0,i=offset;k<count;k++,i+=28){
+   const id=source[i+21];let level=0;
+   if(id!==context.state.selected){
+    const size=projected(source,i,setup,context),bits=history.get(id)||0;
+    if(size<120*((bits&modeBit)?1:.85))level=1;
+    if(size<40*((bits&farBit)?1:.85))level=2;
+    history.set(id,(bits&~(modeBit|farBit))|(level?modeBit:0)|(level===2?farBit:0));
+   }
+   levels[k]=level;counts[level]++;
+  }
+  if(counts[0]===count)return null;
+  const single=counts.indexOf(count);if(single>=0)return [{b:setup.views[single],count}];
+  if(!engine.qualityScratch||engine.qualityScratch.length<count*28)engine.qualityScratch=new Float32Array(count*28);
+  const tmp=engine.qualityScratch;tmp.set(source.subarray(offset,offset+count*28));
+  const cursor=[offset,offset+counts[0]*28,offset+(counts[0]+counts[1])*28];
+  for(let start=0;start<count;){const tier=levels[start];let end=start+1;
+   while(end<count&&levels[end]===tier)end++;
+   source.set(tmp.subarray(start*28,end*28),cursor[tier]);cursor[tier]+=(end-start)*28;start=end;
+  }
+  return counts.flatMap((n,tier)=>n?[{b:setup.views[tier],count:n}]:[]);
+ }
+ Y.QualityLOD={level,attach,partition,distant:{eligible:key=>eligible.test(key),prepare,partition:partitionDistant}};
 })(YY);

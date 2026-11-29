@@ -1,8 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const c=vm.createContext({YY:{Visibility:{compile(){}}}});vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/engine.js'),'utf8'),c);
 const e=Object.create(c.YY.Engine.prototype);
-function classify(columns,material=45){const data=new Float32Array(28);columns.forEach((v,i)=>data.set(v,i*4));const b={data,count:1,uniformMaterial:material,materials:new Set([material])};e.compileBucket(b);return b.foliageIsotropic;}
-test('leaf specialization requires an orthogonal similarity transform',()=>{
+function classify(columns,material=45,rowMaterial=material){const data=new Float32Array(28);columns.forEach((v,i)=>data.set(v,i*4));data[15]=1;data[19]=1;data[20]=rowMaterial;const b={data,count:1,uniformMaterial:material,materials:new Set([material])};e.compileBucket(b);return b.foliageIsotropic;}
+test('the simple leaf normal requires a verified leaf material and orthogonal similarity transform',()=>{
+ assert.equal(classify([[1,0,0],[0,1,0],[0,0,1]],45,6),false);
  assert.equal(classify([[2,0,0],[0,2,0],[0,0,2]]),true);
  const a=.47,c=Math.cos(a)*7,s=Math.sin(a)*7;
  assert.equal(classify([[c,0,-s],[0,7,0],[s,0,c]],46),true);

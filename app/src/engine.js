@@ -1756,16 +1756,62 @@ function materialPredicates(source,representative){return source.replace(/\biMet
 // The mapped wood program uses VERT, since only tree bark can move its roots.
 // Other opaque families and foliage can discard the complete deformation.
 const COMMON_OPAQUE_VERT=materialPredicates(VERT,'25.0'); // ceramic, masonry and ground
-const FOLIAGEVERT=materialPredicates(VERT,'45.0').replace(/ vec3 metric=[\s\S]*?(?= vWorld=w.xyz;)/,' vSurfaceUV=vec2(0.);\n')
- .replace('vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);','vReflection=vec4(0.);')
- .replace('nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz)',s=>`(iColor.a==7.?(${s}):mat3(iMatrix)*aNormal)`);
-const FOLIAGEFRAG=FRAG
- .replace(/^ if\(vMat==8\..*$/gm,'')
- .replace(/^ if\(vMat==16\..*$/gm,'')
- .replace(/ if\(mat<18\.[\s\S]*?(?= \/\/ Trees46:)/,'')
- .replace(/ if\(mat==8\.\)\{base=texture[\s\S]*?(?= if\(uWeather>\.5)/,'')
- .replace(/ float a=rough\*rough,[\s\S]*?(?= float ao=)/,' vec3 kd=vec3(.96),spec=vec3(0.);\n')
- .replace(/ if\(mat==5\.\|\|mat==28\.\)\{[\s\S]*?(?= if\(uWeather>1\.5)/,'');
+// Reuse only the source equations reachable in the two leaf materials.
+function shaderSection(source,begin,end){
+ const first=source.indexOf(begin),last=source.indexOf(end,first+begin.length);
+ if(first<0||last<0)throw Error('Missing shader section '+begin);
+ return source.slice(first,last);
+}
+// Colour and reflection use these programs. Picking and the shadow camera
+// keep VERT and their original cutout paths. Source spans deliberately share
+// the authoritative wind, cutout, autumn/snow, shadow and lighting equations.
+const FOLIAGEVERT=`#version 300 es
+precision highp float;
+`+shaderSection(VERT,'layout(location=0)','uniform mat4 uVP;')+`
+uniform mat4 uVP;uniform mat4 uLightVP;uniform float uTime;uniform float uSelected;
+uniform float uExplode;uniform float uGeneralCrownNormal;
+out vec3 vWorld;out vec3 vNormal;out vec3 vColor;out vec2 vUV;out vec4 vShadow;
+flat out float vId;flat out float vMat;
+`+shaderSection(VERT,'void main(){',' vNormal=normalize(')+`
+ if(uGeneralCrownNormal>.5||iColor.a==7.)
+  vNormal=normalize(nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz));
+ else vNormal=normalize(mat3(iMatrix)*aNormal);
+ vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;
+ float crown=smoothstep(.18,.96,aPosition.y);
+ vColor=iColor.rgb*mix(vec3(.76,.85,.83),vec3(1.02,1.02,.92),crown);
+ vId=iMeta.y;vMat=iMeta.x;vShadow=uLightVP*w;gl_Position=uVP*w;
+}`;
+const FOLIAGEFRAG=`#version 300 es
+precision highp float;
+in vec3 vWorld;in vec3 vNormal;in vec3 vColor;in vec2 vUV;in vec4 vShadow;
+flat in float vId;flat in float vMat;out vec4 frag;
+uniform highp sampler2DShadow uShadowMap;uniform vec3 uEye;uniform vec3 uSun;
+uniform vec3 uFogSky;uniform vec3 uHorizonGlow;uniform vec3 uSolarDirection;
+uniform vec3 uAmbientSky;uniform vec3 uAmbientGround;uniform vec3 uSunColor;
+uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;
+uniform float uFog;uniform float uWaterLevel;uniform float uHDR;uniform float uDaylightShape;
+uniform int uPass;const float PI=3.14159265;
+`+shaderSection(FRAG,'vec3 horizonLight(','// The model-derived atlas')
+ +shaderSection(FRAG,'float leafHash(','vec4 material(')
+ +shaderSection(FRAG,'float shadow(','vec3 bumpWithDerivatives(')
+ +shaderSection(FRAG,'vec3 aces(','vec3 acesInput(')
+ +CANOPY_SPRAY+shaderSection(FRAG,'bool vegetation46Visible(','void main(){')+`
+void main(){
+ if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.0)discard;
+ if(uPass==3&&vWorld.y<uWaterLevel-.025)discard;
+ if(!vegetation46Visible(vMat,vUV,uSeason))discard;
+ vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;
+ vec3 n=gn,V=normalize(uEye-vWorld),base=vColor;float mat=vMat,dist=length(uEye-vWorld);
+ `+shaderSection(FRAG,' // Trees46:',' if(mat==8.){base=texture').replace('rough=.89;','')+`
+ if(uWeather>.5&&uWeather<1.5)base*=.94;
+ base=pow(max(base,vec3(.0)),vec3(2.2));
+ float ndl=max(0.,dot(n,uSun)),sh=shadow(gn,ndl);
+ vec3 kd=vec3(.96),spec=vec3(0.);
+`+shaderSection(FRAG,' float ao=mix(.78',' float obscured=')+
+ shaderSection(FRAG,' vec3 col=base*amb*ao',' if(mat==5.||mat==28.){')+
+ shaderSection(FRAG,' if(uWeather>1.5&&uWeather<2.5)col*=.88;',' if(false){float ring=')+
+ shaderSection(FRAG,' if(uIsolate>.5&&vId>999998.)col=',' // Polished wet stone')+
+ shaderSection(FRAG,' float fog=min(.96',' frag=vec4(col,1.);')+' frag=vec4(col,1.);\n}';
 // Same ceramic equations, with a compile-time material ID so unreachable branches
 // and their vertex varyings can be removed by the GPU compiler.
 // Ceramic route guarantees material 25 for every original instance.
@@ -2368,7 +2414,7 @@ class Engine{
    if(withViewport){replace('sceneTarget',w1,h1,()=>this.colorDepthTarget(w1,h1));replace('pickTarget',w1,h1,()=>this.target(w1,h1));replace('reflectTarget',rw,rh,()=>this.target(rw,rh,false,this.hdr));}
   }catch(error){for(const t of Object.values(pending))this.disposeTarget(t);throw error;}
   const changed=name!==this.qualityPreset||Object.keys(pending).length>0;
-  if(changed){this.qualityHistory?.clear();pickR5Invalidate(this,'quality-targets');this.cancelInitialVisibility?.(true);this.visibilityCaches?.clear();}
+  if(changed){this.qualityHistory?.clear();this.distantTreeHistory=null;pickR5Invalidate(this,'quality-targets');this.cancelInitialVisibility?.(true);this.visibilityCaches?.clear();}
   this.qualityPreset=name;this.quality=quality;this.shadowSize=shadowSize;Object.assign(this,pending);
   if(withViewport){this.viewportWidth=w;this.viewportHeight=h;if(this.canvas.width!==w1)this.canvas.width=w1;if(this.canvas.height!==h1)this.canvas.height=h1;this.aspect=w1/h1;}
   if(changed){this.shadowDirty=true;this.lastReflection=-1;this.lastReflectKey=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;if(pending.reflectTarget)this.reflectionTargetGeneration=(this.reflectionTargetGeneration||0)+1;}
@@ -2384,6 +2430,11 @@ class Engine{
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
   Object.assign(this.stats,manifest.stats);
   for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count===1||record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,plantSeasons:record.plantSeasons||0,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
+  for(const record of manifest.buckets){
+   if(record.qualityRole==='tree'&&record.lods?.length===2&&Y.QualityLOD?.distant?.eligible(record.key)){
+    for(const index of [record.mesh,...record.lods])this.meshResources[index].distantTree=true;
+   }
+  }
   if(Y.RoofCourses)for(const key of Y.RoofCourses.roles.keys()){const b=this.buckets.get(key);if(b)Y.RoofCourses.tag(b,key);}
   for(const key of landmarkWalls.keys()){const b=this.buckets.get(key);if(b)markLandmarkWall(b,key);}
   for(const key of courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
@@ -2508,6 +2559,12 @@ class Engine{
   pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');
   const g=this.gl,m=this.meshResources[index],verify=Y.GroundReflection?.publication?.(m,'vertex');
   if(m.measureWaterBounds)this.measureWaterMesh(m,vertices,verifiedHash);
+  if(m.distantTree){
+   if(m.vertexBuffer)this.resetDistantTrees();
+   const bounds={rootWeight:m.rootWeight};
+   bounds.waterLocalBox=m.waterLocalBox||ReflectionCoverage.meshBounds(vertices,bounds);
+   m.distantTreeBounds=bounds;
+  }
   if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
   const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32,oldMarker=m.uvMarkerOffset||0;
   this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?(page.offset??(vertices.byteOffset-page.base)):0;
@@ -2521,6 +2578,7 @@ class Engine{
  preparedIndices(index,indices,page=null){
   pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');
   const g=this.gl,m=this.meshResources[index],verify=Y.GroundReflection?.publication?.(m,'index');
+  if(m.distantTree&&m.indexBuffer)this.resetDistantTrees();
   if(m.waterBounds)this.preparedWaterIndices(m,indices);
   if(m.roofSource){m.roofIndices=indices.slice();this.occluderPublished();}
   if(m.courtWall){m.wallIndices=indices.slice();this.occluderPublished();}
@@ -2577,7 +2635,9 @@ class Engine{
   b.groundMaterial=b.uniformMaterial===0&&b.data.length===b.count*28;
   if(b.groundMaterial)for(let i=0;i<b.data.length;i+=28)if(b.data[i+20]!==0){b.groundMaterial=false;break;}
   // Fitted crown records opt into the exact orthogonal normal in FOLIAGEVERT.
-  b.foliageIsotropic=(b.uniformMaterial===45||b.uniformMaterial===46);
+  b.foliageMaterial=(b.uniformMaterial===45||b.uniformMaterial===46)&&b.count>0&&b.data.length===b.count*28;
+  for(let i=20;b.foliageMaterial&&i<b.data.length;i+=28)if(b.data[i]!==b.uniformMaterial)b.foliageMaterial=false;
+  b.foliageIsotropic=b.foliageMaterial;
   if(b.foliageIsotropic)for(let i=0;i<b.data.length;i+=28){const d=b.data,a=d[i]**2+d[i+1]**2+d[i+2]**2,c=d[i+4]**2+d[i+5]**2+d[i+6]**2,e=d[i+8]**2+d[i+9]**2+d[i+10]**2;
    if(Math.min(a,c,e)<=0||(d[i+19]!==7&&Math.max(a,c,e)-Math.min(a,c,e)>Math.max(a,c,e)*1e-6)||Math.max(Math.abs(d[i]*d[i+4]+d[i+1]*d[i+5]+d[i+2]*d[i+6]),Math.abs(d[i]*d[i+8]+d[i+1]*d[i+9]+d[i+2]*d[i+10]),Math.abs(d[i+4]*d[i+8]+d[i+5]*d[i+9]+d[i+6]*d[i+10]))>Math.max(a,c,e)*1e-6){b.foliageIsotropic=false;break;}
   }
@@ -3115,7 +3175,15 @@ fenceInstancePool239(pass,cached=null){
  }
  // Only this engine's compiled-scene epoch may use indexed traversal. Any
  // supported geometry or Map membership/order edit must invalidate it first.
- invalidateBucketIndex(){pickR5Publication(this,'scene-mutation');this.cancelHighVisibilityBatch?.();this.cancelPackedVisibility206?.();
+ resetDistantTrees(){
+  if(!this.distantTreeFamilies)return;
+  this.distantTreeFamilies=null;this.distantTreeHistory=null;
+  if(this.distantTreeActive){
+   this.visibilityCaches?.delete(0);this.visibilityCaches?.delete(3);
+   this.cancelInitialVisibility?.(true);this.lastReflection=-1;
+  }
+ }
+ invalidateBucketIndex(){this.resetDistantTrees?.();pickR5Publication(this,'scene-mutation');this.cancelHighVisibilityBatch?.();this.cancelPackedVisibility206?.();
   // CPU-only collectors also borrow this invalidation method.
   this.cancelInitialVisibility?.(true);
   this.bucketIndex=null;this.bucketIndexGeneration=(this.bucketIndexGeneration||0)+1;this.bucketIndexEpoch=null;
@@ -3180,6 +3248,7 @@ fenceInstancePool239(pass,cached=null){
   const waterLevel=slot===3?reflection.waterLevel:this.waterLevel;
   let key=[this.qualityPreset,...vp,...lodEye,focal,state.selected,state.isolate,state.explode,state.detailLOD!==false,state.vegetation!==false,state.season>2.5,state.meshCulling!==false,state.deferredInstanceVAO!==false,state.bucketSpatialIndex!==false,slot===3?waterLevel:0,slot===3&&state.reflectionFrustum!==false?reflection.scissor:null,slot===3?reflection.footprintPlanes:null,[...(state.routeEdges||[])].join('/'),hidden?[...hidden].join('/'):null].join(',');
   // Both paths bind the complete reflection descriptor, including null fallbacks.
+  if(this.qualityPreset==='high'&&state.distantDetail===true&&(slot===0||slot===3))key+='|distant-trees';
   if(state.courtyardOcclusion===false)key+='|open-court';
   if(state.roofCourseOcclusion===false)key+='|full-roofs';
   if(state.landmarkOcclusion===false)key+='|open-landmarks';
@@ -3224,7 +3293,8 @@ fenceInstancePool239(pass,cached=null){
     // The source box encloses the authored vertices after their actual instance
     // transforms. Padding includes shader arithmetic error. An animated or
     // alternate mesh retains its normal visibility and fragment clipping path.
-    if(!state.explode&&b.resource?.waterLocalBox&&(b.count<=256||b.waterDrawBounds)&&
+    const distant=state.distantDetail===true&&b.lodViews&&b.qualityRole==='tree'&&Y.QualityLOD?.distant?.prepare(this,b,context);
+    if(!distant&&!state.explode&&b.resource?.waterLocalBox&&(b.count<=256||b.waterDrawBounds)&&
        (this.qualityPreset==='high'||!b.lodViews)){
      const box=ReflectionCoverage.staticBounds(b);
      if(box){
@@ -3238,8 +3308,9 @@ fenceInstancePool239(pass,cached=null){
      }
     }
     const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));culled+=result.culled;if(!result.count)continue;
-    if(this.qualityPreset!=='high'&&b.lodViews){
-     const parts=Y.QualityLOD.partition(this,b,context,stream,result.count);
+    const parts=distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
+     this.qualityPreset!=='high'&&b.lodViews?Y.QualityLOD.partition(this,b,context,stream,result.count):null;
+    if(parts){
      for(const part of parts){recordWater(part.b);const record=this.instanceCache(part.b,slot,part.count,stream,null,state.deferredInstanceVAO!==false);items.push({b:part.b,record,ranges:null});submitted+=part.count;triangles+=part.b.vertexCount/3*part.count;}
      continue;
     }
@@ -3520,9 +3591,17 @@ fenceInstancePool239(pass,cached=null){
     const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
     const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
     const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&distantCeramic(b,eye);
-    const next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?this.ceramic:foliage&&b.foliageIsotropic?this.foliage:
+    const next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?this.ceramic:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?this.foliage:
      ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
      primary&&b.primaryOpaque&&!combinedBuckets&&(!pageRange208||item.terrainOpaque)?this.primaryOpaque:p;
+    if(next===this.foliage){
+     const general=b.foliageIsotropic?0:1;
+     // A newly linked program starts at zero, including after context recovery.
+     if(general!==(next.generalCrownNormal??0)){
+      if(active!==next)g.useProgram(next.p);
+      active=next;this.uniform(next,'uGeneralCrownNormal',general);next.generalCrownNormal=general;
+     }
+    }
     if(active!==next){
      // Set per-view uniforms only once and only when a visible draw needs the
      // program. State changes do not reorder any opaque or transparent draw.
@@ -3682,6 +3761,8 @@ fenceInstancePool239(pass,cached=null){
   return{sun,lighting,projection:proj,vp,shadowChanged,shadowCenter,shadowRadius,lightVP:M.multiply(M.ortho(-shadowRadius,shadowRadius,-shadowRadius,shadowRadius,10,5100),lightView)};
  }
  render(camera,state){this.cancelInitialVisibility(false);this.state=state;this.camera=camera;const frame=this.frameMatrices(camera,state);const g=this.gl,light=frame.lighting;
+ const distant=this.qualityPreset==='high'&&state.distantDetail===true;
+ if(distant!==!!this.distantTreeActive){this.distantTreeActive=distant;this.distantTreeHistory=null;this.lastReflection=-1;}
  if(!this.lighting||this.lighting.hour!==light.hour||this.lighting.season!==light.season)this.shadowDirty=true;
  this.lighting=light;this.day=light.day;this.sun=frame.sun;this.skyColor=light.skyColor;
  this.ambientSky=light.ambientSky;this.ambientGround=light.ambientGround;this.sunColor=light.sunColor;
@@ -3693,7 +3774,7 @@ fenceInstancePool239(pass,cached=null){
  const reflectionSources=mainVisible.generation===(this.bucketIndexGeneration||0)&&mainVisible.reflectionSources||mainVisible;
  this.gardenReflectionWindow=this.qualityPreset==='high'&&this.water?
   ReflectionCoverage.gardenWindow(reflectionSources,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
- const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',');
+ const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',')+(distant?'|tree:'+state.selected+':'+(state.detailLOD!==false):'');
  if(mainVisible.hasWater&&(reflectKey!==this.lastReflectKey||this.frame++%3===0||this.lastReflection<0)){
   this.lastReflectKey=reflectKey;this.refVP=nextRefVP;
   const t=this.reflectTarget;

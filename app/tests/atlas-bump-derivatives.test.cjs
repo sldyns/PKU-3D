@@ -1,6 +1,13 @@
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../src/engine.js'),'utf8');
-function block(start){const open=source.indexOf('{',start);let depth=1,end=open+1;for(;depth;end++){if(source[end]==='{')depth++;if(source[end]==='}')depth--;assert.ok(end<source.length,'balanced shader braces');}return source.slice(open+1,end-1);}
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const ctx=vm.createContext({YY:{}});
+for(const f of ['material-detail','engine'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',f+'.js'),'utf8'),ctx);
+const engine=Object.assign(Object.create(ctx.YY.Engine.prototype),{
+ gl:{isContextLost:()=>false,getExtension:()=>null},program:(vertex,fragment)=>({vertex,fragment})
+});
+engine.compilePrograms(true);
+// Check the actual atlas fragment submitted to WebGL, after all source sections have been composed.
+const source=engine.main.fragment.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,'');
+function block(start){assert.ok(start>=0,'GLSL block exists');const open=source.indexOf('{',start);let depth=1,end=open+1;for(;depth;end++){if(source[end]==='{')depth++;if(source[end]==='}')depth--;assert.ok(end<source.length,'balanced shader braces');}return source.slice(open+1,end-1);}
 const atlas=block(source.indexOf('if(mat<18.'));
 const functions=new Map();for(const m of source.matchAll(/\b(?:vec[234]|float|bool|void)\s+(\w+)\([^{};]*\)\s*\{/g))functions.set(m[1],block(m.index));
 const calls=s=>[...s.matchAll(/\b(\w+)\s*\(/g)].map(m=>m[1]);
