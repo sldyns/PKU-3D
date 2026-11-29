@@ -118,8 +118,12 @@ function subpixel(fit,eye,vp,focal){
 function draw(e,b,record,vp,eye,ranges,runs){
  const model=b.distantRoofFit,resource=b.resource,state=resource.roofColumnState,s=e.state;
  if(!model||!state?.vertex?.ready||!state.index?.indices||!state.index.ready||resource.page208||
-    e.qualityPreset!=='high'||s.distantDetail!==true||s.detailLOD===false||s.selected>0||s.isolate||s.explode||s.inspectionMask?.objectId||
+    e.qualityPreset!=='high'||s.detailLOD===false||s.selected>0||s.isolate||s.explode||s.inspectionMask?.objectId||
     ranges&&(ranges.length!==1||ranges[0][0]!==0||ranges[0][1]!==b.vertexCount))return false;
+ // Ordinary High uses the certified course indices only from a clear aerial view.
+ // fit() bounds every transformed instance; box[4] is the highest world-space Y.
+ if(s.distantDetail!==true&&(s.distantDetail!==false||s.weather!==0||s.firstPerson||
+    !eye||!(eye[1]-model.box[4]>180)))return false;
  const focal=e.canvas.height/(2*Math.tan(e.camera.fov*.5));
  if(!subpixel(model,eye,vp,focal))return false;
  const g=e.gl,stream=e.instanceStreams.get(0),corners=state.index.indices;

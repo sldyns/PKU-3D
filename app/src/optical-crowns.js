@@ -103,14 +103,14 @@
   engine.visibilityCaches?.clear();engine.cancelInitialVisibility?.(true);
  }
  function indices(engine,resource,input){
-  waterGeometry(engine,resource,input,true);
+  waterGeometry(engine,resource,input,true);Y.OpticalStems?.indices(engine,resource,input);
   const plan=model(resource);if(!plan){release(engine,resource);return;}
   let valid=input.length===plan.indices;
   for(let k=0,c=0;valid&&k<input.length;k+=6,c+=4)valid=input[k]===c&&input[k+1]===c+1&&input[k+2]===c+2&&input[k+3]===c&&input[k+4]===c+2&&input[k+5]===c+3;
   resource.opticalIndexMatches=valid;if(!valid)release(engine,resource);
  }
  function vertices(engine,resource,input){
-  waterGeometry(engine,resource,input,false);
+  waterGeometry(engine,resource,input,false);Y.OpticalStems?.vertices(engine,resource,input);
   release(engine,resource);
   const plan=model(resource);if(!plan)return;
   if(resource.opticalIndexMatches===false||input.length!==plan.unique*8||input.BYTES_PER_ELEMENT!==4)return;
@@ -164,8 +164,9 @@
    !r[i+1]&&!r[i+3]&&!r[i+4]&&!r[i+6]&&!r[i+7]&&!r[i+9]&&!r[i+11]&&r[i+15]===1;
  }
  function partition(engine,bucket,context,stream,count){
-  const {state,slot}=context,r=bucket.resource,mesh=r.opticalCrowns;
-  if(!mesh||!r.opticalIndexMatches||model(r)?.key!==bucket.qualityKey||engine.buckets.get(bucket.qualityKey)!==bucket||slot!==0||engine.qualityPreset!=='high'||
+  const {state,slot}=context,r=bucket.resource,stem=r.opticalStems,mesh=stem||r.opticalCrowns;
+  const supported=stem?stem.vertexReady&&stem.indices&&bucket.stemOwners&&stem.plan.key===bucket.qualityKey:r.opticalIndexMatches&&model(r)?.key===bucket.qualityKey;
+  if(!mesh||!supported||engine.buckets.get(bucket.qualityKey)!==bucket||slot!==0||engine.qualityPreset!=='high'||
      state.distantDetail===true||state.firstPerson||engine.opticalPicking||state.isolate||state.explode||
      state.inspectionMask?.objectId||state.detailLOD===false||state.vegetation===false||state.season>2.5||
      !(context.lodEye?.[1]>85)||!(count>0)||!watersMatch(engine)||!waterDrawsReady(engine,context))return null;
@@ -175,16 +176,17 @@
   const focal=context.opticalFocal||(context.opticalFocal=Math.max(engine.canvas.width*Math.hypot(m[0],m[4],m[8]),engine.canvas.height*Math.hypot(m[1],m[5],m[9]))*.5);
   for(let k=0,i=offset;k<count;k++,i+=28){
    const id=source[i+21],root=site(id);let tier=0;
-   if(id!==state.selected&&source[i+20]===45&&originalSite(source,i,root)){
+   if(id!==state.selected&&(stem?source[i+20]===6&&source[i+22]===0&&bucket.stemOwners.has(id):source[i+20]===45)&&originalSite(source,i,root)){
     let pixels=cache.get(id);
     if(pixels===undefined){pixels=projected(context,source,i,root[8],focal);cache.set(id,pixels);}
-    if(pixels<44)tier=1;if(pixels<29)tier=2;if(pixels<19)tier=3;
+    if(pixels<44)tier=1;
+    if(!stem){if(pixels<29)tier=2;if(pixels<19)tier=3;}
    }
    levels[k]=tier;totals[tier]++;
   }
   if(totals[0]===count)return null;
   let views=mesh.byBucket.get(bucket);
-  if(!views){views=mesh.ranges.map(resource=>Object.assign(Object.create(bucket),{resource,opticalCrown:true,vertexCount:resource.vertexCount,passes:new Map(),lodViews:null,worldRanges:null,rangeAccept:null,waterDrawBlocks:null}));mesh.byBucket.set(bucket,views);}
+  if(!views){views=mesh.ranges.map(resource=>Object.assign(Object.create(bucket),{resource,opticalCrown:!stem,vertexCount:resource.vertexCount,passes:new Map(),lodViews:null,worldRanges:null,rangeAccept:null,waterDrawBlocks:null}));mesh.byBucket.set(bucket,views);}
   const positions=[],parts=[];let written=0;
   for(let tier=0;tier<4;tier++){positions[tier]=written;written+=totals[tier];if(totals[tier])parts.push({b:tier?views[tier-1]:bucket,count:totals[tier]});}
   if(parts.length>1){

@@ -14,7 +14,7 @@ function data(ref,Type=Float32Array){
  const b=chunks.get(ref.chunk);return new Type(b.buffer,b.byteOffset+ref.offset,ref.length*4/Type.BYTES_PER_ELEMENT);
 }
 const Y={};
-for(const name of ['data','optical-crown-data','optical-crowns']){
+for(const name of ['data','optical-crown-data','optical-stems','optical-crowns']){
  const file='src/'+name+'.js';
  vm.runInNewContext(fs.readFileSync(path.join(fs.existsSync(path.join(local,file))?local:app,file),'utf8'),{YY:Y,atob});
 }
@@ -33,7 +33,7 @@ function bucket(e,key){
  const b=manifest.buckets.find(x=>x.key===key),r={...manifest.meshes[b.mesh],vertexBuffer:{original:true},indexBuffer:{original:true}};
  const original=data(b.data),out={qualityKey:key,resource:r,count:b.count,data:original,materials:new Set([original[20]]),passes:new Map()};
  opt.vertices(e,r,data(r.buffer));if(r.indices)opt.indices(e,r,data(r.indices,r.indexType==='uint16'?Uint16Array:Uint32Array));
- e.buckets.set(key,out);opt.waterInstances(e,key,out);return out;
+ e.buckets.set(key,out);opt.waterInstances(e,key,out);Y.OpticalStems.instances(e,key,out);return out;
 }
 function setup(){
  const e=engine();for(const key of Object.keys(spec.waterDraws))bucket(e,key);
@@ -127,4 +127,86 @@ test('page208 water geometry publishes both real source streams after successful
  assert.throws(()=>P.preparedVertices.call(engine,0,v));assert.equal(seen.length,2);
  engine.meshResources=[{}];P.preparedVertices.call(engine,0,v);P.preparedIndices.call(engine,0,i);
  assert.deepEqual(ordinary,['v','i']);assert.equal(seen.length,2);
+});
+
+test('18 native stem EBOs preserve collars and caps and match the calibrated rim-section bytes',()=>{
+ const e=engine(),hash=require('node:crypto').createHash('sha256');
+ const rows=manifest.buckets.filter(b=>/^tree46-(broad|spreading|upright)-[0-5]-wood$/.test(b.key)).sort((a,b)=>a.key<b.key?-1:1);
+ assert.equal(rows.length,18);let triangles=0;
+ for(const source of rows){
+  const r=bucket(e,source.key).resource,s=r.opticalStems;
+  assert(s?.vertexReady&&s.indices);const out=s.indices.data,original=data(r.indices,Uint16Array);
+  assert.equal(Object.getPrototypeOf(s.ranges[0]),r);assert.equal(s.ranges[0].vertexBuffer,r.vertexBuffer);
+  assert.equal(s.ranges[0].indexBuffer,s.indices);assert.deepEqual(Array.from(out.subarray(0,750)),Array.from(original.subarray(0,750)));
+  for(let j=0;j<28;j++){
+   const start=750+j*42+24,native=750+j*66+48;
+   assert.deepEqual(Array.from(out.subarray(start,start+18)),Array.from(original.subarray(native,native+18)));
+  }
+  triangles+=out.length/3;hash.update(Buffer.from(out.buffer,out.byteOffset,out.byteLength));
+ }
+ assert.equal(triangles,18420);assert.equal(hash.digest('hex'),'9b888c965b4ff38aa708acf9e55155eb0cfabad591f457103e307fcc767c938a');
+ const willow=bucket(e,manifest.buckets.find(b=>b.key.includes('willow')&&b.key.endsWith('-wood')).key);assert(!willow.resource.opticalStems);
+});
+
+test('stems share actual signed water, original tree matrices and colour-pass protection',()=>{
+ const {e}=setup(),available=new Set(),signed=Buffer.from(spec.sites,'base64');
+ for(let i=0;i<signed.length;i+=36)available.add(signed.readUInt32LE(i));
+ const b=bucket(e,'tree46-broad-0-wood');e.preparedInstanceCount=e.buckets.size;
+ const find=signedRoot=>Array.from({length:b.count},(_,k)=>k*28).find(i=>available.has(b.data[i+21])===signedRoot);
+ const i=find(true),j=find(false);assert(i!==undefined&&j!==undefined);
+ const row=b.data.slice(i,i+28),protectedRow=b.data.slice(j,j+28),vp=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1000];
+ const context={slot:0,state:{season:1,selected:0},vp,lodEye:[row[12],650,row[14]]};
+ const run=(changes={},source=row)=>opt.partition(e,b,{...context,...changes},{used:0,data:source.slice()},source.length/28);
+ assert.equal(run()[0].b.resource,b.resource.opticalStems.ranges[0]);assert.equal(run({},protectedRow),null);
+ for(const slot of [1,2,3])assert.equal(run({slot}),null);
+ for(const state of [{season:3},{firstPerson:true},{selected:row[21]},{isolate:row[21]},{explode:1},{detailLOD:false},{vegetation:false},{distantDetail:true},{inspectionMask:{objectId:9}}])assert.equal(run({state:{...context.state,...state}}),null);
+ for(const eye of [[row[12],65,row[14]],[row[12],100,row[14]]])assert.equal(run({lodEye:eye}),null);
+ assert.equal(run({vp:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,150]}),null);
+ for(const k of [0,2,5,8,10,12,13,14,20,21,22]){const changed=row.slice();changed[k]+=.25;assert.equal(run({},changed),null);}
+ e.opticalPicking=true;assert.equal(run(),null);e.opticalPicking=false;e.qualityPreset='medium';assert.equal(run(),null);e.qualityPreset='high';
+ const other=bucket(e,'tree46-spreading-1-wood');e.preparedInstanceCount=e.buckets.size;
+ const outsider=Array.from({length:other.count},(_,k)=>28*k).find(i=>available.has(other.data[i+21]));
+ assert(outsider!==undefined);assert.equal(run({},other.data.slice(outsider,outsider+28)),null);
+ const original=b.data;b.data=original.slice();b.data[21]=original[49];
+ Y.OpticalStems.instances(e,b.qualityKey,b);assert.equal(run(),null);
+ b.data=original;Y.OpticalStems.instances(e,b.qualityKey,b);assert(run());
+ const w=e.buckets.get('alumni-spring-water');w.resource.opticalWaterVertices=false;assert.equal(run(),null);
+});
+
+test('stem republication, failed allocations and context recreation fall back to native buffers',()=>{
+ const {e}=setup(),b=bucket(e,'tree46-broad-0-wood'),r=b.resource,gl=e.gl;
+ const v=data(r.buffer),ix=data(r.indices,Uint16Array),stem=Y.OpticalStems,first=r.opticalStems.indices;
+ const vao={};r.opticalStems.byBucket.set(b,[{passes:new Map([[0,{vao}]])}]);e.visibilityCaches.set(0,{});
+ const wrong=v.slice();wrong[4]+=.01;opt.vertices(e,r,wrong);assert(!r.opticalStems.vertexReady);
+ assert.equal(e.visibilityCaches.size,0);assert(gl.vaos.includes(vao));assert.equal(r.opticalStems.indices,first);
+ opt.vertices(e,r,v);assert(r.opticalStems.vertexReady);
+ for(const k of [0,750,1967,ix.length-1]){
+  const changed=ix.slice();changed[k]^=1;opt.indices(e,r,changed);assert(!r.opticalStems.indices);
+  assert(r.vertexBuffer.original&&r.indexBuffer.original);opt.indices(e,r,ix);assert(r.opticalStems.indices);
+ }
+ for(const fail of [{failCreate:1},{failUpload:2},{shortSize:true}]){
+  stem.release(e,r);const fresh=e.gl=Object.assign(glMock(),fail),native={element:r.indexBuffer};fresh.bindVertexArray(native);
+  opt.indices(e,r,ix);opt.vertices(e,r,v);assert(!r.opticalStems.indices);assert.equal(native.element,r.indexBuffer);
+  assert(!fresh.deleted.includes(r.vertexBuffer)&&!fresh.deleted.includes(r.indexBuffer));
+  assert.equal(fresh.deleted.length,fail.failCreate?0:1);
+ }
+ // The context-loss handler calls Engine.dispose. Restored contexts rebuild
+ // resources from scratch and may receive the index bytes before the vertices.
+ stem.release(e,r);assert.equal(r.opticalStems,null);const restored=e.gl=glMock();
+ opt.indices(e,r,ix);assert(!r.opticalStems.vertexReady);const rebuilt=r.opticalStems.indices;assert(rebuilt&&rebuilt!==first);
+ opt.vertices(e,r,v);assert(r.opticalStems.vertexReady);stem.release(e,r);assert.deepEqual(restored.deleted,[rebuilt]);assert.equal(r.opticalStems,null);
+ assert(!gl.deleted.includes(r.vertexBuffer)&&!gl.deleted.includes(r.indexBuffer));
+});
+
+test('Engine disposal deletes alternate GPU objects once alongside their native resources',()=>{
+ const src=fs.readFileSync(path.join(local,'src/engine.js'),'utf8');
+ const start=src.indexOf(" dispose(){pickR5Publication(this,'dispose')"),end=src.indexOf(' setQualityPreset(name)',start);
+ assert(start>=0&&end>start);
+ const dispose=vm.runInNewContext('({'+src.slice(start,end)+'}).dispose',{Y,pickR5Publication(){}});
+ const e=engine(),b=bucket(e,'tree46-broad-0-wood'),r=b.resource,s=r.opticalStems,vao={},eb=s.indices;
+ s.byBucket.set(b,[{passes:new Map([[0,{vao}]])}]);
+ Object.assign(e,{meshResources:[r],releaseProgramStages(){},releaseMaterialPrograms(){},disposeTarget(){},invalidateBucketIndex(){}});
+ dispose.call(e);dispose.call(e);
+ for(const buffer of [eb,r.indexBuffer,r.vertexBuffer])assert.equal(e.gl.deleted.filter(v=>v===buffer).length,1);
+ assert.equal(e.gl.vaos.filter(v=>v===vao).length,1);assert.equal(r.opticalStems,null);
 });

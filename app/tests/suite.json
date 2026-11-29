@@ -200,6 +200,7 @@
     "quality-lod.test.cjs",
     "distant-trees.test.cjs",
     "distant-roofs.test.cjs",
+    "late-draw-bindings.test.cjs",
     "pool239.test.cjs",
     "visibility-high-packed.test.cjs",
     "high-cpu-preference.test.cjs",

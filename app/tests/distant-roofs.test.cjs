@@ -58,7 +58,7 @@ test('native upload can use a verified expanded stream; modified native geometry
  spec.mesh[0]=hex(v);await D.native(gl,b.qualityKey,r,v,null);assert.ok(r.roofColumnState.index.ready);
  v[0]=1;await D.native(gl,b.qualityKey,r,v,null);assert.ok(!r.roofColumnState.index?.ready);
 });
-test('only the optional main colour pass can replace a complete native draw or its original instance runs',()=>{
+test('the main ceramic route replaces only a complete draw or its original instance runs',()=>{
  const {D,b,fit}=setup(),g=fakeGL(),vp=new Float32Array(16);vp[15]=800;
  const offsets=[],e={gl:g,qualityPreset:'high',state:{distantDetail:true},canvas:{height:1000},camera:{fov:1},instanceStreams:new Map([[0,{}]]),
   instanceVAO(view,pass,stream,offset,count){offsets.push([offset,count]);return {vao:1};}};
@@ -71,4 +71,31 @@ test('only the optional main colour pass can replace a complete native draw or i
  e.qualityPreset='high';e.state.detailLOD=false;assert.equal(draw(),false);delete e.state.detailLOD;
  e.state.distantDetail=false;assert.equal(draw(),false);
  assert.match(read('engine'),/pass===0&&active===this\.distantCeramic&&this\.distantCeramic&&!combinedBuckets&&!pageRange208&&b\.distantRoofFit/);
+});
+
+test('ordinary High accepts only clear aerial views above the entire authenticated tile column',()=>{
+ const {D,b,spec}=setup(),g=fakeGL(),M=require(path.join(app,'src','math.js'));
+ const rows=new Float32Array(56);rows.set(b.data);rows.set(b.data,28);
+ rows[13]=24;rows[28+13]=92;rows[28+5]=1.5;
+ b.count=2;b.data=rows;b.distantRoofFit=D.fit(b);b.vertexCount=3*spec.mesh[3]*spec.mesh[4];
+ const top=92+1.5*spec.mesh[8][4];
+ assert.ok(Math.abs(b.distantRoofFit.box[4]-(top+.002))<1e-7);
+ const native=Uint16Array.from({length:b.vertexCount},(_,i)=>i),indices=D.indices(spec.mesh,native);
+ b.resource.roofColumnState={vertex:{ready:true},index:{indices,ready:true},views:new Map()};
+ const s={distantDetail:false,detailLOD:true,weather:0},e={gl:g,qualityPreset:'high',state:s,canvas:{height:120},
+  camera:{fov:.8},instanceStreams:new Map([[0,{}]]),instanceVAO:()=>({vao:{}})};
+ function draw(y=top+181,x=0){
+  const eye=[x,y,1],vp=M.multiply(M.perspective(e.camera.fov,1.5,.25,5000),M.lookAt(eye,[0,top,0],[0,0,-1]));
+  return D.draw(e,b,{offset:0,count:2},vp,eye,null,null);
+ }
+ assert.equal(draw(),2);assert.equal(g.calls[0][1],indices.length);assert.ok(indices.length<native.length);
+ assert.equal(draw(top+180),false);assert.equal(draw(24+181),false);
+ assert.equal(draw(top+200,1400),false);
+ e.canvas.height=8000;assert.equal(draw(),false);e.canvas.height=120;
+ for(const [key,value] of [['firstPerson',true],['weather',1],['weather',2],['weather',3],['weather',undefined],
+  ['distantDetail',undefined],['selected',4],['isolate',5],['explode',1],['inspectionMask',{objectId:3}],['detailLOD',false]]){
+  const original=s[key];s[key]=value;assert.equal(draw(),false,key);s[key]=original;
+ }
+ b.resource.roofColumnState.vertex.ready=false;assert.equal(draw(),false);b.resource.roofColumnState.vertex.ready=true;
+ s.distantDetail=true;s.weather=1;assert.equal(draw(top+170),2);
 });

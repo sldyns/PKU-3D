@@ -2573,7 +2573,7 @@ class Engine{
   for(const fence of this.frameFences||[])g.deleteSync(fence);this.frameFences=[];
   for(const b of this.buckets.values())for(const view of b.lodViews||[b])for(const p of view.passes?.values()||[])g.deleteVertexArray(p.vao);this.qualityHistory?.clear();this.qualityScratch=null;this.qualityLevels=null;
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
-  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);}
+  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
   this.releaseInstancePool239?.();
   for(const stream of this.instanceStreams?.values()||[])g.deleteBuffer(stream.buffer);this.instanceStreams?.clear();
   if(this.staticInstanceBindings){g.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings.entries.clear();this.staticInstanceBindings=null;}
@@ -2614,7 +2614,7 @@ class Engine{
  add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,plantSeasons:geometry.plantSeasons||0,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
  beginPrepared(manifest){pickR5Prepare(this,manifest);this.geometryUploadPlans=new WeakMap();this.geometryPagesDisabled=false;
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
-  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);}
+  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
   if(this.geometryPages?.size){for(const page of this.geometryPages)this.gl.deleteBuffer(page.buffer);this.geometryPages.clear();}
   if(manifest.version===3&&![1,2].includes(manifest.normalTransformFormat194))throw Error('Unsupported normal transform format194');
   this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
@@ -2785,7 +2785,7 @@ class Engine{
   // Prepared workers supply identical CPU visibility bounds; the uncached path
   // still compiles locally. GPU setup keeps the loader's existing upload budget.
   this.compileBucket(b,compiled);this.prepareRanges(b);if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.preparedCompiled=true;
-  Y.OpticalCrowns?.waterInstances(this,record.key,b);
+  Y.OpticalCrowns?.waterInstances(this,record.key,b);Y.OpticalStems?.instances(this,record.key,b);
   if(firstPublication&&++this.preparedInstanceCount===this.buckets.size)this.onInstanceDataReady?.();
  }
  compileBucket(b,compiled){this.invalidateBucketIndex();delete b.waterDrawBounds;delete b.waterPieceCache;delete b.wallPanelCache;delete b.courtSphereSource;if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
@@ -2843,7 +2843,7 @@ class Engine{
  }this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
  upload(){pickR5Publication(this,'fallback-upload');
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
-  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);}
+  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
   const g=this.gl;this.stats.triangles=0;this.meshResources=[];
   Y.SiteFabric?.registerGardenTrees?.(this.buckets.get('080-garden-trees-cyl7_0.58')?.instances);
   const sharedColumns=Y.RoofCourses?.sharedColumnKeys?.(this.buckets);
@@ -2963,7 +2963,7 @@ class Engine{
   for(let i=0;i<28;i++)if(words[offset+i]!==arena.words[entry.offset+i])return null;
   return entry;
  }
- instanceVAO(bucket,pass,stream,offset,count=0){
+ instanceVAO(bucket,pass,stream,offset,count=0,bindForDraw=false){
   const g=this.gl,source=this.staticInstanceBindingSource(bucket,count,stream,offset),buffer=source?source.buffer:stream.buffer,attributeOffset=source?source.offset:offset;let c=bucket.passes.get(pass);
   if(!c){
    c={vao:g.createVertexArray(),offset:-1};bucket.passes.set(pass,c);g.bindVertexArray(c.vao);g.bindBuffer(g.ARRAY_BUFFER,bucket.resource.vertexBuffer);
@@ -2978,6 +2978,7 @@ class Engine{
    for(let a=3;a<=9;a++){g.enableVertexAttribArray(a);g.vertexAttribDivisor(a,1);}
   }
   if(c.instanceBuffer!==buffer||c.instanceOffset!==attributeOffset){g.bindVertexArray(c.vao);g.bindBuffer(g.ARRAY_BUFFER,buffer);for(let a=3;a<=9;a++)g.vertexAttribPointer(a,4,g.FLOAT,false,112,attributeOffset*4+(a-3)*16);c.instanceBuffer=buffer;c.instanceOffset=attributeOffset;}
+  else if(bindForDraw)g.bindVertexArray(c.vao);
   // Public records and grouping always retain the logical compact-stream offset.
   c.offset=offset;
   return c;
@@ -3512,7 +3513,7 @@ fenceInstancePool239(pass,cached=null){
      }
     }
     const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));culled+=result.culled;if(!result.count)continue;
-    const optical=b.resource?.opticalCrowns&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count);
+    const optical=(b.resource?.opticalCrowns||b.resource?.opticalStems?.indices)&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count);
     const parts=optical||(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
      this.qualityPreset!=='high'&&b.lodViews?Y.QualityLOD.partition(this,b,context,stream,result.count):null);
     if(parts){
@@ -3664,7 +3665,7 @@ fenceInstancePool239(pass,cached=null){
   };
   this.initialVisibilityIdle=requestIdleCallback(tick);
  }
- visibleScene(vp,slot){
+ visibleScene(vp,slot,deferDrawBindings=false){
   if(this.qualityPreset==='high')this.scheduleHighVisibilityBatch?.();
   const context=this.visiblePlanContext(vp,slot),{key,state}=context;let cached=this.visibilityCaches.get(slot);
   if(!cached||cached.key!==key){
@@ -3680,10 +3681,21 @@ fenceInstancePool239(pass,cached=null){
    else plan=this.buildVisiblePlan(context,stream).next().value;
    const{stream:cpuStream,...records}=plan;
    // Only emitted draw heads need VAOs; retain every logical stream segment.
-   // Materialize before upload, matching the original GL update ordering.
+   // High can bind a head at its actual draw, after pass-specific culling.
+   // Other consumers receive the original immediately usable VAOs.
    this.prepareInstancePool239?.(stream,slot,state);
-   if(state.deferredInstanceVAO!==false)for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.offset,item.record.count).vao;
+   if(state.deferredInstanceVAO!==false){
+    if(deferDrawBindings&&this.qualityPreset==='high'&&(slot===0||slot===3))
+     records.pendingDrawBindings=stream;
+    else for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.offset,item.record.count).vao;
+   }
    this.uploadInstances(stream);cached={key,generation:this.bucketIndexGeneration||0,...records};this.recordInstancePoolPlan239?.(cached,stream);this.visibilityCaches.set(slot,cached);this.stats.visibilityBuilds++;
+  }
+  if(!deferDrawBindings&&cached.pendingDrawBindings){
+   const stream=cached.pendingDrawBindings;
+   for(const {b,record} of cached.drawItems)if(!record.vao)
+    record.vao=this.instanceVAO(b,slot,stream,record.offset,record.count).vao;
+   delete cached.pendingDrawBindings;
   }
   return cached;
  }
@@ -3712,7 +3724,7 @@ fenceInstancePool239(pass,cached=null){
   const stoneProgram=primary?this.primaryStone:this.stone,mappedProgram=primary?this.primaryMapped:this.mapped,groundProgram=primary?this.primaryGround:this.ground;
   const ordinaryReady=new Set();
   let cached;this.opticalPicking=pass===1;
-  try{cached=this.visibleScene(vp,pass===1?0:pass);}finally{this.opticalPicking=false;}
+  try{cached=this.visibleScene(vp,pass===1?0:pass,pass===0||pass===3);}finally{this.opticalPicking=false;}
   const waterMask=pass===3&&this.activeWaterMask,rect=waterMask?new Float64Array(4):null;
   let skippedDraws=0,skippedTriangles=0,splitDraws=0,roofTriangleSavings=0;
   const groundProof=pass===3&&p===this.main&&this.qualityPreset==='high'&&!this.state.isolate&&!this.state.explode&&this.state.reflectionGround!==false&&Y.GroundReflection;
@@ -3855,11 +3867,16 @@ fenceInstancePool239(pass,cached=null){
     const n=Y.DistantRoofs.draw(this,b,record,vp,eye,ranges,instanceRuns);
     if(n){calls+=instanceRuns?instanceRuns.length:1;roofTriangleSavings+=n*(b.vertexCount-b.resource.roofColumnState.index.indices.length)/3;continue;}
    }
-   g.bindVertexArray(record.vao);
+   const pending=cached.pendingDrawBindings;
+   if(!pending)g.bindVertexArray(record.vao);
+   else if(!instanceRuns){
+    if(record.vao)g.bindVertexArray(record.vao);
+    else record.vao=this.instanceVAO(b,pass,pending,record.offset,record.count,true).vao;
+   }
    if(instanceRuns){
     const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
     for(const [first,count] of instanceRuns){
-     const vao=this.instanceVAO(b,pass,stream,offset+first*28,count).vao;g.bindVertexArray(vao);
+     const head=this.instanceVAO(b,pass,stream,offset+first*28,count,!!pending);if(!pending)g.bindVertexArray(head.vao);
      if(item.roofIndices){
       const width=b.resource.indexType==='uint16'?2:4;
       for(const [at,n] of ranges){
@@ -4052,7 +4069,7 @@ fenceInstancePool239(pass,cached=null){
  this.lighting=light;this.day=light.day;this.sun=frame.sun;this.skyColor=light.skyColor;
  this.ambientSky=light.ambientSky;this.ambientGround=light.ambientGround;this.sunColor=light.sunColor;
  this.daylightGrade=light.shape;this.fogSky=light.fogSky;this.fog=Y.Atmosphere.fog(state,camera);
- const proj=frame.projection;this.projection=proj;this.vp=frame.vp;if(frame.shadowChanged){this.shadowDirty=true;this.shadowCenter=frame.shadowCenter;this.shadowRadius=frame.shadowRadius;}this.lightVP=frame.lightVP;const mainVisible=this.visibleScene(this.vp,0);const reflection=this.reflectionView(mainVisible,camera,state,proj);this.waterLevel=reflection.waterLevel;const refEye=reflection.eye,nextRefVP=reflection.vp;if(!this.refVP)this.refVP=nextRefVP;g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.disable(g.CULL_FACE);g.disable(g.BLEND);
+ const proj=frame.projection;this.projection=proj;this.vp=frame.vp;if(frame.shadowChanged){this.shadowDirty=true;this.shadowCenter=frame.shadowCenter;this.shadowRadius=frame.shadowRadius;}this.lightVP=frame.lightVP;const mainVisible=this.visibleScene(this.vp,0,true);const reflection=this.reflectionView(mainVisible,camera,state,proj);this.waterLevel=reflection.waterLevel;const refEye=reflection.eye,nextRefVP=reflection.vp;if(!this.refVP)this.refVP=nextRefVP;g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.disable(g.CULL_FACE);g.disable(g.BLEND);
  this.syncSceneOwners(state);
  this.people?.prepare(this.vp,nextRefVP,this.state);
  if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDetailView=[...camera.eye,this.canvas.clientHeight/(2*Math.tan((camera.fov||.80)/2))];this.shadowDirty=false}
