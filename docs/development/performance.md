@@ -4,6 +4,12 @@
 
 The release retains High geometry, shadow and reflection settings, the bounded upload path and the two-worker decoder. In the final sculpture comparison, all six campus and lake metrics stayed within the existing thresholds relative to the immediately preceding campus build. The two Beigong Hall qilin add nine draw calls to the measured forecourt view. The older frozen scene remains faster in the matched campus and lake tests. Larger visible geometry and higher draw counts are especially apparent around the lake. The older reference, thresholds and original verdicts remain available for subsequent comparisons.
 
+## Lake reflections
+
+High quality derives its reflection coverage from the published water triangles. A grid with a target cell width of seven metres follows the shoreline. Neighbouring occupied cells can share one projected rectangle, up to eight cells on either axis. An empty cell ends the rectangle. This keeps the CPU projection cost bounded while allowing more geometry behind dry parts of a bend to be culled. The existing ripple and filter padding, clipping fallbacks and reflection target still apply.
+
+For a pixel comparison between coverage grids, render both from the same camera and freeze the actual pedestrian poses as well as the scene time. For performance, measure a continuous orbit and an eye-height walk separately. They expose different visible geometry and reflected views.
+
 ## Geometry uploads and surface shading
 
 The scene decoder publishes vertices and indices in their original order. The renderer plans at most 384 descriptors at a time, groups up to 96 adjacent records into each upload of at most 512 KiB, and stores several runs in a checked GPU allocation of at most 2 MiB. The vertex and element offsets stay local to each logical mesh. Existing manifest-certified draw pages keep their storage layout. A larger individual mesh has its own buffer. Publication still drives water coverage, picking and the original upload time budget. A failed allocation returns to individual uploads. The architecture shelter baker uses the same offsets as the renderer.

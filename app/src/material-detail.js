@@ -101,7 +101,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   if(dist<70.)n=bump(n,-.0022*seam+.0007*fibre*fade);
  }
 #ifdef LINHU_PEBBLES
- if(mat==55.&&vId==154.){
+ if(mat==55.&&(vId==154.||vId==687.)){
   // Rounded, irregularly packed pebbles. Two nearest seed points give the
   // metric bisector, even where three different stones meet in the mortar.
   vec2 uv=mat2(.927,.375,-.375,.927)*vUV;

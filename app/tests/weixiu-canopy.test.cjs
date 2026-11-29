@@ -65,18 +65,19 @@ const officeTrees=[
  {id:805421,index:883,point:[-318.23,-151.13],old:[-338.3,-154.5],
   tree:'bdfd4f7e769f4901b7938bc88bd2709b7f7155f0ddb7b5bc56364e1f913cd145',wall:'82508cd74ddfa98dd250c095b8460973dd29f70de989f9ad9eebea9fc610b4f5'}
 ];
+const shoreTree=read(path.join(__dirname,'fixtures/shore-tree-850242.json'));
+const shoreWillows=read(path.join(__dirname,'fixtures/west-shore-willow-rows.json'));
 const courtyardConifers=read(path.join(__dirname,'fixtures/zhai-courtyard-tree-rows.json'));
-// These six parts changed tree families. Preserve original bucket order and
-// verify the new instance and visibility bytes before replaying the old pair.
-function previousCourtyardParts(key,data,spatial){
+// Verify transferred instance and visibility bytes before replaying their original buckets and order.
+function previousTreeParts(fixture,key,data,spatial){
  const splice=(buf,start,size,replacement)=>Buffer.concat([buf.subarray(0,start),replacement,buf.subarray(start+size)]);
- for(const [i,id,digest] of courtyardConifers.remove[key]||[]){
+ for(const [i,id,digest] of fixture.remove[key]||[]){
   const row=data.subarray(i*112,(i+1)*112),bounds=spatial.subarray(i*20,(i+1)*20);
   assert.equal(row.readFloatLE(84),id);
   assert.equal(require('node:crypto').createHash('sha256').update(row).update(bounds).digest('hex'),digest);
   data=splice(data,i*112,112,Buffer.alloc(0));spatial=splice(spatial,i*20,20,Buffer.alloc(0));
  }
- for(const [i,id,instance,bounds] of courtyardConifers.insert[key]||[]){
+ for(const [i,id,instance,bounds] of fixture.insert[key]||[]){
   const row=Buffer.from(instance,'base64'),sphere=Buffer.from(bounds,'base64');
   assert.equal(row.length,112);assert.equal(sphere.length,20);assert.equal(row.readFloatLE(84),id);
   data=splice(data,i*112,0,row);spatial=splice(spatial,i*20,0,sphere);
@@ -116,7 +117,7 @@ function historicalTrees(trees,stage){
   assert.equal(trees[index].id,id);assert.equal(hash(trees[index]),fitted);
   assert.equal(originals[index].id,id);trees[index]=originals[index];
  }
- if(stage==='relief')for(const [i,id,fitted,before] of [...courtyardConifers.trees,xiaoyunTree.tree]){
+ if(stage==='relief')for(const [i,id,fitted,before] of [...courtyardConifers.trees,xiaoyunTree.tree,...shoreWillows.trees]){
   assert.equal(trees[i].id,id);assert.equal(hash(trees[i]),fitted);trees[i]={...trees[i],...before};
  }
  const tree=trees[teaching.treeIndex],reference=teaching.stages[stage];
@@ -131,7 +132,10 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits){
- const roots=[...dormGinkgos.roots,...courtyardConifers.roots,...xiaoyunTree.roots].sort((a,b)=>a[0]-b[0]);
+ const [oldIndex,newIndex,root]=shoreTree.root;
+ assert.deepEqual(fits[newIndex],root);assert.equal(root[0],shoreTree.id);
+ fits=fits.slice();fits.splice(newIndex,1);fits.splice(oldIndex,0,root);
+ const roots=[...dormGinkgos.roots,...courtyardConifers.roots,...xiaoyunTree.roots,...shoreWillows.roots].sort((a,b)=>a[0]-b[0]);
  const owners=new Set(roots.map(([,prior])=>prior[0]));
  const current=fits.filter(row=>owners.has(row[0]));
  const fitted=roots.filter(r=>r[2]).sort((a,b)=>a[3]-b[3]);
@@ -157,6 +161,14 @@ function historicalRoots(fits){
  return previous;
 }
 function historicalWalls(walls){
+ const posts=walls.flatMap((w,i)=>w.owner===0?[[i,hash(w)]]:[]);
+ assert.deepEqual(posts,shoreTree.posts);
+ const postIndices=new Set(shoreTree.posts.map(([i])=>i));
+ walls=walls.filter((_,i)=>!postIndices.has(i));
+ const shoreIds=new Set(shoreWillows.walls.map(([,id])=>id));
+ const fitted=walls.flatMap((w,i)=>shoreIds.has(w.owner)?[[i,w.owner,hash(w)]]:[]);
+ assert.deepEqual(fitted,shoreWillows.walls);
+ walls=walls.filter(w=>!shoreIds.has(w.owner));
  const {tree:[,id],wall}=xiaoyunTree;
  assert.deepEqual(walls.filter(w=>w.owner===id).map(hash),[wall]);
  walls=walls.filter(w=>w.owner!==id);
@@ -395,10 +407,32 @@ for(const [stage,previousHash] of [
     return chunks.get(ref.chunk).subarray(ref.offset,ref.offset+4*ref.length);
    }
    verifyOfficeRows(manifest,bytes,stage);
+   if(stage==='relief'){
+    const willows=manifest.buckets.filter(b=>b.key.startsWith('site-willow-')).map(b=>{
+     const [data,spatial]=previousTreeParts(shoreWillows,b.key,bytes(b.data),bytes(b.spatial));
+     assert.equal(data.length/112,spatial.length/20);
+     return [b.key,data.length/112,digest(data),digest(spatial)];
+    });
+    assert.equal(willows.length,18);assert.equal(hash(willows),shoreWillows.retained);
+   }
+   // The fitted shore crown owns three new single-row buckets. Check the
+   // physical row, visibility sphere and every LOD before restoring its
+   // identical parent instance with the original mesh's visibility sphere.
+   const transfers=new Map(),newParts=new Set();
+   if(stage==='relief')for(const [prior,key,index,signature,sphere,levels] of shoreTree.parts){
+    const b=manifest.buckets.find(item=>item.key===key);assert.equal(b.count,1);
+    const row=bytes(b.data),bounds=bytes(b.spatial);assert.equal(row.length,112);assert.equal(bounds.length,20);
+    assert.equal(row.readFloatLE(84),shoreTree.id);assert.equal(digest(Buffer.concat([row,bounds])),signature);
+    const geometries=[b.mesh,...b.lods].map(i=>{const g=manifest.meshes[i];
+     return digest(g.indices?Buffer.concat([bytes(g.buffer),bytes(g.indices)]):bytes(g.buffer));
+    });
+    assert.deepEqual(geometries,levels);
+    transfers.set(prior,{index,row,sphere:Buffer.from(sphere,'base64')});newParts.add(key);
+   }
    const previous=[],priorTen=[],full=[],addedParts=new Map(),standParts=[];
    const mature={1:[870681],2:[870683,870684,870686,870687],4:[870685],5:[870682]};
    for(const bucket of manifest.buckets){
-    if(!bucket.key.startsWith('tree46-'))continue;
+    if(!bucket.key.startsWith('tree46-')||newParts.has(bucket.key))continue;
     const type=/^tree46-broad-(\d+)-(wood|light|shade)$/.exec(bucket.key);
     const standIds=(type&&mature[type[1]])||[];
     const bankIds=type?.[1]==='0'?[870672,870675]:type?.[1]==='5'?[870671,870673]:[];
@@ -407,6 +441,13 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    const transfer=transfers.get(bucket.key);
+    if(transfer){
+     const {index,row,sphere}=transfer;assert.equal(sphere.length,20);assert.ok(index<=count);
+     data=Buffer.concat([data.subarray(0,index*112),row,data.subarray(index*112)]);
+     spatial=Buffer.concat([spatial.subarray(0,index*20),sphere,spatial.subarray(index*20)]);
+     count++;transfers.delete(bucket.key);
+    }
     const addition=hasDining&&dining.stages[stage].patches[bucket.key];
     if(addition){
      assert.equal(addition.i,count-1);
@@ -418,7 +459,7 @@ for(const [stage,previousHash] of [
      count--;
     }
     if(stage==='relief'){
-     [data,spatial]=previousCourtyardParts(bucket.key,data,spatial);
+     [data,spatial]=previousTreeParts(courtyardConifers,bucket.key,data,spatial);
      count=data.length/112;
      previousFittedRows(bucket.key,data,spatial);
      gardenGrade().historicalRows(bucket.key,data,spatial);
@@ -458,6 +499,7 @@ for(const [stage,previousHash] of [
     }
     priorTen.push(record(tenCount));previous.push(record(olderCount));
    }
+   assert.equal(transfers.size,0);
    assert.equal(hash(full),teaching.stages[stage].retainedBuckets);
    assert.deepEqual([...addedParts.values()],[3,3,3,3]);
    assert.deepEqual(standParts.sort(),survey.trees.slice(10).flatMap(row=>[row.id,row.id,row.id]).sort());

@@ -445,7 +445,7 @@ function campusLight(state){
 // A reflection is sampled only by visible water. Preserve the disjoint support
 // of individual water triangles instead of filling the land between ponds.
 const ReflectionCoverage=(()=>{
- const step=26,columns=96,rows=64,epsilon=2**-23;
+ const step=7,columns=96,rows=64,epsilon=2**-23;
  function patches(xz,indices){
   const count=indices?indices.length:xz.length/2;
   if(!count||count%3)return null;
@@ -454,7 +454,7 @@ const ReflectionCoverage=(()=>{
    x0=Math.min(x0,xz[i]);x1=Math.max(x1,xz[i]);z0=Math.min(z0,xz[i+1]);z1=Math.max(z1,xz[i+1]);
   }
   if(!(x1>x0&&z1>z0)||![x0,x1,z0,z1].every(Number.isFinite))return null;
-  const nx=Math.min(32,Math.ceil((x1-x0)/step)),nz=Math.min(32,Math.ceil((z1-z0)/step));
+  const nx=Math.min(96,Math.ceil((x1-x0)/step)),nz=Math.min(96,Math.ceil((z1-z0)/step));
   const sx=(x1-x0)/nx,sz=(z1-z0)/nz,used=new Uint8Array(nx*nz);
   for(let i=0;i<count;i+=3){
    const a=2*(indices?indices[i]:i),b=2*(indices?indices[i+1]:i+1),c=2*(indices?indices[i+2]:i+2);
@@ -474,11 +474,22 @@ const ReflectionCoverage=(()=>{
     if(edges.every(edge=>edge[0]*px+edge[1]*pz+edge[2]>=-.00001))used[idx]=1;
    }
   }
+  // Keep the shore cells narrow, then combine filled neighbours into disjoint
+  // rectangles. A patch never spans an empty cell. Bound its side length so
+  // projecting its box still follows inlets when seen at an oblique angle.
   const result=[];
-  for(let z=0;z<nz;z++)for(let x=0;x<nx;){
-   if(!used[z*nx+x]){x++;continue;}
-   const first=x;do{x++;}while(x<nx&&x-first<4&&used[z*nx+x]);
-   result.push([x0+first*sx,z0+z*sz,x0+x*sx,z0+(z+1)*sz]);
+  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
+   if(!used[z*nx+x])continue;
+   let width=Math.min(8,nx-x),bestWidth=1,bestHeight=1,bestArea=1;
+   for(let zz=z;zz<Math.min(z+8,nz);zz++){
+    let w=0;while(w<width&&used[zz*nx+x+w])w++;
+    if(!w)break;
+    width=w;
+    const height=zz-z+1,area=width*height;
+    if(area>bestArea){bestArea=area;bestWidth=width;bestHeight=height;}
+   }
+   for(let zz=z;zz<z+bestHeight;zz++)used.fill(0,zz*nx+x,zz*nx+x+bestWidth);
+   result.push([x0+x*sx,z0+z*sz,x0+(x+bestWidth)*sx,z0+(z+bestHeight)*sz]);
   }
   return result.length?result:null;
  }
@@ -1465,6 +1476,14 @@ void main(){
    float branch=shoot;
    float form=floor(vUV.x*.5);
    if(form==6.){float fringe=smoothstep(.53,.91,branch*.74+tone*.26);
+    if(vId==800249.||vId==850252.){
+     // At the inscription inlet the autumn outer sprays warm before the shaded interior.
+     // Crown lighting preserves a gap between shaded blue (at most 71/255) and outer blue (at least 73/255).
+     bool inner=vColor.b<72./255.;
+     vec3 leafRGB=vId==800249.?(inner?vec3(101.,116.,73.):vec3(146.,146.,80.)):
+                               (inner?vec3(106.,120.,80.):vec3(141.,145.,84.));
+     greenLeaf*=leafRGB/(inner?vec3(106.,135.,77.):vec3(128.,155.,89.));
+    }
     base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);
     if(vId==800011.)base=mix(base,mix(vec3(.52,.49,.14),vec3(.88,.77,.21),branch),.69+.20*fringe);
     if(vId==800200.||vId==800422.){
@@ -2548,10 +2567,10 @@ class Engine{
   }
   // These materials use an alpha cutoff, water clipping, or a blending pass.
   // Accept only finite material values from actual published instances.
-  // Only the complete surface program contains the garden's pebble shader.
+  // Only the complete surface program contains the two pebble walks' finish.
   b.primaryOpaque=b.data.length===b.count*28;
   for(let i=20;b.primaryOpaque&&i<b.data.length;i+=28){
-   const mat=b.data[i];b.primaryOpaque=Number.isFinite(mat)&&mat!==4&&mat!==8&&mat!==16&&mat!==44&&mat!==45&&mat!==46&&mat!==47&&!(mat===55&&b.data[i+1]===154);
+   const mat=b.data[i];b.primaryOpaque=Number.isFinite(mat)&&mat!==4&&mat!==8&&mat!==16&&mat!==44&&mat!==45&&mat!==46&&mat!==47&&!(mat===55&&(b.data[i+1]===154||b.data[i+1]===687));
   }
   b.waterMaterial=b.uniformMaterial===4&&b.data.length===b.count*28;
   if(b.waterMaterial)for(let i=0;i<b.data.length;i+=28)if(b.data[i+20]!==4){b.waterMaterial=false;break;}
@@ -3718,7 +3737,14 @@ fenceInstancePool239(pass,cached=null){
   return pixel[0]+pixel[1]*256+pixel[2]*65536;
  }
 
- project(p,width=this.canvas.clientWidth,height=this.canvas.clientHeight){let q=M.apply(this.vp,[...p,1]);return{x:(q[0]/q[3]+1)*.5*width,y:(1-q[1]/q[3])*.5*height,visible:q[3]>0&&q[2]/q[3]<1}}
+ project(p,width=this.canvas.clientWidth,height=this.canvas.clientHeight){
+  const m=this.vp,x=p[0],y=p[1],z=p[2];
+  const w=m[3]*x+m[7]*y+m[11]*z+m[15];
+  const clipX=m[0]*x+m[4]*y+m[8]*z+m[12];
+  const clipY=m[1]*x+m[5]*y+m[9]*z+m[13];
+  const clipZ=m[2]*x+m[6]*y+m[10]*z+m[14];
+  return{x:(clipX/w+1)*.5*width,y:(1-clipY/w)*.5*height,visible:w>0&&clipZ/w<1};
+ }
 }
 Engine.reflectionMeshBounds=ReflectionCoverage.meshBounds;
 Engine.normalProjectionFormat54=1;

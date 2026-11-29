@@ -463,7 +463,8 @@ function collectWalkways(key,geometry,rows){
  const statuePlinth=key==='office105-qilin-plinth'||key==='cai1104-polished-black-plinth'||key==='cai1104-marble-pedestal';
  const monument=statuePlinth||key==='kaiyuan-xiezhi-plinth'||key==='honghu-marker-stone'||key==='martyrs33-front'||key==='martyrs33-rear'||key==='snow1105-hewn-base'||/^poem-stele-(?:plinth|slab|ironwork|step-stones)$/.test(key)||/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307'||key==='site-walk-shaoyuan-bed-stone';
  const southGardenFixtures=/^yannan838-south-guide-(?:post-blue|return-brick|red|charcoal)$/.test(key);
- const furniture=southGardenFixtures||key==='jiayuan181-leaf-divider-side'||key==='site-verge-jiayuan181-divider-edge'||/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
+ const shorePost=key==='west-shore-low-posts';
+ const furniture=shorePost||southGardenFixtures||key==='jiayuan181-leaf-divider-side'||key==='site-verge-jiayuan181-divider-edge'||/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const lucePart=Y.LuceCourt.plinthKeys.get(key);
  const northTerraceCap=key==='pavilion-north-terrace-cap';
  const pavilionDeck=key==='wusi248-flag-cap'||northTerraceCap||key==='ciji-steps'||key==='site-temple-court'||key==='bell-plinth-deck'||lucePart==='deck'||key==='luce-court-steps';
@@ -554,7 +555,7 @@ function collectWalkways(key,geometry,rows){
   const floor=(!zhihua||!Y.ZhihuaEastCourt.isHedge(key))&&entrance!=='wall'&&!statueStone&&!liUpright&&!headstone&&(!westGate||gateTread)&&!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
   const solid=zhihua&&(Y.ZhihuaEastCourt.isSeat(key)||Y.ZhihuaEastCourt.isHedge(key))||northTerraceCap||!!entrance&&entrance!=='landing'||islandOutcrop||statueStone||liUpright||headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   // Each rock has a walkable crown and steep sides beside the narrow island path.
-  const localWalls=islandOutcrop?obstacleRegion(owner,rows[i+12],rows[i+14],4):solid&&!tiledObstacle?obstacleRegion(owner):null;
+  const localWalls=islandOutcrop||shorePost?obstacleRegion(owner,rows[i+12],rows[i+14],4):solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   // Fixed model water plane at 0.50 m plus a dry margin of 3.5 cm.
   const bankLevel=dryBank ? .535+T.objectHeight(252,rows[i+12],rows[i+14]) : 0;
@@ -600,7 +601,7 @@ function collectWalkways(key,geometry,rows){
    }
    // The north coping carries feet on its top only. Its exposed sides and
    // the masonry below stop the body; they do not form a stair on the bank.
-   if(solid&&(!northTerraceCap||Math.abs(normal[1])<=.25*Math.hypot(...normal))){
+   if(solid&&(!(northTerraceCap||shorePost)||Math.abs(normal[1])<=.25*Math.hypot(...normal))){
     const walls=localWalls||obstacleRegion(owner,p[0][0],p[0][2]);
     walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
    }

@@ -139,7 +139,8 @@ function bevelBox(r){
 // wood and leaf instance, keeping the stem, branch junctions and LODs together.
 function fitCrowns(key,rows,spatial,geometry){
  const survey=fitSurveyCrowns(key,rows,spatial,geometry);
- return Y.ZhaiCourtyardTrees?.fit(key,survey?.data||rows,survey?.spatial||spatial,geometry)||survey;
+ const fitted=Y.ZhaiCourtyardTrees?.fit(key,survey?.data||rows,survey?.spatial||spatial,geometry)||survey;
+ return Y.WestPathBroadleaf?.fit(key,fitted?.data||rows,fitted?.spatial||spatial)||fitted;
 }
 function fitSurveyCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
@@ -333,6 +334,14 @@ function bankWillowBoughs(tree,anchors,variant,tipHeight){
  return tree;
 }
 
+// The west-bank pair reuses the fitted curtain meshes of the boat and gate
+// willows. Partial surveys can still render their ordinary willow variants.
+function westShoreWillow(id){
+ const bank=Y.WillowWestShore?.profile(id);
+ if(!bank)return null;
+ const source=bank.gateTree||boatWillow;
+ return willowRoots.has(source)&&(!bank.gateTree||Y.CijiWillowBank?.profiles.has(source))?bank:null;
+}
 function willowGeometry(variant,profile){
  const landing=variant===3&&willowRoots.get(boatWillow);
  const island=landing&&Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531')?.geometry;
@@ -1539,7 +1548,7 @@ function emitWestGateStones(engine,source){
  }
 }
 function fitCourtyard(key,source,geometry,spatial){
- if(Y.WestGateRoad?.sourceKeys.has(key)||key===Y.YannanSouthPaving?.sourceKey||Y.BeigongGarden?.handles(key)||Y.CampusRoadJunctions?.handles(key)||Y.XiaoyunPaths?.handles(key)){
+ if(Y.WestGateRoad?.sourceKeys.has(key)||key===Y.YannanSouthPaving?.sourceKey||Y.BeigongGarden?.handles(key)||Y.CampusRoadJunctions?.handles(key)||Y.XiaoyunPaths?.handles(key)||Y.WestShoreFootpath?.handles(key)){
   let fitted=Y.WestGateRoad?.fit(key,source,geometry);
   // Each revision finds faces by their original positions in the surviving
   // stream. Translate its indices back into the common parent draw for the
@@ -1562,6 +1571,8 @@ function fitCourtyard(key,source,geometry,spatial){
    combine(Y.CampusRoadJunctions.fit(key,source,fitted?.spatial||spatial,fitted?.geometry||geometry));
   if(Y.XiaoyunPaths?.handles(key))
    combine(Y.XiaoyunPaths.fit(key,source,fitted?.spatial||spatial,fitted?.geometry||geometry));
+  if(Y.WestShoreFootpath?.handles(key))
+   combine(Y.WestShoreFootpath.fit(key,source,fitted?.spatial||spatial,fitted?.geometry||geometry));
   return fitted||null;
  }
  if(Y.ZhihuaEastCourt?.handles(key))return Y.ZhihuaEastCourt.fit(key,source);
@@ -2382,6 +2393,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.QiuWestRamp?.emit(engine);
  Y.QiuPlazaRoutes?.emit(engine,network);
  Y.XiaoyunPaths?.emit(engine,network);
+ Y.WestShoreFootpath?.emit(engine);
+ if(Y.CampusTerrain?.ready)Y.WestShoreLitter?.emit(engine);
+ Y.WestPathBroadleaf?.emit(engine,trees);
  Y.CampusArrivals?.emit(engine,network,shaoyuanPaving);
  Y.LinhuCourt?.emit(engine);
  Y.JingyuanGateGarden?.emit(engine);
@@ -2474,11 +2488,12 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.WusiCrowns?.emit(engine,trees,elevation);
  const geometry=new Map();
  for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};
-  const profile=Y.CijiWillowBank?.profiles.get(t.id),i=profile?.variant??(t.id===boatWillow?3:t.id%3);
-  if(!geometry.has(i))geometry.set(i,willowGeometry(i,profile));
+  const profile=Y.CijiWillowBank?.profiles.get(t.id),bank=westShoreWillow(t.id);
+  const i=bank?.variant??profile?.variant??(t.id===boatWillow?3:t.id%3);
+  if(!geometry.has(i))geometry.set(i,willowGeometry(i,bank?.gateTree?Y.CijiWillowBank.profiles.get(bank.gateTree):profile));
   const g=geometry.get(i),h=profile?.height??t.height,rand=M.rng(Y.Trees46.seedOf(t.id));
   const y=profile?Y.CijiWillowBank.surface:elevation(...t.point),yaw=profile||t.id===boatWillow?0:rand()*Math.PI*2;
-  const m=M.transform([t.point[0],y,t.point[1]],[h,h,h],yaw);
+  const m=bank?Y.WillowWestShore.matrix(bank,t.point,y,h):M.transform([t.point[0],y,t.point[1]],[h,h,h],yaw);
   for(const [name,col,mat,wind] of [['wood','#746d5c',6,0],['shade','#6a874d',45,1],['light','#809b59',45,1]])engine.add('site-willow-'+i+'-'+name,g[name],m,col,[mat,t.id,wind,0]);
  }
  const reedClumps=emitNorthBankReeds(engine);
@@ -2504,6 +2519,7 @@ function treesWithForms(trees){
   if(t.id===Y.KangqiaoBankPlants?.treeId)return Y.KangqiaoBankPlants.describe(t);
   if(t.id===islandBankTree.id)return {...t,point:islandBankTree.point.slice(),crownRadius:(t.crownRadius??t.height*.5)+t.height*Math.sin(islandBankTree.lean),
    basis:'石舫旁影像可见由坡脚向步道外伸的落叶冠。单株树根、倾角与树种对应为拟合。'};
+  if(westShoreWillow(t.id))return Y.WillowWestShore.describe(t);
   const shore=Y.CijiWillowBank?.profiles.get(t.id);
   if(shore&&willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',height:shore.height,crownRadius:shore.height*.92,basis:'慈济寺山门两侧的柳树参照 2026 年 11 月校方照片。树高和枝梢离水距离按门身比例拟合。'};
   if(willowIds.has(t.id))return {...t,...willowRoots.get(t.id),type:'willow',crownRadius:(willowRoots.get(t.id)?.height||t.height)*(t.id===boatWillow?.78:.56),basis:t.id===800504?'桥头照片可辨岛侧垂柳，树位和树高按冠层影像与桥头距离估计。':t.id===boatWillow?'11 月校方照片可见石舫北侧向水面伸展的柳冠。树位、树高和岸侧枝条按卫星冠幅及照片估计。':'校方图像支持该岸段垂柳形态，单株树高与位置为景观近似。'};

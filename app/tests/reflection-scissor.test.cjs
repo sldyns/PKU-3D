@@ -320,3 +320,21 @@ test('baked water bounds require a verified vertex range and preserve wall and r
   assert.deepEqual(resource.wallVertices,v);assert.deepEqual(resource.roofVertices,v);
  }
 });
+
+test('fine water patches enclose both banks and leave a narrow dry channel open',()=>{
+ const positions=[],indices=[];
+ function water(x0,x1,z0,z1){
+  const first=positions.length/2;
+  positions.push(x0,z0,x1,z0,x1,z1,x0,z1);
+  indices.push(first,first+1,first+2,first,first+2,first+3);
+ }
+ water(0,34,0,147);water(55,141,0,147);
+ const patches=coverage.patches(new Float32Array(positions),new Uint16Array(indices));
+ const covers=(x,z)=>patches.some(([a,b,c,d])=>x>=a&&x<=c&&z>=b&&z<=d);
+ for(const x of [0,13,34,55,121,141])for(const z of [0,35,66,100,147])assert.ok(covers(x,z));
+ for(const z of [2,19,65,95,145])assert.ok(!covers(44,z));
+ assert.ok(patches.length<30,'broad water is represented by merged rectangles');
+ for(let i=0;i<patches.length;i++)for(const p of patches.slice(i+1)){
+  const q=patches[i];assert.ok(p[2]<=q[0]||p[0]>=q[2]||p[3]<=q[1]||p[1]>=q[3]);
+ }
+});

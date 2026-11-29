@@ -163,6 +163,8 @@ node_modules/
 !/app/tests/fixtures/dorm31-ginkgo-rows.json
 !/app/tests/fixtures/zhai-courtyard-tree-rows.json
 !/app/tests/fixtures/xiaoyun-tree-row.json
+!/app/tests/fixtures/west-shore-willow-rows.json
+!/app/tests/fixtures/shore-tree-850242.json
 !/app/tests/fixtures/visibility-before46.js
 !/app/tests/fixtures/visibility-fixed46.js
 !/app/tests/fixtures/shared-pages208.json
@@ -448,6 +450,10 @@ node_modules/
 !/app/tests/campus-road-junctions.test.cjs
 !/app/tests/zhai-courtyard-trees.test.cjs
 !/app/tests/xiaoyun-paths.test.cjs
+!/app/tests/west-shore-footpath.test.cjs
+!/app/tests/west-shore-litter.test.cjs
+!/app/tests/west-path-broadleaf.test.cjs
+!/app/tests/willow-west-shore.test.cjs
 !/app/tests/road-surface-materials.test.cjs
 !/app/tests/dorm31-ginkgo.test.cjs
 !/app/tests/beigong-porch.test.cjs
