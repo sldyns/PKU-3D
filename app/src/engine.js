@@ -1887,14 +1887,18 @@ vec3 movingReflection(vec2 liveUV){
  float waterT=clamp(.5*vReflection.z/vReflection.w+.5,0.,1.);
  vec4 along=a+waterT*b;
  vec2 captureUV=along.xy/along.w*.5+.5;
- if(uProbeMode>1.5)return texture(uSpringStone,captureUV).rgb;
- vec3 sky=texture(uReflectionMap,liveUV).rgb;
+ if(uProbeMode>1.5&&uProbeMode<2.5)return texture(uSpringStone,captureUV).rgb;
+ vec3 sky=texture(uReflectionMap,liveUV).rgb;bool extended=uProbeMode>2.5;bool displaced=false;vec2 size=vec2(textureSize(uCentennialCarving,0));
  for(int step=0;step<3;step++){
   if(any(lessThanEqual(captureUV,vec2(0.)))||any(greaterThanEqual(captureUV,vec2(1.))))return sky;
   float sampled=texture(uCentennialCarving,captureUV).r;
   // A ray with no foreground at the water-plane projection can disocclude
   // into sky even when a more distant reprojection lands behind an old wall.
-  if(sampled>=.999998)return sky;
+  if(sampled>=.999998){if(!extended||displaced)return sky;
+ vec2 axis=(b.xy*along.w-along.xy*b.w)*size;float length2=dot(axis,axis);if(length2<1.e-14)return sky;
+ // Search just one neighbour along the true projected ray, and only accept
+ // it if reprojection falls inside the same physical depth texel below.
+ captureUV+=axis*inversesqrt(length2)*.92/size;displaced=true;continue;}
   float z=sampled*2.-1.,den=b.z-z*b.w;
   if(abs(den)<1.e-7)return sky;
   float t=(z*a.w-a.z)/den;
@@ -1903,7 +1907,12 @@ vec3 movingReflection(vec2 liveUV){
   if(along.w<=0.)return sky;
   vec2 nextUV=along.xy/along.w*.5+.5;
   vec2 residual=(nextUV-captureUV)*vec2(textureSize(uCentennialCarving,0));
-  if(dot(residual,residual)<1.44)return texture(uSpringStone,captureUV).rgb;
+  if(dot(residual,residual)<1.44){
+  if(!extended)return texture(uSpringStone,captureUV).rgb;
+  bool same=all(equal(ivec2(floor(nextUV*size)),ivec2(floor(captureUV*size))));
+  if(same)return texture(uSpringStone,nextUV).rgb;
+  if(!displaced&&step==2)return texture(uSpringStone,captureUV).rgb;
+ }
   captureUV=nextUV;
  }
  return sky;
@@ -4070,7 +4079,8 @@ fenceInstancePool239(pass,cached=null){
   }catch{tracker.failed=this.reflectTarget;}
  }
  use=use&&!!this.probeTarget;
- const refresh=use&&!probe.decide(tracker,key,state.time,refEye,this.reflectTarget,this.lastReflection<0,12);
+ const probeScene=use&&pickR5Ready.has(this)&&pickR5Prepared.get(this)===Y.SCENE_PACKAGE46?Y.SCENE_PACKAGE46:null;
+ const refresh=use&&!probe.decide(tracker,key,state.time,refEye,this.reflectTarget,this.lastReflection<0,12,this,probeScene,nextRefVP);
  if(!use){tracker.previous=Array.from(refEye);tracker.live=null;if(wasActive)this.lastReflection=-1;}
  this.reflectionProbeActive=use;
  let captureVP=nextRefVP;
@@ -4107,12 +4117,12 @@ fenceInstancePool239(pass,cached=null){
   }
  // Reflection color is sampled later; its depth renderbuffer is only a pass-local
  // visibility aid and is cleared before every subsequent reflection render.
- if(use)probe.record(tracker,key,state.time,refEye,captureVP,this.reflectTarget);
+ if(use)probe.record(tracker,key,state.time,refEye,captureVP,this.reflectTarget,this,probeScene);
   else g.invalidateFramebuffer(g.FRAMEBUFFER,[g.DEPTH_ATTACHMENT]);
   this.lastReflection=state.time;
  }
  if(use){
-  this.refVP=nextRefVP;this.probeMode=refresh?2:1;
+  this.refVP=nextRefVP;this.probeMode=refresh?2:((state.time-tracker.live.when>.25||Math.hypot(...refEye.map((x,i)=>x-tracker.live.eye[i]))>12)?3:1);
   this.probeFromLive=M.multiply(tracker.live.vp,M.inverse(nextRefVP));
   if(!refresh){
    // Opaque occlusion comes from the captured geometry. Newly uncovered

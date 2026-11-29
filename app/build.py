@@ -271,7 +271,10 @@ def emit_runtime_payload(name, payload):
     (destination / filename).write_text(source, encoding='utf-8')
     runtime_data.append({'file': filename, 'bytes': len(source.encode()), 'sha256': digest})
     access = 'globalThis.__PKU_RUNTIME_DATA[' + key + ']'
-    return name + '=' + access + ';delete ' + access + ';'
+    registration = ''
+    if name == 'YY.SCENE_PACKAGE46':
+        registration = 'YY.ReflectionProbe.registerScene(YY.SCENE_PACKAGE46,' + json.dumps(digest) + ');'
+    return name + '=' + access + ';' + registration + 'delete ' + access + ';'
 
 asset_scripts = {'src/assets.js', 'src/materials.js', 'src/reference-gallery.js', 'src/scene-package46.js'}
 for file in scripts:

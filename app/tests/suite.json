@@ -68,6 +68,7 @@
     "reflection-plane46.test.cjs",
     "reflection-footprint.test.cjs",
     "reflection-probe.test.cjs",
+    "reflection-motion-budget.test.cjs",
     "reflection-descriptor-cache.test.cjs",
     "reflection-scissor.test.cjs",
     "render-startup46.test.cjs",
