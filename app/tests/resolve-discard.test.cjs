@@ -17,9 +17,12 @@ test('reflection pass discards only depth after drawing and clears it before reu
  const gl={FRAMEBUFFER:1,DEPTH_ATTACHMENT:2,DEPTH_BUFFER_BIT:4,bindFramebuffer(t,f){bound=f;},viewport(){},enable(){},disable(){},depthFunc(){},
   clear(mask){if(bound===reflection){assert.equal(mask,4);events.push('clear');}},
   invalidateFramebuffer(t,a){assert.equal(bound,reflection);assert.equal(t,1);assert.deepEqual(Array.from(a),[2]);assert.equal(events.at(-1),'draw');events.push('discard-depth');},fenceSync(){return{};},flush(){}};
- Object.assign(e,{gl,aspect:1,canvas:{width:100,height:100},shadowSize:2048,shadowTarget:{f:shadow},reflectTarget:{f:reflection,w:80,h:80},sceneTarget:{msF:main},frameFences:[],frame:0,lastReflection:-1,
+ Object.assign(e,{gl,aspect:1,canvas:{width:100,height:100},shadowSize:2048,shadowTarget:{f:shadow},reflectTarget:{f:reflection,w:80,h:80},sceneTarget:{msF:main},frameFences:[],parallelShaderCompile:{},frame:0,lastReflection:-1,
   visibleScene(){return{hasWater:true,water:[],items:[]};},sky(){},draw(p,v,eye,pass){if(pass===3)events.push('draw');},present(){},frameAvailable(){}});
  const camera={eye:[0,20,50],target:[0,0,0]},state={hour:10.5,weather:0,time:0};
- e.render(camera,state);e.render({...camera,eye:[1,20,50]},state);
+ e.render(camera,state);
+ const first=e.frameFences[0];assert.ok(first);assert.equal(e.materialFrameFence,first);
+ e.render({...camera,eye:[1,20,50]},state);
+ assert.equal(e.frameFences.length,2);assert.equal(e.materialFrameFence,first,'a later presentation must not supersede the first pending GPU fence');
  assert.deepEqual(events,['clear','draw','discard-depth','clear','draw','discard-depth']);
 });

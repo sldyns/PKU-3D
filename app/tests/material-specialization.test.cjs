@@ -93,8 +93,9 @@ test('discard-free main shading requires actual opaque values in every instance'
 test('registered single-material programs retain all nonmaterial shader inputs and arithmetic',()=>{
  const e=Object.assign(Object.create(P),{gl:{isContextLost:()=>false,getExtension:()=>null},program(v,f){return{p:{},v,f}}});
  e.compilePrograms(true);
- assert.deepEqual(Array.from(e.materialPrograms.keys()),[2,3,5,7,9,10,14,15,17,18,19,20,22,24,26,27,28,29,30,34,37,40,41]);
- for(const [mat,program] of e.materialPrograms){
+ assert.equal(e.materialPrograms,null);
+ for(const mat of [2,3,5,7,9,10,14,15,17,18,19,20,22,24,26,27,28,29,30,34,37,40,41]){
+  const program=e.createMaterialProgram(mat,e.primaryOpaque.f);
   const literal=mat.toFixed(1);
   assert.equal(program.v,e.main.v.replace(/\biMeta\.x(?=[!=<>])/g,literal),'vertex material '+mat);
   assert.equal(program.f,e.primaryOpaque.f.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal),'fragment material '+mat);

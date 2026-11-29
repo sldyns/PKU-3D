@@ -2,7 +2,7 @@ const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('ass
 const appRoot=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
 const programNames=['main','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post'];
 function assertProgramOrder(q,people=false){const handles=programNames.map(name=>q.e[name].p);
- for(const program of q.e.materialPrograms.values())handles.push(program.p);
+ assert.equal(q.e.materialPrograms,null);
  if(people)handles.push(q.e.peopleShadow.p);
  assert.deepEqual(handles,q.programs);
 }

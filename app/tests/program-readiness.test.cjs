@@ -4,27 +4,29 @@ const root=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
 const engineSource=fs.readFileSync(path.join(root,'src/engine.js'),'utf8');
 
 // Execute the maintained Engine; only driver completion and scheduling are fake.
-function fixture({extension=true,failure=null}={}){
- let now=0,timerId=0,lost=false;
+function fixture({extension=true,failure=null,idle=false}={}){
+ let now=0,timerId=0,lost=false,budget=8;
  const timers=new Map(),shaders=[],programs=[],queries=[];
  const context=vm.createContext({YY:{M:require(path.join(root,'src/math.js'))},
   performance:{now:()=>now},
   setTimeout(fn,delay){const id=++timerId;timers.set(id,{fn,at:now+delay});return id;},
   clearTimeout(id){timers.delete(id);}});
+ if(idle){context.requestIdleCallback=fn=>context.setTimeout(()=>fn({timeRemaining:()=>budget}),1);context.cancelIdleCallback=context.clearTimeout;}
  vm.runInContext(engineSource,context);
  const gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,
   getExtension(name){assert.equal(name,'KHR_parallel_shader_compile');return extension?{COMPLETION_STATUS_KHR:5}:null;},
-  isContextLost:()=>lost,
+  isContextLost:()=>lost,ALREADY_SIGNALED:6,CONDITION_SATISFIED:7,TIMEOUT_EXPIRED:8,WAIT_FAILED:9,
+  clientWaitSync(f,flags,timeout){assert.equal(flags,0);assert.equal(timeout,0);return f.status;},
   createShader(){const s={deleted:0};shaders.push(s);return s;},shaderSource(){},compileShader(){},
   getShaderParameter(){queries.push('compile');if(extension)assert(programs.every(p=>p.complete));return failure!=='compile';},
   getShaderInfoLog:()=> 'compile failure',deleteShader(s){s.deleted++;},
   createProgram(){const p={complete:false,deleted:0};programs.push(p);return p;},attachShader(){},detachShader(){},linkProgram(){},
-  getProgramParameter(p,key){if(key===5){queries.push('completion');return p.complete;}queries.push('link');if(extension)assert(programs.every(p=>p.complete));return failure!=='link';},
+  getProgramParameter(p,key){if(key===5){queries.push('completion');return p.complete;}queries.push('link');if(extension)assert(p.complete,'link status queried only after completion');return !p.failed&&failure!=='link';},
   getProgramInfoLog:()=> 'link failure',deleteProgram(p){p.deleted++;},
   deleteVertexArray(){},deleteBuffer(){},deleteSync(){},deleteTexture(){}};
  const e=Object.assign(Object.create(context.YY.Engine.prototype),{gl,buckets:new Map(),visibilityCaches:new Map(),meshResources:[]});
  e.compilePrograms(true);
- return{e,shaders,programs,queries,timers,lose(){lost=true;},
+ return{e,shaders,programs,queries,timers,lose(){lost=true;},advance(ms=40){now+=ms;},budget(ms){budget=ms;},
   complete(){for(const p of programs)p.complete=true;},
   step(){assert.equal(timers.size,1,'one outstanding readiness timer');const [id,t]=[...timers][0];timers.delete(id);now=t.at;t.fn();},
   released(){assert.equal(timers.size,0);assert(shaders.every(s=>s.deleted===1),'stages released exactly once');assert(programs.every(p=>p.deleted===1),'programs released exactly once');}};
@@ -51,10 +53,10 @@ test('extension-free fallback still validates all shaders and programs',async()=
 
 test('compile/link failure remains rejected on later waits and releases failed handles once',async()=>{
  for(const failure of ['compile','link']){
-  const f=fixture({failure}),singles=Array.from(f.e.materialPrograms.values(),p=>p.p);f.complete();
+  const f=fixture({failure});f.complete();
   const rejected=assert.rejects(f.e.waitForPrograms(),new RegExp(failure+' failure'));f.step();await rejected;
   await assert.rejects(f.e.waitForPrograms(),new RegExp(failure+' failure'));
-  assert.equal(f.e.materialPrograms,null);assert(singles.every(p=>p.deleted===1));
+  assert.equal(f.e.materialPrograms,null);
   f.e.dispose();f.e.dispose();f.released();
  }
 });
@@ -79,29 +81,77 @@ test('disposal, context loss and stage cancellation terminate waits without dupl
  }
 });
 
-test('single-material handles join initial validation and are replaced on recompile',async()=>{
- const f=fixture();
- const handles=()=>Array.from(f.e.materialPrograms.values(),program=>program.p);
- const before=handles();assert(before.length>0);
- assert(before.every(p=>f.e.pendingPrograms.programs.includes(p)&&p.deleted===0));
+const materials=[2,3,5,7,9,10,14,15,17,18,19,20,22,24,26,27,28,29,30,34,37,40,41];
+async function readyCore(options){
+ const f=fixture(options);assert.equal(f.programs.length,18);assert.equal(f.e.materialPrograms,null);
  f.complete();const ready=f.e.waitForPrograms();f.step();await ready;
- f.e.compilePrograms(true);
- const after=handles();assert.equal(after.length,before.length);
- assert(before.every(p=>p.deleted===1));assert(after.every(p=>!before.includes(p)&&p.deleted===0));
- f.complete();const rebuilt=f.e.waitForPrograms();f.step();await rebuilt;
- f.e.dispose();f.e.dispose();assert.equal(f.e.materialPrograms,null);f.released();
-});
+ Object.assign(f.e,{state:{primaryDepth:true,distantDetail:false},waterLevel:4,camera:{eye:[0,185,0]}});
+ return f;
+}
+function present(f,status){
+ const fence={status};f.e.frameFences=[fence];f.e.materialFrameFence=fence;f.e.frameAvailable();
+}
+function frame(f){
+ f.advance();f.e.frameAvailable();if(f.timers.size)f.step();
+}
 
-test('a failure partway through creating single-material programs releases the partial map',()=>{
- const f=fixture(),built=[];
- const program=f.e.program.bind(f.e);
- f.e.program=(v,s)=>{
-  if(f.e.materialPrograms?.size===3)throw Error('single-material submission failed');
-  const linked=program(v,s);
-  if(f.e.materialPrograms)built.push(linked.p);
-  return linked;
- };
- assert.throws(()=>f.e.compilePrograms(true),/single-material submission failed/);
- assert.equal(built.length,3);assert(built.every(p=>p.deleted===1));
- assert.equal(f.e.materialPrograms,null);f.e.dispose();f.e.dispose();f.released();
+test('first GPU fence, live camera and idle budget gate one optional link per visible frame',async()=>{
+ for(const status of [6,7]){
+  const f=await readyCore({idle:true}),e=f.e;
+  present(f,e.gl.TIMEOUT_EXPIRED);assert.equal(f.timers.size,0);
+  e.frameFences[0].status=e.gl.WAIT_FAILED;e.frameAvailable();assert.equal(f.timers.size,0);
+  present(f,status);assert.equal(f.timers.size,1);
+  f.budget(.5);f.step();assert.equal(f.programs.length,18);
+  f.budget(8);frame(f);assert.equal(f.programs.length,19);
+  assert.equal(f.shaders.filter(s=>s.deleted!==1).length,0);
+  const checked=f.queries.filter(x=>x==='link').length;
+  frame(f);assert.equal(f.programs.length,19);assert.equal(f.queries.filter(x=>x==='link').length,checked);
+  f.complete();f.advance();e.frameAvailable();e.frameAvailable();assert.equal(f.timers.size,1);
+  e.camera.eye[1]=184;f.step();const q=f.queries.length;
+  for(let i=0;i<100;i++)frame(f);
+  assert.equal(f.queries.length,q);assert.equal(f.timers.size,0);assert.equal(f.programs.length,19);
+  f.advance(61000);f.programs.at(-1).complete=false;
+  e.camera.eye[1]=185;frame(f);assert(!e.materialWarmupFailed,'an inactive minute cannot time out a live link');
+  const resumed=f.queries.length;
+  for(const [key,value] of [['firstPerson',true],['isolate',1],['selected',17],['explode',1],['primaryDepth',false]]){
+   const prior=e.state[key];e.state[key]=value;frame(f);assert.equal(f.queries.length,resumed);e.state[key]=prior;
+  }
+  for(let i=1;i<=materials.length;i++){
+   f.complete();frame(f);assert.equal(f.programs.length,18+Math.min(materials.length,i+1));
+   if(i<materials.length)assert.equal(e.materialPrograms,null,'no partially active specializations');
+  }
+  assert.deepEqual(Array.from(e.materialPrograms.keys()),materials);assert.equal(e.materialWarmup,null);
+  const after=f.queries.length;for(let i=0;i<100;i++)frame(f);
+  assert.equal(f.queries.length,after);assert.equal(f.timers.size,0);assert(e.programsReady);
+  e.dispose();e.dispose();f.released();
+ }
+});
+test('without parallel compilation a high view stays on the already linked shared renderer',async()=>{
+ const f=await readyCore({extension:false});present(f,f.e.gl.ALREADY_SIGNALED);
+ for(let i=0;i<100;i++)frame(f);
+ assert.equal(f.timers.size,0);assert.equal(f.programs.length,18);assert.equal(f.e.materialPrograms,null);
+ f.e.dispose();f.released();
+});
+test('pending and staged optional programs retire once on failure, timeout, loss, disposal or recompilation',async()=>{
+ for(const cause of ['failed link','failed submission','timeout','dispose','recompile','loss']){
+  const f=await readyCore(),e=f.e;present(f,e.gl.CONDITION_SATISFIED);f.step();f.complete();frame(f);
+  assert.equal(e.materialWarmup.staged.size,1);
+  const handles=f.programs.slice(18);
+  if(cause==='failed link'){f.complete();handles.at(-1).failed=true;frame(f);}
+  if(cause==='failed submission'){f.complete();e.createMaterialProgram=()=>{throw Error('driver allocation');};frame(f);}
+  if(cause==='timeout'){for(let i=0;i<1875;i++)frame(f);}
+  if(cause==='loss'){f.lose();frame(f);assert.equal(f.timers.size,0);e.dispose();}
+  if(cause==='recompile'||cause==='dispose'){
+   f.advance();e.frameAvailable();assert.equal(f.timers.size,1);
+   if(cause==='recompile'){e.compilePrograms(true);f.complete();const ready=e.waitForPrograms();f.step();await ready;}
+   else e.dispose();
+  }
+  if(['failed link','failed submission','timeout'].includes(cause)){
+   assert(e.programsReady);assert.equal(e.programError,null);assert(e.materialWarmupFailed);
+   for(let i=0;i<50;i++)frame(f);
+   assert.equal(f.programs.length,20);assert.equal(f.timers.size,0);
+  }
+  assert.equal(e.materialPrograms,null);assert(handles.every(p=>p.deleted===1));
+  e.dispose();e.dispose();f.released();
+ }
 });

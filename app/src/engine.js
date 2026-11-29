@@ -2300,7 +2300,6 @@ class Engine{
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
   try{this.main=this.program(VERT,FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
-   this.compileMaterialPrograms();
    if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
     const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
     this.treads=this.program(v,t.fragmentShader(FRAG));this.treadShadow=this.program(v,SHADOWF);
@@ -2317,22 +2316,63 @@ class Engine{
   // driver work. Startup must call finishPrograms before publishing readiness.
   if(!deferValidation)this.finishPrograms();
  }
- compileMaterialPrograms(){
-  this.materialPrograms=new Map();
-  const primary=primaryOpaque(FRAG);
-  for(const material of specializedMaterials){
-   const literal=material.toFixed(1);
-   const vertex=VERT.replace(/\biMeta\.x(?=[!=<>])/g,literal);
-   const fragment=primary.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal);
-   const program=this.program(vertex,fragment);
-   program.singleMaterial=true;
-   this.materialPrograms.set(material,program);
+ overviewMaterialView(eye){
+  const s=this.state;
+  return this.primaryOpaque&&s&&!s.isolate&&s.primaryDepth!==false&&!s.firstPerson&&!s.selected&&!s.explode&&eye&&eye[1]-this.waterLevel>180;
+ }
+ createMaterialProgram(material,primary){
+  const literal=material.toFixed(1);
+  const vertex=VERT.replace(/\biMeta\.x(?=[!=<>])/g,literal);
+  const fragment=primary.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal);
+  const program=this.program(vertex,fragment,true);
+  program.singleMaterial=true;
+  return program;
+ }
+ // Driven by the existing visible 3D frame loop. There is at most one idle
+ // callback and one outstanding link. Low views and hidden tabs never repoll.
+ scheduleMaterialPrograms(){
+  if(!this.materialFrameReady||!this.programsReady||!this.parallelShaderCompile||this.materialPrograms||
+     this.materialWarmupFailed||this.disposed||!this.overviewMaterialView(this.camera?.eye))return;
+  const job=this.materialWarmup||(this.materialWarmup={staged:new Map(),primary:primaryOpaque(FRAG),nextPoll:0});
+  if(job.cancel||performance.now()<job.nextPoll)return;
+  const run=deadline=>{
+   if(this.materialWarmup!==job)return;
+   job.cancel=null;
+   const g=this.gl;
+   if(this.disposed||g.isContextLost()||globalThis.document?.hidden||!this.overviewMaterialView(this.camera?.eye))return;
+   if(deadline&&deadline.timeRemaining()<2)return;
+   try{
+    if(job.pending){
+     if(!g.getProgramParameter(job.pending.p,this.parallelShaderCompile.COMPLETION_STATUS_KHR)){
+      // Count only eligible polls. Inactive/hidden time cannot expire a suspended link.
+      if(++job.pendingPolls>=1875)throw Error('Overview program timed out');
+      job.nextPoll=performance.now()+32;return;
+     }
+     if(!g.getProgramParameter(job.pending.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(job.pending.p));
+     job.staged.set(specializedMaterials[job.staged.size],job.pending);
+     job.pending=null;
+    }
+    if(job.staged.size===specializedMaterials.length){
+     this.materialPrograms=job.staged;this.materialWarmup=null;return;
+    }
+    job.pending=this.createMaterialProgram(specializedMaterials[job.staged.size],job.primary);
+    job.pendingPolls=0;job.nextPoll=performance.now()+16;
+   }catch(error){
+    this.releaseMaterialPrograms();
+    this.materialWarmupFailed=true;
+   }
+  };
+  if(typeof requestIdleCallback==='function'){
+   const id=requestIdleCallback(run);job.cancel=()=>cancelIdleCallback(id);
+  }else{
+   const id=setTimeout(run,16);job.cancel=()=>clearTimeout(id);
   }
  }
  releaseMaterialPrograms(){
-  if(!this.materialPrograms)return;
-  for(const program of this.materialPrograms.values())this.gl.deleteProgram(program.p);
-  this.materialPrograms=null;
+  const job=this.materialWarmup;this.materialWarmup=null;
+  if(job){job.cancel?.();if(job.pending)this.gl.deleteProgram(job.pending.p);}
+  for(const programs of [job?.staged,this.materialPrograms])if(programs)for(const program of programs.values())this.gl.deleteProgram(program.p);
+  this.materialPrograms=null;this.materialFrameReady=false;this.materialFrameFence=null;this.materialWarmupFailed=false;
  }
  // Completion queries do not force shader compilation to finish on the main
  // thread. Keep one timer for this finite startup batch, including hidden tabs.
@@ -2393,16 +2433,16 @@ class Engine{
   for(const shader of this.pendingPrograms.shaders)this.gl.deleteShader(shader);
   this.pendingPrograms=null;
  }
- program(v,f){
+ program(v,f,deferStatus=false){
   const gl=this.gl,cache=this.shaderCache;
   const compile=(src,type)=>{const key=type+'\0'+src;if(cache?.has(key))return cache.get(key);
    const shader=gl.createShader(type);gl.shaderSource(shader,src);gl.compileShader(shader);
-   if(!this.programBatch&&!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(shader);gl.deleteShader(shader);throw Error(message);}
+   if(!this.programBatch&&!deferStatus&&!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(shader);gl.deleteShader(shader);throw Error(message);}
    cache?.set(key,shader);return shader;
   };
   const p=gl.createProgram();let vs,fs,attached=false;
   try{vs=compile(v,gl.VERTEX_SHADER);fs=compile(f,gl.FRAGMENT_SHADER);gl.attachShader(p,vs);gl.attachShader(p,fs);attached=true;gl.linkProgram(p);
-   if(this.programBatch)this.programBatch.push(p);else if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+   if(this.programBatch)this.programBatch.push(p);else if(!deferStatus&&!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
    pickR5Sources.set(p,{vertex:v,fragment:f});return{p,u:{}};
   }catch(error){if(attached){gl.detachShader(p,vs);gl.detachShader(p,fs);attached=false;}gl.deleteProgram(p);throw error;}
   finally{if(attached){gl.detachShader(p,vs);gl.detachShader(p,fs);}if(!cache){if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);}}
@@ -3601,8 +3641,7 @@ fenceInstancePool239(pass,cached=null){
   const primary=p===this.main&&pass===0&&!this.state.isolate&&this.state.primaryDepth!==false&&this.primaryOpaque;
   // At eye height, sparse shoreline edge samples can vary between frames
   // across specialized programs on Metal. Keep one opaque program for close views.
-  const overviewMaterials=primary&&!this.state.firstPerson&&!this.state.selected&&!this.state.explode&&
-   eye[1]-this.waterLevel>180?this.materialPrograms:null;
+  const overviewMaterials=primary&&this.materialPrograms&&this.overviewMaterialView(eye)?this.materialPrograms:null;
   const stoneProgram=primary?this.primaryStone:this.stone,mappedProgram=primary?this.primaryMapped:this.mapped,groundProgram=primary?this.primaryGround:this.ground;
   const ordinaryReady=new Set();
   const cached=this.visibleScene(vp,pass===1?0:pass);
@@ -3804,7 +3843,14 @@ fenceInstancePool239(pass,cached=null){
  }
  frameAvailable(){
   const g=this.gl,q=this.frameFences||(this.frameFences=[]);
-  while(q.length){const status=g.clientWaitSync(q[0],0,0);if(status===g.TIMEOUT_EXPIRED)break;g.deleteSync(q.shift());}
+  while(q.length){
+   const fence=q[0],status=g.clientWaitSync(fence,0,0);if(status===g.TIMEOUT_EXPIRED)break;
+   if(fence===this.materialFrameFence){
+    this.materialFrameReady=status===g.ALREADY_SIGNALED||status===g.CONDITION_SATISFIED;this.materialFrameFence=null;
+   }
+   g.deleteSync(q.shift());
+  }
+  if(q.length<2&&this.materialFrameReady&&!this.materialPrograms&&!this.materialWarmupFailed)this.scheduleMaterialPrograms();
   // Bound GPU work in flight so buffer uploads never wait on an ever-growing queue.
   return q.length<2;
  }
@@ -4021,7 +4067,9 @@ fenceInstancePool239(pass,cached=null){
  g.bindFramebuffer(g.FRAMEBUFFER,this.sceneTarget.msF);g.viewport(0,0,this.canvas.width,this.canvas.height);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);if(state.skyAfterOpaque===false)this.sky(this.vp,camera.eye);this.draw(this.main,this.vp,camera.eye,0);
  if((state.weather===1||state.weather===3)&&!state.isolate){let p=this.particles;g.useProgram(p.p);this.uniform(p,'uVP',this.vp);this.uniform(p,'uEye',camera.eye);this.uniform(p,'uTime',state.time);this.uniform(p,'uWeather',state.weather);this.uniform(p,'uHDR',this.hdr?1:0);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);g.bindVertexArray(this.particleVAO);g.drawArrays(state.weather===3?g.POINTS:g.LINES,0,this.particleCount);g.bindVertexArray(null);g.depthMask(true);g.disable(g.BLEND)}
  this.present();
- this.frameAvailable();this.frameFences.push(g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0));g.flush();this.initialVisibilityPlans=null;if(this.initialVisibilityStats)this.initialVisibilityStats.retainedBytes=0;
+ this.frameAvailable();const presentedFence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);this.frameFences.push(presentedFence);g.flush();
+ if(this.parallelShaderCompile&&!this.materialFrameReady&&!this.materialFrameFence)this.materialFrameFence=presentedFence;
+ this.initialVisibilityPlans=null;if(this.initialVisibilityStats)this.initialVisibilityStats.retainedBytes=0;
  if(this.pickCullNeedsFrame){this.pickCullNeedsFrame=false;void pickR5Qualify(this);}
  }
  preparedSceneComplete(manifest){if(pickR5Ready.has(this)||manifest!==pickR5Prepared.get(this)||manifest!==Y.SCENE_PACKAGE46||this.disposed)return;pickR5Ready.add(this);pickR5AfterFrame(this);}

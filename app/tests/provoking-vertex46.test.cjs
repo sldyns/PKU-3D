@@ -19,7 +19,8 @@ test('native flat-shading convention is configured before programs on every new 
 test('an unsupported extension retains the WebGL default and all surface programs',()=>{
  const {engine,calls,shaders}=renderer(false);
  assert.equal(calls.filter(c=>c[0]==='mode').length,0);
- const indices=[...programNames.map(name=>engine[name].p.index),...Array.from(engine.materialPrograms.values(),p=>p.p.index)];
+ assert.equal(engine.materialPrograms,null);
+ const indices=programNames.map(name=>engine[name].p.index);
  assert.equal(shaders.length,indices.length*2);assert.deepEqual(indices,Array.from({length:indices.length},(_,i)=>i));
  assert.ok(calls.some(c=>c[1]==='WEBGL_provoking_vertex'));
 });
