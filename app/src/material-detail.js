@@ -7,7 +7,70 @@
 // Roughness values are restrained display fits, not measured building samples.
 // Inject after the renderer's noise, filteredNoise and bump helpers.
 YY.SURFACE_DETAIL_END=125;
-YY.MATERIAL_DETAIL_GLSL=`
+{
+const shoreFunctions=`
+// Three photographed segments of way/1165051996. Measure from its centre
+// line in metres so both soil margins follow the bends on the existing ground.
+float westShoreSegmentDistance2(vec2 p,vec2 a,vec2 b){
+ vec2 ab=b-a,offset=p-a;
+ vec2 delta=offset-ab*clamp(dot(offset,ab)/dot(ab,ab),0.,1.);
+ return dot(delta,delta);
+}
+void westShoreSoil(vec2 p,float dist,inout vec3 base){
+ const vec2 a=vec2(-150.259,-164.886),b=vec2(-145.033,-178.266);
+ const vec2 c=vec2(-140.370,-182.918),d=vec2(-130.480,-186.816);
+ float distance2=min(westShoreSegmentDistance2(p,a,b),
+                     min(westShoreSegmentDistance2(p,b,c),westShoreSegmentDistance2(p,c,d)));
+ if(distance2>10.24)return;
+ // Bare, compacted soil beside the flush edging breaks up into grass and
+ // humus. Taper before the two end sections, where the reference runs out.
+ float ends=min(dot(p-a,normalize(b-a)),dot(p-d,normalize(c-d)));
+ float reach=smoothstep(0.,1.8,ends)*(1.-smoothstep(30.,55.,dist));
+ float mottle=filteredNoise(p*.86+vec2(14.,7.));
+ float clump=filteredNoise(p*5.1),grain=filteredNoise(p*39.);
+ float width=.22+.91*mottle,edge=sqrt(distance2)-1.;
+ float grassIslands=.38*(clump-.5)+.14*(grain-.5);
+ float cover=1.-smoothstep(width-.30,width+.24,edge+grassIslands);
+ // Keep the filtered ground grain and local daylight response under the
+ // looser shoulders. Break the turf into patches beyond the compacted lip.
+ float grit=.82+.18*grain,grass=smoothstep(.10,.68,edge)*clump;
+ vec3 earth=dot(base,vec3(.2126,.7152,.0722))*vec3(1.07,.94,.78)*grit;
+ base=mix(base,earth,reach*cover*(1.-.76*grass));
+}`;
+const paintFunctions=`
+// Cumulative length of yellow paint in the photographed Old Chemistry frontage.
+// Integrating across a pixel preserves the gaps at walking distance and their
+// average coverage when several dashes project into the same pixel.
+float chemistryPaintLength(float station){
+ float s=clamp(station,0.,25.4); // Nine 1.4 m dashes on a 3 m pitch.
+ return floor(s/3.)*1.4+min(mod(s,3.),1.4);
+}
+float chemistryCentreLine(vec2 p,float dist){
+ // The 5.5 m street edge and centre stripe occupy about 550 and 11 pixels
+ // on the same scanline of the 2023 image. Length and spacing are fitted.
+ const vec2 northEnd=vec2(203.167,192.456),southEnd=vec2(206.216,245.175);
+ vec2 axis=normalize(southEnd-northEnd),offset=p-northEnd;
+ vec2 local=vec2(dot(offset,vec2(axis.y,-axis.x)),dot(offset,axis)-11.);
+ vec2 pixel=max(fwidth(local),vec2(.0001));
+ if(abs(local.x)>.055+.5*pixel.x||local.y<-.5*pixel.y||local.y>25.4+.5*pixel.y)return 0.;
+ float stripe=clamp((.055+.5*pixel.x-abs(local.x))/pixel.x,0.,min(1.,.11/pixel.x));
+ float halfPixel=.5*pixel.y;
+ float dashes=(chemistryPaintLength(local.y+halfPixel)-chemistryPaintLength(local.y-halfPixel))/pixel.y;
+ return stripe*clamp(dashes,0.,1.)*(1.-smoothstep(70.,110.,dist));
+}`;
+const shoreFinish=`
+ if(mat==0.&&uSeason<2.5&&dist<55.&&
+    vWorld.x> -153.5&&vWorld.x< -127.2&&vWorld.z> -190.1&&vWorld.z< -161.6)
+  westShoreSoil(vWorld.xz,dist,base);`;
+const paintFinish=`
+  // Restrict the paint to the original unpicked campus asphalt. The mask is
+  // world-aligned so adjacent triangles see the same stripe at their seam.
+  if(dist<110.&&vWorld.x>200.&&vWorld.x<209.&&vWorld.z>200.&&vWorld.z<232.&&
+     vId==0.&&all(lessThan(abs(vColor.rgb-vec3(154.,159.,150.)/255.),vec3(.001)))){
+   float paint=chemistryCentreLine(vWorld.xz,dist);
+   base=mix(base,vec3(.79,.55,.16)*(1.+.08*grain),.90*paint);
+  }`;
+YY.materialDetailSource=({soil,asphalt})=>`
 void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
  // The south-wall photograph resolves worn stone within a narrow, dark
  // shoulder beside the pointing. Each original stone fan supplies its own rim.
@@ -36,8 +99,8 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
    rough=mix(rough,uWeather==1.?.39:.73,fade);
   }
  }
-}
-void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
+}${soil?shoreFunctions:''}${asphalt?paintFunctions:''}
+void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){${soil?shoreFinish:''}
  if(mat==10.&&vId==390.&&vUV.x< -19.75&&vUV.x> -24.25){
   // Thin bonding courses remain visible under a broken, patchy lime finish.
   // Clay, stone and pointing share the pass, with a constant tag on each face.
@@ -210,7 +273,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
  if(mat==15.&&vId<.5){
   float grain=filteredNoise(vWorld.xz*21.)-.5,wear=filteredNoise(vWorld.xz*.27)-.5;
   base*=vec3(.89,.89,.91)*(.98+.055*wear+.060*grain);
-  rough=.90+.04*grain;
+  rough=.90+.04*grain;${asphalt?paintFinish:''}
  }
  if(mat==18.){
   // Existing 240 x 74 mm brick course, with a narrow recessed mortar bed.
@@ -373,3 +436,6 @@ void campusRainResponse(float mat,float upward,inout vec3 base,inout float rough
  base*=mix(1.,.82,exposure);rough*=mix(1.,.54,exposure);
 }
 `;
+// The public full-source string also serves procedural and offline consumers.
+YY.MATERIAL_DETAIL_GLSL=YY.materialDetailSource({soil:true,asphalt:true});
+}

@@ -9,6 +9,16 @@ function bucket(mat,count=1){
  P.compileBucket.call(Object.create(P),b,{});return b;
 }
 function item(mat,offset,resource){const b=bucket(mat);if(resource)b.resource=resource;return{b,record:{offset,count:1,vao:{}},ranges:null};}
+// Project the mixed program onto a fixed material. Allow only the new road
+// finishes to differ; every other character of the original equations is checked.
+function retainedFinishes(fragment,material){
+ const asphalt=material===15,paving=material===7;
+ let expected=fragment.replace(c.YY.MATERIAL_DETAIL_GLSL,c.YY.materialDetailSource({soil:material===0,asphalt}));
+ if(!asphalt)expected=expected.replace('st/(asphalt?.84:1.26)','st/1.26');
+ if(!paving)expected=expected.replace(/\n   else if\(paving\)\{\n    \/\/ The 512px[\s\S]*?\n   \}/,'');
+ if(!asphalt&&!paving)expected=expected.replace(/\n  \/\/ Mineral mip chains[\s\S]*?base\*=\(asphalt\|\|paving\)\?t\.rgb:/,'base*=');
+ return expected;
+}
 test('specialized sources preserve the full material expression by literal substitution',()=>{
  const e=Object.assign(Object.create(P),{gl:{isContextLost:()=>false,getExtension:()=>null},program(v,f){return{p:{},v,f}}});
  e.compilePrograms(true);
@@ -27,7 +37,7 @@ test('specialized sources preserve the full material expression by literal subst
   }
   const ordinary=e.main.f.replace('#define LINHU_PEBBLES\n','');
   assert.match(e.main.f,/^#define LINHU_PEBBLES$/m);
-  assert.equal(e[name].f,ordinary.replace(/\bvMat\b/g,mat+'.').replace('flat in float '+mat+'.;',''));
+  assert.equal(e[name].f,retainedFinishes(ordinary,mat).replace(/\bvMat\b/g,mat+'.').replace('flat in float '+mat+'.;',''));
  }
 });
 test('mixed instance data cannot route as constant material or merge across program boundaries',()=>{
@@ -97,10 +107,10 @@ test('registered single-material programs retain all nonmaterial shader inputs a
  e.compilePrograms(true);
  assert.equal(e.materialPrograms,null);
  for(const mat of [2,3,5,7,9,10,14,15,17,18,19,20,22,24,26,27,28,29,30,34,37,40,41]){
-  const program=e.createMaterialProgram(mat,e.primaryOpaque.f);
+  const program=e.createMaterialProgram(mat);
   const literal=mat.toFixed(1);
   assert.equal(program.v,e.main.v.replace(/\biMeta\.x(?=[!=<>])/g,literal),'vertex material '+mat);
-  assert.equal(program.f,e.primaryOpaque.f.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal),'fragment material '+mat);
+  assert.equal(program.f,retainedFinishes(e.primaryOpaque.f,mat).replace('flat in float vMat;','').replace(/\bvMat\b/g,literal),'fragment material '+mat);
   assert.equal(program.singleMaterial,true);
  }
 });

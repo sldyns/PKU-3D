@@ -1142,7 +1142,25 @@ bool coniferScale(vec2 r,vec2 uv){
  return dot(shape,shape)<=1.;
 }
 `;
-const FRAG=`#version 300 es
+const pavingAtlasFinish=`
+   else if(paving){
+    // The 512px tile has four stones across and eight courses. Its dark
+    // joint (about 155/255) and lighter faces share one opaque JPEG channel.
+    vec2 span=(abs(dx)+abs(dy))/vec2(.60,.30);
+    float courses=max(span.x,span.y);
+    float face=smoothstep(166./255.,194./255.,t.r);
+    t.a=.24*mix(face,1.,smoothstep(.10,.30,courses));
+    // Each block selects a different atlas region. Its mip cannot include
+    // those neighbours. At a grazing angle one axis can still resolve the
+    // longitudinal joint, so retain most of its anisotropic atlas sample.
+    vec2 covered=smoothstep(vec2(.65),vec2(2.4),span);
+    float unresolved=mix(min(covered.x,covered.y),max(covered.x,covered.y),.30);
+    t.rgb=mix(t.rgb,vec3(222./255.),unresolved);
+   }`;
+// Assemble only the new finishes reachable by a route. Unrelated fixed
+// materials keep the identical shader source used by the driver cache.
+function surfaceFragment({soil=false,asphalt=false,paving=false}={}){
+ return `#version 300 es
 precision highp float;
 in vec3 vWorld;in vec3 vNormal;in vec4 vColor;in vec2 vUV;in vec2 vSurfaceUV;in vec4 vShadow;in vec4 vReflection;flat in float vId;flat in float vMat;
 uniform vec3 uEye;uniform vec3 uSun;uniform vec3 uSky;uniform vec3 uFogSky;uniform vec3 uAmbientSky;uniform vec3 uAmbientGround;uniform vec3 uSunColor;uniform vec4 uShoreBounds;uniform float uShoreId;uniform float uShoreRange;uniform float uCalmWaterId;uniform float uDay;uniform float uTime;uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;uniform float uFog;uniform float uWaterLevel;uniform float uHDR;uniform float uDaylightShape;uniform float uExplode;uniform int uPass;uniform vec4 uSelection;
@@ -1237,7 +1255,7 @@ vec3 bump(vec3 n,float height){vec3 p1=dFdx(vWorld),p2=dFdy(vWorld),r1=cross(p2,
 vec3 fresnel(float cosT,vec3 f0){return f0+(1.-f0)*pow(1.-cosT,5.);}
 // Average procedural microtexture once a pixel covers several texture cells.
 float filteredNoise(vec2 p){float footprint=max(length(dFdx(p)),length(dFdy(p)));if(footprint>=1.5)return .5;return mix(noise(p),.5,smoothstep(.35,1.5,footprint));}
-${Y.MATERIAL_DETAIL_GLSL||''}
+${Y.materialDetailSource?Y.materialDetailSource({soil,asphalt}):(Y.MATERIAL_DETAIL_GLSL||'')}
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 
 vec3 acesInput(vec3 display){
@@ -1292,7 +1310,7 @@ void main(){
    if(asphalt||concrete){
     // Change aggregate phase slowly without breaking its metric gradients.
     vec2 phase=abs(fract(st.yx*vec2(.083,.067))*2.-1.);
-    uv=st/1.26+.76*phase*phase*(3.-2.*phase);
+    uv=st/${asphalt?'(asphalt?.84:1.26)':'1.26'}+.76*phase*phase*(3.-2.*phase);
     layer=15.;
     float teaching=asphalt?max(clamp(-vUV.y/36.,0.,1.),teachingRoadBed(vWorld.xz)):0.;
     base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722))),.82)*(asphalt?mix(.84,.80,teaching):.91);
@@ -1310,7 +1328,7 @@ void main(){
    // enter the gradients, or each grout line would choose the wrong mip.
    t=material(layer,uv,offset);
    if(concrete)t.rgb=mix(vec3(.88),t.rgb,.42);
-   if(asphalt||concrete)t.a=t.r; // RGB JPEG, sub-millimetre mineral relief.
+   if(asphalt||concrete)t.a=t.r; // RGB JPEG, sub-millimetre mineral relief.${paving?pavingAtlasFinish:''}
   }
   if(bark&&vUV.x>5.5){
    // Limewash follows the bark relief and the local foot of this trunk.
@@ -1319,7 +1337,10 @@ void main(){
    base=mix(base,vec3(.82,.80,.72),wash*.91);
    t.rgb=mix(t.rgb,mix(vec3(.79),vec3(1.05),clamp(t.a,0.,1.)),wash*.56);
   }
-  float footprint=max(length(dx),length(dy));base*=mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));
+  float footprint=max(length(dx),length(dy));${asphalt||paving?`
+  // Mineral mip chains already integrate the original aggregate. Blending
+  // them toward the generic light finish produces a pale band down the road.
+  base*=(asphalt||paving)?t.rgb:`:'base*='}mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));
   float relief=bark?.011:.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;if(asphalt||concrete)relief=.0025;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
 
  campusMaterialDetail(mat,st,dist,base,n,rough);
@@ -1770,6 +1791,9 @@ void main(){
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
  frag=vec4(col,1.);
 }`;
+}
+const FRAG=surfaceFragment();
+const MIXED_SURFACE_FRAG=surfaceFragment({soil:true,asphalt:true,paving:true});
 // Material 44 is an explicitly ordered, single-pane glass surface. Keep the
 // existing opaque shader unchanged so previous materials retain their appearance.
 // Specialize the existing surface shader for leaf-card draws. Keep the exact
@@ -1924,7 +1948,7 @@ const WATERFRAG=FRAG.replace(/\bvMat\b/g,'4.').replace('flat in float 4.;','')
   'if(gardenPool)reflectionUV=clamp(reflectionUV,uGardenReflectionBounds.xy,uGardenReflectionBounds.zw);vec3 reflected=uProbeMode>.5?movingReflection(reflectionUV):texture(uReflectionMap,reflectionUV).rgb;')
  .replace('void main(){',REFLECTION_PROBE_GLSL+'void main(){');
 const fullWaterUV=new Float32Array([.001,.001,.999,.999]);
-const GROUNDFRAG=FRAG.replace(/\bvMat\b/g,'0.').replace('flat in float 0.;','');
+const GROUNDFRAG=surfaceFragment({soil:true}).replace(/\bvMat\b/g,'0.').replace('flat in float 0.;','');
 // The ordinary main view has no isolation or water-plane clipping. Proved
 // opaque geometry can perform early depth rejection without fragment kills.
 // These opaque finishes retain the lighting and texture expressions of the main
@@ -1937,6 +1961,11 @@ function primaryOpaque(fragment){
  return fragment.replace(/ if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/, '')
   .replace(/ if\(mat==4\.\)\{\n  bool gardenPool=[\s\S]*?(?= if\(mat==17\.\))/, '');
 }
+const MIXED_PRIMARY_FRAG=primaryOpaque(MIXED_SURFACE_FRAG);
+const sharedPrimary=primaryOpaque(FRAG);
+const overviewFragments=new Map(specializedMaterials.map(material=>[material,sharedPrimary]));
+overviewFragments.set(7,primaryOpaque(surfaceFragment({paving:true})));
+overviewFragments.set(15,primaryOpaque(surfaceFragment({asphalt:true})));
 const GLASSFRAG=FRAG.replace('float mat=vMat,','float mat=28.,')
  .replace('frag=vec4(col,1.);','frag=vec4(col,.13+.65*pow(1.-ndv,4.));');
 // Local historical greenhouse membrane; optical values are display fits.
@@ -2339,7 +2368,7 @@ class Engine{
   this.rangeDrawExtension=undefined;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
-  try{this.main=this.program(VERT,FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,primaryOpaque(FRAG));this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
+  try{this.main=this.program(VERT,MIXED_SURFACE_FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,MIXED_PRIMARY_FRAG);this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
    if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
     const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
     this.treads=this.program(v,t.fragmentShader(FRAG));this.treadShadow=this.program(v,SHADOWF);
@@ -2365,7 +2394,7 @@ class Engine{
   return this.qualityPreset==='high'&&this.hdr&&s.season===1&&s.weather===0&&
    s.specializedFoliage!==false&&this.overviewMaterialView(eye);
  }
- createMaterialProgram(material,primary){
+ createMaterialProgram(material,primary=overviewFragments.get(material)||MIXED_PRIMARY_FRAG){
   const literal=material.toFixed(1);
   const vertex=VERT.replace(/\biMeta\.x(?=[!=<>])/g,literal);
   const fragment=primary.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal);
@@ -2380,7 +2409,7 @@ class Engine{
      this.materialWarmupFailed||this.disposed||!this.overviewMaterialView(this.camera?.eye))return;
   if(this.materialPrograms&&!this.materialWarmup&&
      (this.summerFoliage||this.summerFoliageFailed||!this.summerFoliageView(this.camera.eye)))return;
-  const job=this.materialWarmup||(this.materialWarmup={staged:new Map(),primary:primaryOpaque(FRAG),nextPoll:0});
+  const job=this.materialWarmup||(this.materialWarmup={staged:new Map(),nextPoll:0});
   if(job.cancel||performance.now()<job.nextPoll)return;
   const run=deadline=>{
    if(this.materialWarmup!==job)return;
@@ -2406,7 +2435,7 @@ class Engine{
     }
     job.linkingFoliage=!this.summerFoliage&&!this.summerFoliageFailed&&this.summerFoliageView(this.camera.eye);
     if(job.linkingFoliage)job.pending=this.program(FOLIAGEVERT,SUMMER_FOLIAGE_FRAG,true);
-    else if(!this.materialPrograms)job.pending=this.createMaterialProgram(specializedMaterials[job.staged.size],job.primary);
+    else if(!this.materialPrograms)job.pending=this.createMaterialProgram(specializedMaterials[job.staged.size]);
     else {this.materialWarmup=null;return;}
     job.pendingPolls=0;job.nextPoll=performance.now()+16;
    }catch(error){

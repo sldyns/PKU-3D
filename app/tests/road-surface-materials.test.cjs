@@ -39,6 +39,48 @@ test('ordinary carriageways, annotated paved paths and a shifted copy touching t
  for(let i=7;i<v.length;i+=8)assert.ok(v[i]>=0);
 });
 
+test('road atlas filtering retains the mineral mip and integrates unresolved random paving courses',()=>{
+ for(const name of ['material-detail','engine'])vm.runInContext(read('src/'+name+'.js'),c);
+ const engine=Object.assign(Object.create(Y.Engine.prototype),{
+  gl:{isContextLost:()=>false,getExtension:()=>null},program:(vertex,fragment)=>({fragment})
+ });
+ engine.compilePrograms(true);
+ const shader=engine.main.fragment.replace(/\/\/[^\n]*/g,'');
+ const atlas=shader.slice(shader.indexOf('bool asphalt='),shader.indexOf('campusMaterialDetail(mat,st,dist,base,n,rough);'));
+ assert.match(atlas,/base\*=\(asphalt\|\|paving\)\?t\.rgb:mix\(/);
+ assert.equal([...atlas.matchAll(/\bmaterial\(layer,uv,offset\)/g)].length,1);
+ const pitch=atlas.match(/span=\(abs\(dx\)\+abs\(dy\)\)\/vec2\(([.\d]+),([.\d]+)\)/);
+ assert.ok(pitch);assert.deepEqual(pitch.slice(1).map(Number),[2.4/4,2.4/8]);
+ // A resolved stone retains the close-up grain. A multi-course sample
+ // converges to the measured grayscale mean of the actual 512px atlas tile.
+ const mean=atlas.match(/t\.rgb=mix\(t\.rgb,vec3\(([.\d]+)\/255\.\),unresolved\)/);
+ assert.ok(mean&&Math.abs(Number(mean[1])-221.61)<1);
+ const fade=atlas.match(/covered=smoothstep\(vec2\(([.\d]+)\),vec2\(([.\d]+)\),span\)/);
+ assert.ok(fade);const [start,end]=fade.slice(1).map(Number);
+ assert.ok(start>=.5&&start<1&&end>=1&&end<=3);
+ const edge=atlas.match(/unresolved=mix\(min\(covered.x,covered.y\),max\(covered.x,covered.y\),([.\d]+)\)/);
+ assert.ok(edge&&Number(edge[1])>0&&Number(edge[1])<.5,'retain the longitudinal seam at grazing angles');
+ const face=atlas.match(/float face=smoothstep\(([.\d]+)\/255\.,([.\d]+)\/255\.,t\.r\)/);
+ assert.ok(face);
+ const [low,high]=face.slice(1).map(Number);
+ assert.ok(157<low&&low<high&&high<204,'joint and stone samples bracket the full relief');
+ assert.match(atlas,/t\.a=\.24\*mix\(face,1\.,smoothstep\([^)]*,courses\)\)/);
+ const finishes=program=>[
+  program.fragment.includes('westShoreSoil(vWorld.xz,dist,base)'),
+  program.fragment.includes('chemistryCentreLine(vWorld.xz,dist)'),
+  program.fragment.includes('t.rgb=mix(t.rgb,vec3(222./255.),unresolved)')
+ ];
+ for(const program of [engine.main,engine.primaryOpaque,engine.createMaterialProgram(88)]){
+  assert.deepEqual(finishes(program),[true,true,true],'mixed or unregistered material retains all finishes');
+ }
+ for(const program of [engine.ground,engine.primaryGround])assert.deepEqual(finishes(program),[true,false,false]);
+ assert.deepEqual(finishes(engine.createMaterialProgram(7)),[false,false,true]);
+ assert.deepEqual(finishes(engine.createMaterialProgram(15)),[false,true,false]);
+ for(const program of [engine.water,engine.mapped,engine.stone,engine.glass,engine.createMaterialProgram(9)]){
+  assert.deepEqual(finishes(program),[false,false,false]);
+ }
+});
+
 function contains(v,x,z){
  for(let i=0;i<v.length;i+=24){
   const ax=v[i+8]-v[i],az=v[i+10]-v[i+2],bx=v[i+16]-v[i],bz=v[i+18]-v[i+2],det=ax*bz-az*bx;

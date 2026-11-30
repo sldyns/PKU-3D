@@ -69,3 +69,10 @@ test('only the two witnessed pebble beds request the full pebble program',()=>{
   assert.equal(bucket.primaryOpaque,plain);
  }
 });
+test('soil margins follow the three mapped sections of the photographed two-metre path',()=>{
+ const shader=read('src/material-detail.js');
+ const body=shader.split('void westShoreSoil(')[1].split('\n}')[0];
+ const points=Array.from(body.matchAll(/\b[abcd]=vec2\(([-.\d]+),([-.\d]+)\)/g),m=>[+m[1],+m[2]]);
+ assert.deepEqual(points,Array.from(line.slice(6,10),p=>Array.from(p)));
+ assert.equal(f.properties.width,2);
+});
