@@ -47,3 +47,15 @@ test('the three connected paths end at the forecourt, and both viewing distances
   assert(u>2.4&&u<2.52&&v>8.9&&v<15.3);
  }
 });
+test('a guide using only the west porch roads follows each fitted bend in both directions',()=>{
+ const walking=Y.WalkNetwork.walkingGraph(graph);
+ for(const e of graph.edges.filter(S.adjacent)){
+  const points=walking.edges[e.id].points;
+  for(const expected of [points,points.slice().reverse()]){
+   const route=Y.WalkNetwork.plan({network:graph},expected[0],expected.at(-1));
+   assert.deepEqual(Array.from(route.points,p=>Array.from(p)),Array.from(expected,p=>Array.from(p)));
+   const length=route.points.slice(1).reduce((sum,p,i)=>sum+distance(p,route.points[i]),0);
+   assert(Math.abs(route.length-length)<1e-6);
+  }
+ }
+});

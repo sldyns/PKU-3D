@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..'),env=vm.createContext({YY:{},Float32Array,Math,Map,Set});
-for(const file of ['data','math','geometry','visibility','campus-road-junctions']){
+for(const file of ['data','math','geometry','visibility','campus-road-junctions','campus-terrain']){
  vm.runInContext(fs.readFileSync(path.join(app,'src',file+'.js'),'utf8'),env);
 }
 const Y=env.YY,R=Y.CampusRoadJunctions,shared='roads-pond-ground-cut-5';
@@ -78,5 +78,87 @@ test('there is one surface through each road mouth and the gaps beside the teach
  }
  for(const p of [[215.081,369.356],[106.517913,433.978],[-309.042,419.777]]){
   assert(Math.abs(heightAt(road,p)-.12)<1e-7);
+ }
+});
+
+Y.CampusTerrain.configure(JSON.parse(fs.readFileSync(path.join(app,'data/campus-relief.json'),'utf8')));
+const street='roads-pond-ground-cut-5',control='roads-pond-control';
+function roads(ids){
+ const g=new Y.Geo.Geometry();
+ for(const id of ids){
+  const f=Y.CAMPUS.features.find(f=>f.properties.pickId===id);
+  g.v.push(...Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v);
+ }
+ return g;
+}
+function localFaces(key,g,[x,z]){
+ return triangles(Y.CampusTerrain.warp(key,g)).filter(t=>
+  !t.every(p=>p[0]<x-5)&&!t.every(p=>p[0]>x+5)&&!t.every(p=>p[1]<z-5)&&!t.every(p=>p[1]>z+5));
+}
+function heights(faces,p){
+ const hits=[];
+ for(const [a,b,c] of faces){
+  const signed=cross(a,b,c);
+  if(!signed)continue;
+  const u=cross(b,c,p)/signed,v=cross(c,a,p)/signed,w=1-u-v;
+  if(Math.min(u,v,w)>0)hits.push(a[2]*u+b[2]*v+c[2]*w);
+ }
+ return hits;
+}
+test('graded cross streets and T junctions keep their old footprint and have one asphalt surface',()=>{
+ for(const [ids,centre] of [
+  [[31,59],[118.472,651.428]], // Wusi / Xuesu
+  [[62,61],[-308.154,609.335]], // Shaoyuan / Xiaoximen
+  [[155,43,161],[-202.006,92.247]], // Jingyuan / Qiuzhi
+  [[448,449,27],[222.417,-331.36]], // First Gym / Renwen Xueyuan
+  [[97,98],[314.713,-180.431]], // short approach, Chengfuyuan
+  [[77,202],[-24.084,496.291]] // Yannan / Xuesu, with an independent footway
+ ]){
+  const g=roads(ids),before=localFaces(control,g,centre),after=localFaces(street,g,centre);
+  let previouslyDoubled=0;
+  for(let x=-4.96;x<5;x+=.25)for(let z=-4.91;z<5;z+=.25){
+   const p=[centre[0]+x,centre[1]+z],old=heights(before,p),now=heights(after,p);
+   if(old.length>1)previouslyDoubled++;
+   assert.equal(now.length,old.length?1:0,'preserved edges and single coverage at '+p);
+   if(old.length)assert(Math.abs(Math.max(...old)-now[0])<.00001);
+  }
+  assert(previouslyDoubled>100,'junction originally had overlapping carriageways');
+ }
+});
+test('partially excavated crossings and raised decks retain their source geometry',()=>{
+ const g=roads([31,59]),offset=roads([31]).v.length;
+ const f=Y.CAMPUS.features.find(f=>f.properties.pickId===59);
+ const crossing=f.geometry.coordinates.findIndex(p=>p[0]===118.472&&p[1]===651.428);
+ const partial={v:g.v.slice()};partial.v.splice(offset+(crossing-1)*48,24);
+ const elevated={v:g.v.map((n,i)=>i%8===1?n+1:n)};
+ for(const source of [partial,elevated]){
+  const a=Y.CampusTerrain.warp(control,source).v,b=Y.CampusTerrain.warp(street,source).v;
+  assert.deepEqual(b,a);
+ }
+});
+
+test('verified footway ends retain their paving away from the asphalt curb',()=>{
+ const pathKey='footpaths-pond-ground-cut-6';
+ const cases=[[328,31],[322,36],[321,36],[585,36],[591,36],[587,38],[735,62],[232,62],
+  [230,62],[735,75],[499,76],[428,161],[602,447],[476,448]];
+ for(const [pathId,roadId] of cases){
+  const foot=Y.CAMPUS.features.find(f=>f.properties.pickId===pathId),road=Y.CAMPUS.features.find(f=>f.properties.pickId===roadId);
+  const points=foot.geometry.coordinates,roadPoints=road.geometry.coordinates;
+  const end=[0,points.length-1].find(i=>roadPoints.some(p=>p[0]===points[i][0]&&p[1]===points[i][1]));
+  const q=points[end],next=points[end?end-1:1],length=Math.hypot(next[0]-q[0],next[1]-q[1]);
+  const dx=(next[0]-q[0])/length,dz=(next[1]-q[1])/length;
+  const src=roads([pathId]),paving=localFaces(pathKey,src,q),asphalt=localFaces(street,roads([roadId]),q);
+  // A tagged crossing must keep the same paving across the road as before.
+  road.properties.tags.crossing='marked';
+  let uncut;
+  try{uncut=localFaces(pathKey,src,q);}finally{delete road.properties.tags.crossing;}
+  let overlap=0,remaining=0;
+  for(let d=.08;d<Math.min(4.5,length);d+=.119)for(const side of [-.65,-.23,.29,.64]){
+   const p=[q[0]+d*dx-side*dz,q[1]+d*dz+side*dx],old=heights(uncut,p),now=heights(paving,p),lane=heights(asphalt,p);
+   if(!old.length)continue;
+   if(lane.length){overlap++;assert.equal(now.length,0,foot.properties.id+' inside the carriageway');}
+   else{remaining++;assert.equal(now.length,1,foot.properties.id+' outside the carriageway');assert(Math.abs(now[0]-old[0])<.00002);}
+  }
+  assert(overlap>8&&remaining>8,foot.properties.id+' samples span the curb');
  }
 });

@@ -23,16 +23,16 @@ test('specialized sources preserve the full material expression by literal subst
  const e=Object.assign(Object.create(P),{gl:{isContextLost:()=>false,getExtension:()=>null},program(v,f){return{p:{},v,f}}});
  e.compilePrograms(true);
  for(const [name,mat]of [['ground',0],['mapped',6],['stone',21]]){
-  const predicates=[...e.main.v.matchAll(/\biMeta\.x==(\d+\.)/g)];
+  const predicates=[...e.shadow.v.matchAll(/\biMeta\.x==(\d+\.)/g)];
   assert.ok(predicates.length>0);
   if(mat===6){
    // Architectural wood and fitted tree roots share the material. Both mapped
    // routes need the same displacement as picking, reflections and shadows.
    assert.ok(predicates.some(([,literal])=>Number(literal)===6));
-   for(const program of [e.mapped,e.primaryMapped,e.shadow])assert.equal(program.v,e.main.v);
+   for(const program of [e.mapped,e.primaryMapped,e.water,e.glass,e.membrane])assert.equal(program.v,e.shadow.v);
   }else{
    assert.ok(predicates.every(([,literal])=>(mat===Number(literal))===(25===Number(literal))));
-   assert.equal(e[name].v,e.main.v.replace(/\biMeta\.x(?===)/g,'25.0'));
+   assert.equal(e[name].v,e.shadow.v.replace(/\biMeta\.x(?===)/g,'25.0'));
    assert.equal(e[name].v,e.ceramic.v);
   }
   const ordinary=e.main.f.replace('#define LINHU_PEBBLES\n','');
@@ -109,7 +109,8 @@ test('registered single-material programs retain all nonmaterial shader inputs a
  for(const mat of [2,3,5,7,9,10,14,15,17,18,19,20,22,24,26,27,28,29,30,34,37,40,41]){
   const program=e.createMaterialProgram(mat);
   const literal=mat.toFixed(1);
-  assert.equal(program.v,e.main.v.replace(/\biMeta\.x(?=[!=<>])/g,literal),'vertex material '+mat);
+  const fullVertex=mat===7?e.main.v:e.shadow.v;
+  assert.equal(program.v,fullVertex.replace(/\biMeta\.x(?=[!=<>])/g,literal),'vertex material '+mat);
   assert.equal(program.f,retainedFinishes(e.primaryOpaque.f,mat).replace('flat in float vMat;','').replace(/\bvMat\b/g,literal),'fragment material '+mat);
   assert.equal(program.singleMaterial,true);
  }

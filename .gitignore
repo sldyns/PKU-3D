@@ -83,6 +83,7 @@ node_modules/
 !/app/tools/teaching-west-walk.cjs
 !/app/tools/geology-teaching-walk.cjs
 !/app/tools/shaoyuan-restaurant-walk.cjs
+!/app/tools/campus-front-steps.cjs
 !/app/tools/dining-south-walk.cjs
 !/app/tools/science-two-porch-guide.cjs
 !/app/tools/audit-entrance-renderers.cjs
@@ -168,6 +169,7 @@ node_modules/
 !/app/tests/fixtures/dorm31-ginkgo-rows.json
 !/app/tests/fixtures/zhai-courtyard-tree-rows.json
 !/app/tests/fixtures/xiaoyun-tree-row.json
+!/app/tests/fixtures/boya-apron-tree-row.json
 !/app/tests/fixtures/west-shore-willow-rows.json
 !/app/tests/fixtures/shore-tree-850242.json
 !/app/tests/fixtures/visibility-before46.js
@@ -454,6 +456,9 @@ node_modules/
 !/app/tests/beigong-west-stairs.test.cjs
 !/app/tests/beigong-garden.test.cjs
 !/app/tests/campus-road-junctions.test.cjs
+!/app/tests/campus-front-steps.test.cjs
+!/app/tests/boya-apron-tree.test.cjs
+!/app/tests/mapped-stair-geometry.test.cjs
 !/app/tests/zhai-courtyard-trees.test.cjs
 !/app/tests/xiaoyun-paths.test.cjs
 !/app/tests/west-shore-footpath.test.cjs

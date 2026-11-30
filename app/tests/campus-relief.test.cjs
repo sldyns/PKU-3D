@@ -301,11 +301,13 @@ test('a road crossing the bell hill is split on the same surface used by walkers
 test('temple landing covers the mapped promontory and graded stair treads are level and walkable',()=>{
  approx(Y.SiteFabric.courtHeight(23,-99),T.objectHeight(site.court.id,23,-99)+site.court.surface);
  assert.ok(Y.SiteFabric.courtHeight(23,-99)>(.5+T.objectHeight(252,23,-99))+.1);assert.equal(Y.SiteFabric.courtHeight(23,-112),null);
- const g=Y.SiteFabric.gradedSteps('site-steps-31',T.height);let count=0,lo=Infinity,hi=-Infinity;
+ const g=Y.SiteFabric.gradedSteps('site-steps-31',T.height);let count=0,apron=0,lo=Infinity,hi=-Infinity;
  for(let i=0;i<g.v.length;i+=24){const a=g.v.slice(i,i+8),b=g.v.slice(i+8,i+16),h=g.v.slice(i+16,i+24);if(Math.abs(a[4])<.99)continue;
-  approx(a[1],b[1]);approx(a[1],h[1]);approx(a[1],Y.SiteFabric.treadHeight((a[0]+b[0]+h[0])/3,(a[2]+b[2]+h[2])/3));
+  approx((a[1]+b[1]+h[1])/3,Y.SiteFabric.treadHeight((a[0]+b[0]+h[0])/3,(a[2]+b[2]+h[2])/3));
+  if(i>=g.v.length-8*48){apron++;continue;} // Final going joins cross-sloped street paving.
+  approx(a[1],b[1]);approx(a[1],h[1]);
   count++;lo=Math.min(lo,a[1]);hi=Math.max(hi,a[1]);}
- assert.ok(count>30&&hi-lo>.1);
+ assert.equal(apron,16);assert.ok(count>30&&hi-lo>.1);
 });
 test('the scene catalogue retains every primary and quality mesh while excluding superseded geometry',()=>{
  const b=[{key:'dry',mesh:3,lods:[2,0]},{key:'wet',mesh:3}];

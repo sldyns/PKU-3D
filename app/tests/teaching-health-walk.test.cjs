@@ -60,6 +60,37 @@ test('east paving replaces the former narrow slabs and preserves the opposite si
  }
 });
 
+test('the Old Chemistry west edge follows the surveyed kerb only beside the photographed centre dashes',()=>{
+ const {curbs}=JSON.parse(read('data/site-survey.json'));
+ const collect=runs=>{
+  const lines=new Map();
+  walk.emitKerbLines({add:(key,g)=>lines.set(key,Array.from(g.v))},runs);
+  return lines;
+ };
+ const both=collect(curbs),east=collect(curbs.filter(([id,line])=>walk.replaces(id,line)));
+ assert.deepEqual([...both.keys()],[...east.keys()]);
+ const key='site-verge-teaching-kerb-line-36',westOnly=collect(curbs.filter(([id,line])=>!walk.replaces(id,line)));
+ assert.deepEqual([...westOnly.keys()],[key]);
+ const strip=westOnly.get(key);
+ assert.equal(strip.length,48);
+ assert.equal(both.get(key).length,east.get(key).length+strip.length);
+ assert.deepEqual(both.get('site-verge-teaching-kerb-line-88'),east.get('site-verge-teaching-kerb-line-88'));
+ const [start,end]=curbs.find(([id,line])=>id===36&&line[0][1]===242.901)[1];
+ const dx=start[0]-end[0],dz=start[1]-end[1],length=Math.hypot(dx,dz);
+ const stations=[],offsets=[];
+ for(let i=0;i<strip.length;i+=8){
+  const x=strip[i]-end[0],z=strip[i+2]-end[1];
+  stations.push((x*dx+z*dz)/length);
+  offsets.push((x*dz-z*dx)/length);
+  assert.equal(strip[i+1],.125);
+  assert.ok(strip[i+4]>.999);
+  assert.ok(strip[i+2]>203.42&&strip[i+2]<228.80);
+ }
+ assert.ok(Math.abs(Math.max(...stations)-Math.min(...stations)-25.4)<.02);
+ assert.ok(Math.abs(Math.min(...offsets)-.09)<.0001);
+ assert.ok(Math.abs(Math.max(...offsets)-.21)<.0001);
+});
+
 test('the west entrance remains open between both paved courts and the tree wells expose soil',()=>{
  const g=meshes.get('site-walk-health-88-paving').g;
  function covers(x,z){

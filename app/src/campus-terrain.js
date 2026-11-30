@@ -706,6 +706,101 @@ function excavate(src,court){
  changed.push(src.subarray(from));const out=new Float32Array(changed.reduce((n,s)=>n+s.length,0));
  let off=0;for(const part of changed){out.set(part,off);off+=part.length;}return out;
 }
+// OSM parking ways 1101754976 (Dezhai) and 1153752216 (eastern campus).
+// The registered winter World Imagery shows parked cars and hardstanding in
+// both rings. Use the road finish as a display approximation; keep the
+// eastern footway independent and follow the same terrain triangles as soil.
+function mappedParkingSurfaces(src){
+ const features=Y.CAMPUS?.features;
+ if(!features||!Y.Geo?.polygon)return src;
+ const sites=[
+  {street:28,ring:[[-289.416,-287.268],[-288.554,-266.183],[-246.296,-267.093],[-247.150,-287.890]]},
+  {street:496,walk:552,ring:[[418.060,-71.340],[423.586,-3.908],[411.894,-5.507],[408.085,-66.665],[410.929,-75.881]]}
+ ];
+ const parts=[src];
+ for(const site of sites){
+  const road=features.find(f=>f.properties.pickId===site.street);
+  if(!road)continue;
+  // A partial or elevated road mesh does not own this ground. Recognize
+  // the original adjoining street before appending its parking surface.
+  const ribbon=Float32Array.from(Y.Geo.ribbon(road.geometry.coordinates,road.properties.width,.12).v);
+  const match=[0,1,2,8,9,10,16,17,18];
+  let found=false;
+  for(let i=0;i<src.length&&!found;i+=24)found=match.every(k=>src[i+k]===ribbon[k]);
+  if(!found)continue;
+  let paving=Float32Array.from(Y.Geo.polygon(site.ring,.055).v);
+  if(site.walk){
+   const walk=features.find(f=>f.properties.pickId===site.walk);
+   if(!walk)continue;
+   const strip=Y.Geo.ribbon(walk.geometry.coordinates,walk.properties.width,.12).v,cutPolygons=[];
+   for(let i=0;i<strip.length;i+=24)cutPolygons.push([16,8,0].map(j=>[strip[i+j],strip[i+j+2]]));
+   const xs=site.ring.map(p=>p[0]),zs=site.ring.map(p=>p[1]);
+   paving=excavate(paving,{bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons});
+  }
+  parts.push(paving);
+ }
+ if(parts.length===1)return src;
+ const out=new Float32Array(parts.reduce((n,part)=>n+part.length,0));
+ let offset=0;for(const part of parts){out.set(part,offset);offset+=part.length;}
+ return out;
+}
+// Mapped streets each carry a ribbon to the shared node. Through lanes therefore
+// cover the ends of the side streets (or one another at a four-way crossing).
+// Keep the existing footprint and interpolated surface attributes. A bridge,
+// missing street arm or partial excavation leaves the crossing alone. Separate
+// footway draws never take ownership of an asphalt surface.
+function mappedStreetCuts(src){
+ if(!Y.CAMPUS?.features||!Y.Geo?.ribbon)return null;
+ const faceKey=(v,i)=>[0,8,16].map(j=>v[i+j]+','+v[i+j+1]+','+v[i+j+2]).join('/');
+ const faces=new Map();
+ for(let i=0;i<src.length;i+=24){
+  const key=faceKey(src,i);
+  faces.set(key,faces.has(key)?-1:i);
+ }
+ const nodes=new Map();
+ for(const {properties:p,geometry:g} of Y.CAMPUS.features){
+  if(p.kind!=='road'||g.type!=='LineString')continue;
+  const tags=p.tags||{},points=g.coordinates;
+  if(['footway','path','steps'].includes(tags.highway))continue;
+  const ordinary=['residential','service'].includes(tags.highway)&&!tags.bridge&&!tags.tunnel&&!tags.layer;
+  const v=ordinary?new Float32Array(Y.Geo.ribbon(points,p.width,.12).v):null;
+  for(let j=1;j<points.length;j++){
+   const a=points[j-1],b=points[j],offset=(j-1)*48;
+   let arm=null;
+   if(v){
+    const ids=[faces.get(faceKey(v,offset)),faces.get(faceKey(v,offset+24))];
+    if(ids.every(i=>i>=0)){
+     const ring=[40,16,8,0].map(k=>[v[offset+k],v[offset+k+2]]);
+     if(ring.every((q,n)=>cross(q,ring[(n+1)%4],...ring[(n+2)%4])>0))
+      arm={ids,ring,width:p.width,id:p.pickId,segment:j};
+    }
+   }
+   for(const q of [a,b]){
+    const key=String(q);
+    if(!nodes.has(key))nodes.set(key,[]);
+    nodes.get(key).push(arm);
+   }
+  }
+ }
+ const clips=new Map();
+ for(const arms of nodes.values()){
+  if(arms.length<2||arms.some(a=>!a))continue;
+  // The wider street owns the crossing. Stable map order breaks equal-width ties.
+  arms.sort((a,b)=>b.width-a.width||a.id-b.id||a.segment-b.segment);
+  for(let i=1;i<arms.length;i++){
+   const arm=arms[i];
+   for(const owner of arms.slice(0,i)){
+    // Consecutive quads of the same ribbon already share their end edge.
+    if(owner.id===arm.id&&Math.abs(owner.segment-arm.segment)<=1)continue;
+    for(const face of arm.ids){
+     if(!clips.has(face))clips.set(face,[]);
+     clips.get(face).push(owner.ring);
+    }
+   }
+  }
+ }
+ return clips;
+}
 // The mapped shot-put sector has its own surface at the same height as the turf.
 // Remove the covered portion in the turf's local frame, retaining its rim and UVs.
 function stadiumInfield(geometry,row){
@@ -878,6 +973,91 @@ function closeWeimingBankReturns(source){
  vertices.set(source);vertices.set(face.v,source.length);
  return vertices;
 }
+// Complete at-grade walks with no overlapping triangles from another paved
+// walk in the archived campus mesh. Shared nodes, stairs, decks and court
+// finishes keep their original chart. These IDs describe model surfacing;
+// most of these OSM ways do not identify the physical paving material.
+const courseWays=new Set([121,210,220,297,324,327,375,459,553,554,556,573,587,602,619,652,656,
+ 688,689,690,691,695,696,697,715,716,719,720,729,733,734,735,742,744,746,747,749,753,754,755,
+ 757,914,920,939,940,941]);
+// Only these outer ends of otherwise overlapping footways have an independent
+// run. The last value identifies the cross-section shared with the world chart.
+const courseEnds=new Map([[221,[8,11,8]],[462,[0,2,2]],[476,[2,4,2]],[507,[0,2,2]],[576,[0,6,6]]]);
+function pavingCourses(points,ribbon,first,end,join){
+ if(end>=points.length||first<0||first>=end)return null;
+ const directions=[],stations=[0];let longest=0,dominant;
+ for(let i=first;i<end;i++){
+  const dx=points[i+1][0]-points[i][0],dz=points[i+1][1]-points[i][1],len=Math.hypot(dx,dz);
+  if(len<.001)return null;
+  const direction=[dx/len,dz/len];directions.push(direction);stations.push(stations.at(-1)+len);
+  if(len>longest){longest=len;dominant=direction;}
+ }
+ const anchor=points[join??first];
+ const start=join===undefined?0:stations[join-first];
+ // Retain the nearest original longitudinal or transverse bond on the
+ // longest straight. The underlying OSM tags rarely record laying direction.
+ const cardinal=Math.abs(dominant[0])>=Math.abs(dominant[1])?[Math.sign(dominant[0]),0]:[0,Math.sign(dominant[1])];
+ const axis=join===undefined?cardinal:directions[join===first?0:directions.length-1];
+ const chart=new Float32Array((end-first)*12);
+ for(let i=first;i<end;i++){
+  const s=i-first,t=directions[s];
+  for(let k=0;k<6;k++){
+   const at=i*48+k*8,node=i+ribbon[at+6],other=node===i?directions[s-1]:directions[s+1];
+   // Fan the existing stone courses through shallow bends. At a sharp turn
+   // each straight run cuts its stones on the shared edge at real metric size.
+   let tx=t[0],tz=t[1];
+   if(other&&tx*other[0]+tz*other[1]>.9063078){
+    tx+=other[0];tz+=other[1];const len=Math.hypot(tx,tz);tx/=len;tz/=len;
+   }
+   const dx=ribbon[at]-points[node][0],dz=ribbon[at+2]-points[node][1];
+   const along=stations[node-first]-start+dx*tx+dz*tz,across=dz*tx-dx*tz;
+   const atUV=s*12+k*2;
+   chart[atUV]=anchor[0]+along*axis[0]-across*axis[1];
+   // Reserve a band outside all campus coordinates. Only the paving vertex
+   // shader decodes it; concrete's -160 marker remains separate.
+   chart[atUV+1]=4096+anchor[1]+along*axis[1]+across*axis[0];
+  }
+ }
+ return chart;
+}
+// Match the complete registered run before terrain clipping. Cut, elevated
+// and custom-UV copies retain their existing chart.
+function mappedPavingCourses(src){
+ const starts=new Map(),runs=[];
+ for(const {properties:p,geometry} of Y.CAMPUS.features){
+  if(!courseWays.has(p.pickId)&&!courseEnds.has(p.pickId))continue;
+  if(!['path','footway'].includes(p.tags?.highway)||p.tags.surface&&p.tags.surface!=='paved'||p.tags.bridge)continue;
+  const points=geometry.coordinates,ribbon=Float32Array.from(Y.Geo.ribbon(points,p.width,.12).v);
+  const [first,end,join]=courseEnds.get(p.pickId)||[0,points.length-1];
+  const chart=pavingCourses(points,ribbon,first,end,join);if(!chart)continue;
+  const run={chart,ribbon,first,end,hits:new Map()};runs.push(run);
+  for(let j=first*48;j<end*48;j+=24){
+   if(!starts.has(ribbon[j]))starts.set(ribbon[j],[]);
+   starts.get(ribbon[j]).push({run,j});
+  }
+ }
+ for(let i=0;i<src.length;i+=24){
+  const candidates=starts.get(src[i]);if(!candidates)continue;
+  for(const {run,j} of candidates){
+   if(![1,2,8,9,10,16,17,18].every(k=>src[i+k]===run.ribbon[j+k]))continue;
+   // Original quads share UVs across the diagonal. The prebuilt cut mesh
+   // also stores the first triangle's unit UVs on individual second faces.
+   const uv=[6,7,14,15,22,23];
+   if(!uv.every(k=>src[i+k]===run.ribbon[j+k])&&!uv.every(k=>src[i+k]===run.ribbon[j-j%48+k]))continue;
+   run.hits.set(j,run.hits.has(j)?-1:i);
+  }
+ }
+ let result=src;
+ for(const {hits,first,end,chart} of runs){
+  if(hits.size!==(end-first)*2||[...hits.values()].includes(-1))continue;
+  if(result===src)result=src.slice();
+  for(const [j,i] of hits)for(let k=0;k<24;k+=8){
+   const at=(j+k-first*48)/4;
+   result[i+k+6]=chart[at];result[i+k+7]=chart[at+1];
+  }
+ }
+ return result;
+}
 // The 2023 works photographs cover the west teaching corridor. The concrete
 // connector is identified by its OSM surface tag. The source batches also
 // contain adjoining paths and elevated decks, so match all three positions.
@@ -903,38 +1083,75 @@ function mappedRoadUV(src,footway){
   if(result===src)result=src.slice();
   result[i+7]=result[i+15]=result[i+23]=marker;
  }
- return result;
+ return footway?mappedPavingCourses(result):result;
 }
-// Two mapped footways end on the centre line of a carriageway. Their flat
-// paving flickered against asphalt at the same elevation. Keep the walk graph
-// and original paving up to the actual road edge.
-function fitFootwayMouths(src){
+// On these mapped T entrances the footway ends on a continuous carriageway.
+// The shared OSM nodes, adjacent crossings and winter campus aerial distinguish
+// them from through walks, raised tables and separate entrance plazas.
+const footwayStreetEnds=[
+ [328,31],[322,36],[321,36],[585,36],[591,36],[587,38],[735,62],[232,62],
+ [230,62],[735,75],[499,76],[428,161],[602,447],[476,448],[619,75]
+];
+function fitFootwayOverlaps(src){
  if(!Y.Geo?.ribbon||!Y.CAMPUS?.features)return src;
- function ribbon(id){
-  const f=Y.CAMPUS.features.find(f=>f.properties.pickId===id);
-  return f&&Float32Array.from(Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v);
+ const features=new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f])),ribbons=new Map();
+ function ribbon(f){
+  if(!ribbons.has(f))ribbons.set(f,Float32Array.from(Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v));
+  return ribbons.get(f);
  }
  const starts=new Map();
- for(const [id,arms] of [[299,[[88,1],[88,2],[87,1]]],[619,[[75,0],[75,1]]]]){
-  const foot=ribbon(id);
-  if(!foot)continue;
-  const cutPolygons=[];
-  for(const [road,segment] of arms){
-   const v=ribbon(road),at=segment*48;
-   if(!v||at+48>v.length)continue;
-   // Reverse the clockwise ribbon corners for the convex excavation.
-   cutPolygons.push([40,16,8,0].map(k=>[v[at+k],v[at+k+2]]));
+ function register(foot,segment,arms,cutPolygons=[]){
+  const v=ribbon(foot).subarray(segment*48,(segment+1)*48);
+  for(const [road,j] of arms){
+   const other=ribbon(road),at=j*48;
+   cutPolygons.push([40,16,8,0].map(k=>[other[at+k],other[at+k+2]]));
   }
-  const bounds=[Math.min(foot[0],foot[8],foot[16],foot[40]),Math.min(foot[2],foot[10],foot[18],foot[42]),
-                Math.max(foot[0],foot[8],foot[16],foot[40]),Math.max(foot[2],foot[10],foot[18],foot[42])];
-  starts.set(foot[0],{foot,cut:{bounds,cutPolygons}});
+  const xs=[v[0],v[8],v[16],v[40]],zs=[v[2],v[10],v[18],v[42]];
+  const cut={bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons};
+  for(const offset of [0,24]){
+   const tri=v.subarray(offset,offset+24);
+   if(!starts.has(tri[0]))starts.set(tri[0],[]);
+   starts.get(tri[0]).push({tri,cut});
+  }
+ }
+ for(const [pathId,roadId] of footwayStreetEnds){
+  const foot=features.get(pathId),road=features.get(roadId);
+  if(!foot||!road)continue;
+  const f=foot.properties.tags||{},r=road.properties.tags||{};
+  if(f.highway!=='footway'||f.footway||f.crossing||f.bridge||f.tunnel||f.layer||f.surface&&f.surface!=='paved')continue;
+  if(!['residential','service'].includes(r.highway)||r.crossing||r.bridge||r.tunnel||r.layer||r.surface&&r.surface!=='asphalt')continue;
+  const pts=foot.geometry.coordinates,street=road.geometry.coordinates;
+  for(const end of [0,pts.length-1]){
+   const q=pts[end],j=street.findIndex(p=>p[0]===q[0]&&p[1]===q[1]);
+   if(j>0&&j+1<street.length)register(foot,end===0?0:end-1,[[road,j-1],[road,j]]);
+  }
+ }
+ // The promenade joins three asphalt approaches at the Nongyuan intersection.
+ if([299,87,88].every(id=>features.has(id)))register(features.get(299),0,
+  [[features.get(88),1],[features.get(88),2],[features.get(87),1]]);
+ // Keep the backing path outside the actual treads. At a surveyed map
+ // junction its last uncovered strip meets the carriageway edge.
+ for(const id of [506,513,581,582,590,621,704,714]){
+  const foot=features.get(id),cut=Y.SiteFabric?.straightTreadCut?.(id);
+  if(!cut||foot?.geometry.coordinates.length!==2)continue;
+  const end=Y.SiteFabric.stairStreetEnd?.(id),road=end&&features.get(end.road);
+  register(foot,0,road?[[road,end.node-1],[road,end.node]]:[],[cut]);
+  // The faculty sidewalk begins at the same point as the first tread and
+  // overlaps it sideways. The other stair ends meet separate routes,
+  // including a tagged upper-level bridge east of Centennial Hall.
+  if(id===704){
+   const walk=features.get(551),tags=walk?.properties.tags,p=walk?.geometry.coordinates[0];
+   const first=foot.geometry.coordinates[0];
+   if(tags?.footway==='sidewalk'&&!tags.bridge&&!tags.layer&&p[0]===first[0]&&p[1]===first[1])
+    register(walk,0,[],[cut]);
+  }
  }
  const pieces=[];let from=0;
  for(let i=0;i<src.length;i+=24){
-  const mouth=starts.get(src[i]);
+  const candidates=starts.get(src[i]);
+  if(!candidates)continue;
+  const mouth=candidates.find(({tri})=>[1,2,8,9,10,16,17,18].every(k=>src[i+k]===tri[k]));
   if(!mouth)continue;
-  const matches=[0,24].some(j=>[0,1,2,8,9,10,16,17,18].every(k=>src[i+k]===mouth.foot[j+k]));
-  if(!matches)continue;
   const tri=src.subarray(i,i+24),rest=excavate(tri,mouth.cut);
   if(rest===tri)continue;
   pieces.push(src.subarray(from,i),rest);from=i+24;
@@ -972,7 +1189,8 @@ function warp(key,g){
  const out=[];
  let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
- if(key==='footpaths-pond-ground-cut-6')src=fitFootwayMouths(src);
+ if(key==='footpaths-pond-ground-cut-6')src=fitFootwayOverlaps(src);
+ if(key==='roads-pond-ground-cut-5')src=mappedParkingSurfaces(src);
  const channel=Y.KangqiaoChannel,channelBank=key===channel?.bankKey;
  const pond=Y.MinghePond,gradedBank=channelBank||key===pond?.bankKey;
  if(channel?.oldShore(key)){
@@ -1085,10 +1303,21 @@ function warp(key,g){
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }
  }
+ // Trim against the already graded terrain polygons so a small junction does
+ // not introduce extra diagonals along the entire approach.
+ const streetCuts=key==='roads-pond-ground-cut-5'?mappedStreetCuts(src):null;
+ function writeFace(poly,t,cuts){
+  let pieces=[poly];
+  for(const ring of cuts)pieces=pieces.flatMap(p=>outsideStrip(p,ring));
+  for(const p of pieces)for(let j=1;j+1<p.length;j++)triangle(p[0],p[j],p[j+1],t);
+ }
  for(let i=0;i<src.length;i+=24){
   const poly=[0,8,16].map(j=>Array.from(src.slice(i+j,i+j+8))),[a,b,c]=poly;
-  const first=locate(a[0],a[2]);
-  if(first&&inside(first,b[0],b[2])&&inside(first,c[0],c[2])){triangle(a,b,c,first);continue;}
+  const first=locate(a[0],a[2]),cuts=streetCuts?.get(i);
+  if(first&&inside(first,b[0],b[2])&&inside(first,c[0],c[2])){
+   if(cuts)writeFace(poly,first,cuts);else triangle(a,b,c,first);
+   continue;
+  }
   const box=[Math.min(a[0],b[0],c[0]),Math.min(a[2],b[2],c[2]),Math.max(a[0],b[0],c[0]),Math.max(a[2],b[2],c[2])];
   const stamp=++epoch,vertical=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))<1e-10;
   cells(box,key=>{for(const t of faceGroup(key)||[]){
@@ -1097,7 +1326,8 @@ function warp(key,g){
    let p=clipAgainst(poly,t.a,t.b);if(p.length<3)continue;
    p=clipAgainst(p,t.b,t.c);if(p.length<3)continue;p=clipAgainst(p,t.c,t.a);if(p.length<3)continue;
    if(vertical){let x=0,z=0;for(const v of p){x+=v[0];z+=v[2];}if(locate(x/p.length,z/p.length)!==t)continue;}
-   for(let j=1;j+1<p.length;j++)triangle(p[0],p[j],p[j+1],t);
+   if(cuts)writeFace(p,t,cuts);
+   else for(let j=1;j+1<p.length;j++)triangle(p[0],p[j],p[j+1],t);
   }});
  }
  if(!out.length)throw Error('No terrain support for '+key);
@@ -1141,6 +1371,24 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(/^water3-bridge309-(?:(?:top|shell)-(?:527|528|529|710)|joint-(?:528|529)-)/.test(key))
    for(let i=20;i<data.length;i+=28)data[i]=24;
   spatial.set(Y.Visibility.prepare(data,geom));return;
+ }
+ // The five stone treads at the Foreign Languages south doorway meet a
+ // rigid upper landing. Fit their rise to the sloping ground at the outer
+ // nosing, keeping the top tread at its original threshold elevation.
+ if(key==='v30-foreign104-entry-restored-v16-west-flank-step'&&data.length===5*28){
+  const treads=[0,28,56,84,112].sort((a,b)=>data[a+13]-data[b+13]);
+  if(treads.every(i=>data[i+21]===104)){
+   const first=treads[0],last=treads.at(-1);
+   const toe=height(data[first+12]+data[first+8]/2,data[first+14]+data[first+10]/2)+.02;
+   const datum=objectHeight(104,data[last+12],data[last+14]);
+   const top=datum+data[last+13]+data[last+5]/2;
+   for(let n=0;n<treads.length;n++){
+    const i=treads[n],rise=toe+(top-toe)*(n+1)/treads.length;
+    const dy=rise-(data[i+13]+data[i+5]/2);
+    data[i+13]+=dy;spatial[5*(i/28)+1]+=dy;
+   }
+   return;
+  }
  }
  // These three shared meshes span 2.4 local metres, while a box spans one.
  const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel)$/.test(key);

@@ -85,10 +85,11 @@ function previousTreeParts(fixture,key,data,spatial){
  return [data,spatial];
 }
 const xiaoyunTree=read(path.join(__dirname,'fixtures/xiaoyun-tree-row.json'));
+const boyaApronTree=read(path.join(__dirname,'fixtures/boya-apron-tree-row.json'));
 const dormGinkgos=read(path.join(__dirname,'fixtures/dorm31-ginkgo-rows.json'));
 // Verify the full fitted instance and sphere before replaying changed binary32 words.
 function previousFittedRows(key,data,spatial){
- for(const [index,id,fitted,prior] of [...(dormGinkgos.rows[key]||[]),...(xiaoyunTree.rows[key]||[])]){
+ for(const [index,id,fitted,prior] of [...(dormGinkgos.rows[key]||[]),...(xiaoyunTree.rows[key]||[]),...(boyaApronTree.rows[key]||[])]){
   const row=data.subarray(index*112,(index+1)*112),sphere=spatial.subarray(index*20,(index+1)*20);
   assert.equal(row.readFloatLE(84),id);
   const digest=require('node:crypto').createHash('sha256').update(row).update(sphere).digest('hex');
@@ -117,7 +118,7 @@ function historicalTrees(trees,stage){
   assert.equal(trees[index].id,id);assert.equal(hash(trees[index]),fitted);
   assert.equal(originals[index].id,id);trees[index]=originals[index];
  }
- if(stage==='relief')for(const [i,id,fitted,before] of [...courtyardConifers.trees,xiaoyunTree.tree,...shoreWillows.trees]){
+ if(stage==='relief')for(const [i,id,fitted,before] of [...courtyardConifers.trees,xiaoyunTree.tree,boyaApronTree.tree,...shoreWillows.trees]){
   assert.equal(trees[i].id,id);assert.equal(hash(trees[i]),fitted);trees[i]={...trees[i],...before};
  }
  const tree=trees[teaching.treeIndex],reference=teaching.stages[stage];
@@ -132,9 +133,12 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits){
+ const [index,prior,currentRoot]=boyaApronTree.root;
+ assert.deepEqual(fits[index],currentRoot);
+ fits=fits.slice();fits[index]=prior;
  const [oldIndex,newIndex,root]=shoreTree.root;
  assert.deepEqual(fits[newIndex],root);assert.equal(root[0],shoreTree.id);
- fits=fits.slice();fits.splice(newIndex,1);fits.splice(oldIndex,0,root);
+ fits.splice(newIndex,1);fits.splice(oldIndex,0,root);
  const roots=[...dormGinkgos.roots,...courtyardConifers.roots,...xiaoyunTree.roots,...shoreWillows.roots].sort((a,b)=>a[0]-b[0]);
  const owners=new Set(roots.map(([,prior])=>prior[0]));
  const current=fits.filter(row=>owners.has(row[0]));

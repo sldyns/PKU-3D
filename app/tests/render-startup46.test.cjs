@@ -12,9 +12,14 @@ test('initial programs share identical stages, then release every temporary shad
  const {e,shaders,programs}=compiler();e.compilePrograms();
  assert.equal(e.materialPrograms,null);
  assert.deepEqual(programNames.map(name=>e[name].p),programs);
- const vertices=5,fragments=programNames.length;
+ const vertices=6,fragments=programNames.length;
  assert.equal(shaders.length,vertices+fragments);assert.equal(e.shaderCache,null);assert.ok(e.membrane);
- // Ceramic uses its own vertex stage; the remaining identical stages stay shared.
+ // The two mixed colour programs share one additional paving vertex stage.
+ // Removing that single projection recovers the original shared shadow stage.
+ const course=' if(iMeta.x==7.&&iMeta.y==0.&&aUV.y>2048.)vSurfaceUV=aUV-vec2(0.,4096.);\n';
+ const projection=shaders.filter(s=>s.type===e.gl.VERTEX_SHADER&&s.source.includes(course));
+ assert.equal(projection.length,1);
+ assert.ok(shaders.some(s=>s.type===e.gl.VERTEX_SHADER&&s.source===projection[0].source.replace(course,'')));
  assert.equal(shaders.filter(s=>s.type===e.gl.VERTEX_SHADER).length,vertices);assert.equal(shaders.filter(s=>s.type===e.gl.FRAGMENT_SHADER).length,fragments);
  assert.equal(new Set(shaders.map(s=>s.type+'\0'+s.source)).size,shaders.length);
  assert.ok(shaders.every(s=>s.deleted===1));assert.ok(programs.every(p=>!p.deleted&&!p.attached.size));

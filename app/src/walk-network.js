@@ -136,7 +136,13 @@ function walkingGraph(graph){
    edges[edge.id]={...edge,points,length};costs.set(edge.id,length);
   }
  }
- if(!costs.size){walkingGraphs.set(graph,graph);return graph;}
+ // Playback and the access bake must travel the same centre line, including
+ // bends supplied by the prepared graph or inserted by an entrance fitting.
+ for(const edge of edges)if(edge.points.length>2)polylineEdges.add(edge.id);
+ if(!costs.size){
+  const result=polylineEdges.size?{...graph,polylineEdges}:graph;
+  walkingGraphs.set(graph,result);return result;
+ }
  const nodes=graph.nodes.map(n=>n.links.some(l=>costs.has(l.edge))?
   {...n,p:movedNodes.get(n.id)||n.p,links:n.links.map(l=>costs.has(l.edge)?{...l,cost:costs.get(l.edge)}:l)}:n);
  // A shared physical fork has two logical graph nodes for the two routes.
@@ -310,11 +316,31 @@ function createWalker(D,campus,options={}){
  const near=(p,r,g)=>F.inside(p,g)||F.polygons(g).some(poly=>poly.some(ring=>ring.some((a,i)=>F.distSegment(p,a,ring[(i+1)%ring.length])<=r)));
  const inBounds=(x,z,r,b)=>x>=b[0]-r&&z>=b[1]-r&&x<=b[2]+r&&z<=b[3]+r;
  const courtAt=(x,z,r=0)=>cutsNear(x-r,z-r,x+r,z+r).find(c=>inBounds(x,z,r,c.properties.bounds)&&near([x,z],r,c.geometry));
+ function courtFloor(c,x,z,ceiling){
+  const floor=terrain?.courtFloor?.(c.owner,x,z,ceiling);
+  if(floor!=null||!terrain?.hasCourt?.(c.owner)||!F.inside([x,z],c.geometry))return floor;
+  // The double-precision cut and its Float32 floor can differ at their shared
+  // rim. Only borrow a face inside this same cut, within two coordinate ULPs.
+  const pad=2**(Math.floor(Math.log2(Math.max(1,Math.abs(x),Math.abs(z))))-22);
+  for(const poly of F.polygons(c.geometry))for(const ring of poly)for(let i=1;i<ring.length;i++){
+   const a=ring[i-1],b=ring[i];
+   if(F.distSegment([x,z],a,b)>pad)continue;
+   const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   if(!length)continue;
+   for(const step of [pad,-pad]){
+    const px=x-dz/length*step,pz=z+dx/length*step;
+    if(!F.inside([px,pz],c.geometry))continue;
+    const h=terrain.courtFloor(c.owner,px,pz,ceiling);
+    if(h!=null)return h;
+   }
+  }
+  return floor;
+ }
  const supported=(c,x,z)=>{
   // The closed ground-floor entrance is directly under Nongyuan's gallery.
   // A nearby capsule needs support on the visitor's reachable level.
   const nearFeet=c.owner===133&&walker.supportPoint===walker.position&&Math.abs(x-walker.position[0])<1.6&&Math.abs(z-walker.position[1])<1.6;
-  return terrain?.courtFloor?.(c.owner,x,z,nearFeet?walker.supportY+.32:Infinity)!=null;
+  return courtFloor(c,x,z,nearFeet?walker.supportY+.32:Infinity)!=null;
  };
  const footprintSamples=(p,r,check)=>check(...p)&&(!r||check(p[0]+r,p[1])&&check(p[0]-r,p[1])&&check(p[0],p[1]+r)&&check(p[0],p[1]-r));
  const cutClear=(c,p,r)=>!!terrain?.hasCourt?.(c.owner)&&footprintSamples(p,r,(x,z)=>!F.inside([x,z],c.geometry)||supported(c,x,z));
@@ -455,7 +481,7 @@ function createWalker(D,campus,options={}){
   }
   const cut=courtAt(x,z,.55);
   if(cut&&terrain?.hasCourt?.(cut.owner)){
-   const local=terrain.courtFloor(cut.owner,x,z,ceiling);
+   const local=courtFloor(cut,x,z,ceiling);
    if(F.inside([x,z],cut.geometry))return local??-Infinity;
    if(local!=null)return Math.max(local,ground(x,z)+.02);
   }
@@ -476,7 +502,7 @@ function createWalker(D,campus,options={}){
   if(landing!=null)return landing;
   if(channel?.contains(x,z))return surface(x,z,y);
   const c=courtAt(x,z);
-  if(c&&terrain?.hasCourt?.(c.owner))return terrain.courtFloor(c.owner,x,z,y)??-Infinity;
+  if(c&&terrain?.hasCourt?.(c.owner))return courtFloor(c,x,z,y)??-Infinity;
   const soil=terrain?.sculptedFloor?.(x,z);
   return soil==null?ground(x,z):Math.max(soil,(sampleHeight?.(x,z)||0)+.02);
  };

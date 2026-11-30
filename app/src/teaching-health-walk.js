@@ -249,13 +249,33 @@
   return null;
  }
  Y.TeachingHealthWalk={emit,extend,approach,replaces,spans,mapLines,arrival};
+ // The August 2023 Old Chemistry photograph shows paint on the west edge
+ // as well. Limit it to the same visible frontage as the nine centre dashes.
+ function oldChemistryWestEdge(geometry,line){
+  const north=203.44,south=228.79;
+  for(let i=1;i<line.length;i++){
+   const p=line[i-1],q=line[i];
+   const [a,b]=p[1]<q[1]?[p,q]:[q,p];
+   const lo=Math.max(north,a[1]),hi=Math.min(south,b[1]);
+   if(hi<=lo)continue;
+   const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   const at=(z,offset)=>[a[0]+dx*(z-a[1])/dz+offset*dz/length,.125,z-offset*dx/length];
+   // The surveyed kerb centre is 65 mm outside the asphalt. Leave the
+   // stone exposed and fit a narrow painted strip on its roadward side.
+   geometry.quad(at(lo,.09),at(hi,.09),at(hi,.21),at(lo,.21));
+  }
+ }
  // The yellow curbside line is on the asphalt beside the grey kerb. Use
  // the surveyed curb runs so side entries and through streets stay open.
  function emitKerbLines(engine,runs){
   for(const id of roads.keys()){
    const geometry=new Y.Geo.Geometry();
    for(const [owner,line] of runs){
-    if(owner!==id || !replaces(id,line))continue;
+    if(owner!==id)continue;
+    if(!replaces(id,line)){
+     if(id===36)oldChemistryWestEdge(geometry,line);
+     continue;
+    }
     const pairs=line.map(([x,z],i)=>{
      const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)];
      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;

@@ -28,7 +28,13 @@ test('the leaf program needs an actual homogeneous instance stream and chooses t
  assert.match(engine.foliage.v,/mat3\(iMatrix\)\*aNormal/);
  assert.match(engine.foliage.f,/vegetation46Visible\(vMat,vUV,uSeason\)/);
  assert.doesNotMatch(engine.foliage.f,/uMaterials|uReflectionMap|uBarkBroad|vSurfaceUV|vReflection/);
- assert.equal(engine.main.v,engine.shadow.v);
+ // Only the paving texture coordinate differs. Leaf displacement, normals,
+ // world position and the projected position stay identical in shadow passes.
+ const course=' if(iMeta.x==7.&&iMeta.y==0.&&aUV.y>2048.)vSurfaceUV=aUV-vec2(0.,4096.);\n';
+ assert.ok(engine.main.v.includes(course));
+ assert.equal(engine.main.v.replace(course,''),engine.shadow.v);
+ assert.equal(engine.main.v,engine.primaryOpaque.v);
+ assert.equal(engine.shadow.v,engine.water.v);
 });
 test('switching colour and reflected buckets restores normals and keeps mixed, merged, pick and shadow paths generic',()=>{
  let active;const drawn=[],modes=[];

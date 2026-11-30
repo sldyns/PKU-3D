@@ -994,7 +994,7 @@ function courtBounds(b){
  b.courtSphereSource=s;
  return b.courtSphereBox=[...lo.map((x,k)=>(x+hi[k])/2),...lo.map((x,k)=>(hi[k]-x)/2+.10)];
 }
-const VERT=`#version 300 es
+function surfaceVertex(paving){return `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec3 aEncodedUV;
 layout(location=3) in mat4 iMatrix;layout(location=7) in vec4 iColor;layout(location=8) in vec4 iMeta;layout(location=9) in vec4 iUV;
@@ -1058,7 +1058,7 @@ void main(){
  vec3 metric=aPosition*vec3(length(nx),length(ny),length(nz));
  vec3 an=abs(surfaceNormal);vSurfaceUV=an.y>.55?metric.xz:(an.z>an.x?metric.xy:metric.zy);
  if(encodedProjection)vSurfaceUV=normalCode<9216.?metric.xz:(normalCode<36864.?metric.xy:metric.zy);
- vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;
+ ${paving?'if(iMeta.x==7.&&iMeta.y==0.&&aUV.y>2048.)vSurfaceUV=aUV-vec2(0.,4096.);\n ':''}vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;
  // The two Beigong carvings store their local sky exposure in the spare authored UV.
  // Their stone texture still uses the metric projection in vSurfaceUV.
  if(iMeta.x==22.&&iMeta.y==105.)vColor.a=aUV.y==-105.?clamp(aUV.x,0.,1.):1.;
@@ -1068,7 +1068,8 @@ void main(){
   vColor.rgb*=mix(vec3(.76,.85,.83),vec3(1.02,1.02,.92),crown);
  }
  vId=iMeta.y;vMat=iMeta.x;vShadow=uLightVP*w;vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);gl_Position=uVP*w;
-}`;
+}`;}
+const VERT=surfaceVertex(false),PAVING_VERT=surfaceVertex(true);
 // Signed silhouettes of connected sprays on the existing two-sided foliage cards.
 // All cameras, picking and the depth pass execute the same cutout.
 const CANOPY_SPRAY=`
@@ -2368,7 +2369,7 @@ class Engine{
   this.rangeDrawExtension=undefined;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];
-  try{this.main=this.program(VERT,MIXED_SURFACE_FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(VERT,MIXED_PRIMARY_FRAG);this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
+  try{this.main=this.program(PAVING_VERT,MIXED_SURFACE_FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(PAVING_VERT,MIXED_PRIMARY_FRAG);this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
    if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
     const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
     this.treads=this.program(v,t.fragmentShader(FRAG));this.treadShadow=this.program(v,SHADOWF);
@@ -2396,7 +2397,7 @@ class Engine{
  }
  createMaterialProgram(material,primary=overviewFragments.get(material)||MIXED_PRIMARY_FRAG){
   const literal=material.toFixed(1);
-  const vertex=VERT.replace(/\biMeta\.x(?=[!=<>])/g,literal);
+  const vertex=(material===7?PAVING_VERT:VERT).replace(/\biMeta\.x(?=[!=<>])/g,literal);
   const fragment=primary.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal);
   const program=this.program(vertex,fragment,true);
   program.singleMaterial=true;

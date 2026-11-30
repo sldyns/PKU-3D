@@ -28,7 +28,10 @@ const dormGinkgoRoots=new Map([
 // The west fork runs beside the existing 13 m crown. Fit its generated root
 // within that crown at the south-west shoulder visible in repeat imagery.
 const xiaoyunTree={id:800251,point:[-222.85250606302066,-87.20793806450409]};
-const fittedPlantings=new Map([...teachingWestRoots,...dormGinkgoRoots,[xiaoyunTree.id,xiaoyunTree.point]]);
+// The July 2024 Boya Tower scan shows uninterrupted flagstone at this
+// generated root. The neighbouring eastern crown screens the planting edge.
+const boyaApronTree={id:800309,point:[147.9,-91.2]};
+const fittedPlantings=new Map([...teachingWestRoots,...dormGinkgoRoots,[xiaoyunTree.id,xiaoyunTree.point],[boyaApronTree.id,boyaApronTree.point]]);
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
 const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
 // The 2018 south-wall close-up shows a charcoal coping course and muted
@@ -57,7 +60,7 @@ function configure(survey,facades,shapes=[],streetProfile=null,willowWaterOffset
   }
  }
  const replaced=new Set((Y.CAMPUS?.features||[]).filter(f=>modelledStairWays.has(f.properties.id)).map(f=>f.properties.pickId));
- stepRuns=(survey.stepRuns||[]).map(run=>replaced.has(run[0])?null:run);
+ stepRuns=(survey.stepRuns||[]).map(run=>replaced.has(run[0])?null:prepareSteps(...run));
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
  finishes=new Map(Object.entries({...stadiumFinishes,...facades}).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
  crownShapes=new Map(shapes.map(([id,yaw,x,z])=>[id,[yaw/4096,x/1024,z/1024]]));
@@ -433,21 +436,91 @@ function treadCount(id,length){
  // Through Ciji Gate the surviving flight shows broad nosings beneath the white tablet.
  return Math.max(1,Math.round(length/(id===438?.60:.34)));
 }
-function stepSurface(id,width,line,grade=null){
- const g=new G.Geometry(),original=Y.Landscape42.walkElevation||Y.Landscape42.elevation;
- const level=grade?(x,z)=>original(x,z)+grade(x,z):original;
- let previous=null;
+// The map joins the routing centre lines at these five locations. The physical
+// staircase must meet the street edge before that graph junction.
+const apronSpans=8;
+const stairStreets=new Map([[506,205],[513,77],[621,77],[704,27],[714,158]]);
+function streetApron(id,width,segment){
+ const street=Y.CAMPUS?.features?.find(f=>f.properties.pickId===stairStreets.get(id));
+ if(!street||street.properties.tags?.highway!=='service')return null;
+ const {a,dx,dz,ux,uz,length,count}=segment,points=street.geometry.coordinates;
+ const node=points.findIndex(p=>Math.hypot(p[0]-a[0]-dx,p[1]-a[1]-dz)<.001);
+ if(node<1||node>=points.length-1)return null;
+ const ribbon=G.ribbon(points,street.properties.width,.12).v;
+ const local=i=>[(ribbon[i]-a[0])*ux+(ribbon[i+2]-a[1])*uz,
+                 -(ribbon[i]-a[0])*uz+(ribbon[i+2]-a[1])*ux];
+ let first=length;
+ for(const j of [node-1,node])for(const [i,k] of [[0,8],[40,16]]){
+  const p=local(j*48+i),q=local(j*48+k);
+  // Include the shared road corner if it falls inside the tread width.
+  if(Math.abs(p[1])<=width/2&&p[0]>0)first=Math.min(first,p[0]);
+  if(Math.abs(q[1])<=width/2&&q[0]>0)first=Math.min(first,q[0]);
+  for(const side of [-width/2,width/2]){
+   const f=(side-p[1])/(q[1]-p[1]),s=p[0]+(q[0]-p[0])*f;
+   if(f>=0&&f<=1&&s>0)first=Math.min(first,s);
+  }
+ }
+ const stop=Math.floor(first*count/length);
+ if(stop<2||stop>=count)return null;
+ return {stop,road:street.properties.pickId,node};
+}
+function prepareSteps(id,width,line){
+ const halfWidth=id===704?width*.5:width*.5-.035,segments=[];
  for(let i=1;i<line.length;i++){
   const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
   if(length<.1)continue;
-  const n=treadCount(id,length),nx=-dz/length*(width*.5-.035),nz=dx/length*(width*.5-.035);
-  const point=(t,side,h)=>[a[0]+t*dx+side*nx,h,a[1]+t*dz+side*nz];
-  for(let j=0;j<n;j++){
-   const t=j/n,u=(j+1)/n,c=point(t,0,0),d=point(u,0,0);
-   const h=Math.max(level(c[0],c[2]),level(d[0],d[2]))+.139;
-   const left=point(t,1,h),right=point(t,-1,h),endLeft=point(u,1,h),endRight=point(u,-1,h);
-   g.quad(right,left,endLeft,endRight);
-   if(previous!==null&&Math.abs(h-previous)>.002)g.quad(right,[right[0],previous,right[2]],[left[0],previous,left[2]],left);
+  const ux=dx/length,uz=dz/length,count=treadCount(id,length);
+  const segment={a,dx,dz,length,ux,uz,count,startOffset:0,endOffset:0};
+  const prior=segments.at(-1);
+  if(prior){
+   // Intersect the two offset sidelines at the bend. Only the tread touching
+   // this section needs to change shape; the other nosings stay perpendicular.
+   const cross=prior.ux*uz-prior.uz*ux,dot=prior.ux*ux+prior.uz*uz;
+   const offset=halfWidth*cross/(1+dot);
+   if(Math.abs(offset)<Math.min(prior.length/prior.count,length/count)){
+    prior.endOffset=-offset;segment.startOffset=offset;
+   }
+  }
+  segments.push(segment);
+ }
+ const apron=segments.length===1&&stairStreets.has(id)?streetApron(id,width,segments[0]):null;
+ return {id,halfWidth,segments,apron};
+}
+function stepSurface(run,grade=null){
+ const g=new G.Geometry(),original=Y.Landscape42.walkElevation||Y.Landscape42.elevation;
+ const level=grade?(x,z)=>original(x,z)+grade(x,z):original;
+ let previous=null;
+ for(const {a,dx,dz,ux,uz,count,startOffset,endOffset} of run.segments){
+  const point=(j,side,h)=>{
+   const shift=j===0?startOffset:j===count?endOffset:0,t=j/count;
+   return [a[0]+t*dx+side*(ux*shift-uz*run.halfWidth),h,
+           a[1]+t*dz+side*(uz*shift+ux*run.halfWidth)];
+  };
+  const stop=run.apron?.stop??count;
+  for(let j=0;j<stop;j++){
+   const t=j/count,u=(j+1)/count;
+   const start=level(a[0]+t*dx,a[1]+t*dz),end=level(a[0]+u*dx,a[1]+u*dz);
+   const h=Math.max(start,end)+.139;
+   const left=point(j,1,h),right=point(j,-1,h),endLeft=point(j+1,1,h),endRight=point(j+1,-1,h);
+   if(run.apron&&j===stop-1){
+    // The last going carries the previous level tread onto the sloping public
+    // footway. Beyond this seam the original pavement meets the asphalt.
+    for(let k=0;k<apronSpans;k++){
+     const lo=2*k/apronSpans-1,hi=2*(k+1)/apronSpans-1;
+     const near=point(j+1,lo,0),far=point(j+1,hi,0);
+     near[1]=level(near[0],near[2])+.12;far[1]=level(far[0],far[2])+.12;
+     g.quad(point(j,lo,previous),point(j,hi,previous),far,near);
+    }
+    break;
+   }
+   // Material 56 puts its nosing at V=0. It faces downhill in either source direction.
+   if(end<start)g.quad(endLeft,endRight,right,left);
+   else g.quad(right,left,endLeft,endRight);
+   if(previous!==null&&Math.abs(h-previous)>.002){
+    const otherRight=[right[0],previous,right[2]],otherLeft=[left[0],previous,left[2]];
+    if(h>previous)g.quad(left,right,otherRight,otherLeft);
+    else g.quad(otherRight,otherLeft,left,right);
+   }
    previous=h;
   }
  }
@@ -456,7 +529,22 @@ function stepSurface(id,width,line,grade=null){
 
 function gradedSteps(key,grade){
  const run=stepRuns?.[Number(key.slice('site-steps-'.length))];
- return run&&stepSurface(...run,grade);
+ return run&&stepSurface(run,grade);
+}
+// Source-space cut for a complete straight flight, for clipping its backing
+// ribbon before triangulating the terrain. Excluded building stairs have none.
+function straightTreadCut(id){
+ const run=stepRuns?.find(run=>run?.id===id);
+ if(run?.segments.length!==1)return null;
+ const {a,dx,dz,ux,uz}=run.segments[0],nx=-uz*run.halfWidth,nz=ux*run.halfWidth;
+ // The backing face is stored as float32. Pass its end planes by a millimetre
+ // so rounding does not preserve degenerate slivers across the shoulders.
+ const t=run.apron?run.apron.stop/run.segments[0].count:1;
+ const x0=a[0]-.001*ux,z0=a[1]-.001*uz,x1=a[0]+t*dx,z1=a[1]+t*dz;
+ const extra=run.id===704?.001:0,sideX=nx-uz*extra,sideZ=nz+ux*extra;
+ const pad=run.apron?0:.001;
+ return [[x0-sideX,z0-sideZ],[x1+pad*ux-sideX,z1+pad*uz-sideZ],
+         [x1+pad*ux+sideX,z1+pad*uz+sideZ],[x0+sideX,z0+sideZ]];
 }
 function treadHeight(x,z){
  if(!data||!Y.CampusTerrain?.ready)return null;
@@ -464,13 +552,21 @@ function treadHeight(x,z){
  const ground=(a,b)=>(Y.Landscape42.walkElevation||Y.Landscape42.elevation)(a,b)+Y.CampusTerrain.height(a,b);
  for(const run of stepRuns){
   if(!run)continue;
-  const [id,width,line]=run;
-  for(let j=1;j<line.length;j++){
-   const a=line[j-1],b=line[j],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
-   const along=((x-a[0])*dx+(z-a[1])*dz)/(l*l);
-   if(along<0||along>1||Math.abs((x-a[0])*dz-(z-a[1])*dx)>l*(width*.5-.035))continue;
-   const n=treadCount(id,l),t=Math.min(n-1,Math.floor(along*n))/n,u=t+1/n;
-   const h=Math.max(ground(a[0]+t*dx,a[1]+t*dz),ground(a[0]+u*dx,a[1]+u*dz))+.139;
+  for(const {a,dx,dz,length,ux,uz,count,startOffset,endOffset} of run.segments){
+   const px=x-a[0],pz=z-a[1],side=(-px*uz+pz*ux)/run.halfWidth,along=px*ux+pz*uz;
+   if(Math.abs(side)>1||along<side*startOffset||along>length+side*endOffset)continue;
+   const j=M.clamp(Math.floor(along*count/length),0,count-1),t=j/count,u=(j+1)/count;
+   if(run.apron&&j>=run.apron.stop)continue;
+   let h=Math.max(ground(a[0]+t*dx,a[1]+t*dz),ground(a[0]+u*dx,a[1]+u*dz))+.139;
+   if(run.apron&&j===run.apron.stop-1){
+    const p=(j-1)/count,prev=Math.max(ground(a[0]+p*dx,a[1]+p*dz),ground(a[0]+t*dx,a[1]+t*dz))+.139;
+    const ex=a[0]+u*dx,ez=a[1]+u*dz,nx=-uz*run.halfWidth,nz=ux*run.halfWidth;
+    const across=(side+1)*apronSpans/2,k=Math.min(apronSpans-1,Math.floor(across));
+    const lo=2*k/apronSpans-1,hi=2*(k+1)/apronSpans-1;
+    const left=ground(ex+hi*nx,ez+hi*nz)+.12,right=ground(ex+lo*nx,ez+lo*nz)+.12;
+    const f=along*count/length-j,w=Math.min(f,across-k);
+    h=(1-f)*prev+w*left+(f-w)*right;
+   }
    best=Math.max(best??-Infinity,h);
   }
  }
@@ -2469,9 +2565,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
   if(surface.v.length)engine.add('site-walk-'+index,surface,identity,'#bcbab1',[55,id,0,0]);
  }
  for(const [i,run] of stepRuns.entries()){
-  if(!run)continue;const [id,width,line]=run;
-  const steps=stepSurface(id,width,line);
-  if(steps.v.length)engine.add('site-steps-'+i,steps,identity,'#b8b6a9',[56,id,0,0]);
+  if(!run)continue;
+  const steps=stepSurface(run);
+  if(steps.v.length)engine.add('site-steps-'+i,steps,identity,'#b8b6a9',[56,run.id,0,0]);
  }
  function laid(key,geom,a,b,y,w,h,colour,mat,id,pitch){
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.04)return;
@@ -2511,6 +2607,8 @@ function treesWithForms(trees){
   if(Y.ZhaiCourtyardTrees)t=Y.ZhaiCourtyardTrees.describe(t);
   if(t.id===xiaoyunTree.id)return {...t,point:xiaoyunTree.point.slice(),
    basis:'2019 年冠高栅格和 2022 年冬、2025 年春的影像支持小云路西支旁的树冠。树根按冠域和步道边缘拟合，树高沿用 13 米估计，树种未经现场确认。'};
+  if(t.id===boyaApronTree.id)return {...t,point:boyaApronTree.point.slice(),
+   basis:'2024 年 7 月博雅塔航测可辨石板铺地及其东缘的树冠。根位拟合在铺地外的冠下，树高沿用卫星冠高估计，树种未经现场确认。'};
   const ginkgoPoint=dormGinkgoRoots.get(t.id);
   if(ginkgoPoint)return {...t,point:ginkgoPoint.slice(),zone:'dorm31-frontage',zoneLabel:'31楼前 · 学宿北一街',
    basis:'校友记载31楼前路旁有两排银杏，改建照片可辨门前道路、两侧树带和院内混植。四个代表树位按路缘和楼门拟合，单株位置与树高未经测绘。'};
@@ -2543,7 +2641,7 @@ function walkNetwork(graph){
  const health=Y.TeachingHealthWalk?.extend(base)??base;
  return Y.XiaoyunPaths?.extend(health)??health;
 }
-Y.SiteFabric={walkNetwork,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
+Y.SiteFabric={walkNetwork,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,straightTreadCut,stairStreetEnd:id=>stepRuns?.find(r=>r?.id===id)?.apron,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;

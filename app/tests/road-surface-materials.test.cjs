@@ -42,7 +42,7 @@ test('ordinary carriageways, annotated paved paths and a shifted copy touching t
 test('road atlas filtering retains the mineral mip and integrates unresolved random paving courses',()=>{
  for(const name of ['material-detail','engine'])vm.runInContext(read('src/'+name+'.js'),c);
  const engine=Object.assign(Object.create(Y.Engine.prototype),{
-  gl:{isContextLost:()=>false,getExtension:()=>null},program:(vertex,fragment)=>({fragment})
+  gl:{isContextLost:()=>false,getExtension:()=>null},program:(vertex,fragment)=>({vertex,fragment})
  });
  engine.compilePrograms(true);
  const shader=engine.main.fragment.replace(/\/\/[^\n]*/g,'');
@@ -76,6 +76,10 @@ test('road atlas filtering retains the mineral mip and integrates unresolved ran
  for(const program of [engine.ground,engine.primaryGround])assert.deepEqual(finishes(program),[true,false,false]);
  assert.deepEqual(finishes(engine.createMaterialProgram(7)),[false,false,true]);
  assert.deepEqual(finishes(engine.createMaterialProgram(15)),[false,true,false]);
+ const usesCourseChart=p=>p.vertex.includes('aUV.y>2048.)vSurfaceUV=aUV-vec2(0.,4096.)');
+ for(const p of [engine.main,engine.primaryOpaque,engine.createMaterialProgram(7)])assert.ok(usesCourseChart(p));
+ for(const p of [engine.ground,engine.primaryGround,engine.stone,engine.water,engine.mapped,engine.shadow,
+                 engine.createMaterialProgram(15),engine.createMaterialProgram(9)])assert.ok(!usesCourseChart(p));
  for(const program of [engine.water,engine.mapped,engine.stone,engine.glass,engine.createMaterialProgram(9)]){
   assert.deepEqual(finishes(program),[false,false,false]);
  }
@@ -110,5 +114,81 @@ test('two ground-level footway mouths end at the asphalt edge, with uninterrupte
   }
   // A different deck at the same mapped XZ is not the source paving.
   const elevated=terrain.warp(key,ribbon(id,2.12)).v;assert.ok(contains(elevated,...probe));
+ }
+});
+
+test('complete footways follow the paving atlas in both archived unit-UV formats',()=>{
+ const key='footpaths-pond-ground-cut-6',id=220,source=ribbon(id);
+ const authored=terrain.warp(key,source).v;
+ const cut={v:Float32Array.from(source.v)};
+ for(let j=24;j<cut.v.length;j+=48)for(const k of [6,7,14,15,22,23])cut.v[j+k]=cut.v[j-24+k];
+ assert.deepEqual(terrain.warp(key,cut).v,authored);
+ for(let i=7;i<authored.length;i+=8)assert.ok(authored[i]>2048);
+ // The original x/z extent, triangle normals and terrain heights survive.
+ const tagged=feature(id).properties.tags,old=tagged.surface;
+ let plain;
+ try{tagged.surface='gravel';plain=terrain.warp(key,source).v;}
+ finally{if(old===undefined)delete tagged.surface;else tagged.surface=old;}
+ assert.equal(authored.length,plain.length);
+ for(let i=0;i<authored.length;i++)if(i%8<6)assert.equal(authored[i],plain[i]);
+ for(const mesh of [{v:source.v.slice(24)},ribbon(id,2.12)]){
+  const v=terrain.warp(key,mesh).v;for(let i=7;i<v.length;i+=8)assert.ok(v[i]<=1);
+ }
+ cut.v[7]=.25;
+ const untouched=terrain.warp(key,cut).v;
+ for(let i=7;i<untouched.length;i+=8)assert.ok(untouched[i]<=1);
+});
+
+test('the chart meets retained paving on the same stone, then turns with the path',()=>{
+ const key='footpaths-pond-ground-cut-6';
+ function findChart(v,x,z){
+  const found=[];
+  for(let i=0;i<v.length;i+=8)if(v[i+7]>2048&&Math.hypot(v[i]-x,v[i+2]-z)<.0002)found.push([v[i+6],v[i+7]-4096]);
+  assert.ok(found.length);return found;
+ }
+ for(const [id,join,neighbor] of [[221,8,8],[462,2,1],[476,2,2],[507,2,1],[576,6,5]]){
+  const src=ribbon(id),v=terrain.warp(key,src).v;
+  const at=neighbor*48,ends=join===neighbor?[0,40]:[8,16];
+  for(const k of ends){
+   const x=src.v[at+k],z=src.v[at+k+2];
+   for(const [u,w] of findChart(v,x,z))assert.ok(Math.hypot(u-x,w-z)<.00035,id+' end must sample the same stone as world XZ');
+  }
+ }
+ // A square bend has a miter between two metric runs. The stone scale and
+ // the grain inside each triangle must survive the change of direction.
+ const id=587,src=ribbon(id),v=terrain.warp(key,src).v;
+ for(let j=0;j<v.length;j+=24){
+  assert.ok(v[j+7]>2048);
+  for(const [a,b] of [[0,8],[8,16],[16,0]]){
+   const plan=Math.hypot(v[j+a]-v[j+b],v[j+a+2]-v[j+b+2]);
+   const chart=Math.hypot(v[j+a+6]-v[j+b+6],v[j+a+7]-v[j+b+7]);
+   assert.ok(Math.abs(plan-chart)<.0006,'60 by 30 cm atlas stones keep their dimensions');
+  }
+ }
+ assert.ok(src.v.length===96);
+});
+
+test('the two mapped campus parking courts reach their source margins without covering the intervening walk',()=>{
+ const key='roads-pond-ground-cut-5';
+ for(const [street,expectedArea,centre,outside] of [
+  [28,885.666,[-267.9,-277.1],[-291,-277]],
+  [496,696.112,[414.5,-44.7],[424,-44.7]]
+ ]){
+  const src=ribbon(street),graded=terrain.warp(key,src).v;
+  const original=terrain.warp('roads-pond-control',src).v;
+  assert.deepEqual(graded.slice(0,original.length),original,'existing carriageway is unchanged');
+  const parking=graded.slice(original.length);
+  assert.ok(Math.abs(area(parking)-expectedArea)<.01,'projected OSM polygon area after path subtraction');
+  assert.ok(contains(parking,...centre));
+  assert.ok(!contains(parking,...outside));
+  for(let i=0;i<parking.length;i+=8){
+   assert.ok(Math.abs(parking[i+1]-terrain.height(parking[i],parking[i+2])-.055)<.00001);
+   assert.ok(parking[i+4]>.94,'terrain-facing normals');
+  }
+  if(street===496){
+   const walk=ribbon(552).v;
+   assert.ok(contains(walk,410.3,-34));
+   assert.ok(!contains(parking,410.3,-34),'path remains clear at the western edge of the parking strip');
+  }
  }
 });
