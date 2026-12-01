@@ -211,7 +211,7 @@ test('the science east entrance retains the open portal and a continuous walkabl
 });
 test('the island footbridge has five open lintels, six coursed supports and adjoining banks',()=>{
  const scope=vm.createContext({YY:{},Float32Array,Set,Map});
- for(const f of ['math','geometry','visibility','site-fabric'])vm.runInContext(read('src/'+f+'.js'),scope);
+ for(const f of ['math','geometry','visibility','island-bridge-stonework','site-fabric'])vm.runInContext(read('src/'+f+'.js'),scope);
  const y=scope.YY,rows=[];
  y.CAMPUS={features:[{properties:{id:'heritage/lake-flat-bridge',pickId:1110,centre:[-80.775,-194.399]}}]};
  y.Landscape42={elevation:()=>0};

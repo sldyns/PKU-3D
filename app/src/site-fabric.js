@@ -580,53 +580,9 @@ function courtHeight(x,z){
 function emitIslandBridge(engine){
  const feature=Y.CAMPUS.features.find(f=>f.properties.id==='heritage/lake-flat-bridge');
  if(!feature)return;
- const [x,z]=feature.properties.centre,id=feature.properties.pickId,length=7.15,span=length/5;
+ const [x,z]=feature.properties.centre,id=feature.properties.pickId,length=7.15;
  const add=(key,g,position,scale,colour)=>engine.add('site-flat-bridge-'+key,g,M.transform(position,scale,0),colour,[10,id,0,0]);
- // The registry photograph resolves five lobed lintels, a pendant in the middle
- // of each opening and shallow scrolls on the face. Trace one half, then mirror it.
- const fascia=new G.Geometry(),relief=new G.Geometry(),course=bevelBox([.007,.065,.026]);
- const half=[[0,1.066],[.06,1.075],[.105,1.096],[.135,1.132],[.18,1.152],
-  [.235,1.142],[.30,1.109],[.36,1.076],[.425,1.073],[.474,1.047],[.508,1.008],[.554,.999],[.585,.965],[span/2,.965]];
- const outline=half.slice(1).reverse().map(([s,y])=>[-s,y]).concat(half);
- for(const side of [-1,1]){
-  const outer=side*1.412,inner=side*1.245;
-  for(let i=1;i<outline.length;i++){
-   const [s,a]=outline[i-1],[t,b]=outline[i];
-   const face=[[outer,1.284,s],[outer,a,s],[outer,b,t],[outer,1.284,t]];
-   const underside=[[outer,a,s],[inner,a,s],[inner,b,t],[outer,b,t]];
-   if(side>0){face.reverse();underside.reverse();}
-   fascia.quad(...face);fascia.quad(...underside);
-  }
-  // Shallow rounded ridges create actual grazing shadows and reflections in
-  // the same stone. Their fine depth is an estimate from this oblique image.
-  function ridge(curve,radius){
-   const sections=curve.map(([s,y],i)=>{
-    const a=curve[Math.max(0,i-1)],b=curve[Math.min(curve.length-1,i+1)],ds=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(ds,dy);
-    const width=radius*(i===0||i===curve.length-1?.45:1);
-    return [0,1,2,3,4].map(n=>{const angle=n*Math.PI/4;
-     return [outer+side*.014*Math.sin(angle),y+ds/d*width*Math.cos(angle),s-dy/d*width*Math.cos(angle)];});
-   });
-   for(let i=1;i<sections.length;i++)for(let j=1;j<5;j++){
-    const a=sections[i-1],b=sections[i],face=[a[j-1],a[j],b[j],b[j-1]];
-    if(side>0)face.reverse();relief.quad(...face);
-   }
-  }
-  for(const direction of [-1,1]){
-   const wing=[[.019,1.172],[.076,1.189],[.15,1.206],[.24,1.205],[.34,1.183],[.434,1.148],[.51,1.123],[.55,1.133],[.562,1.161],[.545,1.179],[.52,1.174]];
-   ridge(wing.map(([s,y])=>[s*direction,y]),.016);
-  }
-  ridge([[-.08,1.152],[-.068,1.124],[-.040,1.107],[0,1.102],[.035,1.111],[.052,1.132],[.047,1.15],[.026,1.156],[.015,1.144]],.014);
- }
- for(let i=0;i<5;i++){
-  const center=[x,0,z-length/2+(i+.5)*span];
-  add('lintel',fascia,center,[1,1,1],'#abb0aa');
-  add('scroll',relief,center,[1,1,1],'#b5b8b1');
- }
- for(let i=0;i<=5;i++){
-  const pier=z-length/2+i*span;
-  for(const [y,h,w,d,colour] of [[.431,.255,2.49,.49,'#788783'],[.689,.25,2.46,.455,'#9aa39f'],[.9,.159,2.52,.48,'#aeb1a9']])
-   add('pier-course',course,[x,y,pier],[w,h,d],colour);
- }
+ Y.IslandBridgeStonework?.emit(engine,x,z,id);
  // Interlocking exposed stone shoulders are visible at both ends of the
  // photograph. Limit the reconstruction to the abutments; joint layout is approximate.
  const stone=new G.Geometry(),bankSoil=new G.Geometry(),random=M.rng(1110);
@@ -1675,6 +1631,7 @@ function fitCourtyard(key,source,geometry,spatial){
  if(key==='box'){
   const removed=Y.LiandaSteleSeat?.oldRows(source)||[],west=Y.CampusTerrain?.westPlateRow(source)??-1;
   if(west>=0)removed.push(west);
+  if(Y.IslandBridgeStonework)removed.push(...Y.IslandBridgeStonework.oldBoxRows(source));
   if(Y.EastGatePlaque)for(let i=0;i<source.length;i+=28){
    if(Y.CeremonialGateStonework.isFormerTablet(source,i))removed.push(i);
   }
