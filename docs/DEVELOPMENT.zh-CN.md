@@ -143,4 +143,17 @@ npm run dev
 
 步行缓存从桥面、桥头踏步、校景亭石阶、铺装和两处旧地形上的道路提取朝上的三角面。第一次查询落脚点时建立四米网格。跨水只认桥面和接桥踏步，湖心岛北侧人工切出的水道也参与步行判定。缓存随离线版提供。
 
+地形拟合固定使用 `app/tools/sources/campus-relief-survey.json.gz` 中的 934 项场地要素和 1,400 个树冠位置。求解器以树冠筛除受遮挡的高程测点。将 `DEM_DIR` 指向工具中具名的两幅原始 Copernicus GLO-30 瓦片，即可重新求解并逐字节核对成品。工具会校验两幅瓦片的 SHA-256。
+
+```sh
+python3 app/tools/derive-campus-relief.py app/tools/sources/campus-relief-survey.json.gz "$DEM_DIR" /tmp/campus-relief-check.json
+cmp app/data/campus-relief.json /tmp/campus-relief-check.json
+```
+
+用下列命令从八个登记光子重建艺园路毫米格网，并与记录值逐点比对。
+
+```sh
+python3 app/tools/derive-yiyuan-road-field.py app/data/campus.json app/data/yiyuan-road-survey.json
+```
+
 湖心岛与校景亭土坡在绘制时合并仅原始 UV 不同的角点。鲁斯亭台地沿原有湖区基准叠加局部高差，并依坡度变换法线。原三角形顺序保持一致。`authoredUV` 保存角点的默认纹理坐标和例外。`authoredUV.grade` 指向独立的 gzip 还原文件，每条记录包含小端序的字索引增量和异或掩码。构建时逐字节复原并核对原网格 SHA-256。启动场景单独打包。

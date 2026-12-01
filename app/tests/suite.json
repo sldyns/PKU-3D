@@ -269,6 +269,7 @@
     "xiaoyun-paths.test.cjs",
     "west-shore-footpath.test.cjs",
     "west-shore-litter.test.cjs",
+    "second-tennis-boundary.test.cjs",
     "west-path-broadleaf.test.cjs",
     "road-surface-materials.test.cjs",
     "dorm31-ginkgo.test.cjs",

@@ -1,5 +1,6 @@
 """Fit a continuous model relief to the campus survey frame, open ground and garden records."""
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -78,18 +79,68 @@ def survey_patch(original, adjusted, area):
     check_edges(vertices,indices)
     return dict(adjusted,vertices=np.array(vertices).flatten().tolist(),triangles=indices)
 
-def check_edges(vertices,indices):
-    # Require a watertight interior. A seam cannot discard a triangle or end
-    # a subdivided edge at the middle of an unsubdivided one.
-    uses={}
-    for face in np.asarray(indices).reshape(-1,3):
-        for i,j in zip(face,np.roll(face,-1)):
-            key=(i,j) if i<j else (j,i);uses[key]=uses.get(key,0)+1
-    xy=np.asarray(vertices)[:,:2]
-    hull=box(*xy.min(axis=0),*xy.max(axis=0)).boundary
-    for (i,j),count in uses.items():
-        if count!=2 and not (count==1 and all(hull.covers(Point(vertices[k][:2])) for k in (i,j))):
-            raise ValueError('Open or overlapping edge in the terrain patch')
+def check_edges(vertices, indices):
+    """Require one continuous sheet covering the entire rectangular survey."""
+    import math
+
+    coordinates = [tuple(row[:2]) for row in vertices]
+    if (not coordinates or len(set(coordinates)) != len(coordinates)
+            or any(not all(map(math.isfinite, row)) for row in vertices)):
+        raise ValueError('Repeated or invalid terrain vertex')
+    xs, zs = zip(*coordinates)
+    xmin, xmax, zmin, zmax = min(xs), max(xs), min(zs), max(zs)
+    if xmin == xmax or zmin == zmax or not len(indices) or len(indices) % 3:
+        raise ValueError('Invalid rectangular terrain survey')
+    edges = {}
+    for start in range(0, len(indices), 3):
+        a, b, c = indices[start:start+3]
+        if min(a,b,c) < 0 or max(a,b,c) >= len(vertices):
+            raise ValueError('Invalid terrain face index')
+        (x,z), (bx,bz), (cx,cz) = coordinates[a], coordinates[b], coordinates[c]
+        area = (bx-x)*(cz-z)-(cx-x)*(bz-z)
+        if area == 0:
+            raise ValueError('Zero-area terrain face')
+        if area < 0:
+            b, c = c, b
+        # All face interiors now lie to the left of each directed edge.
+        for u,v in ((a,b),(b,c),(c,a)):
+            edge = (min(u,v), max(u,v))
+            direction = 1 if u < v else -1
+            previous = edges.get(edge)
+            if previous is None:
+                edges[edge] = direction
+            elif previous == -direction:
+                edges[edge] = 0
+            else:
+                raise ValueError('Overlapping terrain faces at a shared edge')
+
+    # Internal edges cancel in opposite directions. The remaining oriented
+    # boundary must cover each side of the rectangle exactly once. Its winding
+    # number then equals the number of triangle interiors covering each point.
+    sides = [[], [], [], []]
+    for (u,v), direction in edges.items():
+        if not direction:
+            continue
+        (x,z), (xx,zz) = coordinates[u], coordinates[v]
+        if direction < 0:
+            x,z,xx,zz = xx,zz,x,z
+        if z == zz == zmin and x < xx:
+            sides[0].append((x,xx))
+        elif x == xx == xmax and z < zz:
+            sides[1].append((z,zz))
+        elif z == zz == zmax and x > xx:
+            sides[2].append((xx,x))
+        elif x == xx == xmin and z > zz:
+            sides[3].append((zz,z))
+        else:
+            raise ValueError('Open or reversed boundary in the terrain patch')
+    for spans, (start,end) in zip(sides, [(xmin,xmax),(zmin,zmax)]*2):
+        for low,high in sorted(spans):
+            if low != start:
+                raise ValueError('Gap or overlap along the terrain boundary')
+            start = high
+        if start != end:
+            raise ValueError('Incomplete terrain boundary')
 
 
 def passage_grade(first, first_cm, second, second_cm):
@@ -160,7 +211,7 @@ def cut_survey_boundary(spec, field, west, north, spacing):
     check_edges(nodes,triangles)
     return dict(spec,vertices=np.asarray(nodes).ravel().tolist(),triangles=triangles)
 
-def displace_surface(spec, displacement, west, north, spacing, tolerance=4, passage=None):
+def displace_surface(spec, displacement, west, north, spacing, tolerance=4, passage=None, *, preserve_precision=False):
     """Fit a local centimetre displacement on the existing triangular surface."""
     original=np.array(spec['vertices']).reshape(-1,3)
     field=np.asarray(displacement,dtype=float)
@@ -173,12 +224,16 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
         return passage[1](xz,result) if passage else result
     def coordinate(v):
         return int(v) if float(v).is_integer() else float(v)
+    # A second refinement shares inherited sub-centimetre vertices. Rounding
+    # them before subdivision can select different splits on adjacent faces.
+    def output_height(value):
+        return coordinate(value) if preserve_precision else round(float(value))
     node_heights=target(original[:,:2],original[:,2],delta(original[:,:2]))
-    nodes=[[coordinate(x),coordinate(z),coordinate(h) if h==prior else int(h)] for (x,z,prior),h in zip(original,node_heights)]
+    nodes=[[coordinate(x),coordinate(z),coordinate(h) if preserve_precision or h==prior else int(h)] for (x,z,prior),h in zip(original,node_heights)]
     faces=[];edges={};max_error=0.
     def add(point,value):
         x,z=map(coordinate,point)
-        nodes.append([x,z,round(float(value))])
+        nodes.append([x,z,output_height(value)])
         return len(nodes)-1
     def edge_points(a,b):
         key=tuple(sorted((int(a),int(b))))
@@ -197,7 +252,7 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
             offset=int(np.argmax(error))
             if error[offset]<=tolerance/2:continue
             j=lo+1+offset
-            heights[j]=round(heights[j])
+            heights[j]=output_height(heights[j])
             split.append(add(pos[j,:2],heights[j]))
             spans.extend(((lo,j),(j,hi)))
         edges[key]=split
@@ -256,6 +311,76 @@ def displace_surface(spec, displacement, west, north, spacing, tolerance=4, pass
     check_edges(nodes,faces)
     return dict(spec,vertices=[v for point in nodes for v in point],triangles=faces),max_error
 
+def fit_island_bank_diagonal(spec, survey_row_cm):
+    """Use the shorter diagonal across the Luce survey's southern raster break."""
+    # The correction changes crossfall at the z=-128 m raster line. Here two
+    # inherited triangles fit its four controls with a 96 cm diagonal crossing
+    # the break. The 15 cm alternative runs along it. Keep the four sampled
+    # heights and every outside edge; a future denser fit needs no flip.
+    import math
+
+    vertices = spec['vertices']
+    local = {i//3 for i in range(0,len(vertices),3)
+             if -38.1 < vertices[i] < -37.4 and -128.4 < vertices[i+1] < -127.5}
+    indices = spec['triangles']
+    patch = [i for i in range(0,len(indices),3) if all(n in local for n in indices[i:i+3])]
+    if len(patch) != 2:
+        return spec
+    left, right = [set(indices[i:i+3]) for i in patch]
+    shared = left & right
+    if len(shared) != 2:
+        return spec
+    a,b = sorted(shared)
+    c, = left-shared
+    d, = right-shared
+    def xy(i):
+        return vertices[i*3:i*3+2]
+    def cross(u,v,w):
+        x,z = xy(u)
+        xx,zz = xy(v)
+        xxx,zzz = xy(w)
+        return (xx-x)*(zzz-z)-(zz-z)*(xxx-x)
+    if (math.dist(xy(c),xy(d)) >= math.dist(xy(a),xy(b))
+            or cross(c,d,a)*cross(c,d,b) >= 0 or cross(a,b,c)*cross(a,b,d) >= 0):
+        return spec
+    # At the survey row the old interpolant misses the bilinear correction on
+    # the long edge. Keep the alternate only if both its local error and its
+    # maximum face gradient decrease.
+    za, zb = xy(a)[1], xy(b)[1]
+    if (za+128)*(zb+128) >= 0:
+        return spec
+    t = (-128-za)/(zb-za)
+    x = xy(a)[0]+t*(xy(b)[0]-xy(a)[0])
+    target = survey_row_cm(x)
+    def plane(face):
+        u,v,w = face
+        x0,z0 = xy(u)
+        dx1,dz1 = vertices[3*v]-x0,vertices[3*v+1]-z0
+        dx2,dz2 = vertices[3*w]-x0,vertices[3*w+1]-z0
+        h = vertices[3*u+2]
+        dh1,dh2 = vertices[3*v+2]-h,vertices[3*w+2]-h
+        det = cross(u,v,w)
+        gx,gz = (dh1*dz2-dh2*dz1)/det,(dx1*dh2-dx2*dh1)/det
+        return math.hypot(gx,gz), h+gx*(x-x0)+gz*(-128-z0)
+    old = [(a,b,c),(a,b,d)]
+    new = [(c,d,a),(c,d,b)]
+    # Identify the new triangle containing the sample by its side of c--d.
+    xc,zc = xy(c)
+    xd,zd = xy(d)
+    side = (xd-xc)*(-128-zc)-(zd-zc)*(x-xc)
+    sample_face = new[0] if side*cross(c,d,a) >= 0 else new[1]
+    if (max(plane(f)[0] for f in new) >= max(plane(f)[0] for f in old)
+            or abs(plane(sample_face)[1]-target) >= abs(plane(old[0])[1]-target)):
+        return spec
+    revised = list(indices)
+    for i,vertex in zip(patch,(a,b)):
+        tri = [c,d,vertex]
+        if cross(*tri)*cross(*indices[i:i+3]) < 0:
+            tri[0],tri[1] = tri[1],tri[0]
+        revised[i:i+3] = tri
+    return dict(spec,triangles=revised)
+
+
 def fit_island_terrace(spec, features):
     """Lower the pavilion court against the north deck of the stone boat.
 
@@ -282,6 +407,9 @@ def fit_island_terrace(spec, features):
     field=np.rint(correction*raised*smooth((x+82)/30))
     cut=cut_survey_boundary(spec,field,west,north,spacing)
     fitted,error=displace_surface(cut,field,west,north,spacing,tolerance=3)
+    bank_base=local_height_sampler(spec,(-38.1,-128.4,-37.4,-127.5))
+    survey_row=field[(-128-north)//spacing]
+    fitted=fit_island_bank_diagonal(fitted,lambda x:bank_base(x,-128)+np.interp(x,xs,survey_row))
     anchors=dict(fitted['anchors'])
     for owner in (144,1125,1126,1127,1128):
         if owner in anchors:
@@ -935,8 +1063,8 @@ def fit_yannan_garden(spec, features):
     return dict(revised, anchors=anchors)
 
 
-def fit_yiyuan_road(spec, features, profile):
-    """Apply the independently checked, laser-constrained south approach."""
+def fit_yiyuan_road(spec, features, profile, *, preserve_precision=False):
+    """Apply a local road displacement in centimetres on the registered terrain."""
     west, north = profile['origin']
     spacing = profile['spacingMetres']
     rows, cols = profile['shape']
@@ -951,7 +1079,8 @@ def fit_yiyuan_road(spec, features, profile):
     region[[0,-1],:] = 0
     region[:,[0,-1]] = 0
     cut = cut_survey_boundary(spec, region, west, north, spacing)
-    revised, error = displace_surface(cut, field, west, north, spacing, tolerance=1.65)
+    revised, error = displace_surface(cut, field, west, north, spacing, tolerance=1.65,
+                                      preserve_precision=preserve_precision)
 
     # After selecting the shared triangle topology, recover the original
     # barycentric plane at new points. Keep the measured displacement at
@@ -1063,7 +1192,11 @@ def dry_ground_shift(spec, observations, X, Z, structures, lawn):
     return np.rint(field)
 
 def derive(campus, sources, output, receipt):
-    data = json.loads(campus.read_text())
+    read_input = gzip.open if campus.suffix == '.gz' else open
+    with read_input(campus, 'rt', encoding='utf-8') as stream:
+        data = json.load(stream)
+    if not data.get('trees'):
+        raise ValueError('Terrain fitting requires the survey canopy. Use app/tools/sources/campus-relief-survey.json.gz.')
     frame = data['frame']
     west, north, spacing = -1472, -960, 4
     xs, zs = np.arange(west, 769, spacing), np.arange(north, 1025, spacing)
@@ -1310,6 +1443,8 @@ def derive(campus, sources, output, receipt):
     spec,yiyuan_error=fit_yiyuan_road(spec,features,profile)
     metrics['yiyuanRoadMaxFitErrorCM']=yiyuan_error
     spec=fit_yannan_garden(spec,features)
+    spec,yiyuan_error=fit_yiyuan_road(spec,features,profile['boundedRefinement'],preserve_precision=True)
+    metrics['yiyuanRoadRefinementMaxFitErrorCM']=yiyuan_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},
                    lakeMaxDisplacementErrorCM=lake_error,courtMaxDisplacementErrorCM=error,

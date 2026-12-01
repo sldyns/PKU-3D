@@ -1,13 +1,13 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),zlib=require('node:zlib');
-const reference=require('./fixtures/yannan-tree-grade.json');
+const gardenReference=require('./fixtures/yannan-tree-grade.json');
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
 
 // Physical parent rows use its unrounded ground elevation, five buttress
 // displacements in millimetres and the optional collar sink. The original
 // Weixiu hashes below certify the resulting bytes and record ordering.
-module.exports=function gardenGrade(app,terrainSpec){
+module.exports=function gardenGrade(app,terrainSpec,reference=gardenReference,newer){
  const scene=path.join(app,'assets/runtime-v46/scene');
  const env=vm.createContext({YY:{},Float32Array});
  for(const name of ['campus-terrain','canopy-branches','visibility']){
@@ -16,7 +16,7 @@ module.exports=function gardenGrade(app,terrainSpec){
  const Y=env.YY,t=Y.CampusTerrain,B=Y.CanopyBranches;
  t.configure(terrainSpec);
  const source=read(path.join(scene,'site-effective.json')),relief=read(path.join(scene,'relief-effective.json'));
- const trees=new Map(reference.map(([id,x,z,old,roots])=>[id,{id,x,z,old,roots}]));
+ const trees=new Map(reference.map(([id,x,z,old,roots,addedAt])=>[id,{id,x,z,old,roots,addedAt}]));
  const sourceTrees=new Map(source.campus.trees.map(tree=>[tree.id,tree]));
  for(const p of trees.values()){
   const tree=sourceTrees.get(p.id);
@@ -79,17 +79,26 @@ module.exports=function gardenGrade(app,terrainSpec){
   }
  }
  const fits=new Map(support.offsets().map(row=>[row[0],row.slice(1)]));
+ // In an older replay, a more recent grade may already have reconstructed
+ // the site's exact intervening state. Its physical values were verified first.
+ function expectedFit(id){
+  const restored=newer?.previousTree(id);
+  return restored?restored.roots:fits.get(id);
+ }
  function historicalRoots(roots){
+  // Newly fitted rows will disappear from the parent digest. Pin their actual
+  // stream positions before replay so moving them cannot pass that digest.
+  for(const p of trees.values())if(p.addedAt!==undefined)assert.equal(roots[p.addedAt]?.[0],p.id);
   const checked=new Set(),out=[];
   for(const row of roots){
    const id=row[0],p=trees.get(id);if(!p){out.push(row);continue;}
    assert(!checked.has(id),'duplicate root record '+id);checked.add(id);
-   assert.deepEqual(row.slice(1),fits.get(id),'five physical sectors and collar '+id);
+   assert.deepEqual(row.slice(1),expectedFit(id),'five physical sectors and collar '+id);
    if(p.roots)out.push([id,...p.roots]);
   }
   for(const p of trees.values()){
    if(checked.has(p.id))continue;
-   assert(!fits.has(p.id),'missing baked root '+p.id);
+   assert(!expectedFit(p.id),'missing baked root '+p.id);
    assert(!p.roots,'formerly present root record absent '+p.id);
   }
   return out;
@@ -105,7 +114,7 @@ module.exports=function gardenGrade(app,terrainSpec){
    const row=i*28,slot=i*5,id=src.rows[row+21],p=trees.get(id);
    assert.equal(data.readFloatLE(4*(row+21)),id);
    assert.equal(data.readFloatLE(4*(row+12)),p.x);assert.equal(data.readFloatLE(4*(row+14)),p.z);
-   const shift=t.objectHeight(id,p.x,p.z);
+   const shift=newer?.previousTree(id)?.old??t.objectHeight(id,p.x,p.z);
    function height(ground){return Math.fround(src.rows[row+13]+ground);}
    function sphereY(ground){
     const c=src.centre;
@@ -117,12 +126,22 @@ module.exports=function gardenGrade(app,terrainSpec){
    data.writeFloatLE(height(p.old),4*(row+13));spatial.writeFloatLE(sphereY(p.old),4*(slot+1));
    if(!src.centre||src.rows[row+20]!==6)continue;
    const before=rootFields(key,p.roots);
-   for(const [k,value] of rootFields(key,fits.get(id)).entries()){
+   for(const [k,value] of rootFields(key,expectedFit(id)).entries()){
     const [field,expected]=value;
     assert.equal(data.readFloatLE(4*(row+field)),expected,key+' physical root '+id+' sector '+field);
     data.writeFloatLE(before[k][1],4*(row+field));
    }
   }
  }
- return {historicalRoots,historicalRows,previousHeight:id=>trees.get(id)?.old};
+ function historicalPadRow(key,index,id,oldHeight,row,sphere){
+  const base=sourceBuckets.get(key),src=original.view(base.data),bounds=original.view(base.spatial);
+  const n=index*28,slot=index*5;
+  assert.equal(src[n+21],id);assert.equal(row.readFloatLE(84),id);
+  const ground=t.objectHeight(id,src[n+12],src[n+14]);
+  for(const [buffer,offset,local] of [[row,52,src[n+13]],[sphere,4,bounds[slot+1]]]){
+   assert.equal(buffer.readFloatLE(offset),Math.fround(local+ground),key+' rigid datum '+id);
+   buffer.writeFloatLE(Math.fround(local+oldHeight),offset);
+  }
+ }
+ return {historicalRoots,historicalRows,historicalPadRow,previousTree:id=>trees.get(id)};
 };

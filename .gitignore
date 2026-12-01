@@ -165,6 +165,7 @@ node_modules/
 !/app/tests/fixtures/teaching-tree-changes.json
 !/app/tests/fixtures/yannan-tree-grade.json
 !/app/tests/fixtures/yiyuan-tree-grade.json
+!/app/tests/fixtures/yiyuan-satellite-tree-grade.json
 !/app/tests/fixtures/changchun-tree-rows.json
 !/app/tests/fixtures/dorm31-ginkgo-rows.json
 !/app/tests/fixtures/zhai-courtyard-tree-rows.json
@@ -375,6 +376,10 @@ node_modules/
 !/app/tools/footprint-contact.cjs
 !/app/tools/sculpted-ground-contact.cjs
 !/app/tools/derive-campus-relief.py
+!/app/tools/derive-yiyuan-road-field.py
+!/app/tools/sources/
+/app/tools/sources/*
+!/app/tools/sources/campus-relief-survey.json.gz
 !/app/tools/derive-fish-inlet-water.py
 !/app/tools/derive-ground-faces.py
 !/app/tools/derive-reflection-ground.py
@@ -417,6 +422,7 @@ node_modules/
 !/app/data/east-gate-plaque.json
 !/app/data/boya-road-survey.json
 !/app/data/yiyuan-road-survey.json
+!/app/data/shaoyuan-north-checkpoints.json
 !/app/src/ciji-gate.js
 !/app/src/ciji-willow-bank.js
 !/app/tools/bake-ciji-plaque.py
@@ -483,6 +489,7 @@ node_modules/
 !/app/tests/xiaoyun-paths.test.cjs
 !/app/tests/west-shore-footpath.test.cjs
 !/app/tests/west-shore-litter.test.cjs
+!/app/tests/second-tennis-boundary.test.cjs
 !/app/tests/west-path-broadleaf.test.cjs
 !/app/tests/willow-west-shore.test.cjs
 !/app/tests/road-surface-materials.test.cjs

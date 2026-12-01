@@ -17,9 +17,15 @@ const teaching=read(path.join(__dirname,'fixtures/teaching-tree-changes.json'));
 const roadGrade=read(path.join(__dirname,'fixtures/yiyuan-tree-grade.json'));
 const roadTin=read(path.join(root,'data/campus-relief.json'));
 const graded=hash(roadTin)!==roadGrade.priorTin;
-let terrain,garden;
+// Frozen parent heights and root fits for the 78 trees whose real relief rows
+// changed with the satellite-constrained Yiyuan Road surface.
+const satelliteReference=read(path.join(__dirname,'fixtures/yiyuan-satellite-tree-grade.json'));
+let terrain,garden,satellite;
+function satelliteGrade(){
+ return satellite??=require('./yannan-tree-grade.cjs')(root,roadTin,satelliteReference);
+}
 function gardenGrade(){
- return garden??=require('./yannan-tree-grade.cjs')(root,roadTin);
+ return garden??=require('./yannan-tree-grade.cjs')(root,roadTin,undefined,satelliteGrade());
 }
 function verifyRoadRows(key,data,spatial){
  const changes=roadGrade.changes[key];
@@ -34,7 +40,7 @@ function verifyRoadRows(key,data,spatial){
   const offset=index*112;
   assert.equal(data.readFloatLE(offset+84),id);
   const x=data.readFloatLE(offset+48),z=data.readFloatLE(offset+56);
-  assert.equal(data.readFloatLE(offset+52),Math.fround(gardenGrade().previousHeight(id)??terrain.height(x,z)),key+' root '+id);
+  assert.equal(data.readFloatLE(offset+52),Math.fround(gardenGrade().previousTree(id)?.old??satelliteGrade().previousTree(id)?.old??terrain.height(x,z)),key+' root '+id);
   for(const [slot,before,after] of fields){
    assert.ok(slot===13||slot===29||(key.endsWith('-wood')&&[19,24,25,26,27].includes(slot)));
    const isSpatial=slot===29,buffer=isSpatial?spatial:data;
@@ -161,6 +167,7 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits,manifest){
+ fits=satelliteGrade().historicalRoots(fits);
  for(const [active,count,record] of [[hasNortheastTrees(manifest),9,northeast.relief],[hasFrontageTrees(manifest),2,frontage.stages.relief]]){
   if(!active)continue;
   assert.equal(record.roots.length,count);
@@ -405,17 +412,22 @@ function verifyOfficeRows(manifest,bytes,stage){
     const row=oldRows.subarray((j-archive.first)*132,(j+1-archive.first)*132);
     assert.equal(row.readFloatLE(84),766);other.update(key+'#'+j+':').update(row);continue;
    }
-   const row=data.subarray(i*112,(i+1)*112),owner=row.readFloatLE(84);
+   let row=data.subarray(i*112,(i+1)*112),sphere=spatial.subarray(i*20,(i+1)*20);
+   const owner=row.readFloatLE(84);
+   if(stage==='relief'&&key==='cyl8_1'&&i===5431){
+    // The Democracy and Science sculpture follows its rigid road-side pad.
+    row=Buffer.from(row);sphere=Buffer.from(sphere);
+    satelliteGrade().historicalPadRow(key,i,1113,4.87,row,sphere);
+   }
    const sign=signs.get(i);
    if(sign){
-    const sphere=spatial.subarray(i*20,(i+1)*20);
     assert.equal(owner,sign.owner);
     assert.equal(sha().update(row).update(sphere).digest('hex'),sign.current);
     other.update(key+'#'+j+':').update(Buffer.from(sign.original,'base64'));i++;continue;
    }
    const target=officeTrees.findIndex(tree=>owner===tree.id);
    if(target>=0)counts[target][k]++;
-   (target>=0?fitted:other).update(key+'#'+j+':').update(row).update(spatial.subarray(i*20,(i+1)*20));i++;
+   (target>=0?fitted:other).update(key+'#'+j+':').update(row).update(sphere);i++;
   }
  }
  assert.deepEqual(counts,[[54,1,1,0],[54,1,0,1]]);
@@ -536,6 +548,7 @@ for(const [stage,previousHash] of [
      for(const [index] of northeast.station.rows[bucket.key]||[])
       assertNaturalRootContact(manifest,bucket,data.subarray(index*112),bytes,'site-walk-south-frontage-bed');
     }
+    if(stage==='relief')satelliteGrade().historicalRows(bucket.key,data,spatial);
     for(const [active,record] of [[newer,northeast[stage]],[southern,frontage.stages[stage]]]){
      if(!active)continue;
      [data,spatial]=previousTreeParts({remove:record.rows,insert:{}},bucket.key,data,spatial);

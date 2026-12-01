@@ -27,7 +27,7 @@ const ramp = '020-entrance-42-ramp';
 function collect(key, geometry, rows, Y, court, _wall, paving) {
   const residence = residences.get(key.slice(0, 3));
   const entry = residence && /^(?:\d{3}-entrance-|039-facade-\d+-039-entrance-)/.test(key);
-  const box = entry && key.endsWith('-box');
+  const box = (entry && key.endsWith('-box')) || key === '025-separate-narrow-stair-box';
   const apron = entry && key.endsWith('-fitted-apron');
   const owner = box || apron || key === ramp ? residence : frontSurfaces.get(key);
   if (!owner) return;

@@ -11,7 +11,7 @@ test('residential, dining and classroom entrance solids carry the walker up and 
 }, () => {
   const context = vm.createContext({YY: {}, performance, Float32Array, atob});
   for (const name of ['data', 'math', 'geometry', 'models', 'footprints', 'network', 'architecture-adapter',
-                      'architecture-v30', 'landscape-v42', 'campus-terrain', 'walk-network']) {
+                      'architecture-v30', 'building025-v46', 'landscape-v42', 'campus-terrain', 'walk-network']) {
     vm.runInContext(read('src/' + name + '.js'), context);
   }
   const viewer = read('src/app-v29.js');
@@ -36,7 +36,7 @@ test('residential, dining and classroom entrance solids carry the walker up and 
   }
   const cube = Y.Geo.box(), paving = [], court = [];
   const floors = [
-    '020-entrance-41-box', '020-entrance-42-box', '020-entrance-42-020-entrance-42-north-steps-box',
+    '025-separate-narrow-stair-box', '020-entrance-41-box', '020-entrance-42-box', '020-entrance-42-020-entrance-42-north-steps-box',
     'v37-nong-south-entry-step', 'science3-entry8-apron', 'science3-entry8-step', 'science3-entry8-landing',
     '061-entrance-061-entry-steps-box', 'v30-foreign104-entry-restored-v16-west-flank-step', 'v30-foreign104-entry-landing-box'
   ];
@@ -48,6 +48,7 @@ test('residential, dining and classroom entrance solids carry the walker up and 
     entries.collect(key, () => cube, data, Y, (id, tri) => {
       assert.equal(id, 104); court.push(...tri.flat());
     }, () => assert.fail('horizontal support only'), tri => paving.push(...tri.flat()));
+    if (key === '025-separate-narrow-stair-box') assert.equal(paving.length - initial, 8 * 2 * 9);
     // Only the three stone slabs in this 27-instance batch support feet.
     if (key === '061-entrance-061-entry-steps-box') assert.equal(paving.length - initial, 3 * 2 * 9);
   }
@@ -58,14 +59,18 @@ test('residential, dining and classroom entrance solids carry the walker up and 
   terrain.registerDecks(support);
   const campus = {network: {nodes: [{}, {}], edges: [{a: 0, b: 1, points: [[167,442],[168,442]], w: 2}]}, trees: [], fenceRuns: []};
   const walker = Y.WalkNetwork.createWalker(Y.CAMPUS, campus);
-  for (const [start, target, levels, closed] of [
-    [[-261.254,724],[-261.098,728.1],[4.79,4.89,4.99,5.09,5.19,5.29]],
-    [[-275.447,695.84],[-275.34,698.9],[4.79,4.89,4.99,5.09,5.19,5.29]],
-    [[170.261,522.35],[170.12,519.25],[5.51,5.66,5.81,5.96]],
-    [[413.4,172.225],[409.35,172.41],[3.11,3.23,3.35]],
-    [[-348.17,147.7],[-348.336,144.61],[2.24,2.38,2.52]],
-    [[-355.63,-180.6],[-355.722,-185.6],[1.02,1.23,1.44,1.65,1.86],true]
+  const dorm44 = Y.Building025.world;
+  for (const [owner, start, target, rises, closed] of [
+    [81, [-261.254,724], [-261.098,728.1], [.10,.20,.30,.40,.50,.60]],
+    [81, [-275.447,695.84], [-275.34,698.9], [.10,.20,.30,.40,.50,.60]],
+    [86, dorm44(26.15,-5.45), dorm44(26.15,-1.3), [.15,.30,.45,.60,.75]],
+    [133, [170.261,522.35], [170.12,519.25], [.15,.30,.45,.60]],
+    [8, [413.4,172.225], [409.35,172.41], [.12,.24,.36]],
+    [193, [-348.17,147.7], [-348.336,144.61], [.14,.28,.42]],
+    [104, [-355.63,-180.6], [-355.722,-185.6], [.20,.41,.62,.83,1.04], true]
   ]) {
+    const datum = terrain.objectHeight(owner, ...start);
+    const levels = rises.map(rise => datum + rise);
     walker.position = start; walker.supportPoint = null;
     const history = [start], heights = [walker.supportHeight()];
     const n = Math.ceil(Math.hypot(target[0] - start[0], target[1] - start[1]) / .035);
@@ -79,6 +84,11 @@ test('residential, dining and classroom entrance solids carry the walker up and 
       assert(history.length <= n && !walker.allowed(target), 'stop at the south door frame');
       assert(Math.hypot(...target.map((v, j) => v - history.at(-1)[j])) < .5);
     } else assert.equal(history.length, n + 1);
-    for (const p of history.slice(0, -1).reverse()) assert(walker.tryStep(p), 'return to pavement');
+    const descending = [walker.supportHeight()];
+    for (const p of history.slice(0, -1).reverse()) {
+      assert(walker.tryStep(p), 'return to pavement');
+      descending.push(walker.supportHeight());
+    }
+    for (const expected of levels) assert(descending.some(y => Math.abs(y - expected) < .008), 'missing return elevation ' + expected);
   }
 });

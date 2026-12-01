@@ -390,6 +390,33 @@ test('Luce west paving and the north boat deck share the measured rise while the
  approx(T.height(...o.northDeck[0].modelXZ),grid.islandGrade.baseCM/100);
  assert.equal(src[6],.5);assert.equal(src[7],.75);
 });
+test('the Luce south bank follows its two-metre survey cells across their shared row',()=>{
+ // Four existing controls surround the survey-cell break at z=-128. Probe
+ // both sides of the old diagonal, which crossed that row on a narrow face.
+ const controls=[[-37.4479166666,-127.5625],[-37.8003472222,-128.03125],
+                 [-38.0052083333,-128.34375],[-37.7239583333,-128.15625]];
+ const datum=grid.islandGrade.baseCM/100,source=new Map();
+ function controlHeight(x,z){
+  const key=x+','+z;
+  if(!source.has(key)){
+   const raised=(Y.Landscape42.elevation(x,z)-.80)/3.85;
+   source.set(key,datum+Math.round(-110*raised)/100);
+  }
+  return source.get(key);
+ }
+ function surveyed(x,z){
+  const a=Math.floor(x/2)*2,b=Math.floor(z/2)*2,u=(x-a)/2,v=(z-b)/2;
+  return (1-v)*((1-u)*controlHeight(a,b)+u*controlHeight(a+2,b))+
+          v*((1-u)*controlHeight(a,b+2)+u*controlHeight(a+2,b+2));
+ }
+ for(const [a,b,c] of [[0,1,2],[0,2,3]].map(ids=>ids.map(i=>controls[i]))){
+  for(let i=0;i<=40;i++)for(let j=0;j<=40-i;j++){
+   const u=i/40,v=j/40,x=a[0]+u*(b[0]-a[0])+v*(c[0]-a[0]),z=a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]);
+   approx(T.height(x,z),surveyed(x,z),.03001);
+   assert.equal(T.walkHeight(x,z),T.height(x,z));
+  }
+ }
+});
 test('the procedural west porch uses uploadable meshes, with its door aligned over the approach',()=>{
  const local=vm.createContext({YY:{},Float32Array,Map,Math});
  for(const file of ['math','geometry','visibility','luce-court'])vm.runInContext(read('src/'+file+'.js'),local);

@@ -92,7 +92,23 @@ test('the outer roads and both faces of the masonry retain the lower soil datum'
     [-133.939,501.11], [-8.7,398], [-30,491], [-120,312], [-184.0,408]
   ];
   const old = [3.72407, 2.90272, 3.96306, 4.61227, 4.44681, 4.83343, 3.76000, 4.05407];
-  controls.forEach((p,i) => near(terrain.height(...p), old[i]));
+  // Two southern street controls lie in the outer transition of the Yiyuan
+  // survey. Interpolate its signed 2 m lattice independently of the baked
+  // triangles. All six other controls keep their original absolute datum.
+  const field = JSON.parse(read('data/yiyuan-road-survey.json')).boundedRefinement;
+  function surveyOffset([x,z], corners) {
+    const u = (x-field.origin[0])/field.spacingMetres, v = (z-field.origin[1])/field.spacingMetres;
+    const col = Math.floor(u), row = Math.floor(v), dx = u-col, dz = v-row;
+    const mm = [row,row+1].flatMap(j => {
+      const [first,values] = field.displacementRowsMM[j];
+      return [col,col+1].map(i => values[i-first] ?? 0);
+    });
+    assert.deepEqual(mm, corners);
+    return ((1-dz)*((1-dx)*mm[0]+dx*mm[1])+dz*((1-dx)*mm[2]+dx*mm[3]))/1000;
+  }
+  const shifts = new Map([[3,surveyOffset(controls[3],[25,24,33,31])],
+                          [5,surveyOffset(controls[5],[3,3,4,4])]]);
+  controls.forEach((p,i) => near(terrain.height(...p), old[i]+(shifts.get(i) ?? 0)));
   // At this uninterrupted east section, inward is west. The existing
   // masonry remains rooted on the street and retains the raised garden soil.
   const wallX = -11.174391 + (385-331.004885)*(-8.822990+11.174391)/(413.502813-331.004885);
