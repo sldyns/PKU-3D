@@ -4,7 +4,7 @@
 | --- | --- |
 | Software and original documentation | [MIT](../LICENSE) |
 | OSM-derived geographic database and project database modifications | [ODbL 1.0](../DATA_LICENSE.md), with © OpenStreetMap contributors attribution |
-| Southwest Associated University memorial plinth front profile | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), adapted from a photograph by 如沐西风 |
+| Southwest Associated University memorial plinth front profile and traced inscriptions | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), adapted from a photograph by 如沐西风 |
 | Procedural surface textures and original interface graphics | MIT, to the extent of the contributors' rights |
 | Photographic bark textures | Poly Haven CC0. Rob Tuytel created Bark Brown 01. Dimitrios Savva photographed Bark Willow and Dario Barresi processed it. [Bark Brown 01](https://polyhaven.com/a/bark_brown_01) · [Bark Willow](https://polyhaven.com/a/bark_willow) · [License](https://polyhaven.com/license) |
 | Reference photos, videos and third-party map imagery | Not covered by MIT or by the project's database license |
@@ -12,9 +12,9 @@
 
 The surface atlas was generated procedurally; it does not contain reference photographs. The model's editable data and generating code are supplied so that the OSM-derived database can be accessed alongside its rendered outputs.
 
-## Southwest Associated University memorial plinth
+## Southwest Associated University memorial
 
-The front sectional profile in `app/src/lianda-stele-seat.js` is adapted from a Rodin reconstruction of 如沐西风’s photograph of the Peking University replica. The photograph was cropped to the memorial. Horizontal sections of the returned mesh supplied the relative widths of the two ledges and the waist. The project fitted those widths to the existing shaft and retained its modeled plinth depth. The adapted profile data are available under CC BY-SA 3.0. The source photograph and the generated texture are outside the published scene. [Original photograph and author](https://commons.wikimedia.org/wiki/File:The_Monument_of_National_Southwestern_Associated_University,_replica_in_Peking_University.jpg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) · [Peking University monument inventory and independent photograph](https://fdcb.pku.edu.cn/yyww/wwxx/65ba81fba73d4d5ea303842a33be2925.htm)
+The front sectional profile in `app/src/lianda-stele-seat.js` is adapted from a Rodin reconstruction of 如沐西风’s photograph of the Peking University replica. The photograph was cropped to the memorial. Horizontal sections of the returned mesh supplied the relative widths of the two ledges and the waist. The project fitted those widths to the existing shaft and retained its modeled plinth depth. The adapted profile data are available under CC BY-SA 3.0. The source photograph and the generated texture are outside the published scene. The eleven-character seal-script heading and visible strokes in `app/src/lianda-inscription.js` are traced from the same photograph and distributed under the same license. [Original photograph and author](https://commons.wikimedia.org/wiki/File:The_Monument_of_National_Southwestern_Associated_University,_replica_in_Peking_University.jpg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) · [Peking University monument inventory and independent photograph](https://fdcb.pku.edu.cn/yyww/wwxx/65ba81fba73d4d5ea303842a33be2925.htm)
 
 ## Cai Yuanpei bronze portrait
 

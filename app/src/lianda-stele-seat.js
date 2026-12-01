@@ -34,7 +34,7 @@ function emit(engine){
   const n=(j+1)%4;g.quad(rings[i-1][j],rings[i-1][n],rings[i][n],rings[i][j]);
  }
  g.quad(...rings[rings.length-1]);g.quad(...rings[0].slice().reverse());
- const [x,z]=feature.properties.centre,m=Y.M.transform([x,.10,z],[1,1,1],feature.properties.rotation||0);
+ const [x,z]=feature.properties.centre,m=Y.M.transform([x,.10,z],[1,1,1],-Math.PI/2);
  engine.add('lianda1115-profiled-seat',g,m,'#b5b4a5',[10,1115,0,0]);
 }
 Y.LiandaSteleSeat={oldRows,emit};

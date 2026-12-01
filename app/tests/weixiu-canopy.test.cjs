@@ -390,12 +390,29 @@ function verifyOfficeRows(manifest,bytes,stage){
   const archive=frontage.oldGateCylinders;
   const oldRows=moved?require('node:zlib').gunzipSync(Buffer.from(archive.rows,'base64')):null;
   if(moved)assert.equal(oldRows.length,archive.count*132);
+  // The climbing rope and one member of the half-moon stele share the
+  // cylinder stream with the office trees. Pin their photographed fits, then
+  // replay their original rows so the complete legacy digest stays intact.
+  const signs=new Map();
+  if(stage==='relief'&&key==='cyl8_1'&&manifest.buckets.some(b=>b.key==='one-gym-177-motto-pigment'))
+   signs.set(3473,{owner:177,current:'887a9ad837b879bce6aa4de19ff14f938f81e4e98129f0492522baafbc63d2ae',
+    original:'bZ9+PAAAAADlX3m7AAAAAAAAAAC4HmlBAAAAAAAAAADlX3k7AAAAAG2ffjwAAAAAI+rmQrgexT8ELZDDAACAP9HQUD/NzEw/ubg4PwAAgD8AAOhBAAAxQwAAAAAAAAAAAAAAAAAAAAAAAIA/AACAPyPq5kIzMw1BBC2Qw8XCB0FvEgM9'});
+  if(stage==='relief'&&key==='cyl8_1'&&manifest.buckets.some(b=>b.key==='mei1122-weathered-inscription'))
+   signs.set(5665,{owner:1118,current:'d1c085223bedb80c32f47f4374f1fa8ddded41bd58f32c361b8edf15032a389b',
+    original:'exzFOtoOQ7wAAAAAAAAAADMzcz+PwvU9AAAAAAAAAAAAAAAAAAAAAKabRDwAAAAAnXzuw/YovD+0ecvDAACAP5STEz+enR0/hoUFPwAAgD8AACBBAMCLRAAAAAAAAAAAAAAAAAAAAAAAAIA/AACAP9A/7sMK18M/tHnLw1lN1z+mm8Q8'});
   for(let i=0,j=0;j<bucket.count+(moved?archive.count:0);j++){
    if(moved&&j>=archive.first&&j<archive.first+archive.count){
     const row=oldRows.subarray((j-archive.first)*132,(j+1-archive.first)*132);
     assert.equal(row.readFloatLE(84),766);other.update(key+'#'+j+':').update(row);continue;
    }
    const row=data.subarray(i*112,(i+1)*112),owner=row.readFloatLE(84);
+   const sign=signs.get(i);
+   if(sign){
+    const sphere=spatial.subarray(i*20,(i+1)*20);
+    assert.equal(owner,sign.owner);
+    assert.equal(sha().update(row).update(sphere).digest('hex'),sign.current);
+    other.update(key+'#'+j+':').update(Buffer.from(sign.original,'base64'));i++;continue;
+   }
    const target=officeTrees.findIndex(tree=>owner===tree.id);
    if(target>=0)counts[target][k]++;
    (target>=0?fitted:other).update(key+'#'+j+':').update(row).update(spatial.subarray(i*20,(i+1)*20));i++;

@@ -290,6 +290,8 @@ node_modules/
 !app/tests/research2-atrium338.test.cjs
 !/app/tests/assets-roundtrip.test.py
 
+!/app/src/place-catalog-corrections.js
+!/app/tests/place-catalog-corrections.test.cjs
 !/app/tests/place-history.test.cjs
 !/app/tests/first-person.test.cjs
 !/app/tests/panel-layout-transition.test.cjs
@@ -526,3 +528,17 @@ node_modules/
 !/app/tests/jingyuan-library-signs.test.cjs
 !/app/tests/shouren-centre-stone.test.cjs
 !/app/tests/garden-court-inscriptions.test.cjs
+!/app/tests/wanzhong-plaque.test.cjs
+!/app/tests/honghu-portal-plaques.test.cjs
+!/app/tests/lianda-inscription.test.cjs
+!/app/tests/luce-window-notice.test.cjs
+!/app/tests/climbing-wall-inscription.test.cjs
+!/app/tests/chengze-facade-letters.test.cjs
+!/app/tests/stone-inscription-faces.test.cjs
+!/app/tests/old-yard-signs.test.cjs
+!/app/tests/langrun-court-plaques.test.cjs
+!/app/tests/international-studies-signs.test.cjs
+!/app/tests/changchun-residential-gate.test.cjs
+!/app/tests/second-tennis-inscriptions.test.cjs
+!/app/tests/academic-wing-inscriptions.test.cjs
+!/app/tests/langrun-office-couplets.test.cjs

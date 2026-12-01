@@ -9,6 +9,21 @@ const facadeSignSources=[
  'science-building-plaques', 'management-facade-signs', 'yannan-door-plaques',
  'arts-and-foundation-signs', 'daya-hall-inscriptions', 'changchun-dining-signs',
  'faculty-canteen-signs', 'jingyuan-library-signs', 'shouren-centre-stone',
+ 'luce-window-notice',
+ 'wanzhong-plaque',
+ 'honghu-portal-plaques',
+ 'lianda-inscription',
+ 'climbing-wall-inscription',
+ 'chengze-facade-letters',
+ 'stone-inscription-faces',
+ 'international-studies-signs',
+ 'old-yard-signs',
+ 'langrun374-porch321',
+ 'langrun-court-plaques',
+ 'changchun-residential-gate',
+ 'second-tennis-inscriptions',
+ 'academic-wing-inscriptions',
+ 'langrun-office-couplets',
  'garden-court-inscriptions'
 ];
 for(const file of ['data','math','geometry','network','models','footprints','architecture-adapter','architecture-v30','building008-v46','building026-v46','building050-v46','building080-v46','south-studentcenter46','studentcenter195-side-stairs','landscape-v42','fences-v35','yannan-perimeter319','yannan-roadside','trees-v46','visibility','hall45-entry','kaiyuan-xiezhi','teaching-health-walk','wusi-track-apron','zhihua-east-court','wusi-court-fence','heren-east-entry','academic-yard-plaque','academic-yard-boundaries','wusi-field-entry','weixiu-east-range','sackler-sundial','qianlong-poem-stele','yannan-flower-steles','yannan-south-paving','yannan51-west-gable','hall-stage-roof','central-landmarks','hall-court-roof','new-sun-north-court','new-sun-court','teaching-courtyard','bell-pavilion','luce-court','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','willow-west-shore','wusi-crowns','lianda-stele-seat','stone-boat','west-lake-fish','linhu-court','jingyuan170-details','jingyuan-gate-garden','boya-windows','wenshi-eave','westgate-drums','snow-memorial','li-memorial-court','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingyuan-four-gate','haiyantang-display','old-biology-entry','changchun-dining-west','dining-hall-frontages','shaoyuan-east-portico','science1-west-entry15','science-one-forecourt','science-two-south-porch','philosophy-porch','west-gate-road','alumni-bridge-site','kangqiao-bank-plants','minghe-pond','kangqiao-channel','jingchun-road-shoulder','honghu-marker','honghu-floor','honghu-woodland','pavilion-north-terrace','pavilion-north-rail','pavilion-eaves','pavilion-north-planting','qiu-plaza-routes','campus-arrivals','weixiu-residence-floors','zhibeizi-wall-fields','zhibeizi-west-frontage','zhai-courtyard-trees','site-fabric','campus-terrain'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file});

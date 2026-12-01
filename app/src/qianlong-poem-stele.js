@@ -106,11 +106,16 @@ function build(){return [
 // The city inventory and the university photograph give the slab dimensions and
 // silhouette. A panorama published in 2021 places the ascent to its left. Register the
 // composition across the path from the mapped Cai Yuanpei statue; no surveyed
-// coordinate or elevation for the monument has been published.
-const centre=[-208.8,-138.5],rotation=-2.46,cs=Math.cos(rotation),sn=Math.sin(rotation);
+// site elevation was available for the original panorama fit.
+// PKU museum scan 3dt_bdsk_040 places the long axis north–south. Keep the
+// established landscape centre and the path-linked stair endpoints.
+const centre=[-208.8,-138.5],rotation=-Math.PI/2+.0046,cs=Math.cos(rotation),sn=Math.sin(rotation);
 const pickId=1344,id='heritage/zhongting-imperial-poem';
 const world=(u,v)=>[centre[0]+cs*u+sn*v,centre[1]-sn*u+cs*v];
 const relative=(x,z)=>[(x-centre[0])*cs-(z-centre[1])*sn,(x-centre[0])*sn+(z-centre[1])*cs];
+// The path and planted hillside were registered separately from the stone.
+const bankYaw=-2.46,bc=Math.cos(bankYaw),bs=Math.sin(bankYaw);
+const bankWorld=(u,v)=>[centre[0]+bc*u+bs*v,centre[1]-bs*u+bc*v];
 const bedHalfWidth=1.38,bedHalfDepth=.49;
 function point(u,v,y){const [x,z]=world(u,v);return [x,y,z];}
 const corners=(w,d)=>[[-w,d],[w,d],[w,-d],[-w,-d]];
@@ -132,7 +137,8 @@ const westPath=Y.CAMPUS.features.find(f=>f.properties.id==='way/272351551');
 const hillPath=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825571');
 function approach(aspect=1.5){
  const distance=M.clamp(5.4/aspect,6.1,11.8);
- const p=closestOnPath(world(0,distance),westPath.geometry.coordinates),q=world(-.38,0);
+ // A narrower view steps south along the public path to keep the whole slab in frame.
+ const p=closestOnPath(world((6.1-distance)*1.45,distance),westPath.geometry.coordinates),q=world(-.38,0);
  const terrain=Y.CampusTerrain;
  const eye=(terrain?.walkFloor(...p)??((terrain?.height(...p)||0)+.12))+1.68;
  const target=stoneDatum(terrain?.height||(()=>0))+.85;
@@ -195,8 +201,9 @@ function paving(height){
 }
 // Adjacent risers share one wavy nosing, so the upper treads join without
 // gaps at their jagged edges. Each top stays level across its actual width.
-const toe=closestOnPath(world(-3,2.68),hillPath.geometry.coordinates);
-const head=closestOnPath(world(-5.7,-5.42),hillPath.geometry.coordinates);
+// Keep the original hillside ascent anchored to the mapped path.
+const toe=closestOnPath(bankWorld(-3,2.68),hillPath.geometry.coordinates);
+const head=closestOnPath(bankWorld(-5.7,-5.42),hillPath.geometry.coordinates);
 const stations=[1.88,1.92,1.95,1.89,1.86,1.94,1.90,1.87,1.95,1.89,1.86].map((w,i)=>{
  const t=i/10,[u,v]=relative(toe[0]+t*(head[0]-toe[0]),toe[1]+t*(head[1]-toe[1]));
  return [u,v,w];
@@ -341,9 +348,10 @@ function plantHill(engine,clusters,broadLeaves){
  const paths=[hillPath,westPath],radii=clusters.map(g=>Math.max(crown,radius(g.wood),radius(g.leaves)));
  const [u0,v0]=relative(...walkApproach.p),pathStart=[u0,v0-(westPath.properties.width||2)*.5];
  for(const [u,v,width,h] of beds){
-  const q=world(u,v),k=Math.floor(rng()*clusters.length),g=clusters[k];
-  const apron=Math.hypot(Math.max(0,Math.abs(u)-2.26),Math.max(0,-1.15-v,v-1.28));
-  let clearance=Math.min(apron-.06,Y.Footprints.distSegment([u,v],pathStart,[0,1.28])-.83);
+  const q=bankWorld(u,v),k=Math.floor(rng()*clusters.length),g=clusters[k];
+  const uv=relative(...q);
+  const apron=Math.hypot(Math.max(0,Math.abs(uv[0])-2.26),Math.max(0,-1.15-uv[1],uv[1]-1.28));
+  let clearance=Math.min(apron-.06,Y.Footprints.distSegment(uv,pathStart,[0,1.28])-.83);
   for(const path of paths){
    const p=closestOnPath(q,path.geometry.coordinates);
    clearance=Math.min(clearance,Math.hypot(q[0]-p[0],q[1]-p[1])-path.properties.width/2-.12);

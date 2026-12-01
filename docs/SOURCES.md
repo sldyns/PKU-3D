@@ -493,7 +493,9 @@ The public side street at Yanyuan Building and the short link from Shaoyuan Nort
 
 ### Inscriptions on buildings
 
-The [building and place signage register](building-sign-survey.csv) records each surveyed object, what can be read, the façade and the source. A photograph of one doorway covers that doorway only.
+The [building and place signage register](building-sign-survey.csv) records each surveyed object, what can be read, the façade and the source. A photograph of one doorway covers that doorway only. The register distinguishes lettering legible in present or historical photographs, plaques with unreadable text, documentary transcriptions, and shared entrances. Where a ground photograph cannot be assigned to a particular structure, the record describes the viewpoints and what remains out of sight.
+
+The small red-and-white window safety notice at Luce Pavilion is located by the windowsill, gate and stairs visible in the same photograph. At Chengze Garden, a single photograph shows the Tencent and Fashu inscriptions above separate end windows beside the glazed link. Dimensions are fitted to the masonry and window bays. [PKU venue photograph](https://hall.pku.edu.cn/images/2025-10/bbb560d8aa394072aba4445e6e5b8218.jpg) · [National School of Development photograph](https://nsd.pku.edu.cn/czy/images/content/2021-08/20210826160548789978.jpg)
 
 The East Gate inscription uses the university wordmark fitted character by character to the photographed tablet. The South Gate lettering is fitted to its own dark stone fascia. The east library plaque takes its frame, small vertical inscription and two supports from a close photograph of the installed plaque. [East Gate photograph](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_(20250605110404).jpg) · [University wordmark](https://www.pku.edu.cn/Uploads/Picture/2019/12/26/s5e04147ee4a83.png) · [South Gate photograph](https://m.bjnews.com.cn/detail/159892572315716.html) · [Library plaque](https://photo.pku.edu.cn/detail/89.html)
 
