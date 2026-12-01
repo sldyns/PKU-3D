@@ -523,3 +523,7 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 农园北侧楼梯塔的竖题、邻侧咖啡馆玻璃字及学生宿舍和承泽园的圆楼号按各自照片配准。综合科研 1 号楼内院门上的蓝带分贴于六片玻璃。新太阳北侧下行台阶旁的三块红牌可在 2023 年步行视频约 4 分 46 秒处连续看到。校医院南侧的双语门诊标识、弧形玻璃入口和檐板依据 2013 年现场影像，近期是否换字尚待照片核实。[农园](https://m.bjnews.com.cn/detail/1756787895019957.html) · [36 号楼](https://www.phy.pku.edu.cn/info/1453/4483.htm) · [承泽园](https://news.pku.edu.cn/xwzh/bc3454f04fcb4039813d2c19091c165c.htm) · [科研楼门厅](https://www.lab.pku.edu.cn/info/1021/1831.htm) · [新太阳步行原片](https://www.youtube.com/watch?v=cTxfMnKBB6I&t=286s) · [校医院门诊现场](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=36&panoid=01002200001309200811484525L&heading=20&pitch=23)
 
 三教西端山墙的楼名可在北大教育基金会的建筑照片上辨认为「刘卿楼 / Lau Hing Building」。查看方向由楼梯间、长立面转角及卫星轮廓配准；照片本身早于网页刊登时间。[北京大学教育基金会 · 第三教学楼](https://www.pkuef.org/info/1034/4374.htm)
+
+理科二号楼南门以 2025 年两次活动照片交叉确认门柱上的挂牌顺序。右柱第二块采用当时可读的「电子学院」。静园六院西门的实验室铜牌和「六院」木牌分别挂在门洞两边。古籍图书馆南门楣上为阿拉伯文与中文，奠基石嵌在旋转门东侧第一扇窗下。牌面尺寸与凹凸深度按照片比例估算。[理二南门四月照片](https://news.pku.edu.cn/info/7921/2786731.htm) · [七月照片](https://news.pku.edu.cn/info/7921/2781331.htm) · [静园六院](https://cmlr.pku.edu.cn/Announcements/8818001c79d04f2abe7db70df9932259.htm) · [古籍馆南门](https://kapl.pku.edu.cn/xwgg/xw/9a6bcc0d68a24b03abecc5fcb4e35eec.htm)
+
+佟园门斗绿匾的四字从右起读，后方白墙另装两个金字。两张不同视角的照片可辨二者之间的进深、金字上方的白墙和瓦檐。畅春园食堂东面的拼音装在雨棚前沿，与后面的立架分开。餐饮中心的照片拍摄于 2009 年，当前安装状态仍待近照复证。[佟园门头近照](https://p8.itc.cn/images03/20200922/2a811f1700f445ec86ae00b5df84e7de.png) · [北大外专之家餐厅照片](https://www.oir.pku.edu.cn/ifc/info/1025/1251.htm) · [畅春园东面](https://cyzx.pku.edu.cn/images/2025-10/0b32c48b31ef4e2aa3d3ccc5593e15fa.jpg)

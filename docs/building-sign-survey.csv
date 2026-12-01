@@ -1,11 +1,11 @@
 ﻿场景编号,建筑或地点,类型,互斥证据状态,可辨实体牌文,所处立面或部位,对应公开来源
 院墙-22/23/24,北京大学22/23/24号楼院墙共用铭牌,院墙共用标牌,A 实景可定位且至少一道牌文可读,北京大学／22/23/24号楼,院口花墙,https://ghzrzyw.beijing.gov.cn/zhengwuxinxi/tzgg/sj/202207/P020220905553447226470.pdf#page=40 | https://static.bjd.com.cn/dams-res/editing/image/202312/30/658f6466d5deca83f8f89d3a.jpeg
 1,北京大学图书馆,建筑,A 实景可定位且至少一道牌文可读,北京大学图书馆／右侧小款,东立面中央柱间,https://photo.pku.edu.cn/detail/89.html | https://www.lib.pku.edu.cn/images/side_logo.svg
-2,理科五号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,https://icqm.pku.edu.cn/docs/20181213143814640896.pdf | https://ceca.pku.edu.cn/contact/index.htm | https://www.coe.pku.edu.cn/announcements/college/2207.html | https://news.pku.edu.cn/xwzh/129-300124.htm | https://jjgcb.pku.edu.cn/sylm/bmdt/1059jjgcb50382.htm
+2,理科五号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,楼号或楼名牌待核。门厅前雕像石座题「马寅初」，属雕像题名。,https://news.pku.edu.cn/info/2941/2721361.htm | https://icqm.pku.edu.cn/docs/20181213143814640896.pdf
 4,综合科研1号楼（逸夫楼）,建筑,B 实景确认有牌或字迹，字面细节不足,,内院主门玻璃,https://www.lab.pku.edu.cn/info/1021/1831.htm | https://www.mse.pku.edu.cn/info/1012/3922.htm
-5,燕南园57、58号院组,建筑,M 成品有字面，现场字牌证据尚不足,,,
-6,微纳电子大厦,建筑,M 成品有字面，现场字牌证据尚不足,,,
-7,环境科学与工程学院（刘水楼）,建筑,M 成品有字面，现场字牌证据尚不足,,,
+5,燕南园57、58号院组,建筑,A 实景可定位且至少一道牌文可读,馮友蘭故居／57,57号院门石梁下横匾右起，门外右手石柱有号码；同一场景编号的58号院门额待核,https://news.pku.edu.cn/info/7921/2826461.htm | https://paper.people.com.cn/rmrbhwb/html/2024-04/25/content_26054455.htm
+6,微纳电子大厦,建筑,A 实景可定位且至少一道牌文可读,微纳电子大厦／Micro & Nanoelectronics Building／集成电路学院／IMNE,西面石墙中英文楼名；玻璃挑檐右端圆徽及院名；金属板高处缩写,https://ic.pku.edu.cn/xsgz/xwgg/f029df65d62d4de7a0436f81f0ca8c09.htm | https://ic.pku.edu.cn/images/2023-09/c16801aa82aa48299f8793d4d03279aa.png | https://ic.pku.edu.cn/images/2022-08/0c4a45426329413eabf4de42371d9f81.jpg
+7,环境科学与工程学院（刘水楼）,建筑,A 实景可定位且至少一道牌文可读,刘水楼／LIU SHUI BUILDING／环境科学与工程学院／COLLEGE OF ENVIRONMENTAL SCIENCES AND ENGINEERING,临中关村北大街的东面，南翼石墙横排楼名；北翼圆徽下直排院名，英文在其左侧,https://cese.pku.edu.cn/docs/2017-12/20171229170602956857.pdf | https://www.youtube.com/watch?v=A-ujaVZw4co&t=132s
 8,理科三号楼,建筑,A 实景可定位且至少一道牌文可读,地球与空间科学学院,东门,https://news.pku.edu.cn/info/7921/3325621.htm
 9,21号楼 · 数学科学学院河仁苑,建筑,A 实景可定位且至少一道牌文可读,二十一楼,院内北门，面对入口右手的西侧砖柱,https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbfbd5de53c6a19b082f.jpg | https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbfad5de43d8a1bb833e.jpg
 10,19号楼 · 数学科学学院河仁苑,建筑,A 实景可定位且至少一道牌文可读,19,东山墙，中央二层窗南侧、上圈梁之下,https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbf7d5de43d8a1bb8332.jpg | https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbf7d5de43d8a1bb8331.jpg | https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=72&panoid=01002200001309161424268475Q&heading=270&pitch=-2
@@ -13,21 +13,21 @@
 12,24号楼,建筑,A 实景可定位且至少一道牌文可读,24,东山墙，二层中央窗上、三层中央窗下,https://mapsv0.bdimg.com/?qt=pr3d&quality=80&width=1024&height=768&fovy=75&panoid=01002200001309161423471395Q&heading=269.81&pitch=12 | https://mapsv0.bdimg.com/?qt=pr3d&quality=80&width=1024&height=768&fovy=75&panoid=01002200001309200851475855L&heading=190.04&pitch=12 | https://mapsv0.bdimg.com/?qt=pr3d&quality=80&width=1024&height=768&fovy=75&panoid=0900220012230111092739649AL&heading=6.19&pitch=12 | https://www.ghd.pku.edu.cn/xygk/lxfs/index.htm
 13,20号楼 · 数学科学学院河仁苑,建筑,A 实景可定位且至少一道牌文可读,二十楼,院内东门，面对入口右手的北侧砖柱,https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbf9d5de43d8a1bb8338.jpg | https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbfad5de43d8a1bb833b.jpg
 14,23号楼 · 校园楼宇,建筑,A 实景可定位且至少一道牌文可读,二十三楼,院内东门，面对入口右手的北侧门柱,https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbffd5de43d8a1bb8352.jpg | https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbfed5de53c6a19b083b.jpg | https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbffd5de53c6a19b083e.jpg
-15,理科一号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
+15,理科一号楼,建筑,A 实景可定位且至少一道牌文可读,计算机科学技术系,西立面偏南入口的金色题字,https://ic.pku.edu.cn/xyzx/xwgg1/3c743bda587a47c8a273a79eceba8e39.blk.htm
 16,金光生命科学大楼（理科四号楼）,建筑,A 实景可定位且至少一道牌文可读,金光生命科学大楼；生命科学学院 / School of Life Sciences；红白校徽,东侧砖墙；南入口金属门楣,https://www.pkuef.org/info/1034/4377.htm | https://www.bio.pku.edu.cn/homes/Index/news_img_jz/68/68.html
 17,校医院 · 成府园食堂所在院区,建筑,A 实景可定位且至少一道牌文可读,门诊 / OUTPATIENT DEPT.；成府园食堂,东翼朝南偏东，窗面柜架两行红字；校医院西北角成府园门棚,https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=36&panoid=01002200001309200811484525L&heading=20&pitch=23 | https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=36&panoid=01002200001309200816315975L&heading=317&pitch=24 | https://hospital.pku.edu.cn/style/ad02.jpg | https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=65&panoid=0900220012230110132632762AP&heading=261&pitch=19 | https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=65&panoid=0900220012230110132631683AP&heading=267&pitch=21 | https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=65&panoid=01002200001309200816315975L&heading=317&pitch=30 | https://news.pku.edu.cn/info/7921/2918511.htm
-18,光华管理学院1号楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
+18,光华管理学院1号楼,建筑,A 实景可定位且至少一道牌文可读,光华管理学院,东门门楣,https://www.gsm.pku.edu.cn/info/1022/21100.htm | https://www.gsm.pku.edu.cn/__local/4/BF/C5/B46B2E44392BAD214AF15A6889F_E3CE0B39_2894B.jpg | https://www.gsm.pku.edu.cn/__local/3/03/99/1F41408FF3E661284075022B69D_D4E21493_18A880.png
 19,吕志和楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
 20,国双庭院 · 顾颉刚故居,建筑,M 成品有字面，现场字牌证据尚不足,,,
-21,全斋,建筑,M 成品有字面，现场字牌证据尚不足,,,
+21,全斋,建筑,H 历史时期牌文可读，当前待证,全斋／北京国际数学研究中心,2011年南正门照片。左门扇旁有「全斋」小牌，另一张照片拍到檐下中央横匾,https://www.byb.cn/doc_3209-2.aspx | https://www.byb.cn/uploads/image/2011/10/20111019162138588.jpg | https://www.byb.cn/uploads/image/2011/10/111020141848_9799.jpg
 22,东北侧北部楼群东翼（名称待核）,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-23,北京国际数学研究中心 · 怀新园,建筑,M 成品有字面，现场字牌证据尚不足,,,
-24,教育基金会,建筑,M 成品有字面，现场字牌证据尚不足,,,
+23,北京国际数学研究中心 · 怀新园,建筑,A 实景可定位且至少一道牌文可读,懷新園,南门檐下横匾，三字从左向右；题款和印在右侧。黄一知记载书者为黄简。,https://huangyizhi.wordpress.com/2013/12/25/%E5%8C%97%E5%A4%A7%E6%80%80%E6%96%B0%E5%9B%AD/ | https://huangyizhi.wordpress.com/wp-content/uploads/2013/12/img_7765-1.jpg
+24,教育基金会,建筑,A 实景可定位且至少一道牌文可读,北京大学教育基金会／Peking University Education Foundation／75号,75号院院门右侧灰砖墙，大铜牌上下为中英文；其左上、靠门柱另有「75号」小牌,https://www.pkuef.org/gywm1/zjjjh/jcy75hy.htm | https://www.meipian.cn/hjc41pz
 25,理科楼连接段 · 理一／理二北侧,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-26,理科二号楼,建筑,B 实景确认有牌或字迹，字面细节不足,,可辨的门侧,https://eecs.pku.edu.cn/info/1041/2083.htm | https://news.pku.edu.cn/info/7921/2786731.htm
+26,理科二号楼,建筑,A 实景可定位且至少一道牌文可读,中国科学院－北京大学／北京大学天文学系／北京大学／信息科学中心／北京天体物理中心／电子学院／区域光纤通信网与新型光通信系统／国家重点实验室／地球物理学系／Department of Geophysics,南门双柱。面对门，左柱自上有天文学系、信息科学中心牌；右柱自上为天体物理中心、电子学院、光通信实验室、地球物理学系牌。其余小字未全读出。,https://news.pku.edu.cn/info/7921/2781331.htm | https://news.pku.edu.cn/info/7921/2786731.htm | https://eecs.pku.edu.cn/info/1041/2083.htm
 40,邱德拔（轮廓待核）,建筑,A 实景可定位且至少一道牌文可读,邱德拔体育馆／Khoo Teck Puat Sports Complex,北入口,https://www.pkuef.org/info/1034/4380.htm | https://www.oir.pku.edu.cn/ifc/info/1025/1252.htm
 41,遥感楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
-44,政府管理学院（廖凯原楼）,建筑,M 成品有字面，现场字牌证据尚不足,,,
+44,政府管理学院（廖凯原楼）,建筑,A 实景可定位且至少一道牌文可读,廖凯原楼／Leo KoGuan／Building,东侧长立面南段、百叶以北的实墙；中文在上，英文分两行,https://www.pkuef.org/info/1034/4376.htm
 45,百周年纪念讲堂,建筑,B 实景确认有牌或字迹，字面细节不足,,东南门楣；南广场正立面和中央柱廊悬挂石面,https://pkunews.pku.edu.cn/info/7921/3324781.htm | https://www.pkuef.org/info/1034/4383.htm | https://commons.wikimedia.org/wiki/File:Peking_University_Centennial_Hall_(20231203122217).jpg | https://commons.wikimedia.org/wiki/File:百年讲堂.jpg | https://commons.wikimedia.org/wiki/File:北京大学百年大讲堂_2012-05-27_062601.jpg
 46,艺园餐厅,建筑,A 实景可定位且至少一道牌文可读,艺园食堂／藝／園,东门门楣及独立旧式字面,https://pkussi.wordpress.com/2018/04/13/pku-canteens-guide/
 48,第一教学楼,建筑,B 实景确认有牌或字迹，字面细节不足,,可辨的门侧,https://news.pku.edu.cn/xwzh/996920eb349b43de8360cde7537b683e.htm
@@ -36,16 +36,16 @@
 51,二体篮球场,运动场地,U 清册有记录，尚缺独立实体字牌核查,,,
 52,第二体育馆,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,北侧拱门,https://jjgcb.pku.edu.cn/gcjs/jgxmly/159266.htm
 54,北大西门,建筑,A 实景可定位且至少一道牌文可读,北京大学（自右向左）,门楼,https://www.xinhuanet.com/20251212/b4865e0a6f4640ed8728667ec30d0ece/c.html | https://m.bjnews.com.cn/detail/1768664069019107.html
-55,化学北楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
+55,化学北楼,建筑,A 实景可定位且至少一道牌文可读,大雅堂／國際漢學家研修基地／北京大學國學研究院,正门中央黑底金字横匾右起；面朝门，左、右两侧各有一块直书金字竖匾,https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159270.htm | https://news.pku.edu.cn/xwzh/129-295141.htm
 56,化学南楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 57,校史馆,建筑,A 实景可定位且至少一道牌文可读,志愿者之家／题款、朱印；北京大学校史馆／落款,露台东向木匾；玻璃门厅上方,https://pkunews.lb.pku.edu.cn/xwzh/e67f44c190a74a4b90ed483759c3abd8.htm | https://pkunews.pku.edu.cn/info/7921/3316181.htm | https://www.xsg.pku.edu.cn/about.html
 58,档案馆,建筑,M 成品有字面，现场字牌证据尚不足,,,
-80,学生宿舍38、39楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-81,学生宿舍40、41、42楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
+80,学生宿舍38、39楼,建筑,H 历史时期牌文可读，当前待证,38,2013年街景：38楼北翼东西山墙各一块圆牌，均近北角。南翼39楼的号码待核。,https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=46&panoid=01002200001309200858285965L&heading=141&pitch=23 | https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=50&panoid=01002200001309200859531395L&heading=254&pitch=41
+81,学生宿舍40、41、42楼,建筑,B 实景确认有牌或字迹，字面细节不足,,2013年街景在40楼附近东端山墙拍到铜色圆牌，数字模糊。41、42楼的挂点待核。,https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=28&panoid=01002200001309200858324815L&heading=317&pitch=29 | https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=49&panoid=01002200001309200858268485L&heading=196&pitch=16
 82,学生宿舍36、37楼,建筑,H 历史时期牌文可读，当前待证,36,36楼底层近阳台外墙,https://www.phy.pku.edu.cn/info/1453/4483.htm
 83,学生宿舍33、34A、34B楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 84,学生宿舍35楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-85,学生宿舍32楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
+85,学生宿舍32楼,建筑,A 实景可定位且至少一道牌文可读,32,东翼北端，窄梯窗东侧实墙上的铜色圆牌，2017年工程照片近景,https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb42047.htm | https://jjgcb.pku.edu.cn/images/content/2017-04/20170417073007301841.jpg
 86,学生宿舍44楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 89,王克桢楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
 90,四教,建筑,M 成品有字面，现场字牌证据尚不足,,,
@@ -54,7 +54,7 @@
 96,博雅塔,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 99,法学院（陈明楼）,建筑,M 成品有字面，现场字牌证据尚不足,,,
 100,光华2号楼组西侧长翼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-101,光华管理学院2号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
+101,光华管理学院2号楼,建筑,A 实景可定位且至少一道牌文可读,光华管理学院／GUANGHUA SCHOOL OF MANAGEMENT,东向标识塔，面向观者从右向左为中文竖字及顺时针旋转英文，上有圆形校徽,https://en.gsm.pku.edu.cn/__local/C/65/0D/58CAE1CAC927E8526666FCF3E01_4AC30897_19E66.jpg | https://newsen.pku.edu.cn/Uploads/Bden/Picture/2024/11/13/u6734ace7b3d72.jpeg
 102,法学院（凯原楼）,建筑,M 成品有字面，现场字牌证据尚不足,,,
 104,外文楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
 105,办公楼（贝公楼）,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
@@ -65,19 +65,19 @@
 110,德才斋之间北横楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 111,均斋,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 112,备斋,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-113,红六楼 · 艺术学院,建筑,M 成品有字面，现场字牌证据尚不足,,,
+113,红六楼 · 艺术学院,建筑,A 实景可定位且至少一道牌文可读,北京大學藝術學院,南面红门上方，白色横带的中央深色横匾,https://jjgcb.pku.edu.cn/images/content/2017-04/20240427163043649366.jpg
 115,第一体育馆,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,https://fdcb.pku.edu.cn/yyww/wwxx/9793e64c44e74f3c8589a7fa573427e5.htm | https://www.oir.pku.edu.cn/ifc/info/1025/1252.htm
 117,勺园4号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 119,勺园5号楼 · 学生宿舍,建筑,M 成品有字面，现场字牌证据尚不足,,,
 120,北京大学国际关系学院,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 124,勺园6号楼,建筑,A 实景可定位且至少一道牌文可读,勺园西餐厅／GINKGO,勺园六号楼西餐厅门头,https://shaoyuan.pku.edu.cn/cyfw/syxct/index.htm
-125,勺园7号楼 · 正大国际中心,建筑,M 成品有字面，现场字牌证据尚不足,,,
+125,勺园7号楼 · 正大国际中心,建筑,A 实景可定位且至少一道牌文可读,北京大学正大国际中心／勺园／勺园中餐厅,东门前独立石屏及主楼屋顶；「勺园中餐厅」在石屏以南、低翼向东突出的入口门头,https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159255.htm | https://jjgcb.pku.edu.cn/images/content/2018-12/20240427163030456828.jpg | https://jjgcb.pku.edu.cn/images/content/2018-12/20240427163030459019.jpg
 126,勺园8号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 127,勺园9号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 128,学五食堂,建筑,A 实景可定位且至少一道牌文可读,学五食堂,东立面二层,https://newsen.pku.edu.cn/news_events/news/campus/12819.html
 129,学生宿舍31楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 130,学生宿舍29楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-131,学生宿舍30楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
+131,学生宿舍30楼,建筑,A 实景可定位且至少一道牌文可读,30,东端山墙靠南角的铜色圆牌，2017年工程照片远景,https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb42047.htm | https://jjgcb.pku.edu.cn/images/content/2017-04/20170417073007301841.jpg
 132,学生宿舍28楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 133,农园,建筑,A 实景可定位且至少一道牌文可读,农园／农园咖啡馆,北侧塔窗旁及咖啡馆斜玻璃,https://m.bjnews.com.cn/detail/1756787895019957.html
 134,教育学院,建筑,M 成品有字面，现场字牌证据尚不足,,,
@@ -92,15 +92,15 @@
 144,鲁斯亭 · 湖心岛,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 152,北阁 · 麦风阁,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 153,南阁 · 甘德阁,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-154,临湖轩,建筑,M 成品有字面，现场字牌证据尚不足,,,
-163,俄文楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
+154,临湖轩,建筑,A 实景可定位且至少一道牌文可读,临湖轩／LIN HU XUAN,竹林入口小径左侧的独立白色木框；另据文物档案，1931年胡适曾为临湖一面大厅题门额,https://fdcb.pku.edu.cn/yyww/wwxx/d62e3420935d45dc98ed70558ee302f8.htm | https://fdcb.pku.edu.cn/images/2025-08/9ab5325b4d174b9b8db10853a2344539.jpg | https://www.pku.org.cn/info/1210/5333.htm
+163,俄文楼,建筑,B 实景确认有牌或字迹，字面细节不足,,俄文楼正门中央门扇右侧白墙有深底浅字竖牌；校方照片中小字未读清。,https://yuanpei.pku.edu.cn/sydt/93yuanpei485582.htm | https://yuanpei.pku.edu.cn/images/content/2019-06/20190624113240214023.jpg
 164,哲学楼,建筑,B 实景确认有牌或字迹，字面细节不足,,石门廊两侧,https://www.psy.pku.edu.cn/xwzx/xyxw/26b620d66fac426d8ad2d6ca7acc8f6a.htm | https://www.psy.pku.edu.cn/xwzx/xyxw/50132psy264723.htm
 165,一院,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 166,二院,建筑,M 成品有字面，现场字牌证据尚不足,,,
 167,三院,建筑,A 实景可定位且至少一道牌文可读,三院,东门右侧,https://fdcb.pku.edu.cn/yyww/wwxx/97255ef594f441ff918644642c5877f9.htm
 168,四院,建筑,A 实景可定位且至少一道牌文可读,四院／北京大学燕京学堂,西门,https://yenchingacademy.pku.edu.cn/info/1040/4633.htm
 169,五院,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-170,六院,建筑,B 实景确认有牌或字迹，字面细节不足,,西门一横一竖两牌,https://cmlr.pku.edu.cn/Events/Conference/1b663e8ca8084981857d251842fb06c8.htm
+170,六院,建筑,A 实景可定位且至少一道牌文可读,六院／大数据分析与应用技术／国家工程实验室／NATIONAL ENGINEERING LABORATORY FOR／BIG DATA ANALYSIS AND APPLICATIONS,西门右侧直书院名；左侧铜牌中文和英文各两行，上方有圆徽和标志,https://cmlr.pku.edu.cn/Announcements/8818001c79d04f2abe7db70df9932259.htm | https://bda.pku.edu.cn/gywm/sysgk.htm
 177,攀岩设施,运动场地,U 清册有记录，尚缺独立实体字牌核查,,,
 178,文史楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 179,学一食堂,建筑,A 实景可定位且至少一道牌文可读,学一食堂,东门及南门,https://www.bjnews.com.cn/detail/1776310817019682.html | https://mposs.bjnews.com.cn/2026/04/16/3517763105495970012_c65ec0f9a694c710c27c1507f7302f1e.jpg
@@ -115,18 +115,18 @@
 188,老生物楼,建筑,A 实景可定位且至少一道牌文可读,生命科学学院,门廊木牌,https://www.bio.pku.edu.cn/homes/Index/news_img_jz/68/68.html
 189,体斋,建筑,M 成品有字面，现场字牌证据尚不足,,,
 190,勺园5乙楼 · 勺园食堂,建筑,A 实景可定位且至少一道牌文可读,勺园食堂,北面砖墙,https://imagepphcloud.thepaper.cn/pph/image/217/101/846.jpg
-191,佟园餐厅（清真）,建筑,M 成品有字面，现场字牌证据尚不足,,,
+191,佟园餐厅（清真）,建筑,A 实景可定位且至少一道牌文可读,清真佟園／佟園,入口绿色横匾，四字右起；后方白墙另有「佟園」两枚金字。,https://www.sohu.com/a/420080315_177046 | https://www.oir.pku.edu.cn/ifc/info/1025/1251.htm
 192,勺园1号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 193,勺园3号楼,建筑,A 实景可定位且至少一道牌文可读,3号楼,入口玻璃门左侧,https://shaoyuan.pku.edu.cn/sylb/115sy2022525650.htm
 194,勺园2号楼,建筑,A 实景可定位且至少一道牌文可读,勺园／2号,二号楼门顶及右侧竖牌,https://english.pku.edu.cn/news_events/news/campus/10212.html | https://www.pkucc.pku.edu.cn/zxjs/zxxw/22pkucc231112.htm
 195,新太阳学生中心（16楼-18楼）,建筑,A 实景可定位且至少一道牌文可读,新太阳学生中心；北大文创 / B203；北大书店 / PKU BOOKSTORE / B201-202；经典瞬间照相馆 / Classic Momentary Photo Studio,东门砖楣；东入口北侧下行台阶，主桥侧墙靠街红牌；下行台阶靠院子方向，上层红牌；书店红牌正下方,https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg | https://archello.s3.eu-central-1.amazonaws.com/images/2022/08/08/fei-architects-stand-installation-of-new-sun-student-center-theaters-archello.1659927660.563.jpg | https://www.youtube.com/watch?v=cTxfMnKBB6I&t=285s | https://www.youtube.com/watch?v=cTxfMnKBB6I&t=286s
 196,燕南食堂,建筑,A 实景可定位且至少一道牌文可读,燕南美食,北门及东门,https://newsen.pku.edu.cn/news_events/news/campus/13384.html | https://note.com/seita21/n/nc93ec265f0ee
 198,五四东侧排球场,运动场地,U 清册有记录，尚缺独立实体字牌核查,,,
-199,守仁国际中心 · 伟利楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
+199,守仁国际中心 · 伟利楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,伟利楼本体单楼名牌待核；中心铭石位于章桂堂柱廊外。,https://fdcb.pku.edu.cn/yyww/wwxx/d8caed2084b543438c01868a3dba687e.htm
 200,健斋,建筑,M 成品有字面，现场字牌证据尚不足,,,
 223,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-224,阿卜杜勒·阿齐兹国王公共图书馆北京大学分馆（古籍图书馆）,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,https://lib.pku.edu.cn/2xxzzfw/26xwgg/261xwlb/bd4160.htm
-226,生物标本馆,建筑,M 成品有字面，现场字牌证据尚不足,,,
+224,阿卜杜勒·阿齐兹国王公共图书馆北京大学分馆（古籍图书馆）,建筑,A 实景可定位且至少一道牌文可读,阿卜杜勒·阿齐兹国王公共图书馆北京大学分馆暨北京大学古籍图书馆／奠基,南门旋转门上方金棕横牌，上排阿拉伯文、下排中文；旋转门东侧第一扇窗下另有奠基石,https://kapl.pku.edu.cn/xwgg/xw/9a6bcc0d68a24b03abecc5fcb4e35eec.htm | https://www.pkuef.org/info/1018/2023.htm | https://commons.wikimedia.org/wiki/File:阿卜杜勒·阿齐兹国王公共图书馆北京大学分馆.jpg
+226,生物标本馆,建筑,A 实景可定位且至少一道牌文可读,生物标本馆／Museum of Biology,南墙外草地前独立水平木纹圆筒牌，照片中左右各有一墩,https://biomus.pku.edu.cn/3dmax/?scene_id=36184919
 237,方楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 239,保护生物学楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 240,保护生物学新楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
@@ -136,9 +136,9 @@
 249,经济学院（孝义金晖楼）,建筑,M 成品有字面，现场字牌证据尚不足,,,
 253,综合科研2号楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
 254,核磁中心,建筑,B 实景确认有牌或字迹，字面细节不足,,可辨的门侧,https://bnmrc.pku.edu.cn/
-258,燕南园51号 · 历史建筑,建筑,M 成品有字面，现场字牌证据尚不足,,,
-259,燕南园52号 · 历史建筑,建筑,M 成品有字面，现场字牌证据尚不足,,,
-260,燕南园60号 · 王力故居,建筑,M 成品有字面，现场字牌证据尚不足,,,
+258,燕南园51号 · 历史建筑,建筑,A 实景可定位且至少一道牌文可读,国家文化和旅游研究基地／北京大学文化产业研究院／北京大学文化传承与创新研究院／51／燕南园／51号,门廊后排左柱并列两块单位牌，右柱靠门一块；前排右柱挂「51」。独立木牌另书「燕南园／51号」，相对门廊的位置待核。,https://news.bjd.com.cn/2025/08/05/11260532.shtml | https://news.pku.edu.cn/info/7921/2826461.htm
+259,燕南园52号 · 历史建筑,建筑,M 成品有字面，现场字牌证据尚不足,,52号南面中央门廊已有现场细部照，永久机构牌的文字与挂点待核。,https://news.bjd.com.cn/2025/08/05/11260532.shtml
+260,燕南园60号 · 王力故居,建筑,M 成品有字面，现场字牌证据尚不足,,60号公开外景摄于2003年，树冠遮住部分门廊，单楼牌文待核。,https://www.igcu.pku.edu.cn/info/1026/8783.htm
 261,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 262,燕南园59号 · 历史建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 263,燕南园53号 · 西式小楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
@@ -164,7 +164,7 @@
 292,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 293,李兆基人文学苑4号楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
 294,哲学系（宗教学系）,建筑,A 实景可定位且至少一道牌文可读,哲學門,西门檐下右起横匾,https://news.pku.edu.cn/xwzh/73b219cd4388433996e1992a9464fc33.htm | https://phil.pku.edu.cn/tpxw/69Religiousstudies531862.htm
-295,人文学苑2号楼南翼,建筑,M 成品有字面，现场字牌证据尚不足,,,
+295,人文学苑2号楼南翼,建筑,A 实景可定位且至少一道牌文可读,2,东端灰色山墙门洞左侧、窗下的单个白色数字,https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb42040.htm
 296,中国语言文学系,建筑,A 实景可定位且至少一道牌文可读,中文／中國語言文學系,西侧门廊横匾与门侧竖牌,https://chinese.pku.edu.cn/images/2022-12/c85387964c0d4e63bc46786789c9a12b.jpg | https://chinese.pku.edu.cn/images/2023-02/0f9a6eb63266482ea4a76d19550faa1f.jpg
 305,东北侧北部楼群（名称待核）,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 306,人文学苑6号楼北侧翼房,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
@@ -192,7 +192,7 @@
 342,数学中心西侧两层楼 · 东翼,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 343,数学中心西侧两层楼 · 中段,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 344,德才斋北侧附属楼,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-345,朗润园万众楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
+345,朗润园万众楼,建筑,T 校方原文证实字面，未以近照独立定位,万众楼,校方回忆明确季羡林题写三字匾额，具体安装面、字形待核,https://nsd.pku.edu.cn/xygk/lshg/cceresznq/250222.htm | https://www.bimba.pku.edu.cn/wm/xwzx/htly/zs/413405.htm
 346,朗润园院落 · 地图单体 2,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 347,朗润园院落 · 地图单体 3,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 348,朗润园院落 · 地图单体 4,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
@@ -202,7 +202,7 @@
 352,朗润园院落 · 地图单体 8,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 353,朗润园院落 · 地图单体 9,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 354,朗润园院落 · 地图单体 10,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-355,致福轩 · 朗润园,建筑,M 成品有字面，现场字牌证据尚不足,,,
+355,致福轩 · 朗润园,建筑,A 实景可定位且至少一道牌文可读,致福軒,南面临院廊前檐下横匾，右起,https://www.flickr.com/photos/168761475@N07/49442769856/ | https://www.bimba.pku.edu.cn/images/content/2020-06/20200609142150653479.jpg
 356,朗润园院落 · 地图单体 12,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 357,朗润园院落 · 地图单体 13,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 359,朗润园院落 · 地图单体 14,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
@@ -235,27 +235,28 @@
 387,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 388,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 389,外国语学院,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-390,校景亭,建筑,M 成品有字面，现场字牌证据尚不足,,,
+390,校景亭,建筑,A 实景可定位且至少一道牌文可读,红湖,亭南坡石阶旁，独立题石向坡脚的一面；亭身是否有同名匾待核,https://www.meipian.cn/5r2oek9x | https://news.pku.edu.cn/info/7921/2912961.htm
 391,实验动物中心A座,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 393,温室,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 394,温室,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 397,人文学苑南广场西侧单层厅,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 399,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-400,镜春园82号片区 · 院门与南侧翼房（楼名待核）,建筑,M 成品有字面，现场字牌证据尚不足,,,
+400,镜春园82号片区 · 院门与南侧翼房（楼名待核）,建筑,H 历史时期牌文可读，当前待证,82,2011年82号院新门楼左门垛小牌，号码由照片和摄影者题注互证；门牌其余小字待核,https://www.byb.cn/doc_3209.aspx | https://www.byb.cn/uploads/image/2011/10/20111019161913623.jpg
 401,镜春园81号 · 数学中心片区,建筑,M 成品有字面，现场字牌证据尚不足,,,
 402,镜春园79号 · 数学中心片区,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 403,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 404,思善苑 · 中国社会工作研究中心,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-405,教师之家,建筑,M 成品有字面，现场字牌证据尚不足,,,
+405,教师之家,建筑,A 实景可定位且至少一道牌文可读,北京大学教师之家／PEKING UNIVERSITY FACULTY HOUSE,西侧主入口浅色实墙，中文直排，英文位于汉字左侧、字行顺时针旋转,https://jjgcb.pku.edu.cn/gcdt/161796.htm
 406,教师之家旁附属用房,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 409,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 410,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 411,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 412,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 413,办公楼中央体量 · 重复地图轮廓,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-414,守仁国际中心 · 章桂堂,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
+414,守仁国际中心 · 章桂堂,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,章桂堂本体单楼名牌待核；南面柱廊外另有建筑群共用铭石。,https://fdcb.pku.edu.cn/yyww/wwxx/d8caed2084b543438c01868a3dba687e.htm
+建筑群-199/414/416,陈守仁国际研究中心 · 独立铭石,建筑群共用标牌,A 实景可定位且至少一道牌文可读,北京大学／陈守仁国际研究中心／Tan Siu Lin Center for International Studies,章桂堂南面柱廊前的独立铭石，字面朝西南；所题为建筑群名。,https://fdcb.pku.edu.cn/yyww/wwxx/d8caed2084b543438c01868a3dba687e.htm | https://www.huitu.com/photo/show/20151026/194912388200.html | https://www.huitu.com/photo/show/20190108/195719411070.html
 415,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
-416,守仁国际中心 · 亨利楼,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
+416,守仁国际中心 · 亨利楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,亨利楼本体单楼名牌待核；中心铭石位于章桂堂柱廊外。,https://fdcb.pku.edu.cn/yyww/wwxx/d8caed2084b543438c01868a3dba687e.htm
 422,小型附属物（待核）,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 433,未命名建筑,建筑,U 清册有记录，尚缺独立实体字牌核查,,,
 488,五四田径场内足球场,运动场地,U 清册有记录，尚缺独立实体字牌核查,,,
@@ -279,13 +280,13 @@
 801,燕南园66号 · 拱廊小楼,建筑,M 成品有字面，现场字牌证据尚不足,,,
 802,燕南园65号 · 历史建筑,建筑,M 成品有字面，现场字牌证据尚不足,,,
 803,燕南园64号 · 历史建筑,建筑,M 成品有字面，现场字牌证据尚不足,,,
-804,燕南园63号 · 马寅初故居,建筑,M 成品有字面，现场字牌证据尚不足,,,
+804,燕南园63号 · 马寅初故居,建筑,H 历史时期牌文可读，当前待证,燕南园／63号,2016与2018年实拍均见瓦帽院口，面向入口的右手墙边有两行木牌；现址同一墙段待复证,https://pku.org.cn/info/1210/5131.htm | https://www.pku.org.cn/info/1210/5038.htm
 837,静园草坪,园区,U 清册有记录，尚缺独立实体字牌核查,,,
 838,燕南园,园区,M 成品有字面，现场字牌证据尚不足,,,
 839,三角地,园区,U 清册有记录，尚缺独立实体字牌核查,,,
 840,鸣鹤园,园区,U 清册有记录，尚缺独立实体字牌核查,,,
 841,镜春园,园区,U 清册有记录，尚缺独立实体字牌核查,,,
-842,朗润园,园区,M 成品有字面，现场字牌证据尚不足,,,
+842,朗润园,园区,A 实景可定位且至少一道牌文可读,朗潤園,园内自然石凸面上三字由右上往左下错落排列,https://fdcb.pku.edu.cn/yyww/wwxx/c401274a87d745978233d89e85f1a069.htm | https://fdcb.pku.edu.cn/images/2025-08/7c09b7ca399b48c48cd72d0e669bd4e9.jpg
 843,勺园 · 住宿与交流片区,园区,U 清册有记录，尚缺独立实体字牌核查,,,
 844,西侧宿舍—勺园片区,园区,U 清册有记录，尚缺独立实体字牌核查,,,
 845,校医院院区 · 成府园,园区,U 清册有记录，尚缺独立实体字牌核查,,,
@@ -297,7 +298,7 @@
 851,北京大学畅春园,景观,U 清册有记录，尚缺独立实体字牌核查,,,
 852,北京大学承泽园,景观,U 清册有记录，尚缺独立实体字牌核查,,,
 853,65号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
-854,畅春园食堂,建筑,A 实景可定位且至少一道牌文可读,畅春园／CHANG CHUN YUAN,东侧正门玻璃外墙,https://cyzx.pku.edu.cn/images/2025-10/0b32c48b31ef4e2aa3d3ccc5593e15fa.jpg
+854,畅春园食堂,建筑,H 历史时期牌文可读，当前待证,畅春园／CHANG CHUN YUAN,东门玻璃外墙及雨棚，三组红色汉字下方是白色拼音，挂在开敞钢架前沿。餐饮中心原照拍于2009年12月，后续存续待复证。,https://cyzx.pku.edu.cn/images/2025-10/0b32c48b31ef4e2aa3d3ccc5593e15fa.jpg
 855,59号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 856,58号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,
 857,畅春园57号楼,建筑,R 已查资料，尚缺可确认外墙字牌的证据,,,

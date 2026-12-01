@@ -513,3 +513,16 @@ node_modules/
 !/app/tests/sports-venue-signs.test.cjs
 !/app/tests/service-building-signs.test.cjs
 !/docs/building-sign-survey.csv
+!/app/tests/tongyuan-inscriptions.test.cjs
+!/app/tests/science-building-signs.test.cjs
+!/app/tests/yannan-door-plaques.test.cjs
+!/app/tests/arts-and-foundation-signs.test.cjs
+!/app/tests/dormitory-number-discs.test.cjs
+!/app/tests/management-facade-signs.test.cjs
+!/app/tests/changchun-dining-signs.test.cjs
+!/app/tests/daya-hall-inscriptions.test.cjs
+!/app/tests/science-building-plaques.test.cjs
+!/app/tests/faculty-canteen-signs.test.cjs
+!/app/tests/jingyuan-library-signs.test.cjs
+!/app/tests/shouren-centre-stone.test.cjs
+!/app/tests/garden-court-inscriptions.test.cjs

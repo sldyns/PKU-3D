@@ -280,6 +280,19 @@ def emit_runtime_payload(name, payload):
 # their builders before the aggregate takes its snapshot of installed modules.
 # Keep the outlines in one on-demand script, in source-viewer load order.
 sign_geometry_files = {
+    'src/tongyuan-inscriptions.js',
+    'src/dormitory-number-discs.js',
+    'src/science-building-signs.js',
+    'src/science-building-plaques.js',
+    'src/management-facade-signs.js',
+    'src/yannan-door-plaques.js',
+    'src/arts-and-foundation-signs.js',
+    'src/daya-hall-inscriptions.js',
+    'src/changchun-dining-signs.js',
+    'src/faculty-canteen-signs.js',
+    'src/jingyuan-library-signs.js',
+    'src/shouren-centre-stone.js',
+    'src/garden-court-inscriptions.js',
     'src/academic-yard-plaque.js', 'src/jinguang-facade-letters.js',
     'src/academic-facade-inscriptions.js', 'src/residence-number-plaques.js',
     'src/heritage-signs.js', 'src/sports-venue-signs.js',

@@ -1461,6 +1461,9 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   // The portal's mapped anchor is the Economics Bridge landing itself. Its
   // legacy heritage rows already contain the generic ten-centimetre lift.
   let dy=id===1120?objectHeight(id,x,z)-.10:undefined;
+  // The freestanding name stone shares Zhanggui Hall's pick target but
+  // stands beside the path on higher ground, away from the hall's footing.
+  if(id===414&&key.startsWith('shouren-centre-stone-'))dy=ground(x,z);
   // The pole shoes and the dressed slab are a single level installation.
   if(key.startsWith('wusi-track-fence-')||key==='box'&&(id===287||id===288)){
    const fenceY=Y.WusiCourtFence?.placement(key,data,i,height,objectHeight);
