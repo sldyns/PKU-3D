@@ -24,6 +24,16 @@ test('the visitor can walk both slopes of Alumni Bridge and the stone parapets e
  const point=(s,t=0)=>[a[0]+s*dx-t*dz,a[1]+s*dz+t*dx];
  const campus=JSON.parse(read(scene+'relief-effective.json')).campus;
  const walk=()=>Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ // At the west joint a thin wedge of the road sits above the sloping stone.
+ // Its drawn asphalt is 0.12 m above the triangulated ground. A crossing-only
+ // query still sees just the stone and must not grant water access to paving.
+ const seam=[-437.476006,-144.866953],asphalt=T.height(...seam)+.12;
+ assert(asphalt-T.walkFloor(...seam,true)>.011);
+ assert(Math.abs(T.walkFloor(...seam)-asphalt)<.00005);
+ const onJoint=walk();
+ assert(onJoint.enterNearby(seam));
+ assert(Math.hypot(onJoint.position[0]-seam[0],onJoint.position[1]-seam[1])<1e-6);
+ assert(Math.abs(onJoint.supportHeight()-asphalt)<.00005);
  for(const t of [-.55,0,.55])for(const dir of [-1,1]){
   const w=walk(),start=dir===1?-1.8:length+1.8;
   assert(w.enterNearby(point(start,t)));assert(Math.hypot(w.position[0]-point(start,t)[0],w.position[1]-point(start,t)[1])<1e-6);

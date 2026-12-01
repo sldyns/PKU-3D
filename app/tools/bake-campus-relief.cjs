@@ -427,6 +427,14 @@ for(const [id,source] of fittedPaths){
 }
 const pathBounds=[Math.min(...fittedPathBoxes.map(b=>b[0])),Math.min(...fittedPathBoxes.map(b=>b[1])),
                   Math.max(...fittedPathBoxes.map(b=>b[2])),Math.max(...fittedPathBoxes.map(b=>b[3]))];
+// Asphalt and the sloped stone overlap at the two ends of Alumni Bridge.
+// Keep the asphalt as ordinary paving so shoes follow the upper surface
+// at each joint. Only the existing stone deck admits a walker over water.
+const alumniRoad=Y.CAMPUS.features.find(f=>f.properties.id==='way/835960151');
+const alumniLandings=alumniRoad.geometry.coordinates.map(([x,z])=>{
+ const half=alumniRoad.properties.width/2;
+ return [x-half,z-half,x+half,z+half];
+});
 const weixiuBridgeSurface=require('./weixiu-bridge-surfaces.cjs')(Y);
 const eastGateCentre=Y.CAMPUS.features.find(f=>f.properties.pickId===764).properties.centre;
 const cervantesCentre=Y.CAMPUS.features.find(f=>f.properties.pickId===1112).properties.centre;
@@ -586,7 +594,8 @@ function collectWalkways(key,geometry,rows){
    if(path&&!weixiu){
     const overlaps=(x0,z0,x1,z1)=>Math.max(v[k],v[k+8],v[k+16])>=x0&&Math.min(v[k],v[k+8],v[k+16])<=x1&&
      Math.max(v[k+2],v[k+10],v[k+18])>=z0&&Math.min(v[k+2],v[k+10],v[k+18])<=z1;
-    if(!overlaps(-101,-205,-7,-115)&&!overlaps(hill[0]-19,hill[1]-19,hill[0]+19,hill[1]+19)&&
+    if(!(key.startsWith('roads-pond')&&alumniLandings.some(box=>overlaps(...box)))&&
+       !overlaps(-101,-205,-7,-115)&&!overlaps(hill[0]-19,hill[1]-19,hill[0]+19,hill[1]+19)&&
        !(key.startsWith('footpaths-pond')&&overlaps(...pathBounds)&&fittedPathBoxes.some(b=>overlaps(...b))))continue;
    }
    const p=[0,8,16].map(n=>Y.M.apply(matrix,[...v.subarray(k+n,k+n+3),1]));
