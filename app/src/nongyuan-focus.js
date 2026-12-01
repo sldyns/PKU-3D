@@ -260,7 +260,8 @@ function fit(key,source,spatial,geometry){
   }
  }
  const before=fingerprint(owner);
- if(!indices.length&&before===1997219550)return null;
+ // The roof-volume fit also repositions the 252 original sheet ribs.
+ if(!indices.length&&(before===1997219550||before===1520153544))return null;
  const priorGlass=before===RODS_AFTER&&removed.length===0;
  if((!priorGlass&&(before!==3606928405||removed.length!==17*28||fingerprint(removed)!==2292452662))||
     stairRails.length!==2*28||fingerprint(stairRails)!==4097921869)throw Error('Unrecognized Nongyuan glass or stair rails');

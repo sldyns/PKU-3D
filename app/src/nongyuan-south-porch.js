@@ -1,0 +1,184 @@
+/* The west-facing staple-food counter and the south stair share a small court.
+ * 2013 survey panoramas register the doors and gallery. PKU's 2016 account and
+ * 2025 reopening photographs identify the indoor stair. Its run is photo-fitted. */
+(function(Y){
+'use strict';
+const M=Y.M,angle=.0467,c=Math.cos(angle),s=Math.sin(angle);
+const centre=()=>Y.CAMPUS.features.find(f=>f.properties.pickId===133).properties.centre;
+function world(x,y,z){const [cx,cz]=centre();return [cx+c*x+s*z,y,cz-s*x+c*z];}
+function matrix(x,y,z,w,h,d){return M.transform(world(x,y,z),[w,h,d],angle);}
+const windowKeys=new Set(['v37-window-recess','v37-window-glass','v37-window-head','v37-window-jamb','v37-window-mullion','v37-window-transom']);
+const portalKeys=new Set(['nong37-south-strip-curtain','v37-nong-south-entry-canopy','v37-nong-south-entry-column','v37-nong-south-entry-step']);
+const shells=new Set(['v37-nong-south-wing-wall','v37-nong-main-wall','v37-nong-main-wall-head','v37-nong-main-wall-rear']);
+function handles(key){return shells.has(key)||portalKeys.has(key)||windowKeys.has(key)||key==='plane'||key==='v37-nong-brick-course';}
+// Cut the real body, retaining the grey brick above the openings and the
+// backing behind both vestibules. The existing roof and north lobby stay put.
+function subtract(box,cut){
+ const lo=box.slice(0,3).map((v,i)=>Math.max(v,cut[i]));
+ const hi=box.slice(3).map((v,i)=>Math.min(v,cut[i+3]));
+ if(lo.some((v,i)=>hi[i]-v<.005))return [box];
+ const core=box.slice(),pieces=[];
+ for(let i=0;i<3;i++){
+  if(lo[i]-core[i]>.005){const slab=core.slice();slab[i+3]=lo[i];pieces.push(slab);core[i]=lo[i];}
+  if(core[i+3]-hi[i]>.005){const slab=core.slice();slab[i]=hi[i];pieces.push(slab);core[i+3]=hi[i];}
+ }
+ return pieces;
+}
+const southHall=[-22.2,-1,13.4,-7.12,8.9,19.68];
+const counter=[-7.17,-1,29.25,-3.75,10.08,39.38];
+const eastDoor=[20.75,-1,-37.65,23.58,7.35,-25.15];
+function fit(key,source,spatial,geometry){
+ if(!handles(key))return null;
+ const [cx,cz]=centre(),rows=[];
+ let changed=false;
+ function relocated(row,m){const copy=row.slice();copy.set(m,0);rows.push(copy);changed=true;}
+ for(let i=0;i<source.length;i+=28){
+  const row=source.subarray(i,i+28);
+  if(row[21]!==133){rows.push(row);continue;}
+  const dx=row[12]-cx,dz=row[14]-cz,x=dx*c-dz*s,z=dx*s+dz*c,y=row[13];
+  if(shells.has(key)){
+   const w=Math.hypot(row[0],row[2]),h=row[5],d=Math.hypot(row[8],row[10]);
+   const box=[x-w/2,y-h/2,z-d/2,x+w/2,y+h/2,z+d/2];
+   let pieces=[box];
+   for(const cut of key==='v37-nong-south-wing-wall'?[counter]:[southHall,eastDoor])pieces=pieces.flatMap(b=>subtract(b,cut));
+   if(pieces.length===1&&pieces[0]===box){rows.push(row);continue;}
+   for(const [a,b,n,e,f,t] of pieces)relocated(row,matrix((a+e)/2,(b+f)/2,(n+t)/2,e-a,f-b,t-n));
+   changed=true;continue;
+  }
+  // The old five slits and portico were drawn facing south. Two photographs
+  // and the east-side panorama register them immediately beside the cafe end wall.
+  if(x>-22.6&&x<-8.2&&z>19.68&&z<24.1){
+   if(key==='plane'){changed=true;continue;} // No horizontal name is legible on the east lintel.
+   if(windowKeys.has(key)||portalKeys.has(key)){
+    const sign=windowKeys.has(key)&&y>8;
+    const outside=portalKeys.has(key)&&key!=='nong37-south-strip-curtain';
+    const east=sign?23.55:outside?23.55:20.80;
+    const target=world(east+z-19.79,y,-31.40-(x+15.42));
+    const m=M.multiply(M.transform([0,0,0],[1,1,1],Math.PI/2),row);
+    m.set(target,12);relocated(row,m);continue;
+   }
+  }
+  // Remove only the previous generic windows behind the east entrance.
+  const genericZ=key==='v37-window-jamb'?[-38.222,-35.642,-31.786,-29.206]:[-36.932,-30.496];
+  if(windowKeys.has(key)&&x>23.6&&x<23.95&&genericZ.some(v=>Math.abs(z-v)<.006)&&Math.abs(row[0])<Math.abs(row[2])){
+   changed=true;continue;
+  }
+  if(key==='v37-nong-brick-course'&&x>23.6&&x<23.8&&Math.hypot(row[0],row[2])>88){
+   const half=Math.hypot(row[0],row[2])/2;
+   for(const [a,b] of [[z-half,-37.66],[-25.14,z+half]]){
+    const m=M.transform(world(x,y,(a+b)/2),[b-a,row[5],Math.hypot(row[8],row[10])],angle+Math.PI/2);
+    relocated(row,m);
+   }
+   continue;
+  }
+  rows.push(row);
+ }
+ if(!changed)return null;
+ const data=new Float32Array(rows.length*28);rows.forEach((r,i)=>data.set(r,i*28));
+ return {data,geometry,spatial:Y.Visibility.prepare(data,geometry),count:rows.length};
+}
+function emit(engine){
+ const G=Y.Geo;
+ const frame=matrix(0,0,0,1,1,1);
+ const parts={};
+ function mesh(key,color,material){const part=parts[key]||(parts[key]={g:new G.Geometry(),color,material});return part.g;}
+ const stone=mesh('steps','#bbbaae',24),brick=mesh('masonry','#a79d90',24);
+ const frames=mesh('frames','#76817e',29),glass=mesh('glass','#688385',28);
+ const rail=mesh('guards','#a4afac',29),white=mesh('stair-stringer','#e7e6db',24);
+ const high=5.38,bottom=.18,counterTop=1.98;
+ function box(g,a,y,n,b,h,t){
+  const p=[a,y,n],q=[b,y,n],r=[b,y,t],v=[a,y,t],A=[a,h,n],B=[b,h,n],C=[b,h,t],D=[a,h,t];
+  g.quad(D,C,B,A);g.quad(p,q,r,v);g.quad(p,A,B,q);g.quad(q,B,C,r);g.quad(r,C,D,v);g.quad(v,D,A,p);
+ }
+ function beam(g,a,b,r,vertical=[0,1,0]){
+  const axis=M.norm(M.sub(b,a)),u=M.mul(M.norm(M.cross(axis,vertical)),r),v=M.mul(M.norm(M.cross(axis,u)),r);
+  const cross=p=>[M.add(M.add(p,u),v),M.add(M.sub(p,u),v),M.sub(M.sub(p,u),v),M.add(M.sub(p,v),u)];
+  const f=cross(a),t=cross(b);for(let i=0;i<4;i++){const j=(i+1)%4;g.quad(f[i],f[j],t[j],t[i]);}g.quad(...f.slice().reverse());g.quad(...t);
+ }
+ function handrail(a,b,spacing=1.3){
+  const length=Math.hypot(b[0]-a[0],b[2]-a[2]),count=Math.ceil(length/spacing);
+  for(const h of [.50,.97])beam(rail,[a[0],a[1]+h,a[2]],[b[0],b[1]+h,b[2]],.027);
+  for(let i=0;i<=count;i++){const t=i/count,p=a.map((x,j)=>x+(b[j]-x)*t);
+   box(rail,p[0]-.025,p[1],p[2]-.025,p[0]+.025,p[1]+.97,p[2]+.025);}
+ }
+ // West-facing portal on the south wing. Three broad starter steps lead to
+ // a narrower straight flight. The left-hand landing overlooks the planted bed.
+ const apron=mesh('court-paving','#aca99f',24);
+ // The yard grade falls to the west. Meet the existing terrain at three open
+ // edges instead of leaving the raised interior and counter landings as cliffs.
+ apron.quad([-22.12,bottom,28.60],[-22.12,-.23,31.85],[-7.12,.035,31.85],[-7.12,bottom,28.60]);
+ apron.quad([-24.55,-.02,19.70],[-24.55,-.29,28.60],[-22.12,bottom,28.60],[-22.12,bottom,19.70]);
+ const z=35.58;
+ apron.quad([-18,-.15,z-2.60],[-18,-.11,z+2.60],[-15.8,bottom,z+2.60],[-15.8,bottom,z-2.60]);
+ box(stone,-15.8,.025,z-2.6,-12.72,bottom,z+2.60);
+ for(let i=0;i<3;i++){const x=-12.72+i*.33,half=2.28-i*.12;
+  box(stone,x,.035,z-half,x+.33,bottom+(i+1)*.15,z+half);}
+ box(stone,-11.73,.035,z-1.92,-10.79,.63,z+1.92);
+ for(let i=0;i<9;i++){
+  const x=-10.79+i*.30;box(stone,x,.035,z-1.42,x+.30,.63+(i+1)*.15,z+1.42);
+ }
+ box(stone,-8.09,.035,30.08,-3.77,counterTop,37.10);
+ for(const zz of [z-1.46,z+1.46]){
+  handrail([-10.79,.63,zz],[-8.09,counterTop,zz]);
+  handrail([-8.08,counterTop,zz],[-6.94,counterTop,zz]);
+ }
+ handrail([-8.09,counterTop,30.10],[-8.09,counterTop,z-1.51]);
+ // Sheet-metal visor and a single concrete round column through its middle.
+ box(frames,-7.56,7.88,29.30,-3.77,8.07,39.32);
+ box(frames,-8.12,8.12,34.08,-3.77,8.30,39.32);
+ const cylinder=G.cylinder(18);
+ engine.add('nongyuan133-south-column',cylinder,matrix(-6.98,counterTop,34.12,.36,6.12,.36),'#bebcb0',[24,133,0,0]);
+ function glazing(g,axis,face,lo,hi,y,h,bays){
+  const rect=(mesh,deep,a,b,bottom,top,thick)=>axis==='x'?box(mesh,face+deep,bottom,a,face+deep+thick,top,b):box(mesh,a,bottom,face+deep,b,top,face+deep+thick);
+  const step=(hi-lo)/bays;
+  for(let i=0;i<bays;i++){
+   const a=lo+i*step+.035,b=lo+(i+1)*step-.035;
+   if(axis==='z'&&face>19)g.quad([a,y+.06,face+.02],[b,y+.06,face+.02],[b,h-.07,face+.02],[a,h-.07,face+.02]);
+   else rect(g,.02,a,b,y+.06,h-.07,.025);
+  }
+  for(let i=0;i<=bays;i++)rect(frames,0,lo+i*step-.028,lo+i*step+.028,y,h,.08);
+  for(const level of [y+.035,h-.56,h-.035])rect(frames,0,lo,hi,level-.03,level+.03,.08);
+ }
+ glazing(glass,'x',-3.98,30.05,37.65,counterTop,4.92,6);
+ // Inside the L, the shallow glass-roofed gallery returns round the corner.
+ // The open portal is on the south face of the main hall, towards the counter.
+ box(stone,-22.12,.025,13.48,-7.12,bottom,28.60);
+ box(stone,-21.94,high-.20,19.48,-7.16,high,22.35);
+ box(stone,-9.47,high-.2,22.35,-7.16,high,28.55);
+ handrail([-21.83,high,22.30],[-9.51,high,22.30]);
+ handrail([-9.42,high,22.40],[-9.42,high,28.47]);
+ box(white,-22.08,8.70,13.44,-7.15,8.9,19.65);
+ // Metal roof runners and narrow translucent roof lights stay beside the old brick.
+ const canopy=mesh('gallery-glass','#a1b6b5',44);
+ box(canopy,-21.93,8.35,19.65,-7.16,8.40,22.42);
+ box(canopy,-9.47,8.35,22.42,-7.16,8.40,28.55);
+ for(let x=-21.9;x<-7.19;x+=2.05)box(frames,x,8.28,19.54,x+.07,8.35,22.44);
+ for(let zz=22.45;zz<28.55;zz+=1.86)box(frames,-9.47,8.28,zz,-7.16,8.35,zz+.07);
+ // The 2025 indoor-stair photograph shows stone treads on a closed zigzag
+ // stringer. The running direction behind the glazed court is a dimensional fit.
+ const start=-19.50,end=-10.04,n=30,run=(end-start)/n,dh=(high-bottom)/n;
+ for(let i=0;i<n;i++){
+  const a=start+i*run,h=bottom+(i+1)*dh;
+  box(stone,a,h-.205,15.65,a+run,h,18.08);
+ }
+ for(const zz of [15.69,18.04]){
+  beam(white,[start,bottom-.04,zz],[end,high-.04,zz],.085);
+  handrail([start,bottom,zz],[end,high,zz]);
+ }
+ box(stone,end,high-.20,15.65,-7.17,high,19.48);
+ glazing(canopy,'z',19.54,-16.95,-7.25,bottom,4.86,5);
+ glazing(glass,'z',13.51,-20.9,-8.25,high+.09,8.50,7);
+ box(brick,-22.10,bottom,13.48,-21.98,8.72,19.58);
+ // Deep recess of the east entrance, where the relocated glazed screen sits.
+ box(stone,20.76,.04,-37.62,23.58,.60,-25.18);
+
+ for(const [key,{g,color,material}] of Object.entries(parts)){
+  engine.add('nongyuan133-south-'+key,g,frame,color,[material,133,0,0]);
+ }
+}
+function ring(rect){const [a,n,b,t]=rect;return [[a,n],[a,t],[b,t],[b,n],[a,n]].map(([x,z])=>{const p=world(x,0,z);return [p[0],p[2]];});}
+const site={fit,handles,emit,subtractBox:subtract};
+Object.defineProperty(site,'walkArea',{get:()=>({pickId:133,ring:ring([-22.05,13.49,-7.13,31.83])})});
+Object.defineProperty(site,'counterArea',{get:()=>({pickId:133,ring:ring([-18,32.99,-3.76,38.17])})});
+Y.NongyuanSouthPorch=site;
+})(YY);

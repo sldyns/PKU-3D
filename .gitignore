@@ -214,6 +214,11 @@ node_modules/
 !/app/tests/resource-hotel338.test.cjs
 !/app/tests/qiu-roof338.test.cjs
 !/app/tests/qiu-north-facade.test.cjs
+!/app/tests/qiu-west-ramp.test.cjs
+!/app/tests/nongyuan-south-porch.test.cjs
+!/app/tests/nongyuan-roof-volumes.test.cjs
+!/app/tests/athletic-field-access.test.cjs
+!/app/tests/science-court-roofs.test.cjs
 !/app/tests/jingyuan-three-entry.test.cjs
 !/app/tests/jingyuan-four-gate.test.cjs
 !/app/tests/old-biology-entry.test.cjs

@@ -3,13 +3,15 @@
 // baker supplies expanded native mesh vertices and terrain-placed instances.
 const owner=133,prefix='nongyuan133-focus-';
 const barrierKeys=new Set([
+ 'nongyuan133-loading-walls','nongyuan133-loading-glass','nongyuan133-loading-guards',
+ 'nongyuan133-south-guards','nongyuan133-south-column','nongyuan133-south-glass','nongyuan133-south-gallery-glass','nongyuan133-south-masonry',
  'nong37-enclosed-glass','nong37-grounded-column',prefix+'upper-glass-0',
  prefix+'upper-glass-1',prefix+'cafe-returns',prefix+'east-end-wall',prefix+'gallery-rails',
  'nong37-north-stair-solid-cheek--1','v37-nong37-north-stair-rail-post',prefix+'escalator-landing-rail',
  'v37-nong-north-solid-balustrade175','v37-nong-balcony-handrail','v37-nong-balcony-post'
 ]);
 // The finished tread mesh is shared by the drawing pass and terrain walker.
-const floors=new Set(['v37-nong37-north-stair-tread',prefix+'escalator-landings',
+const floors=new Set(['nongyuan133-loading-deck','nongyuan133-south-court-paving','nongyuan133-south-steps','v37-nong37-north-stair-tread',prefix+'escalator-landings',
  'v37-nong-north-balcony-landing','v37-nong-north-balcony']);
 function cafeColumn(row,Y){
  const center=Y.CAMPUS.features.find(f=>f.properties.pickId===owner).properties.centre;
@@ -32,7 +34,7 @@ function collect(key,geometry,rows,Y,floor,wall){
    // Include the actual inclined glass on both sides of the hip. The
    // horizontal ends of columns and rail caps supply no standing surface.
    const length=Math.hypot(...n);
-   if(standing){if(n[1]>.999*length)floor(owner,tri);}
+   if(standing){const slope=(key==='nongyuan133-south-court-paving'||key==='nongyuan133-loading-deck')?.95:.999;if(n[1]>slope*length)floor(owner,tri);}
    else if(Math.abs(n[1])<.8*length)wall(owner,tri);
   }
  }

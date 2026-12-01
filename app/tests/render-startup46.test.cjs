@@ -82,14 +82,20 @@ test('initial program batch submits every link before synchronizing shader statu
  assert.ok(events.lastIndexOf('shader-status')<events.indexOf('program-status'));assert.equal(e.programBatch,null);
 });
 
-test('renderer construction failure releases decoders started before it',async()=>{
+test('renderer construction failure opens the shared place in plan mode and releases its decoders',async()=>{
  const appSource=fs.readFileSync(path.join(root,'src/app-v29.js'),'utf8'),text=appSource.match(/async function init\(recover=false\)\{[\s\S]*?\n\}/)[0],events=[],rootNode={dataset:{}};
  const Y={SCENE_PACKAGE46:{},SceneCache46:{warmup(){events.push('warmup');return{dispose(){events.push('dispose');}};}},Engine:class{constructor(){events.push('engine');throw Error('GPU initialization failed');}}};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'src/place-history.js'),'utf8'),{YY:Y,URL,URLSearchParams});
+ const browser={location:new URL('https://campus.example/?place=184'),addEventListener:type=>events.push(type)};
+ Y.placeAddress=Y.PlaceHistory.create(browser,(params,initial)=>{
+  assert.equal(rootNode.dataset.ready,'plan-only');assert.equal(initial,true);
+  events.push('restore '+params.get('place'));
+ });
  const helperStart=appSource.indexOf('/* Time-based orbit transitions.'),helperEnd=appSource.indexOf('/* Campus viewer */',helperStart);assert(helperStart>=0&&helperEnd>helperStart);
  const panelFunctions=['panelLayoutOffset','finishPanelOffset'].map(name=>{const line=appSource.split('\n').find(s=>s.startsWith('function '+name+'('));assert(line);return line;}).join('\n');
  rootNode.classList={contains:()=>true};
  const run=new Function('Y','root','events',`let renderGeneration=0,ready=false;const YY={},qualityPreset='high',innerWidth=1440,canvas={},console={error(){}},$=()=>({hidden:true}),changeMode=mode=>events.push(mode);${appSource.slice(helperStart,helperEnd)};${panelFunctions};const panelOffset=new YY.PanelOffset(panelLayoutOffset());${text};return init(true);`);
- await run(Y,rootNode,events);assert.deepEqual(events,['warmup','engine','plan','dispose']);assert.equal(rootNode.dataset.ready,'plan-only');
+ await run(Y,rootNode,events);assert.deepEqual(events,['warmup','engine','plan','popstate','restore 184','dispose']);assert.equal(rootNode.dataset.ready,'plan-only');
 });
 
 test('deferred compilation issues links without blocking status queries and validates once',()=>{

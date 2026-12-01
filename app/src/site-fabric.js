@@ -2625,7 +2625,8 @@ function walkNetwork(graph){
 }
 function alignYardBoundaries(runs){
  const yards=Y.AcademicYardBoundaries?.align(runs)??runs;
- return Y.WusiFieldEntry?.align(yards)??yards;
+ const fields=Y.WusiFieldEntry?.align(yards)??yards;
+ return Y.AthleticFieldAccess?.align(fields)??fields;
 }
 Y.SiteFabric={walkNetwork,alignYardBoundaries,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,straightTreadCut,stairStreetEnd:id=>stepRuns?.find(r=>r?.id===id)?.apron,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
 })(YY);

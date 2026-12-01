@@ -50,47 +50,49 @@ test('glass fills keep the same envelope, with independent 24-light and three-co
  assert.equal(captured.length,rows.length);assert.ok(captured.every(r=>r[1]===40));
 });
 
-test('the north canopy span follows its glass, three crossbars and thirteen pairs of ribs and ties',()=>{
- const Y=load(),stairs=Y.QiuNorthSteps,cube=Y.Geo.box(),across=stairs.point(1,0),toe=stairs.point(0,0);
- const unit=[across[0]-toe[0],across[1]-toe[1]];
- function u(m){return (m[12]-toe[0])*unit[0]+(m[14]-toe[1])*unit[1];}
- function row(m,mat,tier,owner=40){
-  const r=new Float32Array(28);r.set(m);r.set([mat,owner,0,tier],20);return r;
- }
- // Frozen entrance transforms before north-stair registration.
+test('nine cantilever girders and the shallow canopy follow the paired-door bank',()=>{
+ const Y=load(),stairs=Y.QiuNorthSteps,cube=Y.Geo.box(),toe=stairs.point(0,0),along=stairs.point(1,0);
+ function across(rows,i){return (rows[i+12]-toe[0])*(along[0]-toe[0])+(rows[i+14]-toe[1])*(along[1]-toe[1]);}
+ // Frozen matrices, before north stair registration, in the original 60-unit frame.
  const dx=-.9989083,dz=.0467147,lateral=47.43367/60,centre=[431.11862,481.26999];
- function box(x,width,height,depth){
-  return [dx*width*lateral,0,dz*width*lateral,0,0,height,0,0,-dz*depth,0,dx*depth,0,
-   centre[0]+dx*lateral*x,11.85,centre[1]+dz*lateral*x,1];
+ function row(x,width,height,depth,tier,mat=37,owner=40,y=11.65){
+  const r=new Float32Array(28);r.set([dx*width*lateral,0,dz*width*lateral,0,0,height,0,0,-dz*depth,0,dx*depth,0,
+   centre[0]+dx*lateral*x,y,centre[1]+dz*lateral*x,1]);r.set([mat,owner,0,tier],20);return r;
  }
- function fit(k,r){
-  const a=stairs.fit(k,r,cube);
-  assert.deepEqual(a.spatial,Y.Visibility.prepare(a.data,cube));
-  assert.deepEqual(a.data.subarray(16),r.subarray(16));return a.data;
+ const all=rows=>Float32Array.from(rows.flatMap(r=>Array.from(r)));
+ const original=all(Array.from({length:13},(_,i)=>row(-30+5*i,.15,.24,5.1,1.18)));
+ const fit=stairs.fit('v30-qiu36-canopy-rib',original,cube),m=fit.data;
+ assert.equal(fit.count,9);assert.deepEqual(fit.spatial,Y.Visibility.prepare(m,fit.geometry));
+ const stations=Array.from({length:9},(_,i)=>across(m,i*28));
+ for(let i=0;i<9;i++)close(stations[i],(4-i)*46*16/24*60/61/8,.0001);
+ const v=fit.geometry.v,minEnd=z=>Math.min(...v.filter((_,i)=>i%8===1&&v[i+1]===z));
+ assert.ok(minEnd(-.5)<minEnd(.5));close(m[13],9.90-.28);close(m[5],.24);
+ const tie=row(20,.09,.1,.08,1.2),railing=row(5,.09,.24,.08,1),bystander=row(-7,.09,.24,.08,1.2,37,41);
+ const shared=stairs.fit('v30-cyl8_1',all([bystander,tie,railing]),cube);
+ assert.equal(shared.count,2);assert.deepEqual(shared.data.slice(0,28),bystander);
+ assert.equal(stairs.collisionPart('v30-cyl8_1',shared.data,28),'wall');
+ assert.deepEqual(shared.spatial,Y.Visibility.prepare(shared.data,cube));
+ for(const k of ['canopy-glass','canopy-crossbar']){
+  const r=stairs.fit('v30-qiu36-'+k,row(0,61,.12,5,1.15,28,40,11.85),cube).data;
+  close(Math.hypot(r[0],r[2]),46*16/24,.00015);close(r[13],11.85-1.75-.28);
+  assert.equal(stairs.collisionPart('v30-qiu36-'+k,r,0),null);
  }
- const ribAt=[],rodAt=[];
- for(const key of ['canopy-glass','canopy-crossbar']){
-  const m=fit('v30-qiu36-'+key,row(box(0,61,.12,5),28,1.15));
-  close(Math.hypot(m[0],m[2]),46*16/24,.00015);close(u(m),0,.00015);
- }
- for(let x=-30;x<=30;x+=5){
-  const rr=row(box(x,.15,.24,5.1),37,1.18);
-  const tie=row(box(x,.09,.1,.08),37,1.2);tie[5]=-2.90;tie[4]=-.13152;tie[6]=-2.81224;
-  const rib=fit('v30-qiu36-canopy-rib',rr),rod=fit('v30-cyl8_1',tie);
-  const oldRib=fit('v30-qiu36-entry-mullion',rr),oldRod=fit('v30-qiu36-entry-mullion',tie);
-  for(const [m,old] of [[rib,oldRib],[rod,oldRod]]){
-   assert.deepEqual(m.subarray(0,12),old.subarray(0,12));
-   close(m[13],old[13]);close((m[12]-old[12])*unit[1]-(m[14]-old[14])*unit[0],0,.00008);
-  }
-  close(u(rib),u(rod),.0001);ribAt.push(u(rib));rodAt.push(u(rod));
- }
- close(Math.abs(ribAt.at(-1)-ribAt[0]),46*16/24*60/61,.0001);
- for(const s of [0,12])assert.ok(Math.abs(rodAt[s])<46*16/24/2-.15);
- // Shared rods of other owners and independent stair handrails keep their
- // section and registration. The lower glazing remains the collision face.
- const bystander=row(box(30,.09,.24,.08),37,1.2,41);
- assert.equal(stairs.fit('v30-cyl8_1',bystander,cube),null);
- const r=row(box(30,.09,.24,.08),37,1);assert.equal(stairs.collisionPart('v30-cyl8_1',r,0),'wall');
- assert.equal(stairs.collisionPart('v30-qiu36-canopy-glass',r,0),null);
- assert.equal(stairs.collisionPart('v30-qiu36-entry-glazing',r,0),'wall');
+ const legacy=row(0,58,4.8,.16,.9,28,40,8.8),door=stairs.fit('v30-qiu36-entry-glazing',legacy,cube).data;
+ close(Math.hypot(door[0],door[2]),46*15.25/24,.0001);close(door[5],2.3);
+ close(door[13]-door[5]/2,6.4-.28,.0001);assert.equal(stairs.collisionPart('v30-qiu36-entry-glazing',door,0),'wall');
+});
+
+test('pale glazing reaches the landing beside four paired entrances with recessed leaves',()=>{
+ const Y=load(),rows=[],landing=6.4,door=26.35;
+ Y.QiuNorthFacade.lowerGlass((k,x,z,y,w,h,d,c,m)=>rows.push({k,x,z,y,w,h,d,c,m}),door);
+ const wing=rows.filter(r=>r.c==='#8d9ea4'),head=rows.find(r=>r.c==='#72878d');
+ assert.equal(wing.length,2);close(wing[0].w*2+head.w,46);
+ for(const w of wing){close(w.y-w.h/2,landing);close(w.y+w.h/2,11.26);close(Math.abs(w.x)-w.w/2,head.w/2);}
+ close(head.y-head.h/2,landing+2.30);close(head.y+head.h/2,11.26);
+ const doors=rows.filter(r=>r.c==='#38484f');assert.equal(doors.length,4);
+ for(const leaf of doors){assert.ok(leaf.z-leaf.d/2>head.z+head.d/2);assert.ok(Math.abs(leaf.x)+leaf.w/2<head.w/2);}
+ const centres=rows.filter(r=>r.c==='#434c50');assert.equal(centres.length,12);
+ for(const leaf of doors)assert.equal(centres.filter(r=>Math.abs(r.x-leaf.x)<leaf.w/2+.0001).length,3);
+ const captured=[];Y.QiuNorthSteps.emit({add(k,g,m,c,p){if(k==='qiu-north-entry-panels'||k==='qiu-north-entry-framing')captured.push(p[1]);}});
+ assert.equal(captured.length,rows.length);assert.ok(captured.every(id=>id===40));
 });

@@ -25,15 +25,68 @@
   {title:'设计方 · 第二教学楼建筑外景', url:'https://www.brdr.com.cn/html/xiangmuzhanshi/599.html', note:'北立面坡屋面、退进顶层与东北角题名。另两幅从西侧拍摄，可见通高窗、玻璃竖井和大洞口。'},
   {title:'北京大学教学促进中心 · 二教入口外观', url:'https://cetl.pku.edu.cn/peking/cetl/view1/jiaoxuezhicheng/08-1.html', note:'北立面入口台阶、东北角楼名及首层转角玻璃。'}
  ];
+ const scienceMap = {title:'北京大学 · 燕园校区地图', url:'https://isdplus.pku.edu.cn/dfiles/pdf/map.pdf'};
+ const scienceRooms = {title:'北京大学计算机学院 · 理科一号楼、理科二号楼及英杰月光厅的讲座地点', url:'https://cs.pku.edu.cn/xyxw/jzxx/13.htm'};
+ const scienceWing = {
+  label:'理科楼群连廊与裙房',
+  aliases:['理科楼连接段 · 理一／理二北侧', '理科楼连接段', '理一理二连廊', '理科一—二号楼连接段'],
+  summary:'理科一号楼东侧与理科二号楼西侧之间有一段横向连接翼。朝南面向广场的玻璃门厅属于英杰交流中心。',
+  scope:'这里标示相连的楼翼与裙房，范围延伸至理科三号楼一侧。校图分别标出各座主楼，图书馆亦记有理科二号楼西连廊。各层房间的归属尚无完整图纸。'
+ };
+ const yingjie = {
+  label:'英杰交流中心',
+  aliases:['英杰', '英杰（范围待核）', '阳光厅', '月光厅', '星光厅', 'Ho Ying Chie Overseas Exchange Center'],
+  summary:'英杰交流中心位于理科一号楼与理科二号楼之间。广场一侧的玻璃门厅上方题有「英杰交流中心」。一层设阳光厅、月光厅和星光厅，二层也设有会议室。',
+  scope:'此处定位到英杰朝向广场的入口和会场。校方记载英杰大楼由多个单位共用，对外交流中心使用一、二层的部分空间及中央天井。'
+ };
+ const wingReferences = [
+  {title:'OpenStreetMap · 楼群复合轮廓与两个内院', url:'https://www.openstreetmap.org/relation/14962080'},
+  {title:'北京大学图书馆 · 理科二号楼西连廊地址', url:'https://www.lib.pku.edu.cn/portal/cn/fg/yuanxifenguan'},
+  scienceMap
+ ];
+ const yingjieReferences = [
+  {title:'北京大学教育基金会 · 英杰交流中心命名与入口照片', url:'https://www.pkuef.org/info/1034/4378.htm'},
+  {title:'北京大学对外交流中心 · 会场楼层与阳光厅沿革', url:'https://oec.pku.edu.cn/gywm/fzhg/7jlzx925.htm'},
+  {title:'北京大学 · 英杰会议地点与前往农园的路线', url:'https://www.geophy.pku.edu.cn/docs/20211015110147892288.pdf#page=8'}
+ ];
+ function addReferences(row, refs) {
+  for (const field of ['references','publicReferences']) {
+   const others = (row[field] || []).filter(item => !refs.some(ref => ref.url === item.url));
+   row[field] = [...refs, ...others];
+  }
+ }
  const westLabel = '承泽园西侧院落';
  const wrongWestNames = new Set(['绣花楼', '繡花樓', 'Xiuhua Building']);
- const sourceIds = new Map([['relation/14320159',22], ['way/240825557',92], ['way/1122569396',989]]);
+ const sourceIds = new Map([['relation/13059307',15], ['relation/14962080',25], ['relation/14962081',26], ['way/444991873',184], ['relation/14320159',22], ['way/240825557',92], ['way/1122569396',989]]);
  function pick(row, key) {
   if (typeof row.id === 'string' && row.id.includes('/')) return sourceIds.get(row.id);
   return Number(row.pickId ?? row.id ?? key);
  }
  function correctPlace(row, key) {
-  switch (pick(row, key)) {
+  const id = pick(row, key);
+  switch (id) {
+   case 15:
+   case 26: {
+    const isFirst = id === 15;
+    const aliases = isFirst ? ['理一','理科1号楼'] : ['理二','理科2号楼','理科二号楼（逸夫苑）'];
+    row.aliases = [...new Set([...(row.aliases || []), ...aliases])];
+    addReferences(row, [scienceMap, scienceRooms]);
+    break;
+   }
+   case 25:
+   case 184: {
+    const place = id === 25 ? scienceWing : yingjie;
+    row.name = row.label = row.displayName = place.label;
+    row.aliases = [...new Set([...(row.aliases || []), ...place.aliases])];
+    row.architecture = {...row.architecture, description:place.summary, summary:place.summary};
+    row.scopeNote = place.scope;
+    if (id === 25) {
+     row.relatedPlaceId = 184;
+     row.focusObservation46 = {target:[343,7,248], bounds:[318,0,234,365,15,265], yaw:.35, elevation:.95};
+    }
+    addReferences(row, id === 25 ? wingReferences : yingjieReferences);
+    break;
+   }
    case 22:
     row.name = '国际生物岛';
     row.label = row.displayName = bioLabel;
@@ -66,6 +119,15 @@
  for (const feature of Y.CAMPUS.features) correctPlace(feature.properties);
  for (const row of Y.ARCHIVE.rows) {
   switch (pick(row)) {
+   case 25:
+   case 184: {
+    const place = pick(row) === 25 ? scienceWing : yingjie;
+    row.label = place.label;
+    row.legacyNames = [...new Set([...(row.legacyNames || []), ...place.aliases])];
+    row.description = row.summary = place.summary;
+    row.limits = place.scope;
+    break;
+   }
    case 22:
     row.label = bioLabel;
     row.legacyNames = [...new Set([...(row.legacyNames || []), ...bioAliases])];

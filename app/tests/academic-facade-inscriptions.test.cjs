@@ -8,7 +8,7 @@ for(const name of ['math','geometry','footprints','visibility','academic-facade-
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),ctx);
 }
 const records=new Map(),model=ctx.YY.AcademicFacadeInscriptions;
-model.emit({add(key,mesh,matrix,color,meta){assert.ok(!records.has(key));records.set(key,{mesh,matrix,meta});}});
+model.emit({add(key,mesh,matrix,color,meta){assert.ok(!records.has(key));records.set(key,{mesh,matrix,color,meta});}});
 test('the two west door inscriptions carry the photographed two lines on their own stone fascia',()=>{
  const wording=[['对外汉语学院','SCHOOL OF CHINESE AS A SECOND LANGUAGE'],['新闻与传播学院','SCHOOL OF JOURNALISM & COMMUNICATION']];
  for(const [i,f] of model.facades.entries()){
@@ -28,7 +28,7 @@ test('the two west door inscriptions carry the photographed two lines on their o
  }
 });
 test('the end-wall name and turned English line project from the southwest wing only',()=>{
- const r=records.get('academic-entrance-meng-endwall');assert.equal(r.meta[1],136);assert.equal(records.size,11);
+ const r=records.get('academic-entrance-meng-endwall');assert.equal(r.meta[1],136);assert.equal(records.size,12);
  assert.ok(r.matrix[12]>139&&r.matrix[12]<140&&r.matrix[14]>725&&r.matrix[14]<727);
  const v=r.mesh.v;let top=0,left=false,right=false;
  for(let i=0;i<v.length;i+=8){assert.ok(v.slice(i,i+8).every(Number.isFinite));top=Math.max(top,v[i+2]);if(v[i]<-.28)left=true;if(v[i]>.12)right=true;}
@@ -63,4 +63,39 @@ test('Lau Hing has one west-facing donor name and removes only the two old atlas
  assert.deepEqual(Array.from(fit.data),Array.from(rows.slice(28)));
  assert.equal(west.fit('v30-plane',fit.data,fit.spatial,{}),null);
  assert.equal(west.fit('v30-clipped-91-teaching3-#ffffff|8|0',rows.subarray(0,28),spatial.subarray(0,5),{}).count,0);
+});
+
+test('Yingjie has six spaced silver characters projecting from the south entrance glass',()=>{
+ const faces=[...records.values()].filter(r=>r.meta[1]===184);
+ assert.equal(faces.length,1);
+ const [{mesh,matrix,meta,color}]=faces;
+ assert.equal(meta[0],29);
+ assert.equal(color,'#d6d8dc');
+ assert.ok(matrix[10]>.998&&matrix[8]>.05&&matrix[8]<.051);
+ assert.ok(Math.abs(matrix[13]-4.04)<.001);
+ const offset=(matrix[12]-322.7987)*matrix[8]+(matrix[14]-287.6693)*matrix[10];
+ assert.ok(offset>.17&&offset<.21,'all strokes clear the frontmost glazing bar');
+ const spans=[[-6.30,-5.24],[-3.95,-2.95],[-1.65,-.65],[.65,1.71],[2.95,4.01],[5.24,6.30]];
+ const areas=Array(6).fill(0);
+ for(let i=0;i<mesh.v.length;i+=24){
+  const a=mesh.v.slice(i,i+3),b=mesh.v.slice(i+8,i+11),c=mesh.v.slice(i+16,i+19);
+  const n=spans.findIndex(([lo,hi])=>[a,b,c].every(p=>p[0]>=lo&&p[0]<=hi));
+  assert.ok(n>=0,'no signboard bridges the six silhouettes');
+  for(const p of [a,b,c])assert.ok(Math.abs(p[1])<=.432&&p[2]>=0&&p[2]<.043);
+  if(mesh.v[i+5]>.99)areas[n]+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/2;
+ }
+ assert.ok(areas.every(area=>area>.13&&area<.58),'each glyph has a filled front, with open glass around its strokes');
+});
+test('the legacy Yingjie sign is removed from the plane bucket independently of neighbouring labels',()=>{
+ const rows=new Float32Array(5*28),bounds=Float32Array.from({length:25},(_,i)=>i+.5);
+ for(const [i,owner,material,y,x] of [[0,25,8,6.11,322.8093],[1,184,8,6.11,322.8093],[2,184,8,5.20,322.8093],[3,184,28,6.11,322.8093],[4,184,8,6.11,320.8093]]){
+  const at=i*28;rows[at+12]=x;rows[at+13]=y;rows[at+14]=287.879;rows[at+20]=material;rows[at+21]=owner;
+ }
+ assert.equal(model.handles('plane'),true);
+ const fit=model.fit('plane',rows,bounds,{});
+ assert.equal(fit.count,4);
+ assert.deepEqual(Array.from(fit.data),[...rows.slice(0,28),...rows.slice(56)]);
+ assert.deepEqual(Array.from(fit.spatial),[...bounds.slice(0,5),...bounds.slice(10)]);
+ assert.equal(model.fit('plane',fit.data,fit.spatial,fit.geometry),null);
+ assert.equal(model.fit('box',rows,bounds,{}),null);
 });

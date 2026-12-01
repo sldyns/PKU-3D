@@ -53,7 +53,7 @@ function alignment(face){
 const railMatrix=alignment(false),faceMatrix=alignment(true);
 // The photographed north canopy is narrower than the upper curtain wall.
 // The inherited 61-unit canopy spans a 60-unit stair. Adjust its span and
-// the spacing of the support axes, keeping each rib and tie section rigid.
+// the original spacing before fitting the photographed cantilevers.
 // The two rear corners align with bays 4 and 20 of the 24 upper lights.
 const canopyWidth=46*16/24,canopyScale=canopyWidth/(width*61/60);
 function fitCanopy(key,rows,i,matrix){
@@ -66,6 +66,14 @@ function fitCanopy(key,rows,i,matrix){
   matrix[12]+=ux*shift;
   matrix[14]+=uz*shift;
  }
+}
+function entryFrame(across,offset,y,w,h,d){return frame(across,door+offset,base+y,w,h,d);}
+function compact(values,stride,omit){
+ const kept=new Float32Array(values.length-omit.length*stride);let start=0,to=0;
+ for(const end of [...omit,values.length/stride]){
+  kept.set(values.subarray(start*stride,end*stride),to*stride);to+=end-start;start=end+1;
+ }
+ return kept;
 }
 function stepCentre(number){return (number-.5)*tread+(number>20?mid:0);}
 // The original adapter packed the first nine steps into a footprint-clipped
@@ -81,7 +89,9 @@ function lowerFlight(){
 }
 function fit(key,source,geometry,prior){
  if(!handles(key))return null;
- const rows=prior?.data||source;let data,mesh=Y.QiuNorthFacade?.louverGeometry(key)||geometry;
+ const rows=prior?.data||source,facade=Y.QiuNorthFacade,omit=[];
+ let data,mesh=facade?.louverGeometry(key)||geometry;
+ if(key===prefix+'canopy-rib'&&facade)mesh=facade.girder();
  for(let i=0;i<rows.length;i+=28){
   if(rows[i+21]!==40)continue;
   const part=shared.has(key)?sharedPart(key,rows,i):'face';
@@ -99,7 +109,11 @@ function fit(key,source,geometry,prior){
    matrix=frame(0,(back+depth)/2,base+top/2,width,top,back-depth+.02);
   }else{
    matrix=Y.M.multiply(part==='rail'?railMatrix:faceMatrix,rows.subarray(i,i+16));
-   if(part==='face')fitCanopy(key,rows,i,matrix);
+   if(part==='face'){
+    fitCanopy(key,rows,i,matrix);
+    const across=(matrix[12]-toe[0])*ux+(matrix[14]-toe[1])*uz;
+    if(facade&&!facade.fitEntrance(key,data,i,matrix,across,entryFrame))omit.push(i/28);
+   }
   }
   data.set(matrix,i);
  }
@@ -108,6 +122,7 @@ function fit(key,source,geometry,prior){
  if(prior?.spatial)for(let i=0;i<data.length;i+=28){
   if(data[i+21]===40&&sharedPart(key,data,i))spatial.set(Y.Visibility.prepare(data.subarray(i,i+28),mesh),i/28*5);
  }
+ if(omit.length){data=compact(data,28,omit);return {geometry:mesh,data,count:data.length/28,spatial:compact(spatial,5,omit)};}
  return {geometry:mesh,data,count:data.length/28,spatial};
 }
 function collisionPart(key,rows,i){
@@ -154,6 +169,7 @@ function emit(engine){
  const back=43,front=door+.80;
  add('qiu-north-return',0,(front+back)/2,9.65,49,19.30,back-front,'#b9bfbb',24);
  Y.QiuNorthFacade.upperGlass(add,door);
+ Y.QiuNorthFacade.lowerGlass(add,door);
 }
 Y.QiuNorthSteps={approach,point,landingOn,handles,fit,emit,collisionPart,westFrame:()=>frame(-width/2,0,base,1,1,1)};
 })(YY);

@@ -1,0 +1,69 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=path.join(__dirname,'..'),read=file=>fs.readFileSync(path.join(root,file),'utf8');
+const ctx=vm.createContext({YY:{},atob,performance}),Y=ctx.YY;
+for(const file of ['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','qiu-north-steps','qiu-west-ramp','walk-network']){
+ vm.runInContext(read('src/'+file+'.js'),ctx,{filename:file});
+}
+const viewer=read('src/app-v29.js');vm.runInContext(viewer.slice(0,viewer.indexOf('/* Time-based orbit transitions')),ctx);
+const T=Y.CampusTerrain;T.configure(JSON.parse(read('data/campus-relief.json')));
+const frame=Y.QiuNorthSteps.westFrame(),datum=frame[13]+T.objectHeight(40,frame[12],frame[14]);
+const world=([x,z])=>{const p=Y.M.apply(frame,[x,0,z,1]);return [p[0],p[2]];};
+const floors=[],walls=[];
+Y.QiuWestRamp.emit({add(key,mesh,m,colour,props){
+ assert.equal(props[1],40);const row=new Float32Array(28);row[21]=props[1];
+ const part=Y.QiuWestRamp.collisionPart(key,row,0);assert.ok(part);
+ const terrainY=T.objectHeight(props[1],m[12],m[14]);
+ for(let i=0;i<mesh.v.length;i+=24){
+  const tri=[0,8,16].map(k=>{
+   const [x,y,z]=Y.M.apply(m,[...mesh.v.slice(i+k,i+k+3),1]);return [x,y+terrainY,z];
+  });
+  const normal=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0]));
+  if(part==='stair'&&normal[1]>.25*Math.hypot(...normal))floors.push(...tri.flat());
+  walls.push(...tri.flat());
+ }
+}});
+floors.obstacles={version:2,regions:[{bounds:[399,439,417,463],mesh:walls}]};T.registerDecks(floors);
+test('the plaza-side approach carries the visitor on the stone entry instead of the planted margin',()=>{
+ for(const x of [-1.43,-.78,-.13]){
+  for(const z of [.015,.75,1.48]){
+   assert.ok(Math.abs(T.walkFloor(...world([x,z]))-datum-.08)<.001);
+  }
+ }
+ assert.equal(T.walkFloor(...world([-5,.75])),null);
+});
+const endpoints=[world([-.78,-1.2]),world([-.78,18.1])];
+const campus={network:{nodes:[],edges:[{a:0,b:1,w:1.8,points:endpoints}]},trees:[],fenceRuns:[]};
+function traverse(w,line,reset=true){
+ if(reset){w.position=world(line[0]);w.supportPoint=null;}
+ const ys=[w.supportFloor()];
+ for(let j=1;j<line.length;j++){
+  const a=world(line[j-1]),b=world(line[j]),dx=b[0]-a[0],dz=b[1]-a[1],n=Math.ceil(Math.hypot(dx,dz)/.08);
+  for(let i=1;i<=n;i++){
+   const p=[a[0]+dx*i/n,a[1]+dz*i/n];if(!w.tryStep(p))return {ys,blocked:p};
+   ys.push(w.supportFloor());
+  }
+ }
+ return {ys,blocked:null};
+}
+test('the west return rises from the plaza through nine stone flights and comes back down on the same surfaces',()=>{
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,campus),route=[[-.78,-.8]];
+ for(let i=0;i<9;i++){
+  const z=2.325+i*1.65,east=[-.78,z],west=[-10.94,z];
+  route.push(...(i%2?[west,east]:[east,west]));
+ }
+ route.push([-10.94,17.90],[-.78,17.90]);
+ for(const [i,line] of [route,route.slice().reverse()].entries()){
+  const {ys,blocked}=traverse(w,line,!i);assert.equal(blocked,null,JSON.stringify(blocked));
+  assert.ok(Math.abs((i?ys[0]:ys.at(-1))-datum-6.4)<.002);
+  assert.ok(Math.abs((i?ys.at(-1):ys[0])-datum)<.18);
+  assert.ok(ys.every((y,j)=>!j||Math.abs(y-ys[j-1])<.14));
+ }
+});
+test('west return guards enclose the lower turning nose and the gap between independent flights',()=>{
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ for(const line of [[[-10.94,2.325],[-12.30,2.325]],[[-6,5.625],[-6,7.275]]]){
+  assert.ok(traverse(w,line).blocked);
+ }
+});

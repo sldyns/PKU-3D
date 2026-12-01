@@ -1,0 +1,97 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const app=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
+const read=f=>fs.readFileSync(path.join(app,f),'utf8');
+function environment(){
+ const ctx=vm.createContext({YY:{},Float32Array,atob,performance});
+ for(const name of ['data','math','geometry','visibility','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','nongyuan-south-porch','walk-network'])
+  vm.runInContext(read('src/'+name+'.js'),ctx,{filename:name});
+ const viewer=read('src/app-v29.js');
+ vm.runInContext(viewer.slice(0,viewer.indexOf('/* Time-based orbit transitions')),ctx);
+ return ctx.YY;
+}
+test('walk up the south stair into the returning second-floor gallery, and back to the court',()=>{
+ const Y=environment(),site=Y.NongyuanSouthPorch,T=Y.CampusTerrain;
+ const floor=[],wall=[],groups=[];
+ const c=Math.cos(.0467),s=Math.sin(.0467);
+ const [cx,cz]=Y.CAMPUS.features.find(f=>f.properties.pickId===133).properties.centre;
+ const world=(x,z)=>[cx+c*x+s*z,cz-s*x+c*z];
+ T.configure(JSON.parse(read('data/campus-relief.json')));
+ const datum=T.objectHeight(133,cx,cz),collector=require(path.join(app,'tools/dining-focus-nongyuan-walk.cjs'));
+ site.emit({add(key,geometry,matrix,tone,meta){
+  assert.equal(meta[1],133);
+  const row=Float32Array.from([...matrix,...Y.M.color(tone),1,...meta,0,0,1,1]);
+  row[13]+=datum;groups.push(key);
+  collector.collect(key,()=>geometry,row,Y,(_id,t)=>floor.push(t),(_id,t)=>wall.push(t));
+ }});
+ assert.ok(groups.includes('nongyuan133-south-column')&&floor.length&&wall.length);
+ const bake=read('tools/bake-campus-relief.cjs');
+ const packer=vm.runInNewContext('(function(){'+bake.slice(bake.indexOf('function packWalkways('),bake.indexOf('function tileWalkways('))+'return {packWalkways,walkVertex};})()',{Buffer,Float32Array,Uint32Array});
+ function pack(triangles,obstacles){
+  const mesh={points:[],vertices:new Map(),courts:new Map(),crossings:[],paving:[]};
+  const ids=triangles.flatMap(tri=>tri.map(p=>packer.walkVertex(mesh,p)));
+  if(obstacles)mesh.paving=ids;else mesh.courts.set(133,ids);
+  return packer.packWalkways(mesh);
+ }
+ T.registerDecks({...pack(floor,false),obstacles:{version:2,regions:[{owner:133,bounds:[154,505,209,548],mesh:pack(wall,true)}]}});
+ const campus={network:{nodes:[{},{}],edges:[{a:0,b:1,points:[[158,525],[158,534]],w:2}]},trees:[],fenceRuns:[]};
+ const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ function follow(points){
+  const origin=world(...points[0]);
+  assert.ok(walker.enterNearby(origin),'enter '+points[0]);
+  assert.ok(Math.hypot(...origin.map((v,k)=>v-walker.position[k]))<.02,'exact start');
+  const visited=[];
+  for(let k=1;k<points.length;k++){
+   const a=points[k-1],b=points[k],count=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.055);
+   for(let i=1;i<=count;i++){
+    const loc=a.map((v,j)=>v+(b[j]-v)*i/count),p=world(...loc),h=walker.supportHeight();
+    assert.ok(walker.tryStep(p),'blocked at '+loc+' from '+a+' y='+h);
+    assert.ok(Math.abs(walker.supportHeight()-h)<.32);visited.push(p);
+   }
+  }
+  return visited;
+ }
+ const stairs=[[-20.25,32.8],[-20.25,28.25],[-20.25,16.86],[-19.54,16.86],[-8.82,16.86],[-8.82,26.40]];
+ const travelled=follow(stairs);
+ assert.ok(Math.abs(walker.supportHeight()-datum-5.38)<.003);
+ function retrace(points){
+  for(let i=points.length-2;i>=0;i--)assert.ok(walker.tryStep(points[i]),'descending at '+points[i]);
+ }
+ retrace(travelled);
+ assert.ok(walker.supportHeight()<datum+.28);
+ const sales=follow([[-19.2,35.58],[-14.45,35.58],[-6.4,35.58]]);
+ assert.ok(Math.abs(walker.supportHeight()-datum-1.98)<.003);retrace(sales);
+ // Glazed panels stop visitors at the back of the counter, and the long
+ // guard physically bounds the elevated gallery on the court-facing side.
+ assert.ok(T.wallHits(...world(-3.98,35.58),datum+2.25,datum+3.55,.13));
+ assert.ok(T.wallHits(...world(-9.42,26),datum+5.64,datum+6.8,.12));
+});
+
+test('the fitted camera-facing openings cut only their owner and the old window transform is replay-safe',()=>{
+ const Y=environment(),site=Y.NongyuanSouthPorch,G=Y.Geo.box(),c=Math.cos(.0467),s=Math.sin(.0467);
+ const [cx,cz]=Y.CAMPUS.features.find(f=>f.properties.pickId===133).properties.centre;
+ function row(x,y,z,w,h,d,id=133){
+  return Float32Array.from([...Y.M.transform([cx+x*c+z*s,y,cz-x*s+z*c],[w,h,d],.0467),.6,.6,.6,1,24,id,0,0,0,0,1,1]);
+ }
+ const foreign=row(8.175,6.15,34.975,30.65,12,30.65,12);
+ const wing=row(8.175,6.15,34.975,30.65,12,30.65),stream=Float32Array.from([...foreign,...wing]);
+ const result=site.fit('v37-nong-south-wing-wall',stream,Y.Visibility.prepare(stream,G),G);
+ assert.deepEqual(result.data.slice(0,28),foreign);
+ function covered(x,y,z){
+  for(let i=28;i<result.data.length;i+=28){
+   const r=result.data.subarray(i,i+28),dx=r[12]-cx,dz=r[14]-cz;
+   if(Math.abs(x-(dx*c-dz*s))<Math.hypot(r[0],r[2])/2 &&
+      Math.abs(z-(dx*s+dz*c))<Math.hypot(r[8],r[10])/2 && Math.abs(y-r[13])<r[5]/2)return true;
+  }return false;
+ }
+ assert.equal(covered(-6,5,34),false);
+ for(const xyz of [[-6,11,34],[-2.5,5,34],[-6,5,28],[-6,5,41]])assert.ok(covered(...xyz));
+ assert.equal(site.fit('v37-nong-south-wing-wall',result.data,result.spatial,G),null);
+ const slit=row(-15.42,9.55,19.935,.25,1.67,.07);
+ const relocated=site.fit('v37-window-glass',slit,Y.Visibility.prepare(slit,G),G);
+ const dx=relocated.data[12]-cx,dz=relocated.data[14]-cz;
+ assert.ok(Math.abs(dx*c-dz*s-23.695)<.002&&Math.abs(dx*s+dz*c+31.40)<.002);
+ assert.equal(site.fit('v37-window-glass',relocated.data,relocated.spatial,G),null);
+ for(const k of ['v37-nong-main-roof','v37-nong-south-wing-roof','v37-nong37-north-stair-tread'])assert.equal(site.handles(k),false);
+});

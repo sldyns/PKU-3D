@@ -388,6 +388,30 @@ function assertNaturalRootContact(manifest,wood,instance,bytes,plantedSurface){
 function verifyOfficeRows(manifest,bytes,stage){
  const sha=()=>require('node:crypto').createHash('sha256'),other=sha(),fitted=sha(),counts=[[],[]];
  const keys=['cyl8_1','cyl10_0.45','conifer42-needles-805420','conifer42-needles-805421'];
+ if(stage==='relief'&&manifest.buckets.some(b=>b.key==='science-court-15-lower-decks')){
+  // The three rebuilt roofs shared cyl8_1 with these trees. Removing roof
+  // members shifts all following indices. Sign the physical streams in order
+  // and compare every unrelated row and sphere to the pre-rebuild stream.
+  const expected=[
+   '2d814f0398e949954c75e0970dbf5f1f50804b9e673ee2709d02e3fed81e04e9',
+   'b969736ab3e35572cc72a2e6cc397c4943fbe11cabe4a37946af881d7f6be344',
+   'a32145c175d4aaabd8cc93b35905dc1d82fbf269e1294463d984a6375301d996',
+   '2fd75d68499ad46d80bd02469d583877e7a22d2f83b485d6604b1bad7c12d25a'
+  ];
+  const roofs=new Set([25,26,133]),unrelated=sha();
+  for(const [k,key] of keys.entries()){
+   const bucket=manifest.buckets.find(b=>b.key===key),data=bytes(bucket.data),spatial=bytes(bucket.spatial),stream=sha();
+   assert.equal(data.length,112*bucket.count);assert.equal(spatial.length,20*bucket.count);
+   for(let i=0;i<bucket.count;i++){
+    const row=data.subarray(i*112,(i+1)*112),sphere=spatial.subarray(i*20,(i+1)*20);
+    stream.update(row).update(sphere);
+    if(key==='cyl8_1'&&!roofs.has(row.readFloatLE(84)))unrelated.update(row).update(sphere);
+   }
+   assert.equal(stream.digest('hex'),expected[k],key);
+  }
+  assert.equal(unrelated.digest('hex'),'71210bd46ab7d10cd446417fe79432a082c82428ca623ecd35aff81016cc1656');
+  return;
+ }
  for(const [k,key] of keys.entries()){
   const bucket=manifest.buckets.find(b=>b.key===key),data=bytes(bucket.data),spatial=bytes(bucket.spatial);
   for(const rowCounts of counts)rowCounts[k]=0;

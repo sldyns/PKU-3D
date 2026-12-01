@@ -11,7 +11,7 @@ const y = ctx.YY, source = JSON.parse(read('data/campus.json')), archive = JSON.
 const props = (rows, id) => rows.find(f => f.properties.pickId === id).properties;
 const row = (rows, id) => rows.find(r => r.pickId === id);
 const raw = JSON.stringify(y.CAMPUS.rawFeatures);
-const otherFeatures = () => JSON.stringify(y.CAMPUS.features.filter(f => ![22,92,989].includes(f.properties.pickId)));
+const otherFeatures = () => JSON.stringify(y.CAMPUS.features.filter(f => ![15,22,25,26,92,184,989].includes(f.properties.pickId)));
 const unaffected = otherFeatures();
 const geometries = y.CAMPUS.features.map(f => f.geometry);
 const originalPackage = JSON.stringify(y.SCENE_PACKAGE46.campus);
@@ -42,7 +42,7 @@ test('the offline prepared registry resolves both source IDs to the corrected fe
  const start = registrySource.indexOf('const by=new Map(Y.CAMPUS.features');
  const selected = registrySource.slice(start, registrySource.indexOf('Y.sceneLoad46=', start));
  const campus = vm.runInContext('(function(Y,m){'+selected+'return campus})(YY,YY.SCENE_PACKAGE46)',ctx);
- for (const [id, osm, label] of [[22,'relation/14320159',bio],[989,'way/1122569396',west],[1134,'museum/clof5ghu001powlewpgvez2t9','绣花楼']]) {
+ for (const [id, osm, label] of [[25,'relation/14962080','理科楼群连廊与裙房'],[184,'way/444991873','英杰交流中心'],[22,'relation/14320159',bio],[989,'way/1122569396',west],[1134,'museum/clof5ghu001powlewpgvez2t9','绣花楼']]) {
   const p = campus.registry.get(id).properties;
   assert.equal(p.id,osm);
   assert.equal(p.label,label);
@@ -75,7 +75,17 @@ test('the source and offline viewers register metadata before building their sea
   const results = search(alias);
   assert.ok(results.some(([id,html])=>id===22 && html.includes(bio)),alias);
  }
- for (const [text,id] of [[west,989],['绣花楼',1134]]) assert.deepEqual(search(text).map(item=>item[0]),[id]);
+ for (const [text,id] of [[west,989],['绣花楼',1134],['英杰（范围待核）',184],['阳光厅',184],['月光厅',184],['理科楼连接段',25],['理科2号楼',26]]) {
+  assert.deepEqual(search(text).map(item=>item[0]),[id], text);
+ }
+ const link = props(y.CAMPUS.features,25), centre = props(y.CAMPUS.features,184);
+ assert.equal(link.relatedPlaceId, centre.pickId);
+ assert.equal(centre.label, '英杰交流中心');
+ assert.match(link.scopeNote, /理科三号楼/);
+ assert.match(centre.scopeNote, /一、二层的部分空间/);
+ assert.equal(row(y.ARCHIVE.rows,184).label, centre.label);
+ assert.equal(row(y.ARCHIVE.rows,25).label, link.label);
+ assert.match(centre.publicReferences[0].url,/4378/);
  vm.runInContext('routeOptions()',ui);
  const labels = new Map($('route-to').children.map(el=>[el.value,el.textContent]));
  assert.equal(labels.get(22),bio);

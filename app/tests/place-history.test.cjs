@@ -18,7 +18,7 @@ function session(entry,extraPlaces=[],viewport={innerWidth:1280,innerHeight:800}
  for(const f of extraPlaces)places.set(f.properties.pickId,f);
  const el=id=>buttons[id]||=({setAttribute(k,v){this[k]=v;}});
  const c=vm.createContext({...viewport,YY:Y,Y,URL,URLSearchParams,queueMicrotask,$:el,by:places,engine:{},state,selected:0,
-  root:{classList:{add(){}}},focusFeature(feature){c.focused=feature.properties.pickId;c.focusCentre=feature.properties.centre;},
+  root:{dataset:{ready:'true'},classList:{add(){}}},focusFeature(feature){c.focused=feature.properties.pickId;c.focusCentre=feature.properties.centre;},
   scenicViews:{lake:{}},finishPanelOffset(){},openScenicView(){},architectureView(){Y.placeAddress.change(c.selected,'','roof');},
   landmarkApproach:(id,detail=false,south=false)=>({id,detail,south}),
   select(id){c.selected=id;c.syncLandmarkWalks(id);Y.placeAddress.change(id);return id;},
@@ -35,6 +35,14 @@ function session(entry,extraPlaces=[],viewport={innerWidth:1280,innerHeight:800}
   go(by){index+=by;browser.location.href=entries[index];listeners.popstate({});}};
 }
 const settle=()=>new Promise(resolve=>queueMicrotask(resolve));
+test('a place link still opens its card when only the map is available',()=>{
+ const h=session('https://maps.example/');
+ h.c.root.dataset.ready='plan-only';
+ h.c.engine=undefined;
+ h.c.restorePlaceAddress(new URLSearchParams('place=144&walk=porch'),false);
+ assert.equal(h.c.selected,144);
+ assert.equal(h.c.state.firstPerson,false);
+});
 for(const origin of ['https://maps.example/campus','file:///campus%20map/index.html'])
  test(origin.split(':')[0]+' restores cards and the two distinct inscription entrances without adding synthetic history',async()=>{
   const h=session(origin+'?place=144&walk=porch&hour=13.5&lang=zh#notes');
