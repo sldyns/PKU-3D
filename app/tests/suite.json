@@ -1,5 +1,9 @@
 {
   "runtimeAndModelTests": [
+    "court-entry-stairs.test.cjs",
+    "historic-porch-walk.test.cjs",
+    "south-entry-surfaces.test.cjs",
+    "teaching-porch-surfaces.test.cjs",
     "canopy-survey.test.cjs",
     "optical-crowns.test.cjs",
     "weixiu-canopy.test.cjs",
@@ -216,6 +220,7 @@
     "island-bridge-stonework.test.cjs",
     "alumni-bridge-site.test.cjs",
     "west-bridge-guides.test.cjs",
+    "changchun-footbridge.test.cjs",
     "lake-island-bridge-guide.test.cjs",
     "qiu-stair-guides.test.cjs",
     "zhibeizi-west-frontage.test.cjs",

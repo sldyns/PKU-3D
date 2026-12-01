@@ -343,7 +343,10 @@ function createWalker(D,campus,options={}){
   const dx=c[0]-a[0],dz=c[1]-a[1],length=Math.hypot(dx,dz);if(!length)continue;
   const nx=-dz*width/(2*length),nz=dx*width/(2*length);
   const ring=[[a[0]+nx,a[1]+nz],[c[0]+nx,c[1]+nz],[c[0]-nx,c[1]-nz],[a[0]-nx,a[1]-nz]];
-  ring.push(ring[0]);solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},opaque?'wall':'open fence'));
+  ring.push(ring[0]);
+  const obstacle=footprintObstacle({type:'Polygon',coordinates:[ring]},opaque?'wall':'open fence');
+  if(run.campus&&run.style==='rubble'&&Y.ChangchunFootbridge?.near(...a))obstacle.bridgeWallHeight=run.height;
+  solids.push(obstacle);
  }
  // The solid core also keeps a procedural visitor or a graph snap out of
  // these trunks when the prepared root and stem triangles are unavailable.
@@ -431,10 +434,17 @@ function createWalker(D,campus,options={}){
  const obstacles=[...solids,...waters,...cuts];
  const onBridge=(x,z)=>terrain?.walkFloor(x,z,true)!=null||channel?.onDeck(x,z);
  const obstacleQuery=spatial(obstacles,f=>f.properties.bounds),world=D.displayScope45?.bounds;
+ let walker;
+ function aboveBoundary(obstacle,x,z){
+  if(!obstacle.bridgeWallHeight||!walker||!Y.ChangchunFootbridge.near(x,z))return false;
+  const deck=terrain?.walkFloor(x,z,true);
+  return deck!=null&&deck>terrain.ground(x,z)+obstacle.bridgeWallHeight+.25&&Math.abs(walker.supportFloor()-deck)<.32;
+ }
  function clear(p,r=0){
   if(world&&!inBounds(...p,-r,world))return false;
   return !obstacleQuery(p[0]-r,p[1]-r,p[0]+r,p[1]+r).some(f=>{
    if(!inBounds(...p,r,f.properties.bounds)||!near(p,r,f.geometry))return false;
+   if(aboveBoundary(f,...p))return false;
    if(f.properties.kind==='excavation')return !cutClear(f,p,r);
    if(f.properties.kind==='water')return !onBridge(...p)||!footprintSamples(p,r,(x,z)=>!F.inside([x,z],f.geometry)||onBridge(x,z));
    // Only the building that owns a registered open court can admit its own
@@ -453,7 +463,8 @@ function createWalker(D,campus,options={}){
     const d=ring[(i+1)%ring.length],ex=d[0]-c[0],ez=d[1]-c[1],den=dx*ez-dz*ex;if(Math.abs(den)<1e-10)return false;
     const qx=c[0]-a[0],qz=c[1]-a[1],t=(qx*ez-qz*ex)/den,u=(qx*dz-qz*dx)/den;
     if(t<=1e-7||t>1||u<0||u>1)return false;
-    const x=a[0]+t*dx,z=a[1]+t*dz;if(f.properties.kind==='water')return !onBridge(x,z);
+    const x=a[0]+t*dx,z=a[1]+t*dz;if(aboveBoundary(f,x,z))return false;
+    if(f.properties.kind==='water')return !onBridge(x,z);
     const cut=f.properties.kind==='excavation'?f:cutByOwner.get(f.properties.pickId);
     if(!cut||!terrain?.hasCourt?.(cut.owner)||!near([x,z],.025,cut.geometry))return true;
     // Packed float vertices may miss the exact geographic rim by micrometres.
@@ -486,6 +497,7 @@ function createWalker(D,campus,options={}){
  }
  for(const f of D.features){
   const q=f.properties;
+  if(Y.ChangchunFootbridge && q.id===Y.ChangchunFootbridge.source)continue;
   if(!['road','landscape','sport'].includes(q.kind)||q.supersededBy43||terrain?.hasFittedPath?.(q.id))continue;
   let mesh=Y.XiaoyunPaths?.walkGeometry(f);
   if(q.pickId===482&&q.id==='way/1101010421'&&f.geometry.type==='LineString'){
@@ -557,6 +569,9 @@ function createWalker(D,campus,options={}){
    if(F.inside([x,z],cut.geometry))return local??-Infinity;
    if(local!=null)return Math.max(local,ground(x,z)+.02);
   }
+  // At a fresh street position the road continues under this overpass.
+  // Once on either ramp, swept steps retain their previous reachable level.
+  if(ceiling===Infinity&&Y.ChangchunFootbridge?.near(x,z))ceiling=ground(x,z)+.28;
   let floor=terrain?.walkFloor(x,z,false,ceiling);
   if(westJoint&&terrain?.walkFloor&&Math.abs(x-westJoint.x)<westJoint.half&&Math.abs(z-westJoint.z)<westJoint.half){
    const seam=jointFloor(westJoint,terrain,x,z,ceiling);if(seam!=null)floor=Math.max(floor??-Infinity,seam);
@@ -594,7 +609,7 @@ function createWalker(D,campus,options={}){
   const rim=Y.HonghuMarker?.stepBounds;
   const southStair=rim&&(inBounds(...q,.20,rim)||inBounds(...walker.position,.20,rim));
   const yannanFlight=yannanCourt&&(yannanCourt.heightAt(...q)!=null||yannanCourt.heightAt(...walker.position)!=null);
-  if(!southStair&&!yannanFlight&&!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
+  if(!southStair&&!yannanFlight&&!Y.ChangchunFootbridge?.near(...q)&&!Y.ChangchunFootbridge?.near(...walker.position)&&!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
   if(!terrain)return;
   const from=walker.supportFloor(),flight=Y.NewSunBridge?.inFlight(...q);
   // The hillside continues under the exposed stone waist. Test the finished
@@ -615,7 +630,7 @@ function createWalker(D,campus,options={}){
   if(!terrain?.hasWalkWalls(...p))return true;
   const feet=surface(...p);return Number.isFinite(feet)&&!terrain.wallHits(p[0],p[1],feet+(Y.NewSunBridge?.inFlight(...p) ? .30 : .23),feet+1.68,.22);
  };
- const walker=new Y.FirstPerson(walkingGraph(campus.network),{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
+ walker=new Y.FirstPerson(walkingGraph(campus.network),{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
  attachNongyuanEscalator(walker,D.features,terrain,options);
  return walker;
 }

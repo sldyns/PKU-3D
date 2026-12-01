@@ -39,7 +39,12 @@ function areas() {
   const world = ([x, z]) => [centre[0] + x * Math.cos(angle) + z * Math.sin(angle),
                              centre[1] - x * Math.sin(angle) + z * Math.cos(angle)];
   const ring = [[-1.67, -.33], [1.67, -.33], [1.67, 2.54], [-1.67, 2.54], [-1.67, -.33]];
-  return [{pickId: 104, ring: ring.map(world)}, ...dorm43.areas()];
+  // The middle of Weili's landing reaches behind the mapped facade. Only
+  // admit the stone threshold between its two fitted door jambs.
+  const weili = [[-1.18,-.20],[1.18,-.20],[1.18,.45],[-1.18,.45],[-1.18,-.20]];
+  const r = .06522232487687138, c = Math.cos(r), s = Math.sin(r);
+  const fittedDoor = weili.map(([x,z]) => [32.876939907591336 + x*c + z*s, -20.645851670175443 - x*s + z*c]);
+  return [{pickId: 104, ring: ring.map(world)}, ...dorm43.areas(), {pickId: 199, ring: fittedDoor}];
 }
 const westRamp = '043-west-entry-apron-043-west-ramp-slope';
 const eastDorm = '055-face-1-055-east-entry-photo-association-provisional-055-ramp-3.3-';
@@ -149,4 +154,49 @@ function collect(key, geometry, rows, Y, court, wall, paving) {
     }
   }
 }
-module.exports = { collect, areas, correctedIncline };
+// The east and west approaches to Jingyuan Two stop on opposite sides of
+// its closed red leaves. The court-side ramp has two differently inclined
+// original top triangles, both of which meet the high edge of the landing.
+const courtFloors = new Map([
+  ['weili199-paved-apron',199], ['weili199-step',199], ['weili199-landing',199], ['weili199-door-threshold',199],
+  ['jingyuan166-gate159-step-0',166], ['jingyuan166-gate159-step-1',166], ['jingyuan166-gate159-step-2',166],
+  ['jingyuan166-gate159-landing',166], ['jingyuan166-gate159-court-walk',166], ['144-61a-north-steps',869]
+]);
+const courtBarriers = new Map([
+  ...['door-leaf','door-panel','door-jamb','door-meeting-stile','door-stile','door-rail'].map(k => ['weili199-'+k,199]),
+  ...['leaf','lower-rail','jamb','collar','pier','pier-foot','wall','wall-cap','fence','fence-head'].map(k => ['jingyuan166-gate159-'+k,166]),
+  ['144-61a-north-entry',869], ['144-61a-entry-divider',869]
+]);
+function collectCourtyardEntries(key, geometry, rows, Y, court, wall, paving) {
+  const floor = courtFloors.get(key), owner = floor || courtBarriers.get(key);
+  if (!owner) return;
+  const v = geometry().v;
+  for (let i = 0; i < rows.length; i += 28) {
+    if (rows[i+21] !== owner) continue;
+    const m = rows.subarray(i,i+16);
+    for (let j = 0; j < v.length; j += 24) {
+      const tri = [0,8,16].map(k => {
+        const x = v[j+k], z = v[j+k+2];
+        const p = Y.M.apply(m,[x,v[j+k+1],z,1]).slice(0,3);
+        // Both five-tread runs use adjoining, equal-width boxes. Their
+        // separately rounded Float32 centres can leave a micrometre slit
+        // exactly on a shared nosing. Use the next tread's actual near edge
+        // for the plan seam while keeping each tread's original height.
+        if ((key === '144-61a-north-steps' || key === 'weili199-step') && z === .5 &&
+            i+28 < rows.length && rows[i+49] === owner) {
+          const next = rows.subarray(i+28,i+44);
+          p[0] = next[12]+x*next[0]-.5*next[8];
+          p[2] = next[14]+x*next[2]-.5*next[10];
+        }
+        return p;
+      });
+      const n = Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0])), length = Math.hypot(...n);
+      if (!length) continue;
+      if (floor && n[1] > .85*length) {
+        paving(tri);
+        if (key === 'weili199-landing' || key === 'weili199-door-threshold') court(owner,tri);
+      } else if (Math.abs(n[1]) < .02*length) wall(owner,tri);
+    }
+  }
+}
+module.exports = { collect, areas, correctedIncline, collectCourtyardEntries };

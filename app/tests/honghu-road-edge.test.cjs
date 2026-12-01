@@ -56,3 +56,25 @@ test('the Red Lake Road bends end at the drawn edging on both sides in procedura
   checkWalker(Y.WalkNetwork.createWalker(Y.CAMPUS,{network:graph}));
  }
 });
+test('the western garden bend and its route guide sit on the pavilion mound datum',()=>{
+ const way=Y.CAMPUS.features.find(f=>f.properties.id==='way/1100821748');
+ const [a,b,c]=way.geometry.coordinates,datum=T.objectHeight(390,-296.3645,-330.4495);
+ for(const [key,points,width,offset] of [
+  ['footpaths-pond-ground-cut-6',[a,b,c],way.properties.width,.12],
+  ['route-1072',[a,b],1.8,.32],['route-1073',[b,c],1.8,.32]
+ ]){
+  const path=Y.Landscape42.warp(Y.Geo.ribbon(points,width,offset));
+  const fitted=T.warp(key,path).v;
+  let count=0;
+  for(let i=0;i<fitted.length;i+=8){
+   const x=fitted[i],z=fitted[i+2];
+   if(Math.hypot(x-b[0],z-Math.max(b[1],Math.min(b[1]+8,z)))>2.4||T.height(x,z)>datum-.035)continue;
+   // The finely tessellated ribbon interpolates the analytic hill between
+   // its original vertices. TIN clipping can add vertices on those planes.
+   const expected=Y.Landscape42.elevation(x,z)+datum+offset;
+   assert(Math.abs(fitted[i+1]-expected)<.011);
+   count++;
+  }
+  assert(count>8,key);
+ }
+});

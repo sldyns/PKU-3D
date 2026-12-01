@@ -138,6 +138,12 @@ function objectHeight(id,x,z){return id===1116&&Y.LaoziWestGate?Y.LaoziWestGate.
 // The public strip runs from the east forecourt to the closed bronze doors.
 // The gate leaves and canopy piers lie beyond its inner and side limits.
 const libraryEntryBounds=[29.42,148.65,44.20,156.35];
+// World-space rim of the existing 3.4 by 1.2 metre Weili stone apron.
+// The sloping green finish crosses its top; the land and basemap remain below it.
+const weiliApronCut={bounds:[31.33046,-18.46155,34.80145,-17.04249],cutPolygons:[[
+ [31.33046126,-18.23994286],[34.72323203,-18.46154158],
+ [34.80144334,-17.26409309],[31.40867257,-17.04249437]
+]]};
 const [doorX,northZ,forecourtX,southZ]=libraryEntryBounds;
 Y.LibraryEastEntry={bounds:libraryEntryBounds,walkArea:{pickId:1,ring:[
  [doorX,northZ],[forecourtX,northZ],[forecourtX,southZ],[doorX,southZ],[doorX,northZ]
@@ -195,6 +201,7 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){
+ if(key===Y.ChangchunFootbridge?.deckKey)return true;
  if(/^alumnibridge1131-(?:deck|slope-(?:-1|1))$/.test(key))return true;
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
@@ -1260,6 +1267,7 @@ function warp(key,g){
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
  if(key==='footpaths-pond-ground-cut-6'){
   src=fitFootwayOverlaps(src);
+  if(Y.ChangchunFootbridge)src=Y.ChangchunFootbridge.removeSourceRibbon(src);
   for(const cut of Y.TeachingHealthWalk?.courtCuts||[])src=excavate(src,cut);
  }
  if(key==='roads-pond-ground-cut-5')src=mappedParkingSurfaces(src);
@@ -1328,6 +1336,10 @@ function warp(key,g){
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  const eastGateFloor=key==='site-walk-east-frontage-forecourt'&&Y.EastFrontagePaving;
  const eastWicket=key==='site-walk-east-field-wicket';
+ // Way 1100821748 crosses the western slope of the independently drawn pavilion
+ // mound. Near its bend the underlying campus TIN drops below the mound datum.
+ const pavilionPath=key==='footpaths-pond-ground-cut-6'||key==='route-1072'||key==='route-1073';
+ const moundDatum=pavilionPath?objectHeight(390,-296.3645,-330.4495):0;
  function write(p,t){
   if(jian){
    const soil=t.dx*p[0]+t.dz*p[2]+t.constant,pad=objectHeight(200,p[0],p[2]);
@@ -1385,7 +1397,16 @@ function warp(key,g){
    // Surface normals are reconstructed from the final graded triangles below.
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
   }
-  let dx=t.dx,dz=t.dz;
+  let dx=t.dx,dz=t.dz,base=p[1]+t.dx*p[0]+t.dz*p[2]+t.constant;
+  if(pavilionPath&&p[0]>-314&&p[0]<-303&&p[2]>-345&&p[2]<-325&&base<p[1]+moundDatum){
+   // Preserve the original relief and its paving allowance. Match the mound
+   // datum across the two-metre path and ease back to the TIN on both arms.
+   const ex=p[0]+308.914,ez=p[2]-Math.max(-339.022,Math.min(-331.022,p[2]));
+   const r=Math.hypot(ex,ez),u=Math.max(0,Math.min(1,(5-r)/2.5));
+   const weight=u*u*(3-2*u),delta=p[1]+moundDatum-base;
+   const slope=r>0?-6*u*(1-u)*delta/(2.5*r):0;
+   base+=delta*weight;dx=dx*(1-weight)+slope*ex;dz=dz*(1-weight)+slope*ez;
+  }
   if(soil&&p[4]>.9&&p[0]>105&&p[0]<200&&p[2]>-110&&p[2]<-33){
    // Diffuse light crosses the rounded earth shoulder continuously. Sample
    // the same metre surface on either side of each corner, including edges
@@ -1399,7 +1420,6 @@ function warp(key,g){
    }
   }
   const ny=p[4],nx=p[3]-dx*ny,nz=p[5]-dz*ny,n=1/(Math.hypot(nx,ny,nz)||1);
-  const base=p[1]+t.dx*p[0]+t.dz*p[2]+t.constant;
   out.push(p[0],bankMargin?base-bankMargin(p[0],p[2]):base,p[2],nx*n,ny*n,nz*n,p[6],p[7]);
  }
  function triangle(a,b,c,t){
@@ -1449,6 +1469,7 @@ function warp(key,g){
  // the original campus-wide triangles first also changes distant soil contacts.
  if(Y.ZhihuaWestPaving&&/^(?:geographic-basemap|campus-land)/.test(key))
   return {...finished,v:excavate(finished.v,Y.ZhihuaWestPaving.cut)};
+ if(key==='mapped-green-pond-ground-cut-4')return {...finished,v:excavate(finished.v,weiliApronCut)};
  return finished;
 }
 // A masonry wall spans its two posts. Each short coping stone sits on that
@@ -1478,6 +1499,8 @@ function copingHeight(beds,x,z,ax,az){
  return null;
 }
 function place(key,data,spatial,geom,changedMesh,fenceRuns){
+ // The overpass is built in world coordinates against both graded ramp toes.
+ if(Y.ChangchunFootbridge&&key.startsWith(Y.ChangchunFootbridge.prefix))return;
  if(!limits)return;
  if(changedMesh){
   if(key===westPlateKey)data[13]+=objectHeight(999999,data[12],data[14]);
@@ -1514,6 +1537,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  if(key==='v30-cyl8_1')Y.LuceCourt?.fitWindows(key,data);
  let statueDatum,altered=key==='island42-relief'&&!!islandGrade;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(Y.ChangchunFootbridge?.fitBoundaryRow(key,data,i))altered=true;
   if(data[i+21]===1116&&Y.LaoziWestGate){
    // The raw heritage generator already adds a ten-centimetre lift.
    statueDatum??=Y.LaoziWestGate.datum(height);

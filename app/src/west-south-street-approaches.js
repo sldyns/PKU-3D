@@ -5,7 +5,7 @@
 (function(Y){
 'use strict';
 const prefix='site-walk-west-south-street-';
-const finishes={asphalt:['#5f6262',15],walk:['#aaa69e',55],kerb:['#b5b1a5',21],portal:['#e2e3d8',40]};
+const finishes={asphalt:['#5f6262',15],walk:['#aaa69e',55],kerb:['#b5b1a5',21],portal:['#e2e3d8',40],median:['#929a76',0],paint:['#dbdbd0',10]};
 const roadKey='roads-pond-ground-cut-5',pathKey='footpaths-pond-ground-cut-6';
 const cross=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
 function cut(ring){
@@ -73,6 +73,7 @@ function geometry(){
  for(const mouth of mouths)add('asphalt',mouth,p=>.097+.023*Math.max(0,Math.min(1,(nearRoad(p)-4.86)/3.20)),southUV);
  // The upper west campus has an undivided city street. The branch at the
  // Shaoyuan frontage continues the packed 5.5 m road end exactly.
+ Y.ChangchunFootbridge?.approachStreet(add,at);
  const westRoadHalf=4.05,westS=31.15,westN=37.66;
  const streetSide=z=>[at(west,z)+westRoadHalf,z];
  const existing=firstQuad(approachRibbon(451));
@@ -136,7 +137,7 @@ function emit(engine){
    batches[key].tri(...p.map(q=>[q[0],typeof h==='function'?h(q):h,q[1]]),p.map(uv));
   }
  }
- for(const [key,[colour,material]] of Object.entries(finishes))engine.add(prefix+key,batches[key],Y.M.identity(),colour,[material,0,0,0]);
+ for(const [key,[colour,material]] of Object.entries(finishes))if(batches[key].v.length)engine.add(prefix+key,batches[key],Y.M.identity(),colour,[material,0,0,0]);
 }
 Y.WestSouthStreetApproaches={emit,cuts};
 })(YY);

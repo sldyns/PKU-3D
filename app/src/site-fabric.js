@@ -2623,12 +2623,14 @@ function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geome
 function walkNetwork(graph){
  const base=Y.QiuPlazaRoutes?.extend(graph)??graph;
  const health=Y.TeachingHealthWalk?.extend(base)??base;
- return Y.XiaoyunPaths?.extend(health)??health;
+ const graphWithPaths=Y.XiaoyunPaths?.extend(health)??health;
+ return Y.ChangchunFootbridge?.splitLevels(graphWithPaths)??graphWithPaths;
 }
 function alignYardBoundaries(runs){
  const yards=Y.AcademicYardBoundaries?.align(runs)??runs;
  const fields=Y.WusiFieldEntry?.align(yards)??yards;
- return Y.AthleticFieldAccess?.align(fields)??fields;
+ const aligned=Y.AthleticFieldAccess?.align(fields)??fields;
+ return Y.ChangchunFootbridge?.alignBoundary(aligned)??aligned;
 }
 Y.SiteFabric={walkNetwork,alignYardBoundaries,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,straightTreadCut,stairStreetEnd:id=>stepRuns?.find(r=>r?.id===id)?.apron,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
 })(YY);

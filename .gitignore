@@ -236,6 +236,8 @@ node_modules/
 !/app/tests/island-bridge-stonework.test.cjs
 !/app/tests/alumni-bridge-site.test.cjs
 !/app/src/bridge-guides.js
+!/app/src/changchun-footbridge.js
+!/app/tests/changchun-footbridge.test.cjs
 !/app/tools/west-bridge-guides.cjs
 !/app/tests/west-bridge-guides.test.cjs
 !/app/src/lake-island-bridge-guide.js
@@ -433,6 +435,7 @@ node_modules/
 !/app/data/boya-road-survey.json
 !/app/data/yiyuan-road-survey.json
 !/app/data/shaoyuan-north-checkpoints.json
+!/app/data/dezhai-parking-checkpoints.json
 !/app/src/ciji-gate.js
 !/app/src/ciji-willow-bank.js
 !/app/tools/bake-ciji-plaque.py
@@ -583,3 +586,10 @@ node_modules/
 !/app/tests/science-one-west-front.test.cjs
 !/app/src/science-two-observatory.js
 !/app/tests/science-two-observatory.test.cjs
+!/app/tests/court-entry-stairs.test.cjs
+!/app/tests/historic-porch-walk.test.cjs
+!/app/tests/south-entry-surfaces.test.cjs
+!/app/tests/teaching-porch-surfaces.test.cjs
+!/app/tools/historic-porch-walk.cjs
+!/app/tools/teaching-porch-surfaces.cjs
+!/app/tools/south-entry-surfaces.cjs
