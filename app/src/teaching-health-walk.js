@@ -47,18 +47,37 @@
   {lo:433.9,hi:457.1,far:19.5,beds:[
    [9.35,12.8,441.15,444.85]]}
  ];
+ const courtNear=z=>centre(z)+width/2+1.38;
+ function courtStations(lo,hi){
+  return [...new Set([lo,hi,...roads.get(88).map(p=>p[1]),...fits.map(p=>p[0])]
+   .filter(z=>z>=lo&&z<=hi))].sort((a,b)=>a-b);
+ }
+ // The east edge of each bicycle court meets OSM footway 1159153746.
+ // Use the same outline as the visible paving, including the bends of road 88.
+ const courtCuts=courts.map(({lo,hi,far})=>{
+  const zs=courtStations(lo,hi),cutPolygons=[];
+  const limits=z=>[Math.fround(roadX(88,z)+courtNear(z)),Math.fround(roadX(88,z)+far)];
+  for(let i=1;i<zs.length;i++){
+   const a=zs[i-1],b=zs[i],[left,right]=limits(a),[leftEnd,rightEnd]=limits(b);
+   cutPolygons.push([[left,Math.fround(a)],[right,Math.fround(a)],
+    [rightEnd,Math.fround(b)],[leftEnd,Math.fround(b)]]);
+  }
+  const xs=cutPolygons.flat().map(p=>p[0]);
+  return {bounds:[Math.min(...xs),Math.fround(lo),Math.max(...xs),Math.fround(hi)],cutPolygons};
+ });
  function westCourts(paving,edges) {
   for(const {lo,hi,far,beds} of courts){
-   const near=z=>centre(z)+width/2+1.38;
+   const near=courtNear;
    const offsets=Array.from(new Set(beds.flatMap(b=>b.slice(0,2)))).sort((a,b)=>a-b);
-   const zs=Array.from(new Set([lo,hi,...beds.flatMap(b=>b.slice(2)),...roads.get(88).map(p=>p[1]),
-    ...fits.map(p=>p[0])].filter(z=>z>=lo&&z<=hi))).sort((a,b)=>a-b);
+   const zs=[...new Set([...courtStations(lo,hi),...beds.flatMap(b=>b.slice(2))])].sort((a,b)=>a-b);
    function row(z){
-    return [near(z),...offsets.map(d=>Math.max(d,near(z))),far];
+    // Keep the original crossfall until it reaches the adjoining footway.
+    const joint=near(z)+(far-near(z))*(.245-.12)/.19;
+    return [near(z),...offsets.map(d=>Math.max(d,near(z))),joint,far].sort((a,b)=>a-b);
    }
    function vertex(d,z,foot=false){
     const slope=(d-near(z))/(far-near(z));
-    return [roadX(88,z)+d,foot ? .018 : .245-.19*slope,z];
+    return [roadX(88,z)+d,foot ? .018 : Math.max(.12,.245-.19*slope),z];
    }
    function face(mesh,points){
     const uv=points.map(p=>[p[2],p[0]-roadX(88,p[2])]);
@@ -248,7 +267,7 @@
   }
   return null;
  }
- Y.TeachingHealthWalk={emit,extend,approach,replaces,spans,mapLines,arrival};
+ Y.TeachingHealthWalk={emit,extend,approach,replaces,spans,mapLines,arrival,courtCuts};
  // The August 2023 Old Chemistry photograph shows paint on the west edge
  // as well. Limit it to the same visible frontage as the nine centre dashes.
  function oldChemistryWestEdge(geometry,line){

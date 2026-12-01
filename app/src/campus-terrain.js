@@ -1197,7 +1197,10 @@ function warp(key,g){
  const out=[];
  let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
- if(key==='footpaths-pond-ground-cut-6')src=fitFootwayOverlaps(src);
+ if(key==='footpaths-pond-ground-cut-6'){
+  src=fitFootwayOverlaps(src);
+  for(const cut of Y.TeachingHealthWalk?.courtCuts||[])src=excavate(src,cut);
+ }
  if(key==='roads-pond-ground-cut-5')src=mappedParkingSurfaces(src);
  if((key==='footpaths-pond-ground-cut-6'||key==='roads-pond-ground-cut-5')&&Y.EastFrontagePaving){
   for(const court of Y.EastFrontagePaving.cuts)src=excavate(src,court);

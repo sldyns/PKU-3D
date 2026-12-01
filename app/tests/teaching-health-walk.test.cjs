@@ -167,3 +167,47 @@ test('a joined guide follows the native exterior court and keeps ordinary paveme
  assert.equal(area['1.35'],.5);
  assert.equal(area['1.00'],1.5);
 });
+
+test('the two bicycle courts join the retained half of footway 578 at its real finished height',()=>{
+ vm.runInContext(read('src/campus-terrain.js'),c);
+ const {CampusTerrain:T,Geo}=c.YY;
+ T.configure(JSON.parse(read('data/campus-relief.json')));
+ const footway=c.YY.CAMPUS.features.find(f=>f.properties.pickId===578);
+ const source=Geo.ribbon(footway.geometry.coordinates,footway.properties.width,.12);
+ const retained=T.warp('footpaths-pond-ground-cut-6',source).v;
+ const fitted=T.warp('site-walk-health-88-paving',{v:meshes.get('site-walk-health-88-paving').g}).v;
+ const axis=c.YY.CAMPUS.features.find(f=>f.properties.pickId===88).geometry.coordinates;
+ function roadX(z){
+  const i=axis.findIndex((p,i)=>i&&z>=Math.min(p[1],axis[i-1][1])&&z<=Math.max(p[1],axis[i-1][1]));
+  const a=axis[i-1],b=axis[i];
+  return a[0]+(z-a[1])*(b[0]-a[0])/(b[1]-a[1]);
+ }
+ function top(v,x,z){
+  let h=-Infinity;
+  for(let i=0;i<v.length;i+=24){
+   const a=v[i+8]-v[i],b=v[i+10]-v[i+2],d=v[i+16]-v[i],e=v[i+18]-v[i+2],det=a*e-b*d;
+   if(Math.abs(det)<1e-8)continue;
+   const dx=x-v[i],dz=z-v[i+2],u=(dx*e-dz*d)/det,w=(a*dz-b*dx)/det;
+   if(u>=-1e-8&&w>=-1e-8&&u+w<=1.00000001)h=Math.max(h,v[i+1]+u*(v[i+9]-v[i+1])+w*(v[i+17]-v[i+1]));
+  }
+  return h;
+ }
+ function check(x,z,inCourt){
+  const y=T.height(x,z)+.12,a=top(fitted,x,z),b=top(retained,x,z);
+  assert.ok(Math.abs((inCourt?a:b)-y)<.0001,'joint height at '+[x,z]);
+  assert.equal(inCourt?b:a,-Infinity,'one pavement face at '+[x,z]);
+ }
+ for(const [lo,hi,edge] of [[376,409,18.6],[433.9,457.1,19.5]]){
+  let exterior=0;
+  for(let z=lo+.1;z<hi;z+=.33){
+   const east=roadX(z)+edge;
+   check(east-.025,z,true);
+   if(Number.isFinite(top(source.v,east+.025,z))){check(east+.025,z,false);exterior++;}
+  }
+  assert.ok(exterior>5);
+  for(const [end,sign] of [[lo,1],[hi,-1]]){
+   const x=roadX(end)+18.35;
+   check(x,end+.012*sign,true);check(x,end-.012*sign,false);
+  }
+ }
+});
