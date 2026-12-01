@@ -156,4 +156,10 @@ cmp app/data/campus-relief.json /tmp/campus-relief-check.json
 python3 app/tools/derive-yiyuan-road-field.py app/data/campus.json app/data/yiyuan-road-survey.json
 ```
 
+以下命令从四份归档分类产品复核八个拟合光子和九个留出光子的行号、分类、平面位置与高程。
+
+```sh
+python3 app/tools/verify-campus-laser.py --yiyuan-products "$CLASSIFIED_PHOTON_DIR"
+```
+
 湖心岛与校景亭土坡在绘制时合并仅原始 UV 不同的角点。鲁斯亭台地沿原有湖区基准叠加局部高差，并依坡度变换法线。原三角形顺序保持一致。`authoredUV` 保存角点的默认纹理坐标和例外。`authoredUV.grade` 指向独立的 gzip 还原文件，每条记录包含小端序的字索引增量和异或掩码。构建时逐字节复原并核对原网格 SHA-256。启动场景单独打包。

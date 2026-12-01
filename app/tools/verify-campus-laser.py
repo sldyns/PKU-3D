@@ -11,28 +11,69 @@ def verify_classified_product(filename, survey, frame):
     """Verify the archived ATL03/ATL08 join using its native filtered row indices."""
     import hashlib
     import pyarrow.parquet as parquet
-    from shapely import from_wkb
 
     if hashlib.sha256(filename.read_bytes()).hexdigest() != survey['parquetSHA256']:
         raise ValueError('Unexpected classified photon product')
     cols = ['geometry','height','geoid','quality_ph','atl03_cnf','atl08_class','segment_id','track','pair']
     table = parquet.read_table(filename,columns=cols)
-    lon,lat = frame['origin']
-    track = int(survey['beam'][2])
-    pair = 'lr'.index(survey['beam'][3])
     count = 0
     for record in survey['observations']:
-        rows = table.take([p[4] for p in record['points']]).to_pylist()
-        for (x,z,h,*_),row in zip(record['points'],rows):
-            if (row['segment_id']!=record['extentSegment'] or row['track']!=track or row['pair']!=pair or
-                    row['quality_ph']!=0 or row['atl03_cnf']<3 or row['atl08_class']!=1):
-                raise ValueError(f"Unexpected classification or segment in {record['extentSegment']}")
-            pos = from_wkb(row['geometry'])
-            observed = [(pos.x-lon)*frame['metresPerLongitudeDegree'],
-                        (lat-pos.y)*frame['metresPerLatitudeDegree'],row['height']-row['geoid']]
-            np.testing.assert_allclose(observed,[x,z,h],rtol=0,atol=.00006)
-            count += 1
+        points = record['points']
+        rows = table.take([p[4] for p in points]).to_pylist()
+        observed = classified_ground_coordinates(rows, record['extentSegment'], survey['beam'], frame)
+        np.testing.assert_allclose(observed, np.asarray(points)[:, :3], rtol=0, atol=.00006)
+        count += len(rows)
     return count
+
+
+def classified_ground_coordinates(rows, segment, beam, frame):
+    from shapely import from_wkb
+
+    lon, lat = frame['origin']
+    coordinates = []
+    for row in rows:
+        if (row['segment_id'] != segment or row['track'] != int(beam[2]) or
+                row['pair'] != 'lr'.index(beam[3]) or row['quality_ph'] != 0 or
+                row['atl03_cnf'] < 3 or row['atl08_class'] != 1):
+            raise ValueError(f'Unexpected classification or segment in {segment}')
+        pos = from_wkb(row['geometry'])
+        coordinates.append([(pos.x-lon)*frame['metresPerLongitudeDegree'],
+                            (lat-pos.y)*frame['metresPerLatitudeDegree'],
+                            row['height']-row['geoid']])
+    return coordinates
+
+
+def verify_yiyuan_products(directory, survey, frame):
+    """Read the classified-product rows used to fit and check the two crossings."""
+    import pyarrow.parquet as parquet
+
+    columns = ['geometry','height','geoid','quality_ph','atl03_cnf','atl08_class','segment_id','track','pair']
+    refinement = survey['boundedRefinement']
+    fitted = refinement['fit']
+    checks = survey['holdout']
+    def identities(groups):
+        return [[g['resource'], g['beam'], g['sourceSegment'], g['parquetRows']] for g in groups]
+    if identities(fitted) != identities(survey['fit']) or identities(checks) != refinement['heldOutIdentities']:
+        raise ValueError('Crossing group identities disagree with the terrain fit')
+    if {g['resource'] for g in fitted} & {g['resource'] for g in checks}:
+        raise ValueError('A Yiyuan holdout pass was also used to fit the terrain')
+    groups = [*fitted, *checks]
+    for granule in sorted({group['resource'] for group in groups}):
+        table = parquet.read_table(directory / (granule + '.parquet'), columns=columns)
+        for group in (g for g in groups if g['resource'] == granule):
+            indices = group['parquetRows']
+            if len(set(indices)) != group['n'] or len(indices) != group['n']:
+                raise ValueError(f'Unexpected row count for {granule} {group["site"]}')
+            rows = table.take(indices).to_pylist()
+            observed = classified_ground_coordinates(rows, group['sourceSegment'], group['beam'], frame)
+            median = [group['x'], group['z'], group['orthometric']]
+            np.testing.assert_allclose(np.median(observed, axis=0), median, rtol=0, atol=.00006)
+            if 'points' in group:
+                points = group['points']
+                np.testing.assert_array_equal([p['row'] for p in points], indices)
+                expected = [[p['x'], p['z'], p['orthometricM']] for p in points]
+                np.testing.assert_allclose(observed, expected, rtol=0, atol=.00006)
+    return sum(g['n'] for g in fitted), sum(g['n'] for g in survey['holdout'])
 
 
 def verify_ground_rows(beam, visit, frame):
@@ -104,7 +145,7 @@ def verify(directory):
                 np.testing.assert_allclose([np.median(x),np.median(z)],[sample['x'],sample['z']],rtol=0,atol=.00051)
                 np.testing.assert_allclose(np.hypot(np.ptp(x),np.ptp(z)),sample['span'],rtol=0,atol=.0051)
                 total += len(rows)
-    return len(samples)+sum(len(v['observations']) for v in contact.values()), total
+    return len(samples)+sum(len(v['observations']) for v in contact), total
 
 
 if __name__ == '__main__':
@@ -115,13 +156,14 @@ if __name__ == '__main__':
     parser.add_argument('--hospital-products', type=Path, help='directory containing the archived hospital service-road photon parquets')
     parser.add_argument('--southeast-product', type=Path, help='the archived Southeast Gate junction photon parquet')
     parser.add_argument('--science-road-product', type=Path, help='the archived Kexue Road photon parquet')
+    parser.add_argument('--yiyuan-products', type=Path, help='directory containing the four archived Yiyuan classified-photon parquets')
     args = parser.parse_args()
-    if not args.directory and not args.wusi_product and not args.courier_products and not args.hospital_products and not args.southeast_product and not args.science_road_product:
-        parser.error('provide an ATL03 directory, --wusi-product, --courier-products, --hospital-products, --southeast-product or --science-road-product')
+    if not any(vars(args).values()):
+        parser.error('provide the original ATL03 directory or a classified product (see --help)')
     if args.directory:
         count, photons = verify(args.directory)
         print(f'Verified {count} ATL03 segments and {photons} photons')
-    if args.wusi_product or args.courier_products or args.hospital_products or args.southeast_product or args.science_road_product:
+    if args.yiyuan_products or args.wusi_product or args.courier_products or args.hospital_products or args.southeast_product or args.science_road_product:
         data = Path(__file__).resolve().parents[1] / 'data'
         survey = json.loads((data/'campus-laser-controls.json').read_text())
         frame = json.loads((data/'campus.json').read_text())['frame']
@@ -142,3 +184,7 @@ if __name__ == '__main__':
     if args.science_road_product:
         count=verify_classified_product(args.science_road_product,survey['scienceRoad'],frame)
         print(f'Verified {count} classified Kexue Road photons')
+    if args.yiyuan_products:
+        road = json.loads((data / 'yiyuan-road-survey.json').read_text())
+        fit, holdout = verify_yiyuan_products(args.yiyuan_products, road, frame)
+        print(f'Verified {fit} fitted and {holdout} held-out Yiyuan Road photons')

@@ -42,7 +42,7 @@ def derive_field(features, source):
         raise ValueError('Expected the two registered October 2021 crossing groups')
     for group in controls:
         if group['parquetRows'] != [o['row'] for o in group['points']]:
-            raise ValueError('The full-resolution ATL03 row identities do not match')
+            raise ValueError('The classified parquet row indices do not match')
     north_fraction = profile['northResidualFraction']
     xs = np.arange(WEST, EAST+1, SPACING)
     zs = np.arange(NORTH, SOUTH+1, SPACING)
