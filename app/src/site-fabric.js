@@ -1675,6 +1675,9 @@ function fitCourtyard(key,source,geometry,spatial){
  if(key==='box'){
   const removed=Y.LiandaSteleSeat?.oldRows(source)||[],west=Y.CampusTerrain?.westPlateRow(source)??-1;
   if(west>=0)removed.push(west);
+  if(Y.EastGatePlaque)for(let i=0;i<source.length;i+=28){
+   if(Y.CeremonialGateStonework.isFormerTablet(source,i))removed.push(i);
+  }
   return withoutRows(source,geometry,spatial,removed);
  }
  if(Y.ShaoyuanEastPortico?.screenKeys.has(key))return Y.ShaoyuanEastPortico.fit(key,source,geometry);
@@ -1705,15 +1708,15 @@ function fitCourtyard(key,source,geometry,spatial){
   data[20]=24;
   return {geometry:mesh,data,count:1,spatial:Y.Visibility.prepare(data,mesh)};
  }
- if(Y.WeimingStoneFace&&key==='plane'){
-  const kept=[];
+ if(key==='plane'&&(Y.WeimingStoneFace||Y.EastGatePlaque)){
+  const lake=[],letters=[];
   for(let i=0;i<source.length;i+=28){
-   if(source[i+21]===1103&&source[i+20]===8)continue;
-   kept.push(...source.subarray(i,i+28));
+   if(Y.WeimingStoneFace&&source[i+21]===1103&&source[i+20]===8)lake.push(i);
+   if(Y.EastGatePlaque&&Y.CeremonialGateStonework.isFormerLetter(source,i))letters.push(i);
   }
-  if(kept.length!==source.length-84)throw Error('Review the three former Weiming Stone labels');
-  const data=new Float32Array(kept);
-  return {geometry,data,count:data.length/28,spatial:Y.Visibility.prepare(data,geometry)};
+  if(Y.WeimingStoneFace&&lake.length!==3)throw Error('Review the three former Weiming Stone labels');
+  if(Y.EastGatePlaque&&letters.length!==4)throw Error('Review the four former East Gate atlas characters');
+  return withoutRows(source,geometry,spatial,[...lake,...letters]);
  }
  if(Y.WeimingStoneFace&&key==='heritage31-inscription-rock307'){
   if(source.length!==28||source[21]!==1103)throw Error('Review the Weiming Stone site frame');

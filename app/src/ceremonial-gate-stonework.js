@@ -78,6 +78,39 @@
   }
  }
 
+ // The 2025 front elevation registers the board inside the existing masonry
+ // reveal. Its reference rectangle is independent of glyph placement.
+ function eastPlaque(engine,frame,owner){
+  const ink=Y.EastGatePlaque;
+  if(!ink)return;
+  const cx=6.4,top=4.70,base=1.06,w=.71,depth=.978,moulding=new G.Geometry();
+  const border=(y0,y1,width,z)=>[[cx-width/2,y0,z],[cx+width/2,y0,z],[cx+width/2,y1,z],[cx-width/2,y1,z]];
+  const rings=[border(base,top,w,.902),border(base,top,w,depth-.012),
+   border(base+.011,top-.011,w-.022,depth)];
+  for(let j=1;j<rings.length;j++)for(let i=0;i<4;i++){
+   const next=(i+1)%4;moulding.quad(rings[j-1][i],rings[j-1][next],rings[j][next],rings[j][i]);
+  }
+  moulding.quad(...rings[2]);
+  engine.add('east-gate-inscribed-tablet',moulding,frame,'#e6e7e1',[10,owner,0,0]);
+
+  const paint=new G.Geometry(),[unitsX,unitsY]=ink.units;
+  for(const glyph of ink.glyphs){
+   const {points,triangles}=glyph;
+   const point=id=>[cx+w*(points[id*2]/unitsX-.5),top-(top-base)*points[id*2+1]/unitsY,depth+.0018];
+   for(let i=0;i<triangles.length;i+=3)
+    paint.tri(point(triangles[i]),point(triangles[i+1]),point(triangles[i+2]));
+  }
+  engine.add('east-gate-vertical-calligraphy',paint,frame,'#57434a',[24,owner,0,0]);
+ }
+ function isFormerTablet(rows,i){
+  return rows[i+21]===764&&rows[i+20]===10&&Math.abs(rows[i+5]-3.9)<.001&&
+   Math.abs(Math.hypot(rows[i],rows[i+2])-.83)<.001&&Math.abs(Math.hypot(rows[i+8],rows[i+10])-.08)<.001;
+ }
+ function isFormerLetter(rows,i){
+  return rows[i+21]===764&&rows[i+20]===8&&Math.abs(rows[i+5]-.97684)<.001&&
+   Math.abs(Math.hypot(rows[i],rows[i+2])-3.90737)<.001;
+ }
+
  function eastPiers(engine){
   const gate=Y.CAMPUS?.features.find(f=>f.properties.id==='node/2748949454');
   if(!gate)return;
@@ -126,6 +159,7 @@
    [5.70,1.038],[5.73,1.038],[5.75,1.018],[5.91,1.018],[5.93,1.043]]);
   const base=M.transform([x,.12,z],[1,1,1],Math.PI/2);
   eastJambs(engine,base,gate.properties.pickId);
+  eastPlaque(engine,base,gate.properties.pickId);
   for(const offset of [-6.4,6.4]){
    const m=M.multiply(base,M.transform([offset,0,0]));
    engine.add('east-gate-main-pier-brick',brick,m,'#8d8e86',[27,gate.properties.pickId,0,0]);
@@ -187,7 +221,7 @@
   engine.add('small-east-canopy-end-pane',glazing,frame,'#49545b',[28,1336,0,0]);
   engine.add('small-east-canopy-end-fascia',metal,frame,'#394648',[29,1336,0,0]);
  }
- Y.CeremonialGateStonework={leafKey,fitLeaves,emit(engine,westGateBoxes){
+ Y.CeremonialGateStonework={leafKey,fitLeaves,isFormerTablet,isFormerLetter,emit(engine,westGateBoxes){
   eastPiers(engine);westPins(engine,westGateBoxes);smallEastFascia(engine);
  }};
 })(YY);

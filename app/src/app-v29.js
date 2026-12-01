@@ -327,6 +327,12 @@ function setDetailCompact(compact,focusTarget=null){
 }
 function architectureView(roof=false,offset=0){if(!selected)return;if(state.firstPerson)exitFirstPerson();changeMode('3d');setDetailCompact(true,$(roof?'roof-view':offset===Math.PI?'back-view':offset===Math.PI/2?'side-view':'front-view'));browseCamera.focus(()=>architectureViewImmediate(roof,offset));Y.placeAddress?.change(selected,'',roof?'roof':'');}
 const featured=['node/9706378262','node/10060807295','heritage/temple-gate','heritage/bell-pavilion','way/240825554','way/240825562','relation/3249649','way/226703926','way/240832216','relation/3249764','way/240825557','way/240825556','way/240825555','relation/13059307','relation/14962081','way/240832248','way/33457546','way/272349094'];
+const jinguang=bySource.get('relation/13059308')?.properties;
+if(jinguang){
+ jinguang.aliases=[...new Set([...(jinguang.aliases||[]),jinguang.label])];
+ jinguang.label=jinguang.displayName='金光生命科学大楼';
+ jinguang.publicReferences=[...(jinguang.publicReferences||[]),{title:'北京大学生命科学学院 · 学院建筑',url:'https://www.bio.pku.edu.cn/homes/Index/news_img_jz/68/68.html'}];
+}
 const stoneCrossings=Y.LangrunCrossings?.names||new Map();
 for(const [id,name] of stoneCrossings){
  const p=by.get(id).properties;

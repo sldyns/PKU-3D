@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const ctx=vm.createContext({YY:{}}),src=path.join(__dirname,'../src');
-for(const name of ['math','geometry','academic-yard-boundaries']){
+for(const name of ['math','geometry','academic-yard-plaque','academic-yard-boundaries']){
  vm.runInContext(fs.readFileSync(path.join(src,name+'.js'),'utf8'),ctx,{filename:name});
 }
 const {AcademicYardBoundaries:yard}=ctx.YY,batches=new Map();
@@ -118,4 +118,17 @@ test('both mouths have facing jambs and the public cross street and west carriag
  assert.ok(yard.isWalkSurface('academic-yard-heren-setts'));
  assert.ok(!yard.isWalkSurface('academic-yard-south-stone'));
  assert.ok(edgeCounts.size>10);assert.ok([...edgeCounts.values()].every(n=>n===2));
+});
+test('historic courtyard lettering faces the street on the single photographed group plaque',()=>{
+ const key='academic-yard-south-inscription',v=batches.get(key).mesh.v;
+ const {a,c}=yard.barriers[2],length=Math.hypot(c[0]-a[0],c[1]-a[1]);
+ const dx=(c[0]-a[0])/length,dz=(c[1]-a[1])/length;
+ assert.ok(v.length>2400);
+ for(let i=0;i<v.length;i+=8){
+  const x=v[i]-c[0],z=v[i+2]-c[1],s=dx*x+dz*z,normal=-dz*x+dx*z;
+  assert.ok(s>=-1.60&&s<=-.67&&v[i+1]>=.97&&v[i+1]<=1.54);
+  assert.ok(Math.abs(normal+.1865)<1e-8&&v[i+3]*dz-v[i+5]*dx>.99);
+ }
+ assert.ok(!yard.isWalkSurface(key)&&!yard.isWall(key));
+ assert.ok(!batches.has('academic-yard-heren-inscription'));
 });

@@ -5,7 +5,7 @@ const zlib=require('node:zlib'),crypto=require('node:crypto');
 const local=path.resolve(__dirname,'..'),app=process.env.PKU_APP_ROOT||local;
 const scene=path.join(app,'assets/runtime-v46/scene');
 const context=vm.createContext({YY:{},Float32Array});
-for(const name of ['math','geometry','visibility','cervantes-manuscript','east-lion-collar']){
+for(const name of ['math','geometry','visibility','cervantes-manuscript','east-lion-collar','ceremonial-gate-stonework']){
  const file=path.join('src',name+'.js');
  vm.runInContext(fs.readFileSync(path.join(fs.existsSync(path.join(local,file))?local:app,file),'utf8'),context);
 }
@@ -97,5 +97,9 @@ test('only the north East Gate footing extends into the ground, retaining the to
  const packed=revised.get('box'),owned=d=>{
   const a=[];for(let j=0;j<d.length;j+=28)if(d[j+21]===764)a.push(d.slice(j,j+28));return a;
  };
- assert.deepEqual(owned(packed.data),owned(f.data));
+ const expected=owned(f.data),former=row=>Y.CeremonialGateStonework.isFormerTablet(row,0);
+ // The dedicated wordmark now has its own fitted stone tablet. Compare
+ // every other gate box in order, including both lion footings.
+ assert.equal(expected.filter(former).length,1);
+ assert.deepEqual(owned(packed.data),expected.filter(row=>!former(row)));
 });

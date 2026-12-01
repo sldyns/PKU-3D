@@ -25,13 +25,13 @@ const courts=[
 ];
 const materials={
  grass:['#859063',0],asphalt:['#646667',15],paving:['#c0bbaa',55],soil:['#766d58',0],
- brick:['#777871',30],stone:['#aaa79b',24],plaque:['#aa946c',24],
+ brick:['#777871',30],stone:['#aaa79b',24],plaque:['#d5c7a6',29],inscription:['#52493a',29],
  setts:['#898a85',55],fieldstone:['#a29983',21],darkstone:['#8b8574',21]
 };
 const sites=new Map();
 for(const court of courts){
  for(const part of Object.keys(materials)){
-  if(part==='plaque'&&court.name!=='south')continue;
+  if((part==='plaque'||part==='inscription')&&court.name!=='south')continue;
   if(['fieldstone','darkstone','setts'].includes(part)&&court.name!=='heren')continue;
   sites.set(prefix+court.name+'-'+part,{court,part});
  }
@@ -258,10 +258,27 @@ function wall(g,court,part,height,run,plaque){
   }
   return;
  }
+ if(part==='inscription'){
+  if(!plaque)return;
+  const {width,height:rows,xy,triangles}=Y.AcademicYardPlaque;
+  const vertices=[];
+  // Viewed from the street, north is to the right. Keep the engraved face
+  // ahead of the bronze substrate at the full campus camera distance.
+  for(let i=0;i<xy.length;i+=2){
+   vertices.push(point(len-.67-.93*xy[i]/width,1.54-.57*xy[i+1]/rows,-.1865));
+  }
+  for(let i=0;i<triangles.length;i+=3){
+   g.tri(vertices[triangles[i]],vertices[triangles[i+1]],vertices[triangles[i+2]]);
+  }
+  return;
+ }
  if(part==='plaque'){
   if(!plaque)return;
   // The outward face of the north jamb carries the historic-building plaque.
   block(len-1.60,len-.67,.97,1.54,-.182,-.152);
+  // The pressed border runs inside all four edges of the brass plate.
+  for(const y of [.985,1.515])block(len-1.584,len-.686,y,y+.009,-.19,-.181);
+  for(const s of [len-1.584,len-.695])block(s,s+.009,.994,1.515,-.19,-.181);
   return;
  }
  block(0,len,.025,bottom,-depth,depth);
@@ -295,7 +312,7 @@ function shape(key,height=()=>0){
  const g=new Y.Geo.Geometry(),spec=sites.get(key);
  if(!spec)return g;
  const {court,part}=spec;
- if(['brick','stone','plaque'].includes(part)){
+ if(['brick','stone','plaque','inscription'].includes(part)){
   for(const [i,run] of wallPairs[court.name].entries())wall(g,court,part,height,run,i===0);
   if(court.name==='heren'&&part==='stone'){
    retaining(g,part,height);gableAprons(g,part,height);

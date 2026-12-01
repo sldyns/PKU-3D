@@ -408,6 +408,7 @@ node_modules/
 !/app/data/langrun-name-strokes.json
 !/app/data/ciji-plaque.json
 !/app/data/west-gate-painted-scenes.json
+!/app/data/east-gate-plaque.json
 !/app/data/boya-road-survey.json
 !/app/data/yiyuan-road-survey.json
 !/app/src/ciji-gate.js
@@ -505,3 +506,10 @@ node_modules/
 !/app/tests/east-street-approaches.test.cjs
 !/app/tests/west-south-street-approaches.test.cjs
 !/app/tests/east-gate-arch-joins.test.cjs
+!/app/tests/jinguang-facade-letters.test.cjs
+!/app/tests/academic-facade-inscriptions.test.cjs
+!/app/tests/heritage-signs.test.cjs
+!/app/tests/residence-number-plaques.test.cjs
+!/app/tests/sports-venue-signs.test.cjs
+!/app/tests/service-building-signs.test.cjs
+!/docs/building-sign-survey.csv

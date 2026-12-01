@@ -507,3 +507,19 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 南门门楼实景前是带施工缝的灰色大板，从海淀路沿街沥青跨进门廊。驿站门前三阶与两侧种植带依开站照片布置。街侧坡面接在模型现有台阶脚和沿街步道之间，既有街树的根部留出方形树池。树池尺寸、坡高与施工缝间距按树根范围、照片和既有模型标高拟合。[海淀路](https://www.openstreetmap.org/way/177353873) · [街侧接入段](https://www.openstreetmap.org/way/970687430)
 
 燕园大厦前的公共支路和勺园北路接颐和园路的一小段，依据地图道路轴线与航片接到校外街面。西门院内原有石板保留至人行道一侧，海淀路沿街铺装延伸至资源楼一带。路缘宽度、铺装颜色和接缝位置为拟合值。[燕园大厦前的支路](https://www.openstreetmap.org/way/1153752218) · [海淀路](https://www.openstreetmap.org/way/177353873)
+
+### 建筑上的题名、牌匾与楼号
+
+[逐栋题名调查表](building-sign-survey.csv)按建筑和独立地点记录证据状态、可辨文字、所在立面与来源。只有一面有近照的楼，核查结论只覆盖那一面。
+
+东门门柱的「北京大学」按正面照片逐字定位，笔形取自北大校名字标。南门横向安装的四枚金字按该门实拍另行配准。图书馆东楼铜匾的边框、题款与底托取自东楼近照。[东门正面摄影](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_(20250605110404).jpg) · [北京大学校名](https://www.pku.edu.cn/Uploads/Picture/2019/12/26/s5e04147ee4a83.png) · [南门正面摄影](https://m.bjnews.com.cn/detail/159892572315716.html) · [图书馆东楼](https://photo.pku.edu.cn/detail/89.html)
+
+金光楼东面砖墙写「金光生命科学大楼」，南门楣是红白校徽、手书「生命科学学院」及一行英文。方李邦琴楼、蒙民伟楼各有自己的中英文门额。蒙民伟楼另有竖向楼名。勺园 2 号楼东面阳台上的金字仅题「勺园」，门旁另有楼号。这些铭文与地点目录各自保留原来的用字。[生命科学学院建筑名录](https://www.bio.pku.edu.cn/homes/Index/news_img_jz/68/68.html) · [金光楼东墙](https://www.pkuef.org/info/1034/4377.htm) · [金光楼南门](https://www.bio.pku.edu.cn/Uploads/image/20251020/20251020173854_27593.jpg) · [方李邦琴楼](https://hanyu.pku.edu.cn/images/2025-09/5e21b9df-2ea2-4eb3-a168-5384bcbfbf75.png) · [蒙民伟楼西门](https://sjc.pku.edu.cn/images/26/01/31/12api3zuwb/7.jpg) · [蒙民伟楼命名照片](https://news.pku.edu.cn/xwzh/attachement/jpg/site2/20180411/64006a60c64a1c37acc226.jpg) · [勺园院落](https://english.pku.edu.cn/news_events/news/campus/10212.html)
+
+22、23、24 号楼院墙上的历史建筑铜牌按案例册登记，中央两行印刷字依照片排版。体育馆入口的立体金字和五四体育场看台的九字题名分别参考场馆照片与赛事正面照。校史馆露台木匾依据揭牌照片辨认笔形、题款和朱印。文字大小、金属厚度、字色及部分英文字体均按照片比例拟合。[历史建筑案例册第 40 页](https://ghzrzyw.beijing.gov.cn/zhengwuxinxi/tzgg/sj/202207/P020220905553447226470.pdf#page=40) · [邱德拔体育馆](https://www.pkuef.org/info/1034/4380.htm) · [五四体育场](https://news.pku.edu.cn/info/7921/2938191.htm) · [校史馆露台](https://pkunews.lb.pku.edu.cn/xwzh/e67f44c190a74a4b90ed483759c3abd8.htm)
+
+19、24 号楼的东山墙圆牌和 20、21、23 号楼院内门柱上的木牌分属不同形式。22 号楼入口另挂带校徽的「外國哲學研究所」双语竖牌，与院门铜牌各有其位置。细小楼号按照片可见笔画拟合。[历史建筑图则图文](https://xinwen.bjd.com.cn/content/s6807128cd5dea825cd17ce74.html) · [数学学院河仁楼群](https://math.pku.edu.cn/jz/wmdxm/hrljj/)
+
+农园北侧楼梯塔的竖题、邻侧咖啡馆玻璃字及学生宿舍和承泽园的圆楼号按各自照片配准。综合科研 1 号楼内院门上的蓝带分贴于六片玻璃。新太阳北侧下行台阶旁的三块红牌可在 2023 年步行视频约 4 分 46 秒处连续看到。校医院南侧的双语门诊标识、弧形玻璃入口和檐板依据 2013 年现场影像，近期是否换字尚待照片核实。[农园](https://m.bjnews.com.cn/detail/1756787895019957.html) · [36 号楼](https://www.phy.pku.edu.cn/info/1453/4483.htm) · [承泽园](https://news.pku.edu.cn/xwzh/bc3454f04fcb4039813d2c19091c165c.htm) · [科研楼门厅](https://www.lab.pku.edu.cn/info/1021/1831.htm) · [新太阳步行原片](https://www.youtube.com/watch?v=cTxfMnKBB6I&t=286s) · [校医院门诊现场](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=36&panoid=01002200001309200811484525L&heading=20&pitch=23)
+
+三教西端山墙的楼名可在北大教育基金会的建筑照片上辨认为「刘卿楼 / Lau Hing Building」。查看方向由楼梯间、长立面转角及卫星轮廓配准；照片本身早于网页刊登时间。[北京大学教育基金会 · 第三教学楼](https://www.pkuef.org/info/1034/4374.htm)

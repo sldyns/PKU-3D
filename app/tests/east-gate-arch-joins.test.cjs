@@ -50,3 +50,49 @@ test('East Gate leaves clear the dressed stone, meet their fixed stiles and reta
  }
  assert.deepEqual([...rows],source.map(Math.fround));
 });
+
+test('East Gate uses the photographed vertical inscription inside the stone reveal',()=>{
+ const plaque=JSON.parse(fs.readFileSync(path.join(app,'data/east-gate-plaque.json'),'utf8'));
+ Y.EastGatePlaque=plaque;
+ try{
+  const outputs=new Map();
+  Y.CeremonialGateStonework.emit({add(key,g,m,c,meta){outputs.set(key,{g,m,c,meta});}});
+  const board=outputs.get('east-gate-inscribed-tablet'),ink=outputs.get('east-gate-vertical-calligraphy');
+  assert.equal(ink.meta[1],764);assert.equal(board.meta[1],764);assert.deepEqual(board.m,ink.m);
+  assert.equal(plaque.glyphs.map(g=>g.character).join(''),'北京大学');
+  const positions=(mesh,k)=>mesh.v.filter((_,i)=>i%8===k);
+  const x=positions(board.g,0),y=positions(board.g,1),z=positions(board.g,2);
+  assert.ok(Math.min(...x)>6.4-.444&&Math.max(...x)<6.4+.444);
+  assert.ok(Math.min(...y)>.97&&Math.max(...y)<4.88);
+  assert.ok(Math.max(...z)<1.016&&Math.max(...z)>.906);
+  // Independently observed ink boxes on the rectified 164-by-888 photograph.
+  const observed=[[35,128,140,215],[56,299,120,410],[51,496,126,567],[54,649,134,763]];
+  let first=0;
+  for(const [i,glyph] of plaque.glyphs.entries()){
+   const n=glyph.triangles.length*8,v=ink.g.v.slice(first,first+n);first+=n;
+   assert.ok(v.length>0);
+   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+   for(let k=0;k<v.length;k+=8){
+    const u=(.5+(v[k]-6.4)/.71)*164,t=(4.70-v[k+1])/3.64*888;
+    left=Math.min(left,u);right=Math.max(right,u);top=Math.min(top,t);bottom=Math.max(bottom,t);
+    assert.ok(v[k+2]>Math.max(...z)&&v[k+2]-Math.max(...z)<.003);
+    assert.ok(v[k+5]>.999,'native lettering must face east after its instance rotation');
+   }
+   for(const [j,edge] of [left,top,right,bottom].entries())
+    assert.ok(Math.abs(edge-observed[i][j])<5,'brush outline retains its measured position');
+  }
+  assert.equal(first,ink.g.v.length);
+
+  // Only the four former type-set planes and the old tablet are superseded.
+  const row=(width,height,depth,owner,mat)=>Float32Array.from([
+   ...Y.M.transform([454.289,4.62,126.897],[width,height,depth],Math.PI/2),
+   1,1,1,1,mat,owner,0,.85,0,0,1,1]);
+  const old=row(3.90737,.97684,1,764,8),other=row(3.90737,.97684,1,765,8);
+  const scene=Float32Array.from([...old,...other,...old,...old,...old]);
+  const fit=Y.SiteFabric.fitCourtyard('plane',scene,Y.Geo.plane());
+  assert.deepEqual([...fit.data],[...other]);
+  const stone=row(.83,3.9,.08,764,10),sameSize=row(.83,3.9,.08,765,10);
+  const boxes=Y.SiteFabric.fitCourtyard('box',Float32Array.from([...stone,...sameSize]),Y.Geo.box());
+  assert.deepEqual([...boxes.data],[...sameSize]);
+ }finally{delete Y.EastGatePlaque;}
+});

@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const context=vm.createContext({YY:{Architecture30:{}},Float32Array});
-for(const name of ['data','math','geometry','models','visibility','campus-terrain','south-heren46','academic-yard-boundaries','heren-east-entry']){
+for(const name of ['data','math','geometry','models','visibility','campus-terrain','south-heren46','academic-yard-plaque','academic-yard-boundaries','heren-east-entry']){
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),context,{filename:name});
 }
 const Y=context.YY,entry=Y.HerenEastEntry;

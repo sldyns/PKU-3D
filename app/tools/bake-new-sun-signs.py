@@ -1,79 +1,94 @@
-"""Rebuild the lettering on the three plaques beside the New Sun stairs."""
+"""Rebuild the three public shop signs from Nikolai Madlener's PKU Campus Tour.
+The inputs are original 3840 × 2160 frames at 285.5, 286.1 and 286.48 seconds.
+https://www.youtube.com/watch?v=cTxfMnKBB6I&t=285s
+"""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from rasterio.features import shapes
 from shapely import constrained_delaunay_triangles
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
 
-def checked_font(path, checksum, size):
-    if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
-        raise ValueError(f"Unexpected font file: {path.name}")
-    return ImageFont.truetype(str(path), size)
+def rectify(image, corners):
+    size = (960, 268)
+    equations, values = [], []
+    for (x, y), (u, v) in zip([(0,0),(960,0),size,(0,268)], corners):
+        equations.extend([[x,y,1,0,0,0,-u*x,-u*y], [0,0,0,x,y,1,-v*x,-v*y]])
+        values.extend([u,v])
+    return image.transform(size, Image.Transform.PERSPECTIVE,
+                           np.linalg.solve(equations, values), Image.Resampling.BICUBIC)
 
 
-def artwork(brush, sans, seal):
-    plate = Image.new('L', (968, 274))
-    field = ImageDraw.Draw(plate)
-
-    def lettering(text, font, x, y, w, h):
-        left, top, right, bottom = font.getbbox(text)
-        glyphs = Image.new('L', (right-left, bottom-top))
-        ImageDraw.Draw(glyphs).text((-left, -top), text, font=font, fill=255)
-        plate.paste(glyphs.resize((w, h), Image.Resampling.LANCZOS), (x, y))
-
-    # The separate upper plaques carry the university seal. Reuse the mark
-    # from the project's official wordmark, keeping its circular proportions.
-    for x, y, size in [(27, 30, 77), (510, 27, 76)]:
-        plate.paste(seal.resize((size, size), Image.Resampling.LANCZOS), (x, y))
-    lettering('北大文创', brush, 131, 30, 269, 64)
-    lettering('B203', sans, 390, 101, 44, 15)
-    lettering('北大书店', brush, 611, 17, 251, 58)
-    lettering('PKU BOOKSTORE', sans, 611, 84, 240, 18)
-    lettering('经典瞬间照相馆', sans, 604, 184, 322, 49)
-    # A plain camera pictogram identifies the third plaque at this scale.
-    field.rounded_rectangle((513, 180, 582, 236), radius=5, outline=255, width=5)
-    field.line([(519, 181), (525, 173), (546, 173), (552, 181)], fill=255, width=4)
-    field.ellipse((536, 190, 567, 222), outline=255, width=4)
-    return plate
+def artwork(wide, oblique, close):
+    """Trace only the pale ink. The enamel and masonry belong to existing meshes."""
+    first = rectify(wide, [(700,656),(1458,894),(1504,1268),(891,1842)])
+    studio = rectify(oblique, [(1583,1340),(1812,1209),(1840,1449),(1629,1766)])
+    book = rectify(close, [(-1693,-1028),(781,372),(831,753),(-1133,496)])
+    lower = rectify(close, [(-2142,395),(834,770),(882,1153),(-2927,2478)])
+    result = Image.new('L', (1936,548))
+    def piece(source, box, target, threshold=92):
+        src = source.crop(tuple(2*v for v in box))
+        x,y,w,h = target
+        rgb = np.asarray(src.resize((2*w,2*h),Image.Resampling.LANCZOS),dtype=float)
+        r,g,b = rgb.transpose(2,0,1)
+        mask = (g+.5*b-.67*r > threshold) & (g>94)
+        result.paste(Image.fromarray((mask*255).astype('uint8')), (2*x,2*y))
+    # A frontal frame preserves the university roundel and the four written
+    # characters. The same roundel is visible to the left of the bookstore name.
+    wordmark = Path(__file__).resolve().parents[1] / 'assets/references/pku-official-wordmark.png'
+    with Image.open(wordmark) as image:
+        seal = image.getchannel('A').crop((0,0,240,240)).resize((148,148),Image.Resampling.LANCZOS)
+    for x,y in [(55,28),(565,28)]:
+        result.paste(seal, (x*2,y*2))
+    piece(first, (145,29,440,96), (145,29,295,67))
+    piece(first, (389,99,448,122), (389,99,59,23))
+    piece(book, (173,23,383,88), (658,23,220,65))
+    piece(book, (173,87,378,111), (658,87,219,24))
+    piece(book, (394,113,458,130), (891,113,67,17))
+    # The studio's square logotype is visible in full in the oblique frame.
+    # The adjacent frame resolves its wordmark, English subtitle and arrow.
+    piece(studio, (62,29,159,98), (550,169,97,69))
+    piece(lower, (208,37,430,75), (655,175,269,40))
+    piece(lower, (231,75,417,95), (680,214,221,20))
+    piece(lower, (347,103,458,129), (827,241,121,28))
+    return result
 
 
 def mesh(plate):
     ink = (np.asarray(plate) >= 128).astype('uint8')
     points, indices, faces = [], {}, []
     for contour, _ in shapes(ink, mask=ink.astype(bool)):
-        polygon = shape(contour).simplify(.75, preserve_topology=True)
-        if polygon.area < 2:
+        polygon = shape(contour).simplify(1.1, preserve_topology=True)
+        if polygon.area < 2.5:
             continue
         triangles = list(constrained_delaunay_triangles(polygon).geoms)
         if abs(sum(t.area for t in triangles) - polygon.area) > .01:
             raise ValueError("A letter contour did not triangulate")
         for triangle in triangles:
             for x, y in list(orient(triangle, sign=-1).exterior.coords)[:3]:
-                p = (round(x), round(y))
+                p = (x/2, y/2)
                 if p not in indices:
                     indices[p] = len(points) // 2
                     points.extend(p)
                 faces.append(indices[p])
-    return {'size': list(plate.size), 'points': points, 'triangles': faces}
+    return {'size': [968,274], 'points': points, 'triangles': faces}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('brush', 'sans', 'output'):
+    for name in ('wide', 'oblique', 'close', 'output'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
-    brush = checked_font(args.brush, '6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb', 160)
-    sans = checked_font(args.sans, 'a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da', 160)
-    sans.set_variation_by_axes([550])
-    wordmark = Path(__file__).resolve().parents[1] / 'assets/references/pku-official-wordmark.png'
-    with Image.open(wordmark) as image:
-        seal = image.getchannel('A').crop((0, 0, 240, 240))
-    data = mesh(artwork(brush, sans, seal))
-    args.output.write_text(json.dumps(data, separators=(',', ':')) + '\n')
+    images = []
+    for path in (args.wide, args.oblique, args.close):
+        image = Image.open(path).convert('RGB')
+        if image.size != (3840,2160):
+            raise ValueError(f'Expected the original 2160p frame: {path.name}')
+        images.append(image)
+    data = mesh(artwork(*images))
+    args.output.write_text(json.dumps(data,separators=(',',':')) + '\n')

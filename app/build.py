@@ -276,6 +276,17 @@ def emit_runtime_payload(name, payload):
         registration = 'YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,' + json.dumps(digest) + ');'
     return name + '=' + access + ';' + registration + 'delete ' + access + ';'
 
+# The prepared scene already contains the sign meshes. Source recovery needs
+# their builders before the aggregate takes its snapshot of installed modules.
+# Keep the outlines in one on-demand script, in source-viewer load order.
+sign_geometry_files = {
+    'src/academic-yard-plaque.js', 'src/jinguang-facade-letters.js',
+    'src/academic-facade-inscriptions.js', 'src/residence-number-plaques.js',
+    'src/heritage-signs.js', 'src/sports-venue-signs.js',
+    'src/service-building-signs.js', 'src/courtyard-building-signs.js',
+    'src/research-entrance-signs.js', 'src/lau-hing-west-inscription.js',
+}
+sign_builders = []
 asset_scripts = {'src/assets.js', 'src/materials.js', 'src/reference-gallery.js', 'src/scene-package46.js'}
 for file in scripts:
     source = (R / file).read_text()
@@ -284,6 +295,12 @@ for file in scripts:
     if file in ('src/data.js', 'src/architecture-data.js'):
         source = runtime_data_assignment(source, 'YY.CAMPUS' if file == 'src/data.js' else 'YY.ARCHIVE', emit_runtime_payload)
     source, data_asset = runtime_builder_data(file, source)
+    if file in sign_geometry_files:
+        sign_builders.append(source)
+        continue
+    if file == 'src/public-building-details.js':
+        data_asset = ('PublicBuildingDetails', '\n;\n'.join([*sign_builders, source]))
+        source = ''
     if data_asset:
         key, payload = data_asset
         name = 'builder-data-' + hashlib.sha256(payload.encode()).hexdigest()[:24] + '.js'
@@ -319,6 +336,7 @@ for file in scripts:
                                ('WeimingStoneFace', 'weiming-stone-face.json'),
                                ('LangrunNameStrokes', 'langrun-name-strokes.json'),
                                ('CijiPlaque', 'ciji-plaque.json'),
+                               ('EastGatePlaque', 'east-gate-plaque.json'),
                                ('WestGatePaintedScenes', 'west-gate-painted-scenes.json')]:
             letters = 'YY.' + key + '=' + (R / 'data' / file_name).read_text().strip() + ';'
             name = 'builder-data-' + hashlib.sha256(letters.encode()).hexdigest()[:24] + '.js'

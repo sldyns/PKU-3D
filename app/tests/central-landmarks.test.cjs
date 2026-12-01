@@ -485,6 +485,21 @@ test('the three stair signs face the public flight with every printed corner on 
  assert(hits.every(x=>x>100));
 });
 
+test('the New Sun shop artwork includes the photographed English lines, studio stamp and direction arrow',()=>{
+ const {points,triangles}=Y.NewSunEntranceSigns;
+ const centres=[];
+ for(let i=0;i<triangles.length;i+=3){
+  const vertices=triangles.slice(i,i+3).map(vertex=>points.slice(2*vertex,2*vertex+2));
+  centres.push([0,1].map(axis=>vertices.reduce((sum,p)=>sum+p[axis],0)/3));
+ }
+ const count=(x0,y0,x1,y1)=>centres.filter(([x,y])=>x>x0&&x<x1&&y>y0&&y<y1).length;
+ assert(count(658,87,882,112)>60,'PKU BOOKSTORE beneath the brush lettering');
+ assert(count(686,216,902,232)>65,'English studio subtitle beneath the Chinese name');
+ assert(count(551,172,646,235)>100,'studio logotype on the lower left');
+ assert(count(904,248,948,269)>5,'direction and diagonal arrow toward the lower right');
+ assert.equal(count(488,134,968,140),0,'enamel panels are separated by a gap');
+});
+
 test('the four recesses pass through the old soil face while the intervening wall stays closed',()=>{
  const m=Y.StudentCenterSouth46,c=Y.NewSunCourt,g=new Y.Geo.Geometry(),mid=28.713,edge=20.819-.12;
  const point=(s,h)=>{const [x,z]=m.world([41.43,mid+s]);return [x,h,z];};
