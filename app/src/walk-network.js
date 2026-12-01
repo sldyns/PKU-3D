@@ -313,6 +313,8 @@ function createWalker(D,campus,options={}){
   const points=F.polygons(geometry).flat(2),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   return {geometry,properties:{kind,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}};
  };
+ const northAnnex=Y.TeachingFourCourt?.northAnnexFootprint;
+ if(northAnnex)solids.push(footprintObstacle({type:'Polygon',coordinates:[[...northAnnex,northAnnex[0]]]},'building'));
  // The physical wall/rail ends come from the same clipped runs as the draw.
  // Open metalwork blocks feet and the camera boom, but admits a sight line.
  if(Y.HuabiaoEnclosures)for(const f of D.features){

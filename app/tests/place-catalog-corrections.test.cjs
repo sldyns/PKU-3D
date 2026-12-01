@@ -11,7 +11,7 @@ const y = ctx.YY, source = JSON.parse(read('data/campus.json')), archive = JSON.
 const props = (rows, id) => rows.find(f => f.properties.pickId === id).properties;
 const row = (rows, id) => rows.find(r => r.pickId === id);
 const raw = JSON.stringify(y.CAMPUS.rawFeatures);
-const otherFeatures = () => JSON.stringify(y.CAMPUS.features.filter(f => ![22,989].includes(f.properties.pickId)));
+const otherFeatures = () => JSON.stringify(y.CAMPUS.features.filter(f => ![22,92,989].includes(f.properties.pickId)));
 const unaffected = otherFeatures();
 const geometries = y.CAMPUS.features.map(f => f.geometry);
 const originalPackage = JSON.stringify(y.SCENE_PACKAGE46.campus);
@@ -82,4 +82,50 @@ test('the source and offline viewers register metadata before building their sea
  assert.equal(labels.get(989),west);
  assert.equal(labels.get(1134),'绣花楼');
  assert.match(viewer,/\$\('detail-title'\)\.textContent=p\.label/);
+});
+
+test('the teaching building card and lazy photo dialog use the verified north and west elevations', () => {
+ const p = props(y.CAMPUS.features, 92);
+ assert.match(p.architecture.summary, /东北角北墙.*西立面北端有四组通高窗/);
+ assert.match(p.scopeNote, /屋|坡顶/);
+ assert.match(p.scopeNote, /仍按影像估计/);
+ assert.match(p.publicReferences[0].url, /pkuef.org\/info\/1034\/4372/);
+ assert.match(p.publicReferences[1].url, /brdr.com.cn/);
+ assert.match(viewer, /建筑形制<\/dt><dd>\$\{esc\(p\.architecture\.summary\)/);
+ assert.match(viewer, /\$\('detail-note'\)\.textContent=p\.scopeNote/);
+ assert.match(viewer, /developmentReferences\?\(p\.references\|\|\[\]\):\(p\.publicReferences\|\|\[\]\)/);
+ const directory = 'https://www.brdr.com.cn/uploads/150420/';
+ const urls = [directory+'26-150420093304b2.jpg', directory+'26-1504200933552M.jpg',
+  directory+'26-150420093414940.jpg', 'https://cetl.pku.edu.cn/peking/cetl/view1/jiaoxuezhicheng/pic/15.jpg',
+  'https://photo.tuchong.com/493/f/133179.jpg', 'https://photo.tuchong.com/493/f/412905.jpg', 'example.jpg'];
+ const stored = urls.map((url,key)=>({url,key,title:'未修正来源标题',direction:'未修正来源方位'}));
+ const buttons = stored.map((_,i)=>({dataset:{photo:String(i)}}));
+ const elements = new Map();
+ let opens = 0;
+ function $(key) {
+  if (!elements.has(key)) elements.set(key,{querySelectorAll:()=>buttons,showModal(){opens++;},replaceChildren(){}});
+  return elements.get(key);
+ }
+ const media = {places:{92:stored},images:urls.map((_,i)=>'image-'+i)};
+ const ui = vm.createContext({$,YY:{},developmentReferences:true,esc:v=>v,p});
+ const start = viewer.indexOf('function renderReferenceGallery(');
+ vm.runInContext(viewer.slice(start,viewer.indexOf('function frontObservation46(',start)),ui);
+ // The optional local gallery arrives after the place catalogue has been corrected.
+ ui.YY.REFERENCE_GALLERY = media;
+ vm.runInContext('renderReferenceGallery(p)',ui);
+ for (const [index,re] of [/北立面/,/西立面/,/西立面北端/,/北立面/,/西立面/,/内院/,/未修正来源标题/].entries()) {
+  buttons[index].onclick();
+  assert.match($('photo-title').textContent,re);
+  assert.equal($('photo-large').alt,$('photo-title').textContent);
+  assert.equal($('photo-large').src,'image-'+index);
+  assert.equal($('photo-source').href,urls[index]);
+  assert.ok($('reference-gallery').innerHTML.includes('alt="'+$('photo-title').textContent+'"'));
+  if ([0,3].includes(index)) assert.match($('photo-caption').textContent,/北侧道路/);
+  if (index===6) assert.match($('photo-caption').textContent,/未修正来源方位/);
+ }
+ assert.equal(opens,stored.length);
+ assert.ok(stored.every(photo=>photo.title==='未修正来源标题'));
+ ui.developmentReferences = false;
+ vm.runInContext('renderReferenceGallery(p)',ui);
+ assert.equal($('reference-gallery').hidden,true);
 });

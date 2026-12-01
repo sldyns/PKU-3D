@@ -35,12 +35,25 @@ test('the two teaching elevations retain independent window layouts and five nor
 });
 const packet='assets/runtime-v46/scene/relief-walkways.json';
 test('the two mapped southern entrances, both older corner thresholds and the east stair of Teaching No. 4 support return walks', {skip:!fs.existsSync(path.join(root,packet))},()=>{
- const env=load(['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','walk-network']);
+ const env=load(['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','teaching-court-facades','walk-network']);
  const app=read('src/app-v29.js');vm.runInContext(app.slice(0,app.indexOf('/* Time-based orbit transitions')),env);
  const Y=env.YY,t=Y.CampusTerrain;
  t.configure(JSON.parse(read('data/campus-relief.json')));t.registerDecks(JSON.parse(read(packet)));
  const campus={network:{nodes:[{},{}],edges:[{a:0,b:1,points:[[361.6,438],[362,458]],w:3}]},trees:[],fenceRuns:[]};
  const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ // Three north approaches stop at the built annex. Keep the public strip and east walk open.
+ for(const [x,faceZ] of [[342,421.03],[349,420.51],[352.30,420.27]]){
+  walker.position=[x,417];walker.supportPoint=null;
+  for(let z=417.04;z<faceZ+.4;z+=.04)if(!walker.tryStep([x,z]))break;
+  assert.ok(walker.position[1]>=faceZ-.34&&walker.position[1]<faceZ, 'stop just outside the stone face');
+  assert.ok(walker.snapBlocked([x,faceZ+.4]), 'a road snap cannot place a visitor inside the low wing');
+ }
+ for(const [a,b] of [[[341,419.3],[359,419.3]],[[358,417],[358,430]]]){
+  walker.position=a;walker.supportPoint=null;
+  const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.1);
+  for(let k=1;k<=n;k++)assert.ok(walker.tryStep(a.map((v,j)=>v+(b[j]-v)*k/n)), 'adjacent footway stays open');
+ }
+
  for(const [owner,start,through,expected] of [
   [90,[361.60,436.93],[356.35,437.32],[.1201,.2401,.3602]],
   [91,[362,458.52],[353.68,458.83],[.12]],

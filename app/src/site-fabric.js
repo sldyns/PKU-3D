@@ -2461,6 +2461,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.WestShoreFootpath?.emit(engine);
  if(Y.CampusTerrain?.ready)Y.WestShoreLitter?.emit(engine);
  Y.SecondTennisBoundary?.emit(engine,fences);
+ Y.StanfordNorthRoomPlates?.emit(engine);
  Y.WestPathBroadleaf?.emit(engine,trees);
  Y.CampusArrivals?.emit(engine,network,shaoyuanPaving);
  Y.LinhuCourt?.emit(engine);

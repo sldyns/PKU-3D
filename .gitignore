@@ -490,6 +490,8 @@ node_modules/
 !/app/tests/west-shore-footpath.test.cjs
 !/app/tests/west-shore-litter.test.cjs
 !/app/tests/second-tennis-boundary.test.cjs
+!/app/tests/stanford-north-room-plates.test.cjs
+!/app/tests/teaching-facade-names.test.cjs
 !/app/tests/west-path-broadleaf.test.cjs
 !/app/tests/willow-west-shore.test.cjs
 !/app/tests/road-surface-materials.test.cjs

@@ -16,12 +16,23 @@ const origin=f.geometry.coordinates[0][0],far=f.geometry.coordinates[0][5],len=M
 const ux=(far[0]-origin[0])/len,uz=(far[1]-origin[1])/len;
 const local=(x,z)=>[(x-origin[0])*ux+(z-origin[1])*uz,-(x-origin[0])*uz+(z-origin[1])*ux];
 const point=q=>local(q.m[12],q.m[14]);
-test('west elevation replaces only old glass and frame rows, preserving the actual recess and courtyard',()=>{
+const ne=f.geometry.coordinates[0][1],se=f.geometry.coordinates[0][2];
+const edge=(a,b,x,z)=>{
+ const len=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/len,dz=(b[1]-a[1])/len;
+ return [(x-a[0])*dx+(z-a[1])*dz,-(x-a[0])*dz+(z-a[1])*dx];
+};
+test('only the measured north, east and west window bays replace generic components',()=>{
  assert.ok(fit&&rows.length/28-fit.count>80);
  const kept=new Set();for(let i=0;i<fit.data.length;i+=28)kept.add([...fit.data.subarray(i,i+28)].join(','));
  for(let i=0;i<rows.length;i+=28){
   const [s,d]=local(rows[i+12],rows[i+14]);
-  if(d<-.20||s>30&&s<49||rows[i+20]!==28&&rows[i+20]!==29)assert.ok(kept.has([...rows.subarray(i,i+28)].join(',')));
+  const x=rows[i+12],y=rows[i+13],z=rows[i+14],[n,nd]=edge(ne,origin,x,z),[e,ed]=edge(ne,se,x,z);
+  const north=n>.05&&n<11.5&&Math.abs(nd)<.23&&y<14;
+  const east=Math.abs(ed)<.23&&((e>.05&&e<5.6&&y<3.6)||(e>11.6&&e<16.9&&y>3.5&&y<14));
+  if((d<-.20||s>30&&s<49)&&!north&&!east||![28,29].includes(rows[i+20])){
+   assert.ok(kept.has([...rows.subarray(i,i+28)].join(',')));
+  }
+  if(north&&[28,29].includes(rows[i+20]))assert.ok(!kept.has([...rows.subarray(i,i+28)].join(',')));
  }
  assert.deepEqual(fit.spatial,Y.Visibility.prepare(fit.data,cube));
  assert.equal(model.fit('box',fit.data,fit.spatial,cube),null);
@@ -47,9 +58,19 @@ test('all additions belong to building 92 and leave the west steps, bridge and l
    const [x,y,z]=Y.M.apply(q.m,[...q.g.v.slice(i,i+3),1]),[a,b]=local(x,z);
    assert.ok(Number.isFinite(x+y+z));
    assert.ok(!(Math.abs(a-s)<5&&b>=-3.65&&b<=2.15&&y<4));
-   assert.ok(x<260,'enters the courtyard');
+   if(q.key.startsWith('teaching92-north-')){
+    const [u,dn]=edge(ne,origin,x,z);assert.ok(u>-.2&&u<10.4&&Math.abs(dn)<.65);
+   }else if(q.key.startsWith('teaching92-east-')){
+    const [u,de]=edge(ne,se,x,z);assert.ok(u>-.2&&u<17.1&&Math.abs(de)<1.5);
+   }else assert.ok(x<260,'enters the courtyard');
   }
  }
  assert.ok(added.some(q=>q.key.endsWith('roof-soffit')));
  assert.ok(added.some(q=>q.key.endsWith('raised-name')&&q.g.v.length>24*200));
+});
+test('four tall west garden windows occupy the former name wall below four separate upper lights',()=>{
+ const localGlass=added.filter(q=>q.key==='teaching92-west-glass'&&point(q)[0]<16.6);
+ assert.deepEqual(localGlass.filter(q=>q.m[5]>7).map(q=>point(q)[0].toFixed(2)),['2.02','5.79','9.63','14.38']);
+ assert.deepEqual(localGlass.filter(q=>q.m[13]>10).map(q=>point(q)[0].toFixed(2)),['3.38','5.96','8.73','14.49']);
+ assert.ok(!added.some(q=>q.key==='teaching92-west-raised-name'));
 });
