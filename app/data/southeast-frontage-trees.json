@@ -1,0 +1,18 @@
+{
+  "zone": "southeast-frontage",
+  "zoneLabel": "东南门",
+  "sources": {
+    "street2023": {"date":"2023-12-23","url":"https://www.sohu.com/a/746480932_355158","detail":"新京报记者拍摄的街面近景可见蓝棚旁的落叶树枝。"},
+    "campus2020": {"date":"2020-06-06","url":"https://news.pku.edu.cn/info/7921/2929221.htm","detail":"北京大学新闻网的东南门内主路照片确认该轴线两侧绿化背景；门外种植带的边界取自正射图。"},
+    "canopy2019": {"date":"2019-10-01","url":"https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321001032.tif","detail":"北、南两个拟合根位周围正负3米范围内，光学冠高的中位数分别为10米及7米。"},
+    "orthophoto": {"url":"https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/19/198505/431531","southTile":"https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/19/198506/431531","detail":"中关村北大街西侧可见门前铺地两端分离的种植带和冠群。"}
+  },
+  "trees": [
+    {"id":871002,"template":800780,"point":[463,336],"height":10,"templateScale":10,"crownDiameter":10,"rootUncertainty":3,
+     "observationKey":"southeast-frontage-north","evidence":["street2023","canopy2019","orthophoto"],
+     "siteObservation":{"name":"北侧种植带","interpretation":"北侧种植带的冠高约10米，街面照片可见雨棚旁有落叶树。","rootBasis":"以一株阔叶树代表冠群，根位按正射图拟合，误差约3米。"}},
+    {"id":871003,"template":800778,"point":[469,376],"height":7,"templateScale":7,"crownDiameter":7,"rootUncertainty":3,
+     "observationKey":"southeast-frontage-south","evidence":["street2023","canopy2019","orthophoto"],
+     "siteObservation":{"name":"南侧种植带","interpretation":"南侧种植带有独立冠群，冠高约7米。","rootBasis":"以一株阔叶树代表冠群，根位按正射图拟合，误差约3米。"}}
+  ]
+}

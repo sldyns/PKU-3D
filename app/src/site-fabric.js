@@ -81,7 +81,7 @@ function paint(key,rows){
   if(yannanColour)rows.set(yannanColour,i+16);
   if(key==='site-walk-yannan-guide'||key==='site-walk-health-88-guide')rows[i+19]=15;
   if(key==='teaching-court-bridge')rows[i+19]=16;
-  if(wallFinish)rows[i+19]=wallFinish;
+  if(wallFinish)rows[i+19]=wallFinish===4&&rows[i+20]===29?3:wallFinish;
   if((key==='studentcenter195-side-stairs-north-box'||key==='new-sun-court-north-risers')&&rows[i+20]===24)rows[i+19]=9;
   if(key==='site-walk-hall-stone-1')rows[i+19]=10;
   if(key==='site-walk-hall-stone-3')rows[i+19]=11;
@@ -2477,6 +2477,14 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  emitWestGateFields(engine,boxes);
  Y.BoyaWindows?.emit(engine,boxes);
  emitEastGateTablet(engine);
+ Y.CeremonialGateStonework?.emit(engine,boxes);
+ Y.SouthGateStationEaves?.emit(engine);
+ Y.SouthGateRoundel?.emit(engine);
+ Y.SouthGateFrontagePaving?.emit(engine);
+ Y.WestSouthStreetApproaches?.emit(engine);
+ Y.EastFrontagePaving?.emit(engine);
+ Y.EastStreetApproaches?.emit(engine);
+ Y.EastFrontageVerge?.emit(engine);
  emitLibraryCanopy(engine,libraryCanopy||engine.buckets?.get(libraryCanopyKey)?.geometry.v);
  emitWeixiuParking(engine);
  const shaoyuanPaving=emitShaoyuanApron(engine);
@@ -2503,6 +2511,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.DiningWestFacades?.emit(engine);
  Y.DiningHallFrontages?.emit(engine);
  Y.PublicBuildingDetails?.emit(engine);
+ Y.CampusPerimeterFinishes?.emitCourses(engine,fences);
  Y.ScienceOneForecourt?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);
  Y.WestGateRoad?.emit(engine);
@@ -2576,8 +2585,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
    engine.add(key,geom,M.transform([x,y(x,z),z],[Math.max(.02,len/n-.012),h,w],r),colour,[mat,id,0,0]);}
  }
  for(const [id,line] of data.curbs)for(let i=1;i<line.length;i++)laid('site-kerb',caps,line[i-1],line[i],(x,z)=>elevation(x,z)+.183,.14,.139,'#aaa99e',21,id,.93);
+ const wallCap=Y.PerimeterMasonryDetails?.coping()||caps;
  for(const f of fences){if(!f.campus||!['rubble','masonry'].includes(f.style))continue;const stone=f.style==='rubble';
-  laid('site-wall-coping',caps,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a699':'#92958b',21,f.pickId||0,1.15);}
+  laid('site-wall-coping',wallCap,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a195':'#908c82',21,f.pickId||0,1.15);}
  Y.WusiTrackApron?.emit(engine);
  Y.ZhihuaEastCourt?.emit(engine);
  Y.WusiCourtFence?.emit(engine);

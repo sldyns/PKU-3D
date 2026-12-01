@@ -158,6 +158,65 @@ test('the northwest Heren verge gains one supported crown in the existing broadl
  }
 });
 
+test('two southeast planting strips append independent native trees to the surveyed campus',()=>{
+ const load=name=>JSON.parse(fs.readFileSync(path.join(app,name),'utf8'));
+ const originals=load('assets/runtime-v46/scene/manifest.json').campus.trees;
+ const input={...load('data/campus-canopy.json'),weixiu:load('data/weixiu-canopy.json'),
+  changchun:load('data/changchun-dining-tree.json'),academicYard:load('data/academic-yard-tree.json')};
+ const prior=api.layout(input,originals,()=>0);
+ const observation=load('data/southeast-frontage-trees.json');
+ const next=api.layout({...input,southeastFrontage:observation},originals,()=>0);
+ assert.equal(next.trees.length,prior.trees.length+2);assert.deepEqual(next.trees.slice(0,-2),prior.trees);
+ for(const [i,[id,x,z,h]] of [[871002,463,336,10],[871003,469,376,7]].entries()){
+  const tree=next.trees[next.trees.length-2+i],row=observation.trees[i];
+  assert.equal(tree.id,id);assert.equal(tree.type,'broad');assert.equal(tree.species,null);
+  assert.deepEqual([...tree.point],[x,z]);assert.equal(tree.height,h);assert.equal(tree.crownRadius,h/2);
+  assert.equal(tree.rootUncertaintyM,3);
+  assert.deepEqual([...tree.rootEvidence],['street2023','canopy2019','orthophoto']);
+  const priorDistance=Math.min(...prior.trees.map(t=>Math.hypot(t.point[0]-x,t.point[1]-z)-(t.crownRadius??t.height*.5)));
+  assert.ok(priorDistance>25);
+  const donor=originals.find(t=>t.id===row.template),wood=new Float32Array(28),sphere=new Float32Array(5);
+  wood[0]=wood[5]=wood[10]=donor.height;wood[15]=1;wood[21]=donor.id;
+  for(const part of ['wood','shade','light']){
+   const key='tree46-broad-'+(donor.id%6)+'-'+part;
+   const before=api.fitBucket(prior,key,wood,sphere),after=api.fitBucket(next,key,wood,sphere);
+   const count=before?.count??1;assert.equal(after.count,count+1);
+   assert.deepEqual(after.data.slice(0,count*28),before?.data??wood);
+   assert.deepEqual(after.spatial.slice(0,count*5),before?.spatial??sphere);
+   assert.deepEqual(Array.from(after.data.slice(count*28+12,count*28+15)),[x,0,z]);
+   assert.equal(after.data[count*28+21],id);
+  }
+ }
+});
+
+test('nine separated street crowns retain native height, narrower frontage width and foliage normals',()=>{
+ const load=name=>JSON.parse(fs.readFileSync(path.join(app,name),'utf8'));
+ const original=load('assets/runtime-v46/scene/manifest.json').campus.trees;
+ const area=load('data/northeast-frontage-trees.json'),input={heights:[],crowns:[],northeastFrontage:area};
+ const plan=api.layout(input,original,()=>0),added=plan.trees.slice(original.length);
+ assert.deepEqual(Array.from(added,t=>t.id),[871004,871005,871006,871007,871008,871009,871010,871011,871012]);
+ assert.deepEqual(Array.from(added,t=>t.height),[9,6,4,5,8,7,6,6,8]);
+ assert.deepEqual(Array.from(added,t=>Math.round(t.crownRadius*100)),[190,160,180,180,220,200,180,165,195]);
+ for(const [i,tree] of added.entries()){
+  const row=area.trees[i],donor=original.find(t=>t.id===row.template);
+  assert.equal(tree.species,null);assert.equal(tree.type,'upright');assert.equal(tree.rootUncertaintyM,2);
+  assert.equal(tree.zone,'northeast-frontage');
+  const raw=new Float32Array(28),sphere=Float32Array.from([0,5,0,9,4]);raw[0]=raw[5]=raw[10]=donor.height;
+  raw[15]=1;raw[21]=donor.id;
+  for(const part of ['wood','shade','light']){
+   const packet=api.fitBucket(plan,'tree46-upright-'+(donor.id%6)+'-'+part,raw,sphere);
+   const index=Array.from({length:packet.count},(_,j)=>j).find(j=>packet.data[j*28+21]===tree.id);
+   assert.ok(index>0);
+   const pose=packet.data.subarray(index*28,(index+1)*28),radial=tree.crownRadius/donor.crownRadius;
+   assert.equal(pose[0],Math.fround(raw[0]*radial));assert.equal(pose[10],pose[0]);
+   assert.equal(pose[5],Math.fround(raw[5]*row.height/donor.height));
+   assert.equal(pose[19],part==='wood'?0:7);
+   const span=Math.max(radial,row.height/donor.height);
+   assert.equal(packet.spatial[index*5+3],Math.fround((sphere[3]-1.2)*span+1.201));
+  }
+ }
+});
+
 test('the west steps reuse the two office trees, keeping the taller southern crown and an open central axis',()=>{
  const survey=JSON.parse(fs.readFileSync(path.join(app,'data/campus-canopy.json'),'utf8'));
  const src=JSON.parse(fs.readFileSync(path.join(app,'assets/runtime-v46/scene/manifest.json'),'utf8')).campus.trees;

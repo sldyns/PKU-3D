@@ -12,7 +12,7 @@
    return result;
   }
   return {
-   emit(engine){for(const building of buildings)building.emit(engine);},
+   emit(engine){for(const building of buildings)building.emit?.(engine);},
    handles(key){return revisions.some(part=>part.handles(key));},
    fit
   };

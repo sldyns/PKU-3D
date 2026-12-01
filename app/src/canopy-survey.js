@@ -21,7 +21,7 @@ function layout(survey,trees,elevation){
  // Repeat-imagery crowns outside the campus CHM window retain independent IDs
  // and optical canopy-height estimates. The template is a shape, not a species record.
  const observedIds=new Set(added.map(t=>t.id));
- for(const area of [survey.weixiu,survey.changchun,survey.academicYard])for(const row of area?.trees||[]){
+ for(const area of [survey.weixiu,survey.changchun,survey.academicYard,survey.southeastFrontage,survey.northeastFrontage])for(const row of area?.trees||[]){
   const {id,template,point,height,templateScale,crownDiameter,evidence,rootUncertainty}=row;
   if(!Number.isInteger(id)||id<870000||id>=880000||byId.has(id)||observedIds.has(id))
    throw Error('Invalid observed canopy identifier');
@@ -30,13 +30,15 @@ function layout(survey,trees,elevation){
      !Array.isArray(evidence)||!evidence.length||evidence.some(key=>!area.sources[key]))
    throw Error('Invalid observed canopy evidence');
   const f=original(template),[x,z]=point;
-  if(!['broad','spreading'].includes(f.source.type))throw Error('Unexpected observed canopy form');
+  if(!['broad','spreading'].includes(f.source.type)&&!(area.fitCrownDiameter&&f.source.type==='upright'))throw Error('Unexpected observed canopy form');
   observedIds.add(id);
   const group={id,x,y:elevation(x,z),z,height:templateScale};
+  if(area.fitCrownDiameter)group.radial=crownDiameter/(2*f.source.crownRadius);
   if(row.siteObservation)group.registrationOrder=added.length;
   f.extra.push(group);
   added.push({id,point,height,type:f.source.type,crownRadius:crownDiameter/2,
-   trunkRadius:(f.source.trunkRadius||f.source.height*.027)*templateScale/f.source.height,
+   trunkRadius:area.fitCrownDiameter?(f.source.trunkRadius||f.source.height*.027)*group.radial:
+    (f.source.trunkRadius||f.source.height*.027)*templateScale/f.source.height,
    species:null,rootUncertaintyM:rootUncertainty,observationKey:row.observationKey,
    zone:area.zone||'weixiu-observed',zoneLabel:row.siteObservation?(area.zoneLabel||'蔚秀园')+row.siteObservation.name:'蔚秀园池岸树冠',rootEvidence:evidence,
    basis:row.siteObservation?row.siteObservation.interpretation+row.siteObservation.rootBasis:
@@ -94,14 +96,15 @@ function fitBucket(plan,key,data,spatial){
  // Later bank observations must append after every previously registered instance,
  // including groups whose template occurs later in this same draw bucket.
  const later=[];
- function write(index,at,scale,x,y,z,id){
+ function write(index,at,scale,x,y,z,id,radial=scale){
   const src=index*28,dst=at*28,s=index*5,b=at*5;
   if(index!==at)instances.set(data.subarray(src,src+28),dst);
-  for(let col=0;col<12;col++)instances[dst+col]=data[src+col]*scale;
+  for(let col=0;col<12;col++)instances[dst+col]=data[src+col]*(col%4===0||col%4===2?radial:scale);
+  if(radial!==scale&&!key.endsWith('-wood'))instances[dst+19]=7; // inverse-transpose foliage normals
   instances[dst+12]=x;instances[dst+13]=y;instances[dst+14]=z;instances[dst+21]=id;
-  for(let j=0;j<3;j++)bounds[b+j]=instances[dst+12+j]+(spatial[s+j]-data[src+12+j])*scale;
+  for(let j=0;j<3;j++)bounds[b+j]=instances[dst+12+j]+(spatial[s+j]-data[src+12+j])*(j===1?scale:radial);
   // Visibility.prepare adds a fixed wind allowance after transforming the box.
-  bounds[b+3]=(spatial[s+3]-1.2)*scale+1.201;bounds[b+4]=spatial[s+4]*scale;
+  bounds[b+3]=(spatial[s+3]-1.2)*Math.max(scale,radial)+1.201;bounds[b+4]=spatial[s+4]*Math.max(scale,radial);
  }
  for(let i=0;i<count;i++){const at=i*28,id=data[at+21],f=plan.fits.get(id);if(!f)continue;
   if(f.height!==f.source.height)write(i,i,f.height/f.source.height,data[at+12],data[at+13],data[at+14],id);
@@ -111,7 +114,7 @@ function fitBucket(plan,key,data,spatial){
   }
  }
  later.sort((a,b)=>a.tree.registrationOrder-b.tree.registrationOrder);
- for(const {index,tree,scale} of later)write(index,tail++,scale,tree.x,tree.y,tree.z,tree.id);
+ for(const {index,tree,scale} of later)write(index,tail++,scale,tree.x,tree.y,tree.z,tree.id,tree.radial);
  return {data:instances,spatial:bounds,count:tail};
 }
 function applyPackage(base,patch,survey,elevation){

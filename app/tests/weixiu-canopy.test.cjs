@@ -87,6 +87,20 @@ function previousTreeParts(fixture,key,data,spatial){
 const xiaoyunTree=read(path.join(__dirname,'fixtures/xiaoyun-tree-row.json'));
 const boyaApronTree=read(path.join(__dirname,'fixtures/boya-apron-tree-row.json'));
 const academicYard=read(path.join(__dirname,'fixtures/academic-yard-tree-rows.json'));
+// This single east walk root tip meets the new brick surface at all three LODs.
+const frontage=read(path.join(__dirname,'fixtures/southeast-frontage-tree-rows.json'));
+const previousCanopy='ea342f025e195a7bc46c6165e43e6126866b7423dc0895b040a787f55192c9a4';
+const hasFrontageTrees=manifest=>manifest.canopySource!==previousCanopy&&fs.existsSync(path.join(root,'data/southeast-frontage-trees.json'));
+const northeast=read(path.join(__dirname,'fixtures/northeast-frontage-tree-rows.json'));
+const southeastOnly='150f65e97a7a35df17da35797b559a31a3c3dd775785b9d32fb15ef36f5ce29f';
+const hasNortheastTrees=manifest=>hasFrontageTrees(manifest)&&manifest.canopySource!==southeastOnly&&
+ fs.existsSync(path.join(root,'data/northeast-frontage-trees.json'));
+const eastWalkRoot={
+ bucket:'tree46-broad-1-wood',
+ row:[69,850193,'36fb2d9723b2da9465817144b80883cfd050aabf0491022a5b503997a1ea046a',[[24,3180423283],[27,3178879779]]],
+ before:[850193,-71,-71,-61,-61,-62],after:[850193,52,-71,-61,-61,-62,22]
+};
+const hasEastWalk=manifest=>manifest.buckets.some(b=>b.key==='site-walk-east-frontage-paving');
 const dormGinkgos=read(path.join(__dirname,'fixtures/dorm31-ginkgo-rows.json'));
 // Verify the full fitted instance and sphere before replaying changed binary32 words.
 function previousFittedRows(key,data,spatial,changes){
@@ -103,6 +117,14 @@ function previousFittedRows(key,data,spatial,changes){
 }
 const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
 function historicalTrees(trees,stage){
+ for(const [last,count,record] of [[871012,9,northeast[stage]],[871003,2,frontage.stages[stage]]]){
+  if(trees.at(-1)?.id!==last)continue;
+  assert.equal(record.trees.length,count);
+  for(const [index,id,signature] of record.trees){
+   assert.equal(trees[index].id,id);assert.equal(hash(trees[index]),signature);
+  }
+  trees=trees.slice(0,-count);
+ }
  const [yardIndex,yardId,yardHash]=academicYard.additions[stage].tree;
  if(trees.at(-1)?.id===yardId){
   assert.equal(trees.length-1,yardIndex);assert.equal(hash(trees.at(-1)),yardHash);
@@ -138,7 +160,24 @@ function historicalTrees(trees,stage){
  assert.equal(hash(previous),reference.trees);
  return previous;
 }
-function historicalRoots(fits){
+function historicalRoots(fits,manifest){
+ for(const [active,count,record] of [[hasNortheastTrees(manifest),9,northeast.relief],[hasFrontageTrees(manifest),2,frontage.stages.relief]]){
+  if(!active)continue;
+  assert.equal(record.roots.length,count);
+  for(const [index,root] of record.roots)assert.deepEqual(fits[index],root);
+  const ids=new Set(record.trees.map(([,id])=>id));
+  fits=fits.filter(row=>!ids.has(row[0]));
+ }
+ if(manifest.buckets.some(b=>b.key==='site-walk-south-frontage-station')){
+  const index=fits.findIndex(row=>row[0]===850503);
+  assert.ok(index>=0);assert.deepEqual(fits[index],northeast.station.after);
+  fits=fits.slice();fits[index]=northeast.station.before;
+ }
+ if(hasEastWalk(manifest)){
+  const index=fits.findIndex(row=>row[0]===850193);
+  assert.ok(index>=0);assert.deepEqual(fits[index],eastWalkRoot.after);
+  fits=fits.slice();fits[index]=eastWalkRoot.before;
+ }
  const {before,after}=academicYard.roots;
  const yardIds=new Set([...before,...after].map(([,row])=>row[0]));
  for(const [i,row] of after)assert.deepEqual(fits[i],row);
@@ -225,8 +264,9 @@ test('six registered Weixiu crown groups retain their evidence, unknown species 
 test('every fitted crown has a native lower-wood obstacle and terrain root contact after the relief bake',
  {skip:!fs.existsSync(path.join(scene,'relief-walkways.json'))},()=>{
  const walls=historicalWalls(read(path.join(scene,'relief-walkways.json')).obstacles.regions);
- const trees=historicalTrees(read(path.join(scene,'relief-effective.json')).campus.trees,'relief');
- const fits=historicalRoots(read(path.join(scene,'relief-tree-roots.json')).roots);
+ const manifest=read(path.join(scene,'relief-effective.json'));
+ const trees=historicalTrees(manifest.campus.trees,'relief');
+ const fits=historicalRoots(read(path.join(scene,'relief-tree-roots.json')).roots,manifest);
  const allPrior=trees.slice(0,1445),allPriorIds=new Set(allPrior.map(tree=>tree.id));
  assert.equal(hash(allPrior),'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
  assert.equal(hash(fits.filter(fit=>allPriorIds.has(fit[0]))),'2d30e9c89bc44bde9adaa4d8ff6341abb55da5e5520cdcfadf0f154f30a65315');
@@ -292,9 +332,8 @@ test('seven mature-stand shapes preserve ten existing evidence records and use t
  }
 });
 
-// Intersect this naturally seated High root's actual terminal vertices with the
-// same two cut lawns and base plate read by the independent ground audit.
-function assertNaturalRootContact(manifest,wood,instance,bytes){
+// Compare High root tips with actual support triangles, including packed per-sector offsets.
+function assertNaturalRootContact(manifest,wood,instance,bytes,plantedSurface){
  function mesh(bucket){
   const m=manifest.meshes[bucket.mesh],v=bytes(m.buffer),idx=m.indices&&bytes(m.indices);
   const vertex=i=>idx?(m.indexType==='uint16'?idx.readUInt16LE(2*i):idx.readUInt32LE(4*i)):i;
@@ -303,13 +342,19 @@ function assertNaturalRootContact(manifest,wood,instance,bytes){
  const pos=(v,i,row)=>[0,1,2].map(axis=>row[12+axis]+[0,1,2].reduce((s,k)=>s+v.readFloatLE(4*(8*i+k))*row[4*k+axis],0));
  const row=b=>Array.from({length:28},(_,k)=>b.readFloatLE(4*k));
  const w=mesh(wood),tree=row(instance),probes=[],seen=new Set();
- assert.equal(tree[21],870684);assert.deepEqual([tree[19]+64,...tree.slice(24,28)],[0,0,0,0,0]);
+ const shifts=tree.slice(24,28);
+ if(shifts[3]>4095)shifts[3]=(Math.round(shifts[3])%8192-4096)*.001;
+ shifts.push(tree[19]+(tree[19]<-96?128:64));
+ if(!plantedSurface){assert.equal(tree[21],870684);assert.deepEqual(shifts,[0,0,0,0,0]);}
  for(let i=0;i<w.m.vertexCount;i++){
   const j=w.vertex(i);if(seen.has(j))continue;seen.add(j);
   const tag=w.v.readFloatLE(4*(8*j+6)),tip=w.v.readFloatLE(4*(8*j+7));
-  if(tag>.5&&tag<16&&tip>1.5)probes.push({sector:Math.round(tag)-1,p:pos(w.v,j,tree),floor:-Infinity});
+  if(tag>.5&&tag<16&&tip>1.5){
+   const sector=Math.round(tag)-1,p=pos(w.v,j,tree);p[1]+=shifts[sector];
+   probes.push({sector,p,floor:-Infinity});
+  }
  }
- const surfaces=['lawn-850-water866-cut','lawn-858-water866-cut','weixiu-west-ground-plate'];
+ const surfaces=plantedSurface?[plantedSurface]:['lawn-850-water866-cut','lawn-858-water866-cut','weixiu-west-ground-plate'];
  for(const key of surfaces){
   const b=manifest.buckets.find(v=>v.key===key),ground=mesh(b),data=bytes(b.data);
   for(let n=0;n<b.count;n++){
@@ -339,11 +384,21 @@ function verifyOfficeRows(manifest,bytes,stage){
  for(const [k,key] of keys.entries()){
   const bucket=manifest.buckets.find(b=>b.key===key),data=bytes(bucket.data),spatial=bytes(bucket.spatial);
   for(const rowCounts of counts)rowCounts[k]=0;
-  for(let i=0;i<bucket.count;i++){
+  // The southeast shelter moved its 144 consecutive steel members out of
+  // this shared cylinder draw. Replay only those archived rows and spheres.
+  const moved=stage==='relief'&&key==='cyl8_1'&&manifest.buckets.some(b=>b.key==='gate766-shelter-frame');
+  const archive=frontage.oldGateCylinders;
+  const oldRows=moved?require('node:zlib').gunzipSync(Buffer.from(archive.rows,'base64')):null;
+  if(moved)assert.equal(oldRows.length,archive.count*132);
+  for(let i=0,j=0;j<bucket.count+(moved?archive.count:0);j++){
+   if(moved&&j>=archive.first&&j<archive.first+archive.count){
+    const row=oldRows.subarray((j-archive.first)*132,(j+1-archive.first)*132);
+    assert.equal(row.readFloatLE(84),766);other.update(key+'#'+j+':').update(row);continue;
+   }
    const row=data.subarray(i*112,(i+1)*112),owner=row.readFloatLE(84);
    const target=officeTrees.findIndex(tree=>owner===tree.id);
    if(target>=0)counts[target][k]++;
-   (target>=0?fitted:other).update(key+'#'+i+':').update(row).update(spatial.subarray(i*20,(i+1)*20));
+   (target>=0?fitted:other).update(key+'#'+j+':').update(row).update(spatial.subarray(i*20,(i+1)*20));i++;
   }
  }
  assert.deepEqual(counts,[[54,1,1,0],[54,1,0,1]]);
@@ -403,7 +458,8 @@ for(const [stage,previousHash] of [
  test(stage+' retains the original instance and visibility bytes in all 78 tree buckets',
   {skip:!fs.existsSync(file)},()=>{
    const manifest=read(file),chunks=new Map();
-   assert.equal(manifest.campus.trees.length,hasDining?1455:1454);
+   const newer=hasNortheastTrees(manifest),southern=hasFrontageTrees(manifest);
+   assert.equal(manifest.campus.trees.length,(hasDining?1455:1454)+(southern?2:0)+(newer?9:0));
    const priorTrees=historicalTrees(manifest.campus.trees,stage);
    assert.equal(hash(priorTrees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
@@ -457,6 +513,19 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    if(stage==='relief'&&newer&&bucket.key.endsWith('-wood')){
+     for(const [index] of northeast[stage].rows[bucket.key]||[])
+      assertNaturalRootContact(manifest,bucket,data.subarray(index*112),bytes,'site-walk-east-verge-soil');
+     for(const [index] of northeast.station.rows[bucket.key]||[])
+      assertNaturalRootContact(manifest,bucket,data.subarray(index*112),bytes,'site-walk-south-frontage-bed');
+    }
+    for(const [active,record] of [[newer,northeast[stage]],[southern,frontage.stages[stage]]]){
+     if(!active)continue;
+     [data,spatial]=previousTreeParts({remove:record.rows,insert:{}},bucket.key,data,spatial);
+     count=data.length/112;
+    }
+    if(stage==='relief'&&newer)previousFittedRows(bucket.key,data,spatial,northeast.station.rows[bucket.key]||[]);
+    if(stage==='relief'&&bucket.key===eastWalkRoot.bucket&&hasEastWalk(manifest))previousFittedRows(bucket.key,data,spatial,[eastWalkRoot.row]);
     if(stage==='relief')previousFittedRows(bucket.key,data,spatial,academicYard.rows[bucket.key]||[]);
     const transfer=transfers.get(bucket.key);
     if(transfer){

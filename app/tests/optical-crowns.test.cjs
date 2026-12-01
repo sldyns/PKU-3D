@@ -138,6 +138,10 @@ test('18 native stem EBOs preserve collars and caps and match the calibrated rim
   assert(s?.vertexReady&&s.indices);const out=s.indices.data,original=data(r.indices,Uint16Array);
   assert.equal(Object.getPrototypeOf(s.ranges[0]),r);assert.equal(s.ranges[0].vertexBuffer,r.vertexBuffer);
   assert.equal(s.ranges[0].indexBuffer,s.indices);assert.deepEqual(Array.from(out.subarray(0,750)),Array.from(original.subarray(0,750)));
+  // The bark shader reads the instance's terrain-fit offsets only when the
+  // vertex's encoded U exceeds .5. Every such corner uses the unchanged prefix.
+  const vertices=data(r.buffer);
+  for(const index of original.subarray(750,r.vertexCount))assert(vertices[8*index+6]<=.5);
   for(let j=0;j<28;j++){
    const start=750+j*42+24,native=750+j*66+48;
    assert.deepEqual(Array.from(out.subarray(start,start+18)),Array.from(original.subarray(native,native+18)));
@@ -146,6 +150,54 @@ test('18 native stem EBOs preserve collars and caps and match the calibrated rim
  }
  assert.equal(triangles,18420);assert.equal(hash.digest('hex'),'9b888c965b4ff38aa708acf9e55155eb0cfabad591f457103e307fcc767c938a');
  const willow=bucket(e,manifest.buckets.find(b=>b.key.includes('willow')&&b.key.endsWith('-wood')).key);assert(!willow.resource.opticalStems);
+});
+
+test('frontage trees stay native and every original signed stem keeps its own draw',()=>{
+ const {e}=setup(),sites=new Map(),bytes=Buffer.from(spec.sites,'base64');
+ for(let at=0;at<bytes.length;at+=36)sites.set(bytes.readUInt32LE(at),Array.from({length:8},(_,i)=>bytes.readFloatLE(at+4+4*i)));
+ const frontage=new Set();
+ for(const side of ['northeast','southeast']){
+  const {trees}=JSON.parse(fs.readFileSync(path.join(local,'data',side+'-frontage-trees.json')));
+  for(const tree of trees)frontage.add(tree.id);
+ }
+ const groups=['broad-0','broad-2','upright-0','upright-1','upright-3','upright-4','upright-5'].map(form=>bucket(e,'tree46-'+form+'-wood'));
+ e.preparedInstanceCount=e.buckets.size;
+ const context={slot:0,state:{season:1,selected:0},vp:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,2000],lodEye:[0,900,0]};
+ const nativeFrontage=new Set();let signedCount=0,originalCount=0;
+ for(const b of groups){
+  assert(b.stemOwners);originalCount+=b.stemOwners.size;
+  const stream={used:0,data:b.data.slice()},parts=opt.partition(e,b,context,stream,b.count);
+  assert(parts);
+  let at=0;
+  for(const part of parts)for(let i=0;i<part.count;i++,at+=28){
+   const id=stream.data[at+21],site=sites.get(id);
+   const originalSite=!!site&&[12,13,14,0,2,5,8,10].every((j,k)=>stream.data[at+j]===site[k]);
+   assert.equal(part.b!==b,originalSite,String(id));
+   if(originalSite)signedCount++;
+   if(frontage.has(id)){assert(!b.stemOwners.has(id));assert.equal(part.b,b);nativeFrontage.add(id);}
+  }
+  assert.equal(at,stream.data.length);
+ }
+ assert(signedCount>0);
+ assert.equal(originalCount,625);
+ if(groups.reduce((sum,b)=>sum+b.count,0)>originalCount)assert.deepEqual(nativeFrontage,frontage);
+
+ // Exercise both bake layouts even with only one release's assets installed.
+ // These two new rows precede the last existing upright-0 owner.
+ const b=groups.find(b=>b.qualityKey==='tree46-upright-0-wood'),original=[];
+ for(let i=0;i<b.data.length;i+=28)if(!frontage.has(b.data[i+21]))original.push(b.data.slice(i,i+28));
+ function publish(rows){
+  b.count=rows.length;b.data=new Float32Array(28*b.count);rows.forEach((row,i)=>b.data.set(row,i*28));
+  Y.OpticalStems.instances(e,b.qualityKey,b);return b.stemOwners;
+ }
+ const owners=publish(original);assert(owners);
+ const additions=[871005,871008].map(id=>{const row=original[0].slice();row[21]=id;return row;});
+ const inserted=[...original.slice(0,70),...additions,...original.slice(70)];
+ assert.deepEqual(publish(inserted),owners);
+ assert.equal(publish([...original,...additions]),null);
+ assert.equal(publish([...original.slice(0,70),additions[0],additions[0],...original.slice(70)]),null);
+ const changed=inserted.slice();[changed[0],changed[1]]=[changed[1],changed[0]];
+ assert.equal(publish(changed),null);assert.deepEqual(publish(original),owners);
 });
 
 test('stems share actual signed water, original tree matrices and colour-pass protection',()=>{

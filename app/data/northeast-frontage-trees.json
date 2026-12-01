@@ -1,0 +1,37 @@
+{
+  "zone": "northeast-frontage",
+  "zoneLabel": "东北侧街道",
+  "fitCrownDiameter": true,
+  "sources": {
+    "street2025": {
+      "published": "2025-01-12",
+      "url": "https://peking.bjd.com.cn/content/s6783b4a1e4b068c68f0e6929.html",
+      "detail": "竣工报道的街道照片显示路沿和步道间种植带中的行道阔叶树。"
+    },
+    "summer": {
+      "releaseDate": "2025-07-31",
+      "url": "https://livingatlas.arcgis.com/wayback/#active=49999",
+      "detail": "逐冠核对种植带中可分开的树冠与沿街排列。"
+    },
+    "earlier": {
+      "releaseDate": "2024-10-10",
+      "url": "https://livingatlas.arcgis.com/wayback/#active=56450",
+      "detail": "改造前图层交叉核对街树的连续性；图层发布日未必等于拍摄日。"
+    },
+    "canopy": {
+      "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321001032.tif",
+      "detail": "拟合树高取各位置周围3×3个米级样点的局部最大值。"
+    }
+  },
+  "trees": [
+    {"id":871004,"template":800287,"point":[432.53,-327],"height":9,"templateScale":9,"crownDiameter":3.8,"rootUncertainty":2,"observationKey":"northeast-street-1","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为6–9米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871005,"template":800328,"point":[433.002,-318],"height":6,"templateScale":6,"crownDiameter":3.2,"rootUncertainty":2,"observationKey":"northeast-street-2","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为3–6米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871006,"template":800188,"point":[442.371,-206],"height":4,"templateScale":4,"crownDiameter":3.6,"rootUncertainty":2,"observationKey":"northeast-street-3","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为0–4米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871007,"template":800296,"point":[442.899,-194],"height":5,"templateScale":5,"crownDiameter":3.6,"rootUncertainty":2,"observationKey":"northeast-street-4","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为3–5米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871008,"template":800262,"point":[444.205,-171],"height":8,"templateScale":8,"crownDiameter":4.4,"rootUncertainty":2,"observationKey":"northeast-street-5","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为2–8米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871009,"template":800419,"point":[444.676,-162],"height":7,"templateScale":7,"crownDiameter":4.0,"rootUncertainty":2,"observationKey":"northeast-street-6","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为2–7米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871010,"template":800295,"point":[445.615,-146],"height":6,"templateScale":6,"crownDiameter":3.6,"rootUncertainty":2,"observationKey":"northeast-street-7","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为2–6米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871011,"template":800405,"point":[446.191,-135],"height":6,"templateScale":6,"crownDiameter":3.3,"rootUncertainty":2,"observationKey":"northeast-street-8","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为3–6米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}},
+    {"id":871012,"template":800287,"point":[447.029,-119],"height":8,"templateScale":8,"crownDiameter":3.9,"rootUncertainty":2,"observationKey":"northeast-street-9","evidence":["street2025","summer","earlier","canopy"],"siteObservation":{"name":"公共种植带","interpretation":"街景和多期影像显示狭长种植带中的阔叶冠群，本处冠高样点范围为4–8米。","rootBasis":"树根按可辨冠形与花池长轴拟合，误差约2米，树种未实测。"}}
+  ]
+}

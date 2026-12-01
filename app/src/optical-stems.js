@@ -31,6 +31,20 @@
   ["535897fbadd61e043e230d87b7e20a26fbbda1eb39ab223a084103beaf5c6a53","tree46-upright-5-wood",2675914383,108,false,110,461011814]
  ].map(([hash,key,vertexWords,twigs,splitRootCap,ownerCount,ownerHash])=>[hash,{key,vertexWords,twigs,splitRootCap,ownerCount,ownerHash}]));
 
+ // The frontage plantings insert one consecutive block into each of these
+ // native draws. Their row numbers come from the baked survey, including an
+ // existing upright tree after the insertion in variant 0. Only the original
+ // ordered owners contribute to the certificate and enter the alternate draw.
+ const frontageInsertions=new Map([
+  ['tree46-broad-0-wood',{first:88,ids:[871003]}],
+  ['tree46-broad-2-wood',{first:92,ids:[871002]}],
+  ['tree46-upright-0-wood',{first:70,ids:[871005,871008]}],
+  ['tree46-upright-1-wood',{first:98,ids:[871004,871009,871012]}],
+  ['tree46-upright-3-wood',{first:73,ids:[871010]}],
+  ['tree46-upright-4-wood',{first:93,ids:[871006,871007]}],
+  ['tree46-upright-5-wood',{first:110,ids:[871011]}]
+ ]);
+
  // Source EBO packing. Capped stems have separate normals on each side and
  // cap. Smooth twigs share rim vertices. Three first buttresses have split
  // cap normals after ground fitting. Compare every original uint16.
@@ -96,18 +110,26 @@
   if(!p)return null;
   return r.opticalStems||={plan:p,vertexReady:false,indices:null,byBucket:new Map(),ranges:[]};
  }
+ function certifiedOwners(p,b){
+  if(b.data?.length!==28*b.count)return null;
+  const added=b.count===p.ownerCount?null:frontageInsertions.get(p.key);
+  if(b.count!==p.ownerCount+(added?.ids.length||0))return null;
+  const owners=new Set();let hash=2166136261;
+  for(let row=0;row<b.count;row++){
+   const id=b.data[28*row+21];
+   if(!Number.isInteger(id)||id<=0)return null;
+   if(added&&row>=added.first&&row<added.first+added.ids.length){
+    if(id!==added.ids[row-added.first])return null;
+    continue;
+   }
+   owners.add(id);hash=Math.imul(hash^id,16777619)>>>0;
+  }
+  return owners.size===p.ownerCount&&hash===p.ownerHash?owners:null;
+ }
  function instances(e,key,b){
   const p=planFor(b.resource);
   if(!p&&!b.stemOwners)return;
-  const previous=b.stemOwners;b.stemOwners=null;
-  if(p&&p.key===key&&b.count===p.ownerCount&&b.data?.length===28*b.count){
-   const owners=new Set();let hash=2166136261;
-   for(let i=21;i<b.data.length;i+=28){
-    const id=b.data[i];if(!Number.isInteger(id)||id<=0)break;
-    owners.add(id);hash=Math.imul(hash^id,16777619)>>>0;
-   }
-   if(owners.size===p.ownerCount&&hash===p.ownerHash)b.stemOwners=owners;
-  }
+  const previous=b.stemOwners;b.stemOwners=p&&p.key===key?certifiedOwners(p,b):null;
   if(previous||b.stemOwners)invalidate(e);
  }
  function vertices(e,r,input){

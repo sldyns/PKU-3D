@@ -171,6 +171,8 @@ node_modules/
 !/app/tests/fixtures/xiaoyun-tree-row.json
 !/app/tests/fixtures/boya-apron-tree-row.json
 !/app/tests/fixtures/academic-yard-tree-rows.json
+!/app/tests/fixtures/southeast-frontage-tree-rows.json
+!/app/tests/fixtures/northeast-frontage-tree-rows.json
 !/app/tests/fixtures/west-shore-willow-rows.json
 !/app/tests/fixtures/shore-tree-850242.json
 !/app/tests/fixtures/visibility-before46.js
@@ -335,6 +337,8 @@ node_modules/
 !/app/data/weixiu-canopy.json
 !/app/data/changchun-dining-tree.json
 !/app/data/academic-yard-tree.json
+!/app/data/southeast-frontage-trees.json
+!/app/data/northeast-frontage-trees.json
 !/app/tests/weixiu-canopy.test.cjs
 !/app/tests/yannan-tree-grade.cjs
 !/app/tests/weixiu-residence-floors.test.cjs
@@ -351,6 +355,7 @@ node_modules/
 !/app/tools/bake-facade-environment.py
 !/app/tools/derive-site-survey.py
 !/app/tests/site-fabric.test.cjs
+!/app/tests/campus-perimeter-finishes.test.cjs
 
 !/app/data/crown-shapes.json
 !/app/tools/derive-crown-shapes.py
@@ -482,3 +487,20 @@ node_modules/
 !/app/src/reflection-probe.js
 !/app/tests/reflection-probe.test.cjs
 !/app/tests/reflection-motion-budget.test.cjs
+!/app/src/east-frontage-paving.js
+!/app/src/southeast-gate-shelters.js
+!/app/tests/southeast-gate-shelters.test.cjs
+!/app/src/south-gate-station-eaves.js
+!/app/src/south-gate-roundel.js
+!/app/src/ceremonial-gate-stonework.js
+!/app/src/campus-perimeter-finishes.js
+!/app/src/perimeter-masonry-details.js
+!/app/tests/east-frontage-paving.test.cjs
+!/app/src/south-gate-frontage-paving.js
+!/app/tests/south-gate-frontage-paving.test.cjs
+!/app/src/east-frontage-verge.js
+!/app/tests/east-frontage-verge.test.cjs
+!/app/src/west-south-street-approaches.js
+!/app/src/east-street-approaches.js
+!/app/tests/east-street-approaches.test.cjs
+!/app/tests/west-south-street-approaches.test.cjs

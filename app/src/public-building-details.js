@@ -1,6 +1,9 @@
 /* Apply the same building and sculpture models to the prepared scene and the source viewer. */
 (function(Y){
  Y.PublicBuildingDetails=Y.groupBuildingDetails([
+  Y.SoutheastGateShelters,
+  Y.CampusPerimeterFinishes,
+  Y.PerimeterMasonryDetails,
   Y.DiningFocus,
   Y.YannanHallCourt,
   Y.TeachingOneNorth,
@@ -22,5 +25,5 @@
   {emit:Y.BeigongGarden.emit},
   {emit:Y.CampusRoadJunctions.emit},
   Y.BeigongPorch
- ]);
+ ].filter(Boolean));
 })(YY);

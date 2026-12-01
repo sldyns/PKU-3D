@@ -1194,7 +1194,16 @@ function warp(key,g){
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
  if(key==='footpaths-pond-ground-cut-6')src=fitFootwayOverlaps(src);
  if(key==='roads-pond-ground-cut-5')src=mappedParkingSurfaces(src);
+ if((key==='footpaths-pond-ground-cut-6'||key==='roads-pond-ground-cut-5')&&Y.EastFrontagePaving){
+  for(const court of Y.EastFrontagePaving.cuts)src=excavate(src,court);
+ }
  if(key==='footpaths-pond-ground-cut-6'&&Y.WusiFieldEntry?.apronCut)src=excavate(src,Y.WusiFieldEntry.apronCut);
+ if((key==='footpaths-pond-ground-cut-6'||key==='roads-pond-ground-cut-5')&&Y.WestSouthStreetApproaches){
+  for(const cut of Y.WestSouthStreetApproaches.cuts(key))src=excavate(src,cut);
+ }
+ if(key==='roads-pond-ground-cut-5'&&Y.SouthGateFrontagePaving){
+  for(const cut of Y.SouthGateFrontagePaving.cuts)src=excavate(src,cut);
+ }
  if(key==='roads-pond-ground-cut-5'&&Y.WusiFieldEntry?.streetCut)src=excavate(src,Y.WusiFieldEntry.streetCut);
  const channel=Y.KangqiaoChannel,channelBank=key===channel?.bankKey;
  const pond=Y.MinghePond,gradedBank=channelBank||key===pond?.bankKey;
@@ -1339,7 +1348,8 @@ function warp(key,g){
  const v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
  if(channelBank)channel.finishBank(v,height);
  const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
- return Y.YannanHallCourt?.cutGround(key,surface)||surface;
+ const station=Y.SouthGateFrontagePaving?.grade(key,surface,objectHeight);
+ return station||Y.YannanHallCourt?.cutGround(key,surface)||surface;
 }
 // A masonry wall spans its two posts. Each short coping stone sits on that
 // same straight bed, including where the terrain bends between the posts.
@@ -1395,9 +1405,9 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
    return;
   }
  }
- // These three shared meshes span 2.4 local metres, while a box spans one.
- const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel)$/.test(key);
- const site=key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
+ // These shared wall and railing meshes span 2.4 local metres, while a box spans one.
+ const panel=/^(?:perimeter335-rubble-\d-\d|perimeter336-east-tile-coping|north336-rail-panel|perimeter-east-rowlock|perimeter-south-cap-moulding)$/.test(key);
+ const site=panel||key==='site-wall-coping'||key==='site-kerb'||/^(?:north336-|perimeter33[56]-)/.test(key);
  const planter=key.startsWith('centennial-planter-')||key.startsWith('centennial-pines-');
  const lawnTree=key.startsWith('teaching-court-tree-lawn-'),gardenPlanting=key.startsWith('linhu-bamboo-')||key.startsWith('linhu-garden-');
  const coping=key==='site-wall-coping',beds=coping&&fenceRuns?copingBeds(fenceRuns):null;

@@ -73,7 +73,7 @@ module.exports=function rootSupport(){
   }
  }
  function sample(rows,geometry,key=''){
-  const guard=bankGuard.test(key),planted=planting.test(key)||yardPlanting.test(key);
+  const guard=bankGuard.test(key),planted=planting.test(key)||yardPlanting.test(key)||key==='site-walk-east-frontage-planting'||key==='site-walk-east-verge-soil'||key==='site-walk-south-frontage-bed'||(key.startsWith('site-walk-east-street-')&&key.endsWith('-planting'));
   const v=geometry.v,face=new Float64Array(9);
   for(let i=0;i<rows.length;i+=28){
    for(let j=0;j<v.length;j+=24){

@@ -1,0 +1,150 @@
+{
+ "oldGateCylinders": {
+  "first": 5329,
+  "count": 144,
+  "rows": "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"
+ },
+ "stages": {
+  "canopy": {
+   "trees": [
+    [
+     1455,
+     871002,
+     "32af19ff0ae27a52816bb512fd1b9b719e1aba0395132e7c2ce7937f8b798e8d"
+    ],
+    [
+     1456,
+     871003,
+     "52a5c7fa833bfab2f850fef2fbb800ccf291ead44b3c2283e180d6f98b5fb437"
+    ]
+   ],
+   "rows": {
+    "tree46-broad-2-wood": [
+     [
+      92,
+      871002,
+      "d8dbbaa49fccdc58c07b8e17d57ca35431315b88e3f32721d741915048c2e2a6"
+     ]
+    ],
+    "tree46-broad-2-shade": [
+     [
+      92,
+      871002,
+      "2f36c1978c10432b6ca735e86d903837fd7aad9f8981d5d0176135c7c89a87be"
+     ]
+    ],
+    "tree46-broad-2-light": [
+     [
+      92,
+      871002,
+      "a0add15efdc15a185750ab126c23040431ccb8c8ffa195a341a68d20dbc7cb35"
+     ]
+    ],
+    "tree46-broad-0-wood": [
+     [
+      89,
+      871003,
+      "4c688dbb4132d132704376180ce6c633f646bb86786fb72689f472564e9f5ca4"
+     ]
+    ],
+    "tree46-broad-0-shade": [
+     [
+      89,
+      871003,
+      "1a284f80e50ffe9e2b0757c1a60de9acbf344ba00d33d5f65cead6c6efe99038"
+     ]
+    ],
+    "tree46-broad-0-light": [
+     [
+      89,
+      871003,
+      "ff0ff4371a219f58a69045aeee02c4660005ee27a8c856acc2b2afd029b8625a"
+     ]
+    ]
+   },
+   "roots": []
+  },
+  "relief": {
+   "trees": [
+    [
+     1455,
+     871002,
+     "32af19ff0ae27a52816bb512fd1b9b719e1aba0395132e7c2ce7937f8b798e8d"
+    ],
+    [
+     1456,
+     871003,
+     "52a5c7fa833bfab2f850fef2fbb800ccf291ead44b3c2283e180d6f98b5fb437"
+    ]
+   ],
+   "rows": {
+    "tree46-broad-2-wood": [
+     [
+      92,
+      871002,
+      "fd48bbfc441bc94b9b832df617a976711a53c490f07f2e4b470a7963ee1a2699"
+     ]
+    ],
+    "tree46-broad-2-shade": [
+     [
+      92,
+      871002,
+      "4e9a2b16f596f123845e955ee25aaaa782cd1bb07fce4cde073598cdd50e11a3"
+     ]
+    ],
+    "tree46-broad-2-light": [
+     [
+      92,
+      871002,
+      "d2b03a445ca1257977bbdc58c918865b4bb36dd5d4b0e5fa27a48e5823f319b6"
+     ]
+    ],
+    "tree46-broad-0-wood": [
+     [
+      88,
+      871003,
+      "eecb8a7ccebae487c392f9c31f0495150228d34952c0a576f0421d6fefe47124"
+     ]
+    ],
+    "tree46-broad-0-shade": [
+     [
+      88,
+      871003,
+      "e4bd3ad36fdf9ec6899ba5aaaa40f8ba836fd10480c4219d32dc199e016cd8aa"
+     ]
+    ],
+    "tree46-broad-0-light": [
+     [
+      88,
+      871003,
+      "84dfd5c38a08941702d93a923e184cce26191adfc9252cc4ab8282cbfacc6879"
+     ]
+    ]
+   },
+   "roots": [
+    [
+     1208,
+     [
+      871002,
+      40,
+      40,
+      45,
+      47,
+      43
+     ]
+    ],
+    [
+     1120,
+     [
+      871003,
+      57,
+      55,
+      56,
+      58,
+      60
+     ]
+    ]
+   ]
+  }
+ }
+}
