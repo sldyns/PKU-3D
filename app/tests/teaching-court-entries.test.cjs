@@ -62,3 +62,32 @@ test('the two mapped southern entrances, both older corner thresholds and the ea
   for(const q of visited.slice(0,-1).reverse())assert.ok(walker.tryStep(q),'return across the same landing');
  }
 });
+
+test('Teaching No. 3 southwest steps share a level turn with the railed southern ramp', {skip:!fs.existsSync(path.join(root,packet))},()=>{
+ const env=load(['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','walk-network']);
+ const app=read('src/app-v29.js');vm.runInContext(app.slice(0,app.indexOf('/* Time-based orbit transitions')),env);
+ const Y=env.YY,t=Y.CampusTerrain;
+ t.configure(JSON.parse(read('data/campus-relief.json')));t.registerDecks(JSON.parse(read(packet)));
+ const stair=[299.904,485.654],head=[299.819,484.355],turn=[301.903,484.188],tip=[302.125,487.608],street=[302.19,488.61];
+ const campus={network:{nodes:[{},{}],edges:[{a:0,b:1,points:[head,turn,tip],w:2}]},trees:[],fenceRuns:[]};
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,campus),datum=t.objectHeight(91,...head);
+ function takeRoute(points){
+  w.position=points[0];w.supportPoint=null;
+  const ys=[w.supportFloor()];
+  for(let j=1;j<points.length;j++){
+   const a=points[j-1],b=points[j],dx=b[0]-a[0],dz=b[1]-a[1],n=Math.ceil(Math.hypot(dx,dz)/.03);
+   for(let i=1;i<=n;i++){
+    if(!w.tryStep([a[0]+dx*i/n,a[1]+dz*i/n]))return {ok:false,ys};
+    ys.push(w.supportFloor());
+   }
+  }
+  return {ok:true,ys};
+ }
+ for(const p of [[street,tip,turn,head,stair],[stair,head,turn,tip,street]])assert.ok(takeRoute(p).ok);
+ const landing=takeRoute([head,turn]),ramp=takeRoute([turn,tip]);
+ assert.ok(landing.ys.every(y=>Math.abs(y-datum-.773)<.002));
+ assert.ok(ramp.ys.at(-1)<datum+.32);
+ assert.ok(ramp.ys.every((y,i)=>!i||y<=ramp.ys[i-1]+.003&&ramp.ys[i-1]-y<.025),'continuous descent');
+ assert.ok(!takeRoute([[302.012,486.015],[300.535,486.112]]).ok,'rail stops a sideways crossing');
+ assert.ok(!takeRoute([[302.929,484.402],[301.831,484.474]]).ok,'solid ramp side stops a low approach');
+});

@@ -106,7 +106,7 @@ function addMesh(g){
 }
 const walkways={points:[],crossings:[],paving:[],vertices:new Map(),courts:new Map()};
 const qiuNorthTreads=[];
-const wallRegions=new Map(),islandEntryWalls=new Map();
+const wallRegions=new Map(),islandEntryWalls=new Map(),islandLampWalls=new Map();
 function obstacleRegion(owner,x,z,size=32,regions=wallRegions){
  // A garden perimeter surrounds many empty walk cells. Decode its short
  // stretches on approach, independently of the rest of the enclosure.
@@ -474,7 +474,8 @@ function collectWalkways(key,geometry,rows){
  const statuePlinth=key==='office105-qilin-plinth'||key==='cai1104-polished-black-plinth'||key==='cai1104-marble-pedestal';
  const monument=statuePlinth||key==='kaiyuan-xiezhi-plinth'||key==='honghu-marker-stone'||key==='martyrs33-front'||key==='martyrs33-rear'||key==='snow1105-hewn-base'||/^poem-stele-(?:plinth|slab|ironwork|step-stones)$/.test(key)||/^sackler-sundial-(?:garden|stele|disk)$/.test(key)||key==='alumni-spring-skirt'||key==='heritage31-inscription-rock307'||key==='site-walk-shaoyuan-bed-stone';
  const southGardenFixtures=/^yannan838-south-guide-(?:post-blue|return-brick|red|charcoal)$/.test(key);
- const shorePost=key==='west-shore-low-posts';
+ const islandLamp=key==='island-entry-lamp-frame';
+ const shorePost=key==='west-shore-low-posts'||islandLamp;
  const furniture=shorePost||southGardenFixtures||key==='jiayuan181-leaf-divider-side'||key==='site-verge-jiayuan181-divider-edge'||/^(?:new-sun-(?:stele-stone|entrance-bollards)|centennial-(?:planter-(?:base|stone|back)|return-stone|octagonal-stone))$/.test(key);
  const lucePart=Y.LuceCourt.plinthKeys.get(key);
  const northTerraceCap=key==='pavilion-north-terrace-cap';
@@ -566,8 +567,10 @@ function collectWalkways(key,geometry,rows){
   const floor=(!zhihua||!Y.ZhihuaEastCourt.isHedge(key))&&entrance!=='wall'&&!statueStone&&!liUpright&&!headstone&&(!westGate||gateTread)&&!basin&&!boatWall&&!tiledObstacle&&!monument&&!furniture&&!pavilionWalls&&!pavilionPosts&&(kind?kind!=='wall':!museum||museumSurface(key,rows,i));
   const solid=zhihua&&(Y.ZhihuaEastCourt.isSeat(key)||Y.ZhihuaEastCourt.isHedge(key))||northTerraceCap||!!entrance&&entrance!=='landing'||islandOutcrop||statueStone||liUpright||headstone||westGate||basin||boatWall||key==='site-steps-bell-entrance'||tiledObstacle||monument||furniture||pavilionWalls||pavilionPosts||kind==='solid'||kind==='wall'||museum&&!key.endsWith('road-connector');
   // Each rock has a walkable crown and steep sides beside the narrow island path.
-  const wallSet=key.startsWith('site-island-outcrop-entry-')?islandEntryWalls:wallRegions;
-  const localWalls=islandOutcrop||shorePost?obstacleRegion(owner,rows[i+12],rows[i+14],4,wallSet):solid&&!tiledObstacle?obstacleRegion(owner):null;
+  // The lamps belong to the island entry. Keep these small obstacle cells
+  // separate from the earlier surveyed shore posts and their stable indices.
+  const wallSet=islandLamp?islandLampWalls:key.startsWith('site-island-outcrop-entry-')?islandEntryWalls:wallRegions;
+  const localWalls=islandOutcrop||shorePost?obstacleRegion(islandLamp?849:owner,rows[i+12],rows[i+14],4,wallSet):solid&&!tiledObstacle?obstacleRegion(owner):null;
   const maxY=kind?T.objectHeight(owner,rows[i+12],rows[i+14])+(owner===286?.6:4.3):Infinity;
   // Fixed model water plane at 0.50 m plus a dry margin of 3.5 cm.
   const bankLevel=dryBank ? .535+T.objectHeight(252,rows[i+12],rows[i+14]) : 0;
@@ -587,6 +590,8 @@ function collectWalkways(key,geometry,rows){
    // The walking capsule can touch the rooted trunk, well below the crown.
    // Keep actual roots and lower stem at visitor height, below the canopy.
    if(gardenTree&&Math.min(v[k+1],v[k+9],v[k+17])*matrix[5]>2.5)continue;
+   // Emit boot, bevel and shaft faces only. The suspended head is above walkers.
+   if(islandLamp&&Math.min(v[k+1],v[k+9],v[k+17])>.24)continue;
    if(willowTrunk&&(Math.min(v[k+1],v[k+9],v[k+17])>.225||
       [k,k+8,k+16].every(i=>v[i]*v[i]+v[i+2]*v[i+2]>.01)))continue;
    // Ordinary ribbons elsewhere share the planar campus TIN. At these two
@@ -614,7 +619,7 @@ function collectWalkways(key,geometry,rows){
    }
    // The north coping carries feet on its top only. Its exposed sides and
    // the masonry below stop the body; they do not form a stair on the bank.
-   if(solid&&(!(northTerraceCap||shorePost)||Math.abs(normal[1])<=.25*Math.hypot(...normal))){
+   if(solid&&(!(northTerraceCap||shorePost)||Math.abs(normal[1])<=(islandLamp?.5:.25)*Math.hypot(...normal))){
     const walls=localWalls||obstacleRegion(owner,p[0][0],p[0][2]);
     walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
    }
@@ -869,7 +874,7 @@ for(const [part,records] of layoutByChunk){
 }
 fs.writeFileSync(file('relief-effective.json'),JSON.stringify(effective));
 // Append the new stone banks after the established collision regions so existing indices stay stable.
-const regions=[...wallRegions.values(),...islandEntryWalls.values()].map(region=>{
+const regions=[...wallRegions.values(),...islandEntryWalls.values(),...islandLampWalls.values()].map(region=>{
  const bounds=[Infinity,Infinity,-Infinity,-Infinity],v=region.points;
  for(let i=0;i<v.length;i+=3){bounds[0]=Math.min(bounds[0],v[i]-.3);bounds[1]=Math.min(bounds[1],v[i+2]-.3);
   bounds[2]=Math.max(bounds[2],v[i]+.3);bounds[3]=Math.max(bounds[3],v[i+2]+.3);}

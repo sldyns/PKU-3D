@@ -78,6 +78,10 @@ def runtime_builder_data(file, source):
         lean = source[:match.start()] + 'const G=Y.Geo;\n' + source[match.end():]
         lean = lean.replace('const d=data[side]', 'const d=Y.WestGateLionSource318[side]')
         return lean, ('WestGateLionSource318', payload)
+    if file == 'src/island-upper-path.js':
+        return '', ('IslandUpperPath', source)
+    if file == 'src/island-entry-lamps.js':
+        return '', ('IslandEntryLamps', source)
     if file == 'src/island-entry-steps.js':
         return '', ('IslandEntrySteps', source)
     if file == 'src/island-bridge-stonework.js':

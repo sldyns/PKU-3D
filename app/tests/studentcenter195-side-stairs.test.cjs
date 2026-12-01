@@ -25,3 +25,64 @@ test('street wall, coping and guards leave both top approaches open',()=>{
 test('stairs remain inside the excavated court, with finite meshes and tread-supported posts',()=>{
  for(const r of after.filter(fresh)){assert(r.v.every(Number.isFinite));assert(r.m.every(Number.isFinite));if(r.p[0]!==9||!/^studentcenter195-side-stairs-(north|south)-/.test(r.k))continue;if(!r.k.endsWith('-box'))continue;const q=bb(r),u=(q[0][0]+q[0][1])/2,v=(q[2][0]+q[2][1])/2;assert(u>41.43&&u<61.18);assert(v>7.894&&v<49.532);const bases=after.filter(t=>fresh(t)&&t.p[0]===24).map(bb).filter(t=>u>=t[0][0]-.001&&u<=t[0][1]+.001&&v>=t[2][0]-.001&&v<=t[2][1]+.001);assert(bases.some(t=>Math.abs(t[1][1]-q[1][0])<.001),'post meets stair/landing');}
 });
+
+const sceneDirectory=path.join(app,'assets/runtime-v46/scene');
+const walkwaysFile=path.join(sceneDirectory,'relief-walkways.json');
+test('New Sun routes use the south stone flight and keep the under-bridge court separate from the main entrance',
+ {skip:!fs.existsSync(walkwaysFile)},()=>{
+  ctx.atob=atob;
+  for(const name of ['new-sun-north-court','new-sun-court','central-landmarks','campus-terrain','walk-route-search','walk-network'])load(name);
+  const viewer=fs.readFileSync(path.join(app,'src/app-v29.js'),'utf8');
+  vm.runInContext(viewer.slice(0,viewer.indexOf('/* Time-based orbit transitions')),ctx);
+  const terrain=Y.CampusTerrain,model=Y.StudentCenterSouth46;
+  terrain.configure(JSON.parse(fs.readFileSync(path.join(app,'data/campus-relief.json'))));
+  terrain.registerDecks(JSON.parse(fs.readFileSync(walkwaysFile)));
+  const campus=JSON.parse(fs.readFileSync(path.join(sceneDirectory,'relief-effective.json'))).campus;
+  const graph=Y.WalkNetwork.walkingGraph(campus.network);
+  const edge=(source,g=graph)=>g.edges.find(e=>e.source==='way/'+source);
+  const street=edge(1157605808),descent=edge(1157605809),court=edge(1119535554);
+  const main=edge(1100981979),under=edge(1157605810),beyond=edge(1119535553);
+  assert.deepEqual(main.points,edge(1100981979,campus.network).points);
+  assert.equal(descent.a,street.b);
+  assert.equal(descent.b,court.a);
+  assert.equal(under.b,beyond.a);
+  const w=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+  const reset=p=>{w.position=p;w.supportPoint=null;};
+  function walk(line,visit=()=>{}){
+   for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],n=Math.ceil(Math.hypot(dx,dz)/.16);
+    for(let k=1;k<=n;k++){
+     const p=[a[0]+dx*k/n,a[1]+dz*k/n];
+     if(!w.tryStep(p))return false;
+     visit(p,w.supportFloor());
+    }
+   }
+   return true;
+  }
+  const flight=spec.plans.find(p=>p.side>0);
+  const line=[...street.points,...descent.points.slice(1),...court.points.slice(1)];
+  for(const dir of [1,-1]){
+   const route=dir===1?line:line.slice().reverse(),treads=new Set();
+   reset(route[0]);
+   assert.ok(walk(route,(p,height)=>{
+    const [u,v]=model.local(p);
+    if(Math.abs(u-spec.u)>.01||v<=flight.start||v>=flight.end)return;
+    const i=Math.floor((v-flight.start)/spec.tread);
+    const actual=height-terrain.objectHeight(195,...p);
+    assert.ok(Math.abs(actual-(spec.top-(i+1)*(spec.top-spec.floor)/spec.steps))<.001);
+    treads.add(i);
+   }));
+   assert.equal(treads.size,18);
+   assert.ok(Math.abs(w.supportFloor()-w.surface(...route.at(-1)))<.001);
+  }
+  for(const route of [main.points,main.points.slice().reverse()]){
+   reset(route[0]);assert.ok(walk(route));
+   assert.ok(Math.abs(w.supportFloor()-w.surface(...route.at(-1)))<.001);
+  }
+  reset(under.points[0]);assert.ok(walk(under.points));
+  const end=under.points.at(-1),courtHeight=w.supportFloor();
+  assert.ok(Math.abs(courtHeight-terrain.objectHeight(195,...end)-spec.floor)<.001);
+  assert.ok(w.surface(...end)-courtHeight>3.9);
+  assert.equal(walk(beyond.points),false);
+  reset(end);assert.ok(walk(beyond.points));
+ });

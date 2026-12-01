@@ -80,7 +80,8 @@ test('guided playback uses the dry shoulders in either direction and highlights 
  const {campus}=JSON.parse(fs.readFileSync(scene));
  T.registerDecks(JSON.parse(fs.readFileSync(prepared)));
  const original=campus.network,walk=Y.WalkNetwork.walkingGraph(original),walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
- const adjusted=walk.edges.filter(e=>e!==original.edges[e.id]);
+ const gardenSources=new Set([paths.source.get(243),paths.source.get(481)]);
+ const adjusted=walk.edges.filter(e=>gardenSources.has(e.source)&&e!==original.edges[e.id]);
  assert.equal(adjusted.length,3);
  for(const edge of adjusted){
   const old=original.edges[edge.id];
@@ -154,5 +155,52 @@ test('the two Weixiu bridges carry the native capsule on their drawn road facets
    const a=path[i-1],b=path[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.14);
    for(let j=1;j<=n;j++)assert(walker.tryStep(a.map((v,k)=>v+(b[k]-v)*j/n)),String(edge.id));
   }
+ }
+});
+
+test('Centennial Hall plaza map, guide and feet pass the same stone planter on the paved side',
+ {skip:!fs.existsSync(prepared)||!fs.existsSync(scene)},()=>{
+ const {campus}=JSON.parse(fs.readFileSync(scene));
+ T.registerDecks(JSON.parse(fs.readFileSync(prepared)));
+ const source='way/1098564182',feature=Y.CAMPUS.features.find(f=>f.properties.id===source);
+ const same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<.001;
+ const raw=campus.network.edges.find(e=>e.source===source&&same(e.points[0],[43.095,429.282]));
+ assert.ok(raw,'the surveyed approach is still in the prepared network');
+ const graph=Y.WalkNetwork.walkingGraph(campus.network),edge=graph.edges[raw.id],line=edge.points;
+ assert.ok(line.length>2&&same(line[0],raw.points[0])&&same(line.at(-1),raw.points.at(-1)));
+ const plan=feature.properties.modelPlan.coordinates,start=plan.findIndex(p=>same(p,line[0]));
+ assert.ok(start>=0);
+ assert.ok(line.every((p,i)=>plan[start+i]&&same(plan[start+i],p)));
+ const ribbon=Y.WalkNetwork.hallGuide(Y.Geo.ribbon(raw.points,1.8,.32)).v;
+ assert.equal(ribbon.length,48*(line.length-1));
+ for(let i=0;i<ribbon.length;i+=48){
+  for(const [a,b,point] of [[0,40,line[i/48]],[8,16,line[i/48+1]]]){
+   const centre=[(ribbon[i+a]+ribbon[i+b])/2,(ribbon[i+a+2]+ribbon[i+b+2])/2];
+   assert.ok(same(centre,point),'the route strip is centred on the plotted bend');
+  }
+ }
+ const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ function obstruction(points){
+  walker.position=points[0];walker.supportPoint=null;
+  assert.ok(walker.allowed(points[0])&&walker.canStand(points[0]));
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.08);
+   for(let j=1;j<=n;j++){
+    const p=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n];
+    if(!walker.tryStep(p))return p;
+   }
+  }
+  return null;
+ }
+ for(const backwards of [false,true]){
+  const route=Y.Network.routeNodes(graph,graph.nodes[backwards?edge.b:edge.a],graph.nodes[backwards?edge.a:edge.b]);
+  const expected=backwards?line.slice().reverse():line;
+  assert.equal(route.points.length,expected.length);
+  assert.ok(route.points.every((p,i)=>same(p,expected[i])));
+  assert.equal(obstruction(route.points),null);
+  const hit=obstruction(backwards?raw.points.slice().reverse():raw.points);
+  assert.ok(hit,'the old straight route must still stop at the planter');
+  const feet=walker.surface(...hit);
+  assert.ok(T.wallHits(...hit,feet+.23,feet+1.68,.22),'the original stone rim remains solid');
  }
 });

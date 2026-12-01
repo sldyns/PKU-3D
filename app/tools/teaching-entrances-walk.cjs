@@ -26,8 +26,8 @@ function intersect(poly,dist){
 }
 function collect(key,geometry,rows,Y,floor,wall,paving){
  if(key.startsWith('teaching91-southwest-')||key.startsWith('teaching91-southeast-')){
-  const part=key.split('-').at(-1),top=part==='step'||part==='landing';
-  if(!top&&!['glazing','return','back','jamb'].includes(part))return;
+  const part=key.split('-').at(-1),top=part==='step'||part==='landing'||part==='ramp';
+  if(!top&&!['glazing','return','back','jamb','rail'].includes(part))return;
   const vertices=geometry().v;
   for(let i=0;i<rows.length;i+=28){
    const row=rows.subarray(i,i+28);
@@ -36,7 +36,7 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
     const tri=[0,8,16].map(k=>Y.M.apply(row,[...vertices.slice(j+k,j+k+3),1]).slice(0,3));
     const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0]));
     if(top&&n[1]>.95*Math.hypot(...n))paving(tri);
-    else if(!top&&Math.abs(n[1])<.1*Math.hypot(...n))wall(91,tri);
+    else if(part==='rail'||(part==='ramp'||!top)&&Math.abs(n[1])<.1*Math.hypot(...n))wall(91,tri);
    }
   }
   return;

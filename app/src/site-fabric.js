@@ -2497,6 +2497,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
    engine.add('weiming-stone-'+name,stoneFacets(name),frame,colour,[38,pickId,0,0]);
  }
  emitIslandBridge(engine);
+ Y.IslandUpperPath?.emit(engine);
+ Y.IslandEntryLamps?.emit(engine);
  Y.IslandEntrySteps?.emit(engine);
  const hill=Y.HonghuFloor&&engine.buckets?.get(Y.HonghuFloor.hillKey)?.geometry;
  if(!hillFloor&&hill)hillFloor=Y.HonghuFloor.sampler(hill.v,hill.indices);

@@ -76,6 +76,61 @@ function beigongGuide(geometry){
  }
  return moved?Y.Landscape42.warp(Y.Geo.ribbon(ends,1.8,.32)):null;
 }
+// The west entrance to Centennial Hall plaza crosses from a narrow footway
+// onto the existing flagstones. Guide pedestrians along the open side of
+// the stone planter; its walls and the surveyed OSM line remain independent.
+const hallPathId='way/1098564182',hallStart=[43.095,429.282],hallEnd=[51.405,419.111];
+const hallBends=[[47.524,423.861],[49.768,423.564],[50.408,422.860]];
+const sameHallPoint=(a,b)=>Math.abs(a[0]-b[0])<.001&&Math.abs(a[1]-b[1])<.001;
+function hallPassage(a,b){
+ if(sameHallPoint(a,hallStart)&&sameHallPoint(b,hallEnd))return [a,...hallBends,b];
+ if(sameHallPoint(a,hallEnd)&&sameHallPoint(b,hallStart))return [a,...hallBends.slice().reverse(),b];
+ return null;
+}
+const hallFootpath=Y.CAMPUS?.features?.find(f=>f.properties.id===hallPathId);
+if(hallFootpath){
+ const original=hallFootpath.geometry.coordinates,points=[original[0]];
+ for(let i=1;i<original.length;i++){
+  const line=hallPassage(original[i-1],original[i]);
+  points.push(...(line?line.slice(1):[original[i]]));
+ }
+ hallFootpath.properties.modelPlan={type:'LineString',coordinates:points};
+}
+function hallGuide(g){
+ const v=g.v;
+ if(v.length!==48||v[0]<41||v[0]>53||v[2]<417||v[2]>431)return null;
+ const centre=(a,b)=>[(v[a]+v[b])*.5,(v[a+2]+v[b+2])*.5];
+ const points=hallPassage(centre(0,40),centre(8,16));
+ if(!points)return null;
+ const strip=Y.Geo.ribbon(points,1.8,.32);
+ // Only the active route indicator narrows on the bend. Its ends join the
+ // unchanged neighbouring strips, and the complete plaza remains visible.
+ const corner=[0,1,1,0,1,0];
+ for(let i=0;i<strip.v.length;i+=8){
+  const index=Math.floor(i/48)+corner[(i/8)%6];
+  if(index===0||index===points.length-1)continue;
+  const [x,z]=points[index];
+  strip.v[i]=x+(strip.v[i]-x)*.60;
+  strip.v[i+2]=z+(strip.v[i+2]-z)*.60;
+ }
+ return Y.Landscape42.warp(strip);
+}
+// Fit the street-to-court guide to the existing south flight. Its lower
+// return stays outside the handrail end posts before crossing the stone court.
+function newSunSouthPassage(edge){
+ const spec=Y.StudentCenter195SideStairs;
+ if(edge.source!=='way/1157605809'||!spec)return null;
+ const model=Y.StudentCenterSouth46;
+ const [a,b]=[edge.points[0],edge.points.at(-1)];
+ const aIsStreet=model.local(a)[0]>model.local(b)[0];
+ const [street,court]=aIsStreet?[a,b]:[b,a];
+ const south=spec.plans.find(p=>p.side>0),head=(south.edge+south.start)/2;
+ const toe=south.end+.80+.48; // rail extension and room for the turn
+ const streetU=model.local(street)[0];
+ const line=[[streetU,head],[spec.u,head],[spec.u,toe],[spec.u-spec.width/2-1,toe]].map(model.world);
+ line.push(court);
+ return aIsStreet?line:line.reverse();
+}
 const walkingGraphs=new WeakMap();
 function walkingGraph(graph){
  const fitted=Y.Water392Road316;
@@ -103,7 +158,7 @@ function walkingGraph(graph){
  }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge);if(!line)continue;
+  const line=Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
@@ -112,6 +167,13 @@ function walkingGraph(graph){
   // A route ending on the Qiu terrace must retain the fitted bends of its
   // entire approach, so its final sample and deck span end at the same metre.
   if(edge.qiuLanding||edge.healthWalk||edge.xiaoyunBends)polylineEdges.add(edge.id);
+  if(edge.source===hallPathId&&edge.points.length===2){
+   const points=hallPassage(edge.points[0],edge.points[1]);
+   if(points){
+    const length=points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+    edges[edge.id]={...edge,points,length};costs.set(edge.id,length);polylineEdges.add(edge.id);
+   }
+  }
   const porch=Y.ScienceOneForecourt?.passage(edge);
   if(porch){
    const points=porch.points,length=points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
@@ -608,5 +670,5 @@ function plan(campus,start,end){
  original.mapOnly=true;
  return original;
 }
-Y.WalkNetwork={createWalker,plan,walkingGraph,resourceRibbon,beigongGuide};
+Y.WalkNetwork={createWalker,plan,walkingGraph,resourceRibbon,beigongGuide,hallGuide};
 })(YY);

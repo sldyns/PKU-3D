@@ -219,6 +219,8 @@ node_modules/
 !/app/tests/changchun-dining-west.test.cjs
 !/app/tests/west-gate-road.test.cjs
 !/app/tests/alumni-bridge-walk.test.cjs
+!/app/tests/island-upper-path.test.cjs
+!/app/tests/island-entry-lamps.test.cjs
 !/app/tests/island-entry-steps.test.cjs
 !/app/tests/island-bridge-stonework.test.cjs
 !/app/tests/alumni-bridge-site.test.cjs

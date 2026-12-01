@@ -70,3 +70,28 @@ test('only the photographed faces are replaced, including after terrain grading'
   box[5]=.65;
   assert.equal(plaques.fit('v30-box',box,new Float32Array(5),geometry),null);
 });
+
+test('No. 60 is a rectangular address plate on the right pier of the central south arch', () => {
+  const panel=groups.get('260-charcoal'),digits=groups.get('260-white');
+  const frame=panel.matrix;
+  // Prepared source row for that brick pier. The viewer adds terrain to owner 260.
+  const pier={x:-78.5762863,y:1.624710,z:394.7857056,w:.3829625,h:2.609277,d:.4033158};
+  assert.equal(panel.meta[1],260);
+  assert.deepEqual(Array.from(digits.matrix),Array.from(frame));
+  assert.ok(Math.abs(frame[12]-pier.x)<.001 && frame[13]>pier.y-pier.h/2 && frame[13]<pier.y);
+  assert.ok(frame[14]>pier.z+pier.d/2 && frame[14]<pier.z+pier.d/2+.003);
+  const xs=panel.vertices.map(v=>v[0]),ys=panel.vertices.map(v=>v[1]);
+  assert.ok(Math.abs(Math.max(...xs)-Math.min(...xs)-.205)<.0001);
+  assert.ok(Math.abs(Math.max(...ys)-Math.min(...ys)-.160)<.0001 && Math.max(...xs)<pier.w/2);
+  assert.ok(digits.vertices.length>100 && digits.vertices.every(v=>v[2]>.011 && v[5]>.999));
+  const rows=new Float32Array(3*28),bounds=new Float32Array(15);
+  for(let i=0;i<3;i++){
+    rows.set([-80.9664,9.5836,395.012085],i*28+12);
+    rows[i*28+20]=8;
+    rows[i*28+21]=i===2?261:260;
+  }
+  rows[28+12]+=.1;
+  const result=plaques.fit('v30-plane',rows,bounds,{});
+  assert.equal(result.count,2);
+  assert.deepEqual(Array.from(result.data),Array.from(rows.subarray(28)));
+});

@@ -45,6 +45,8 @@
 
 二教西侧外景可辨低翼上分组的高窗、顶层退台和西门前的路面。三教和四教相对的两面可在基建工程部同一张庭院照片中比较。2025 年 12 月校方考务通知明确标出三教西南门、东南门。地图上楼南侧的两段门阶分别抵达这两处。三教连续的屋面构件另以不同时期正射影像校核。各楼未拍到的门窗细部以及台阶尺寸仍有拟合。[二教设计院图集](https://www.brdr.com.cn/html/xiangmuzhanshi/599.html) · [二教西门前后对照](https://zwb.pku.edu.cn/zwdt/xwdt/50120zwb373614.htm) · [三教刘卿楼](https://www.pkuef.org/info/1034/4374.htm) · [三教两处南门](https://admission.pku.edu.cn/docs/20251216213609234453.pdf) · [三教、四教庭院实景](https://jjgcb.pku.edu.cn/gcjs/jgxmly/159257.htm) · [历史正射影像](https://livingatlas.arcgis.com/wayback/)
 
+2013 年 9 月的街景从三个方向拍到三教西南门。正面短阶东侧有一条向南下行的石坡，双杆金属扶手贴着坡西沿。模型把门前平台接到这条坡上，再接南侧铺地。2023 年地图提供折角线位，坡宽、坡高和扶手尺寸按照片拟合。[西南门街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=42&panoid=01002200001309200834537035L&heading=28&pitch=-5) · [门前步道](https://www.openstreetmap.org/way/1159607773)
+
 理教西侧楼翼上的银白色楼名参考北京大学教育基金会原图。文史楼西南角腰线下的砖饰参考修缮竣工照片，西侧小门的位置另按原外景与道路对位。老地学楼两侧的灰瓦门棚、石刻和窗间距分别据宽门、窄门照片处理。照片所见入口与现行开放安排须分别核实。[理教外景](https://www.pkuef.org/old/info/1025/6206.htm) · [文史楼修缮](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159251.htm) · [文史楼西侧外景](https://cetl.pku.edu.cn/peking/cetl/view1/jiaoxuezhicheng/08-5.html) · [老地学楼宽门](https://news.pku.edu.cn/info/2981/2645211.htm) · [窄门照片](https://jjgcb.pku.edu.cn/images/content/2017-09/20240427163043545597.jpg)
 
 ## 燕园食堂的门面与到达
@@ -518,6 +520,8 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 [逐栋题名调查表](building-sign-survey.csv)按建筑和独立地点记录证据状态、可辨文字、所在立面与来源。只有一面有近照的楼，核查结论只覆盖那一面。表中分别记录可定位且可读的实拍、仅代表旧貌的题字、能看清形制的牌面、档案记载和共用入口。对尚无可归属于该单体的地面照片者，保留已查的取景方向、遮挡和待核部位。
 
+燕南园60号主楼南廊中央入口右柱的黑底白字长方楼号，取自2023年4月15日校友返校合影。2020年王力子女陪同回访时的照片还拍到主楼上的工学院牌和院门两块金色牌。原工学院办公场所于2022年改作科学家精神教育基地，学院2025年发布的照片取景止于楼号所在柱之前。院内照片尚不足以确认北侧附房自己的牌文。[校友合影](https://www.pku.org.cn/info/1011/9042.htm) · [家属回访](https://www.sohu.com/a/420701149_120052953) · [学院基地介绍](https://mech.pku.edu.cn/jyjd/qgkxjjsjyjd/jdjs/011714ce508547a8a3de9ba2a3d6b1f7.htm) · [基地负责人访谈](https://news.cctv.cn/2025/11/16/ARTIkTtss56oHeXcUm2N8E8C251116.shtml)
+
 鲁斯亭西门旁的灰砖墙裙有一块「窗台危险／禁止攀爬」红白小牌，格窗、院门和石阶可在同一张原照中定位。承泽园两座办公楼的「腾讯楼」「发树楼」分别位于两扇端窗上方，两侧题字和玻璃连桥也在同一幅照片内。尺寸依墙面构件比例拟合。[北大场馆鲁斯亭原照](https://hall.pku.edu.cn/images/2025-10/bbb560d8aa394072aba4445e6e5b8218.jpg) · [国发院承泽园原照](https://nsd.pku.edu.cn/czy/images/content/2021-08/20210826160548789978.jpg)
 
 东门门柱的「北京大学」按正面照片逐字定位，笔形取自北大校名字标。南门横向安装的四枚金字按该门实拍另行配准。图书馆东楼铜匾的边框、题款与底托取自东楼近照。[东门正面摄影](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_(20250605110404).jpg) · [北京大学校名](https://www.pku.edu.cn/Uploads/Picture/2019/12/26/s5e04147ee4a83.png) · [南门正面摄影](https://m.bjnews.com.cn/detail/159892572315716.html) · [图书馆东楼](https://photo.pku.edu.cn/detail/89.html)
@@ -535,3 +539,11 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 理科二号楼南门以 2025 年两次活动照片交叉确认门柱上的挂牌顺序。右柱第二块采用当时可读的「电子学院」。静园六院西门的实验室铜牌和「六院」木牌分别挂在门洞两边。古籍图书馆南门楣上为阿拉伯文与中文，奠基石嵌在旋转门东侧第一扇窗下。牌面尺寸与凹凸深度按照片比例估算。[理二南门四月照片](https://news.pku.edu.cn/info/7921/2786731.htm) · [七月照片](https://news.pku.edu.cn/info/7921/2781331.htm) · [静园六院](https://cmlr.pku.edu.cn/Announcements/8818001c79d04f2abe7db70df9932259.htm) · [古籍馆南门](https://kapl.pku.edu.cn/xwgg/xw/9a6bcc0d68a24b03abecc5fcb4e35eec.htm)
 
 佟园门斗绿匾的四字从右起读，后方白墙另装两个金字。两张不同视角的照片可辨二者之间的进深、金字上方的白墙和瓦檐。畅春园食堂东面的拼音装在雨棚前沿，与后面的立架分开。餐饮中心的照片拍摄于 2009 年，当前安装状态仍待近照复证。[佟园门头近照](https://p8.itc.cn/images03/20200922/2a811f1700f445ec86ae00b5df84e7de.png) · [北大外专之家餐厅照片](https://www.oir.pku.edu.cn/ifc/info/1025/1251.htm) · [畅春园东面](https://cyzx.pku.edu.cn/images/2025-10/0b32c48b31ef4e2aa3d3ccc5593e15fa.jpg)
+
+### 湖心岛北岸至鲁斯亭
+
+连续实走中，摄影者经过两盏侧挂白灯，登上石梯，从上层拼石路左转进入鲁斯亭前院。两根灯杆距梯脚一前一后，位置与高度按多帧视角及模型梯宽拟合。步道边线和石缝以两端铺地为约束。东灯落在现有底图的临水支路铺装边带内，实地路缘位置仍待量测。[45 分 10 秒的登岛入口](https://www.youtube.com/watch?v=xC1xAuPR1xA&t=2710s) · [45 分 44 秒的亭前小径](https://www.youtube.com/watch?v=xC1xAuPR1xA&t=2744s)
+
+### 新太阳南侧与百讲花池
+
+新太阳正面照片可辨主桥栏墙和南侧下行入口。桥面与南侧下沉院落分层，通向院底的路线沿模型中已有的梯级下降，中途平台的精确布置仍待补证。百讲广场实拍中，花池转角外有连续石铺面，模型路线按石沿位置绕过转角。[校方新太阳正面照片](https://scc.pku.edu.cn/userfiles/22e90345830e61cc01831266fda405f6/images/cms/article/2025/09/image-20250901104041-1.jpeg) · [北大书法艺术研究所广场照片](https://shufa.pku.edu.cn/images/2023-09/cb81ecfb-9bfa-4ed6-840e-8cf6a3ee1b96.jpeg)

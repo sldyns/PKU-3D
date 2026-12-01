@@ -23,7 +23,10 @@ function canTraverse(points) {
       if (!walker.tryStep([a[0]+dx*j/n,a[1]+dz*j/n])) return false;
     }
   }
-  return true;
+  // A graph node has one starting floor. Passing beneath a bridge at the
+  // same XZ cannot join an outgoing route that starts on the deck above.
+  const end=points.at(-1);
+  return Math.abs(walker.supportFloor()-walker.surface(...end))<=.32;
 }
 const blocked = [];
 for (const edge of graph.edges) {

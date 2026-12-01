@@ -132,6 +132,37 @@ const southDoors=[
  {name:'southeast',foot:[347.799,482.078],head:[347.705,480.790],landing:.15,base:.175,
   width:2.24,porch:2.86,depth:2.58,canopy:false}
 ];
+// The 2013 south street views show a stone ramp beside the southwest steps.
+// Its turn and foot follow OSM way 1159607773. Widths and rail heights are fits.
+function southwestRamp(engine,root,s,deck){
+ const west=1.47,east=2.71,turn=.18,end=3.41,foot=.265;
+ const stone=new G.Geometry(),rails=new G.Geometry();
+ function slab(left,right,near,far,upper,lower){
+  const a=[left,upper,near],b=[right,upper,near],c=[right,lower,far],d=[left,lower,far];
+  const bed=p=>[p[0],-.08,p[2]];
+  stone.quad(a,d,c,b);
+  for(const [p,q] of [[a,b],[b,c],[c,d],[d,a]])stone.quad(p,q,bed(q),bed(p));
+ }
+ slab(s.width/2,east,-s.landing,turn,deck,deck);
+ slab(west,east,turn,end,deck,foot);
+ // Two metal tubes and three posts on the stair-facing side. The upper
+ // return ends clear of the eastward passage across the level threshold.
+ const railX=west+.035;
+ const height=z=>deck+(foot-deck)*(z-turn)/(end-turn);
+ function pipe(z0,y0,z1,y1,radius){
+  const dy=y1-y0,dz=z1-z0,len=Math.hypot(dy,dz);
+  const rim=(z,y,i)=>{
+   const angle=i*Math.PI/4,side=radius*Math.sin(angle);
+   return [railX+radius*Math.cos(angle),y-side*dz/len,z+side*dy/len];
+  };
+  for(let i=0;i<8;i++)rails.quad(rim(z0,y0,i+1),rim(z0,y0,i),rim(z1,y1,i),rim(z1,y1,i+1));
+ }
+ const begin=.35,finish=end-.03;
+ for(const z of [begin,(begin+finish)/2,finish])pipe(z,height(z),z,height(z)+.84,.025);
+ for(const h of [.65,.84])pipe(begin,height(begin)+h,finish,height(finish)+h,.024);
+ engine.add('teaching91-southwest-ramp',stone,root,'#b7b5ac',[24,91,0,.5]);
+ engine.add('teaching91-southwest-rail',rails,root,'#7e8b87',[9,91,0,.5]);
+}
 function southPorches(engine){
  // Both exterior stair centre lines are mapped. The university names both
  // south entrances. The leaf proportions and small unmeasured risers are fits.
@@ -149,6 +180,7 @@ function southPorches(engine){
    box('step',0,(top-.08)/2,(start+end)/2,s.width,top+.08,end-start,'#b7b5ac',24);
   }
   box('landing',0,(deck-.08)/2,doorZ/2,s.width,deck+.08,s.landing,'#b7b5ac',24);
+  if(s.name==='southwest')southwestRamp(engine,root,s,deck);
   const clear=s.porch-.38,head=deck+2.72;
   box('glazing',0,(deck+head)/2,doorZ-.065,clear,head-deck,.06,'#76888a',5);
   for(const scale of [-.5,-.31,0,.31,.5])box('sash',scale*clear,(deck+head)/2,doorZ-.005,.056,head-deck,.10,'#5e6662',9);
