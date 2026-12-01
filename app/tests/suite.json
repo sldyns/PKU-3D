@@ -15,6 +15,7 @@
     "heren-east-entry.test.cjs",
     "wusi-field-entry.test.cjs",
     "southeast-gate-shelters.test.cjs",
+    "east-gate-arch-joins.test.cjs",
     "south-gate-frontage-paving.test.cjs",
     "east-frontage-verge.test.cjs",
     "east-street-approaches.test.cjs",

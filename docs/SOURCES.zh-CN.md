@@ -500,7 +500,7 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 海淀区 2024 年 12 月通报了中关村北大街环境改造。随后发布的前后对照照片和位置图能辨认廖凯原楼、刘水楼沿街的灰砖坎墙、深色直棂、导向砖与铺装走向。项目报道的约 680 米是整项工程的统计，模型中能配准的两段总长约 301 米。对照图里，天桥以北的矮篱紧邻人行道，天桥以南的骑行道位于人行道与树带之间。九株沿街树木的冠幅参照夏季航片，高度参照冠层栅格，树种和绿篱断面为近似。西沿毛石的暖灰色、南墙的两道压顶线脚按相应街面照片着色和塑形。[海淀区政府工程报道](https://www.beijing.gov.cn/ywdt/gqrd/202412/t20241225_3973692.html) · [改造前后原图与位置图](https://peking.bjd.com.cn/content/s6783b4a1e4b068c68f0e6929.html)
 
-西门门楣上的门簪可见向外挑出的木身、蓝面和金边。东门主柱的灰砖凹面与浅色高勒脚可与竣工照片和 2025 年正面照相互对齐。门簪进深、凹框和石肩断面按照片比例拟合。[西门校方照片](https://www.sce.pku.edu.cn/xyfw/xyfg/27bjdxjxjyxy217370.html) · [东门基建记录](https://jjgcb.pku.edu.cn/sylm/zbyd/1059jjgcb142333.htm) · [2025 年东门正面照](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_(20250605110404).jpg)
+西门门楣上的门簪可见向外挑出的木身、蓝面和金边。东门主柱的灰砖凹面与浅色高勒脚可与竣工照片和 2025 年正面照相互对齐。门簪进深、凹框和石肩断面按照片比例拟合。两座侧拱下的灰色铺地按石柱与狮座的标高接平，再顺接街面。短栏杆的长度取相邻模型端点间距。[西门校方照片](https://www.sce.pku.edu.cn/xyfw/xyfg/27bjdxjxjyxy217370.html) · [东门基建记录](https://jjgcb.pku.edu.cn/sylm/zbyd/1059jjgcb142333.htm) · [2025 年东门正面照](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_(20250605110404).jpg)
 
 小东门校方工程报道中，小东门说明上方的动图能辨认街侧拱棚、檐口和后方经济学院弧形立面。建筑卡片引用这份原片。驿站的红檐板、灰瓦当及绿色椽头依据开站照片；南门两枚圆徽内能确认的人形来自 2017 年正面照片。[小东门工程原片](https://zwb.pku.edu.cn/images/content/2024-10/20241014142644216818.gif) · [南门驿站开站](https://news.pku.edu.cn/info/2921/161251.htm) · [南门正面照](https://commons.wikimedia.org/wiki/File:South_Gate_of_Peking_University_(20171026133148).jpg)
 

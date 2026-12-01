@@ -59,3 +59,39 @@ test('shared rowlock and moulding details follow only their source sections and 
   assert.ok(normals.some(n=>n>.5)&&normals.some(n=>n<-.5));
  }
 });
+test('six side returns meet the generated rail ends and the outer gate frames on the terrain',()=>{
+ const root=path.resolve(__dirname,'..'),ctx=vm.createContext({YY:{},Float32Array});
+ const y=ctx.YY;y.CAMPUS=JSON.parse(fs.readFileSync(path.join(root,'data/campus.json')));
+ for(const n of ['math','geometry','footprints','visibility','fences-v35','campus-terrain','campus-perimeter-finishes']){
+  vm.runInContext(fs.readFileSync(path.join(root,'src',n+'.js'),'utf8'),ctx,{filename:n});
+ }
+ y.CampusTerrain.configure(JSON.parse(fs.readFileSync(path.join(root,'data/campus-relief.json'))));
+ const runs=y.Fences35.plan(y.CAMPUS).filter(r=>r.campus&&r.a[0]>430&&r.c[0]>430&&r.a[1]>0&&r.a[1]<390);
+ const records=[],key='perimeter335-portal-railing';
+ y.CampusPerimeterFinishes.emitCourses({add(k,g,m,c,meta){if(k===key)records.push({g,m,c,meta});}},runs);
+ const plinths=records.filter(r=>r.meta[0]===10),steel=records.filter(r=>r.meta[0]===29);
+ assert.equal(plinths.length,6);assert.ok(steel.length>6);
+ assert.equal(new Set(records.map(r=>r.g)).size,1);
+ const originalEnds=runs.flatMap(r=>[r.a,r.c]),distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const ends=m=>[-.5,.5].map(t=>[m[12]+t*m[0],m[14]+t*m[2]]);
+ const goals=[];
+ for(const [id,offsets] of [[764,[[0,-18.825],[0,18.825]]],[765,[[.2,-10.3975],[1.75,9.1875]]],[766,[[2.6,-11.6725],[2.6,11.6725]]]]){
+  const [x,z]=y.CAMPUS.features.find(f=>f.properties.pickId===id).geometry.coordinates;
+  for(const [dx,dz] of offsets)goals.push({x,z,point:[x+dx,z+dz]});
+ }
+ for(const row of plinths){
+  const [a,b]=ends(row.m),index=goals.findIndex(g=>distance(g.point,b)<.0001);
+  assert.ok(index>=0);const [goal]=goals.splice(index,1);
+  assert.ok(originalEnds.some(p=>distance(p,a)<.0001));
+  assert.ok((a[1]-b[1])*(b[1]-goal.z)>0,'the complete segment lies beyond the visible gate face');
+  const data=Float32Array.from([...row.m,...y.M.color(row.c),1,...row.meta,0,0,1,1]);
+  const spatial=y.Visibility.prepare(data,row.g);y.CampusTerrain.place(key,data,spatial,row.g,false,runs);
+  for(const [i,p]of [a,b].entries()){
+   const h=data[13]+(i-.5)*data[1]-y.CampusTerrain.height(...p);
+   assert.ok(Math.abs(h+.5*data[5]-.42)<.0001,'plinth top follows neighbouring fence datum');
+   assert.ok(h-.5*data[5]<0,'lower edge reaches beneath the modelled ground');
+  }
+  const rails=steel.filter(r=>ends(r.m).every((p,k)=>distance(p,[a,b][k])<.0001));assert.equal(rails.length,2);
+ }
+ assert.equal(goals.length,0);
+});

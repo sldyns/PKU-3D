@@ -53,3 +53,38 @@ test('brick surface, tactile guide and planting use disjoint upward faces',()=>{
   assert(!faces('paving',x,z).length);
  }
 });
+test('the east gate forecourt meets both pedestrian thresholds and shares the street edge',()=>{
+ const t=ctx.YY;
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/campus-terrain.js'),'utf8'),ctx);
+ const relief=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/campus-relief.json')));
+ t.CampusTerrain.configure(relief);
+ const key='site-walk-east-frontage-forecourt';
+ const mesh=t.CampusTerrain.warp(key,meshes.get('forecourt').g);
+ function levels(x,z){
+  const heights=[];
+  for(let i=0;i<mesh.v.length;i+=24){
+   const v=mesh.v,ax=v[i],az=v[i+2],bx=v[i+8]-ax,bz=v[i+10]-az,cx=v[i+16]-ax,cz=v[i+18]-az;
+   const det=bx*cz-cx*bz;
+   if(Math.abs(det)<1e-8)continue;
+   const b=((x-ax)*cz-(z-az)*cx)/det,c=(bx*(z-az)-bz*(x-ax))/det;
+   if(b>=-1e-5&&c>=-1e-5&&b+c<=1.00001)heights.push(v[i+1]+b*(v[i+9]-v[i+1])+c*(v[i+17]-v[i+1]));
+  }
+  return heights;
+ }
+ for(const sign of [-1,1])for(const u of [-1.85,-.4,.7,2.15])for(const lateral of [7.75,8.9,10.1]){
+  const x=453.289+u,z=133.297+sign*lateral;
+  const ys=levels(x,z);
+  assert.ok(ys.length&&ys.every(y=>Math.abs(y-2.66)<.012),`threshold ${x}, ${z}: ${ys}`);
+  assert.ok(api.cuts.at(-1).cutPolygons.some(r=>inside(r,x,z)));
+ }
+ // The lion plinths sit ahead of both wings on the same modeled datum.
+ for(const sign of [-1,1])for(const u of [1.25,2.72]){
+  const ys=levels(453.289+u,133.297+sign*12.1);
+  assert.ok(ys.length&&ys.every(y=>Math.abs(y-2.66)<.026));
+ }
+ for(const z of [118.37,127.2,141.7,150.83]){
+  const x=api.cityCycleEdge(z,-1),ys=levels(x-.002,z);
+  assert.ok(ys.length&&ys.every(y=>Math.abs(y-t.CampusTerrain.height(x,z)-.094)<.001));
+  assert.equal(levels(x+.02,z).length,0);
+ }
+});

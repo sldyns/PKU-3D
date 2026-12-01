@@ -1688,6 +1688,7 @@ function fitCourtyard(key,source,geometry,spatial){
  if(Y.WenshiEave?.keys.has(key))return Y.WenshiEave.fit(key,source,geometry);
  if(key==='v30-box')return fitSharedBoxes(source,geometry);
  if(Y.QiuNorthSteps?.handles(key))return Y.QiuNorthSteps.fit(key,source,geometry);
+ if(key===Y.CeremonialGateStonework?.leafKey)return Y.CeremonialGateStonework.fitLeaves(source,geometry);
  if(key==='gate40-cap'){
   if(source.length!==6*28||!Array.from({length:6},(_,i)=>source[i*28+21]===764).every(Boolean))
    throw Error('Review the east gate pier caps');

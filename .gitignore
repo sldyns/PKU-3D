@@ -504,3 +504,4 @@ node_modules/
 !/app/src/east-street-approaches.js
 !/app/tests/east-street-approaches.test.cjs
 !/app/tests/west-south-street-approaches.test.cjs
+!/app/tests/east-gate-arch-joins.test.cjs

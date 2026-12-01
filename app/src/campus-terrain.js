@@ -1257,7 +1257,13 @@ function warp(key,g){
  if(key==='water-edge')src=closeWeimingBankReturns(src);
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
+ const eastGateFloor=key==='site-walk-east-frontage-forecourt'&&Y.EastFrontagePaving;
  function write(p,t){
+  if(eastGateFloor){
+   const ground=t.dx*p[0]+t.dz*p[2]+t.constant;
+   const y=eastGateFloor.forecourtHeight(p[0],p[2],ground,p[1],objectHeight(764,p[0],p[2]));
+   out.push(p[0],y,p[2],0,1,0,p[6],p[7]);return;
+  }
   if(gradedBank){
    const y=p[1]+p[7]*(t.dx*p[0]+t.dz*p[2]+t.constant);
    out.push(p[0],y,p[2],p[3],p[4],p[5],p[6],p[7]);return;
@@ -1312,7 +1318,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(eastGateFloor||gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }

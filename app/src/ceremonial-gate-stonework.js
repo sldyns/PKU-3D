@@ -24,6 +24,60 @@
   }
  }
 
+ function addBar(mesh,x,y,z,w,h,d){
+  const cube=G.box();
+  for(let j=0;j<cube.v.length;j+=8){
+   const v=cube.v;
+   mesh.vertex([x+w*v[j],y+h*v[j+1],z+d*v[j+2]],v.slice(j+3,j+6),v.slice(j+6,j+8));
+  }
+ }
+
+ const leafKey='east-iron-leaf',innerAxis=7.75,outerAxis=10.15;
+ function fitLeaves(source,geometry){
+  const gate=Y.CAMPUS.features.find(f=>f.properties.id==='node/2748949454');
+  const data=new Float32Array(source),centreZ=gate.geometry.coordinates[1];
+  if(data.length!==4*28)throw Error('Review the East Gate iron leaves');
+  // Keep the four distinct opening angles and the crown height of the shared
+  // leaf. The foot clears the level stone threshold by 65 mm in this fit.
+  const sy=(4.0-.065)/(4.0-.18),width=(outerAxis-innerAxis)/(10.35-7.4);
+  for(let i=0;i<data.length;i+=28){
+   const x=centreZ-source[i+14],abs=Math.abs(x),inner=Math.abs(abs-7.4)<.002;
+   if(source[i+21]!==764||(!inner&&Math.abs(abs-10.35)>.002))
+    throw Error('Review the dressed East Gate jambs');
+   data[i+14]-=Math.sign(x)*((inner?innerAxis:outerAxis)-abs);
+   data[i]*=width;data[i+2]*=width;
+   data[i+5]*=sy;data[i+13]+=.065-.18*sy;
+  }
+  return {geometry,data,count:4,spatial:Y.Visibility.prepare(data,geometry)};
+ }
+
+ function eastJambs(engine,frame,owner){
+  // The photos show dark fixed end stiles and short square springing pieces
+  // under the scroll arch. They meet the masonry behind the opened leaves.
+  const surround=new G.Geometry(),pivots=new G.Geometry();
+  addBar(surround,-.155,2.031,0,.245,4.042,.153);
+  addBar(surround,-.157,.081,0,.259,.147,.167);
+  addBar(surround,-.012,3.934,0,.345,.061,.164);
+  addBar(surround,-.012,4.112,0,.345,.059,.164);
+  for(const x of [-.151,.130])addBar(surround,x,4.022,0,.041,.142,.103);
+  // The fixed stile reaches the shaft above each projecting foot. The visible
+  // dark pivot meets the free edge of that stile along the leaf axis.
+  const pin=G.cylinder(16,1);
+  for(const y of [.45,1.85,3.25]){
+   addBar(pivots,-.068,y+.11,-.056,.169,.095,.109);
+   for(let j=0;j<pin.v.length;j+=8){
+    const v=pin.v;
+    pivots.vertex([.052*v[j],y+.22*v[j+1],.052*v[j+2]],v.slice(j+3,j+6),v.slice(j+6,j+8));
+   }
+  }
+  for(const side of [-1,1])for(const axis of [innerAxis,outerAxis]){
+   const inner=axis===innerAxis,orientation=side*(inner?1:-1);
+   const m=M.multiply(frame,M.transform([side*axis,0,0],[1,1,1],orientation===1?0:Math.PI));
+   engine.add('east-gate-arch-end-stile',surround,m,'#384341',[29,owner,0,0]);
+   engine.add('east-gate-leaf-pivot',pivots,m,'#414b47',[29,owner,0,0]);
+  }
+ }
+
  function eastPiers(engine){
   const gate=Y.CAMPUS?.features.find(f=>f.properties.id==='node/2748949454');
   if(!gate)return;
@@ -71,6 +125,7 @@
   squareCourses(stone,[[5.215,.90],[5.215,1.025],[5.29,1.028],[5.68,1.028],
    [5.70,1.038],[5.73,1.038],[5.75,1.018],[5.91,1.018],[5.93,1.043]]);
   const base=M.transform([x,.12,z],[1,1,1],Math.PI/2);
+  eastJambs(engine,base,gate.properties.pickId);
   for(const offset of [-6.4,6.4]){
    const m=M.multiply(base,M.transform([offset,0,0]));
    engine.add('east-gate-main-pier-brick',brick,m,'#8d8e86',[27,gate.properties.pickId,0,0]);
@@ -127,19 +182,12 @@
    glazing.quad([b,sill,front],[a,sill,front],[a,crown(a),front],[b,crown(b),front]);
   }
   // The existing curved edge tube remains exposed above the panes.
-  function bar(x,y,z,w,h,d){
-   const cube=G.box();
-   for(let j=0;j<cube.v.length;j+=8){
-    const v=cube.v;
-    metal.vertex([x+w*v[j],y+h*v[j+1],z+d*v[j+2]],v.slice(j+3,j+6),v.slice(j+6,j+8));
-   }
-  }
-  bar(0,sill-.004,-1.222,2.355,.091,.080);
-  bar(0,(sill+crown(0))*.5,-1.229,.043,crown(0)-sill,.045);
+  addBar(metal,0,sill-.004,-1.222,2.355,.091,.080);
+  addBar(metal,0,(sill+crown(0))*.5,-1.229,.043,crown(0)-sill,.045);
   engine.add('small-east-canopy-end-pane',glazing,frame,'#49545b',[28,1336,0,0]);
   engine.add('small-east-canopy-end-fascia',metal,frame,'#394648',[29,1336,0,0]);
  }
- Y.CeremonialGateStonework={emit(engine,westGateBoxes){
+ Y.CeremonialGateStonework={leafKey,fitLeaves,emit(engine,westGateBoxes){
   eastPiers(engine);westPins(engine,westGateBoxes);smallEastFascia(engine);
  }};
 })(YY);

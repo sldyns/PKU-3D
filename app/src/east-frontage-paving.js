@@ -15,7 +15,7 @@ function eastAt(line,z){
 }
 const surfaces={
  planting:['#858e6c',0],paving:['#b4afa3',55],kerb:['#aaa79a',21],guide:['#c4a148',11],
- cycle:['#626563',15],drive:['#9a9f96',15]
+ cycle:['#626563',15],drive:['#9a9f96',15],forecourt:['#b2aea2',55]
 };
 // Transverse offsets at changes in the paved edge. Keep the planting strips
 // beside the flared forecourts separate from the paved pedestrian apron.
@@ -25,6 +25,11 @@ const entries=[
  {x:464.315,z:355.599,skew:-.058,lanew:2.75,streetHalf:3.2,
   stations:[[-16,-2,5.6],[-12,-5.2,9.4],[-6,-5.2,15.3],[6,-5.2,16.4],[12,-5.2,9.8],[16,-2,5.6]]}
 ];
+// The East Gate photograph shows one paved forecourt through both side
+// arches and across the frontage. Its sill follows the masonry datum.
+const eastGate={x:453.289,z:133.297,skew:-.0514,lanew:2.75,streetHalf:2,
+ stations:[[-20.2,-5.8,6.2],[-17.6,-6.2,6.8],[-11,-6.2,7.5],[-7,-6.2,7.5],
+  [7,-6.2,7.5],[11,-6.2,7.5],[17.6,-6.2,6.8],[20.2,-5.8,6.2]]};
 function position(e,u,v){return [e.x+u,e.z+v+e.skew*u];}
 function edges(e,v){
  const s=e.stations;let i=1;while(i<s.length-1&&v>s[i][0])i++;
@@ -38,8 +43,13 @@ function partitions(e){
  const rows=[...new Set([...e.stations.map(p=>p[0]),-e.lanew,e.lanew])].sort((a,b)=>a-b),cells=[];
  for(let i=1;i<rows.length;i++){
   const lo=rows[i-1],hi=rows[i],a=edges(e,lo),b=edges(e,hi);
-  cells.push({part:lo>=-e.lanew&&hi<=e.lanew?'drive':'paving',ring:[
-   position(e,a[0],lo),position(e,a[1],lo),position(e,b[1],hi),position(e,b[0],hi)]});
+  const part=lo>=-e.lanew&&hi<=e.lanew?'drive':'paving';
+  const sections=e===eastGate?[[a[0],b[0]],[-2.3,-2.3],[2.8,2.8],[a[1],b[1]]]:
+   [[a[0],b[0]],[a[1],b[1]]];
+  for(let j=1;j<sections.length;j++){
+   const [l,L]=sections[j-1],[r,R]=sections[j];
+   cells.push({part,ring:[position(e,l,lo),position(e,r,lo),position(e,R,hi),position(e,L,hi)]});
+  }
  }
  // The side road at the older East Side Gate narrows to its mapped four
  // metres at the street. At the Southeast forecourt it flares gently.
@@ -65,7 +75,7 @@ function partitions(e){
  }
  return cells;
 }
-const cuts=entries.map(e=>{
+const cuts=[...entries,eastGate].map(e=>{
  const cells=partitions(e),rings=cells.map(c=>c.ring),points=rings.flat();
  return {bounds:[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1])),Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))],cutPolygons:rings};
 });
@@ -106,6 +116,8 @@ function emit(engine){
   const uv=p=>[(p[1]-e.z)-(p[0]-e.x)*e.skew,p[0]-e.x];
   for(const {part,ring,height=.12} of partitions(e))addFace(meshes[part],ring,height,uv);
  }
+ const forecourtUV=([x,z])=>[(z-eastGate.z)*.70,(x-eastGate.x)*.57];
+ for(const {ring,height=.12} of partitions(eastGate))addFace(meshes.forecourt,ring,height,forecourtUV);
  // Winter orthoimagery shows two planted shoulders alongside the canopies.
  // Only the exposed street side and the paving end have a masonry edging.
  const southeast=entries[1],end=(x,v)=>position(southeast,x-southeast.x,v);
@@ -122,6 +134,13 @@ function emit(engine){
  }
  for(const [part,[colour,material]] of Object.entries(surfaces))engine.add(prefix+part,meshes[part],Y.M.identity(),colour,[material,0,0,0]);
 }
-Y.EastFrontagePaving={cuts,emit,northWalkEdge:z=>eastAt(northeast,z)+3.85,
+// Both leaves and piers share this level. Return smoothly to the existing
+// road and cycleway levels beyond the threshold on either side.
+function forecourtHeight(x,z,ground,lift,datum){
+ const u=x-eastGate.x,v=z-eastGate.z-u*eastGate.skew,[inner,outer]=edges(eastGate,v);
+ const blend=Math.max(0,Math.min(1,(u-inner)/(-2.3-inner),(outer-u)/(outer-2.8)));
+ return ground+lift+blend*(Math.max(datum+.12,ground+.024)-ground-lift);
+}
+Y.EastFrontagePaving={cuts,emit,forecourtHeight,northWalkEdge:z=>eastAt(northeast,z)+3.85,
  cityCycleEdge:(z,side)=>eastAt(cycle,z)+side*1.65};
 })(YY);
