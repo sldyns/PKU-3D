@@ -551,6 +551,7 @@ node_modules/
 !/app/tests/sports-venue-signs.test.cjs
 !/app/tests/service-building-signs.test.cjs
 !/docs/building-sign-survey.csv
+!/docs/yannan-garden-laser-transect.csv
 !/app/tests/tongyuan-inscriptions.test.cjs
 !/app/tests/science-building-signs.test.cjs
 !/app/tests/yannan-door-plaques.test.cjs
@@ -593,3 +594,11 @@ node_modules/
 !/app/tools/historic-porch-walk.cjs
 !/app/tools/teaching-porch-surfaces.cjs
 !/app/tools/south-entry-surfaces.cjs
+!/app/src/union-north-court.js
+!/app/tests/union-north-court.test.cjs
+!/app/src/union-north-front.js
+!/app/tests/union-north-front.test.cjs
+!/app/src/union-east-entry.js
+!/app/tests/union-east-entry.test.cjs
+!/app/src/union-east-plaques.js
+!/app/tests/union-east-plaques.test.cjs

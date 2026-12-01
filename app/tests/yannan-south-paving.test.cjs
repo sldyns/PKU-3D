@@ -72,3 +72,28 @@ test('only the disconnected corner beyond the northeast asphalt gives way to the
  assert.equal(count(kept.v,-54.618,309.651),1);
  assert(Math.abs(area(orphan)-.2525624)<.000001);
 });
+
+test('walking at the northeast fork follows the bare shoulder and adjoining paved arms',()=>{
+ const ctx=vm.createContext({YY:{},Float32Array,atob,performance});
+ const read=name=>fs.readFileSync(path.join(root,'src',name+'.js'),'utf8');
+ for(const name of ['data','math','geometry','models','footprints','architecture-adapter',
+  'architecture-v30','landscape-v42','campus-terrain','west-gate-road','yannan-south-paving','walk-network'])
+  vm.runInContext(read(name),ctx);
+ const viewer=read('app-v29');
+ vm.runInContext(viewer.slice(0,viewer.indexOf('/* Time-based orbit transitions')),ctx);
+ const {CampusTerrain,WalkNetwork,CAMPUS}=ctx.YY;
+ CampusTerrain.configure(require('../data/campus-relief.json'));
+ const fork=CAMPUS.features.find(f=>f.properties.pickId===234);
+ const network={nodes:[{},{}],edges:[{a:0,b:1,points:fork.geometry.coordinates,w:fork.properties.width}]};
+ const walker=WalkNetwork.createWalker(CAMPUS,{network});
+ const roads=[...ribbon(122),...ribbon(446)];
+ let soil=0,paved=0;
+ for(let x=-45.5;x<-44.48;x+=.033)for(let z=304.58;z<305.75;z+=.031){
+  if(!count(north,x,z))continue;
+  const onPaving=count(roads,x,z)||count(kept.v,x,z);
+  if(onPaving)paved++;else soil++;
+  const offset=walker.surface(x,z)-CampusTerrain.height(x,z);
+  assert(Math.abs(offset-(onPaving ? .12 : .02))<.00001,`wrong support at ${x}, ${z}`);
+ }
+ assert(soil>200&&paved>300);
+});

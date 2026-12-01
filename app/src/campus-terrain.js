@@ -1463,6 +1463,7 @@ function warp(key,g){
  if(channelBank)channel.finishBank(v,height);
  const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
  if(key===Y.ZhihuaWestPaving?.key)return Y.ZhihuaWestPaving.grade(surface,height,objectHeight(187,130,382));
+ if(key.startsWith('site-walk-union-north-bank-'))return Y.UnionNorthCourt.grade(key,surface,height);
  const station=Y.SouthGateFrontagePaving?.grade(key,surface,objectHeight);
  const finished=station||Y.YannanHallCourt?.cutGround(key,surface)||surface;
  // Preserve the finished TIN triangles outside the west entrance. Clipping

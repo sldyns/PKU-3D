@@ -526,6 +526,7 @@ function createWalker(D,campus,options={}){
  // slanted ends at bends leave wedges of bare earth inside a round road buffer.
  const roadEdges=new WeakMap();
  function onRoad(p,feature,width){
+  if(feature.properties.pickId===234&&Y.YannanSouthPaving?.beyondNorthMouth(p))return false;
   const points=feature.geometry.coordinates;
   let pairs=roadEdges.get(feature);
   if(!pairs){

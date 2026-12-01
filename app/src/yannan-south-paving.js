@@ -36,6 +36,18 @@ const junctions=[
  junction(234,false,[[122,1],[122,2],[161,6]]),
  junction(465,true,[[77,7],[77,8]])
 ];
+// The small corner removed from way 234 is past the end caps of both
+// carriageways. Walking can test those same Float32 edges before falling
+// back to the unsplit map ribbon. Keep its shared asphalt boundaries paved.
+function outsideCap(a,b,inner){
+ const side=([x,z])=>(b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);
+ const sign=Math.sign(side(inner));
+ return point=>sign*side(point)<0;
+}
+const [southRoad,eastRoad]=junctions[0].masks;
+const beyondSouthRoad=outsideCap(southRoad[0],southRoad[3],southRoad[1]);
+const beyondEastRoad=outsideCap(eastRoad[1],eastRoad[2],eastRoad[0]);
+const beyondNorthMouth=point=>beyondSouthRoad(point)&&beyondEastRoad(point);
 const signatures=new Map();
 for(const source of [quad,...junctions.map(j=>j.span)]){
  const first=source[0];
@@ -182,5 +194,5 @@ function emit(engine){
  engine.add(retainedKey,kept,Y.M.identity(),'#cbc7b7',[7,0,0,0]);
  engine.add(key,brick,Y.M.identity(),'#92938e',[55,465,0,0]);
 }
-Y.YannanSouthPaving={sourceKey,key,retainedKey,fit,emit};
+Y.YannanSouthPaving={sourceKey,key,retainedKey,fit,emit,beyondNorthMouth};
 })(YY);

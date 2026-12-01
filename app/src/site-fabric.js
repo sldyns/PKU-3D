@@ -2581,6 +2581,10 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.QianlongStele?.emit(engine);
  Y.YannanFlowerSteles?.emit(engine);
  Y.YannanSouthPaving?.emit(engine);
+ Y.UnionNorthCourt?.emit(engine);
+ Y.UnionNorthFront?.emit(engine);
+ Y.UnionEastEntry?.emit(engine);
+ Y.UnionEastPlaques?.emit(engine);
  Y.Yannan51WestGable?.emit(engine);
 }
 function treesWithForms(trees){

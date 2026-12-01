@@ -352,6 +352,12 @@ if(kangqiao){
  kangqiao.aliases=[...kangqiao.aliases||[],'西门路石桥'];
  kangqiao.summary='由西门路的青石引道上桥。两侧石栏向桥头逐级降低，往东可到西南联大纪念碑。';
 }
+const unionHouse=by.get(1339)?.properties;
+if(unionHouse){
+ unionHouse.scopeNote='东门的双扇门、横窗、壁灯和三块木牌见于 2026 年步行影像。北侧门窗及院坪见于 2025 年影像。建筑总高、门的位置和台阶尺寸按影像比例拟合。';
+ unionHouse.architecture={...unionHouse.architecture,summary:'小白楼北面临广场，东门面向燕南园南口夹道。',evidence:unionHouse.scopeNote,limits:'北侧被树木遮挡的开间及院落边缘仍有不确定处。'};
+ unionHouse.references=[...(unionHouse.references||[]),{title:'燕南园南口步行实景 · 小白楼东门',url:'https://www.youtube.com/watch?v=K6V1bZF4h_U&t=1034s'}];
+}
 const firstTeaching=by.get(48)?.properties;
 if(firstTeaching){
  firstTeaching.architecture={...firstTeaching.architecture,
@@ -682,6 +688,7 @@ const landmarkDescriptions=new Map([
  [1104,'蔡元培身着长袍，像立在未名湖南岸。汉白玉座上有许德珩题写的“蔡元培先生”和生卒年份。'],
  [1111,'俄文楼前的李大钊铜像留平头、戴细框眼镜，石座上题有“李大钊同志”。从西侧小路走近，可以看到铜像和座前的石阶。'],
  [1112,'校史馆南侧的塞万提斯铜像身披斗篷，右手托着书页。1986 年，北京与马德里结为友好城市后，这尊像落成于勺园荷花池北侧。'],
+ [1339,'工会小白楼在燕南园南口的低处。东面白色双扇门外有两级石阶。沿夹道向北，过短柱后上坡进园。'],
  [838,'燕南园的住宅和园路位于台地上。由二体旁的西北长坡进园，走到 51 号西侧能看到两通花神庙碑。东北坡通向二体南路，南口通向燕南路。'],
  [863,by.get(863)?.properties.summary],[864,by.get(864)?.properties.summary],
  [48,'南主门前有宽台阶。绕到北面，小门盖着灰瓦雨篷，坡道沿墙通向门前。'],
