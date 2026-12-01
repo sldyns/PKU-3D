@@ -1,0 +1,140 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const app = path.join(__dirname, '..');
+const read = name => fs.readFileSync(path.join(app, 'src', name + '.js'), 'utf8');
+const ctx = vm.createContext({YY: {}, Float32Array, atob, performance});
+for (const module of ['math', 'geometry', 'footprints', 'network', 'walk-network', 'wusi-field-entry']) {
+ vm.runInContext(read(module), ctx, {filename: module});
+}
+const source = read('app-v29');
+vm.runInContext(source.slice(0, source.indexOf('/* Time-based orbit transitions')), ctx);
+const Y = ctx.YY, entry = Y.WusiFieldEntry, campus = require('../data/campus.json');
+const byId = id => campus.features.find(f => f.properties.pickId === id);
+function walk(points, runs) {
+ const world = {network: Y.Network.build([{points, w: 2}]), fenceRuns: runs};
+ const walker = Y.WalkNetwork.createWalker(campus, world);
+ assert(walker.enterNearby(points[0]));
+ for (let i = 1; i < points.length; i++) {
+  const a = points[i - 1], b = points[i], dx = b[0] - a[0], dz = b[1] - a[1];
+  const n = Math.ceil(Math.hypot(dx, dz) / .10);
+  for (let j = 1; j <= n; j++) {
+   if (!walker.tryStep([a[0] + dx*j/n, a[1] + dz*j/n])) return false;
+  }
+ }
+ return true;
+}
+
+test('both Nongyuan footways and the adjoining street are open to a walking visitor', () => {
+ const runs = entry.align([]);
+ for (const id of [553, 554, 206]) {
+  assert(walk(byId(id).geometry.coordinates, runs), 'mapped approach ' + id);
+  assert(walk(byId(id).geometry.coordinates.toReversed(), runs), 'return via ' + id);
+ }
+ assert.equal(walk([[212.6, 551], [217, 551]], runs), false, 'west screen stops cross-field shortcuts');
+});
+
+test('the west enclosure meets the existing basketball corner and never closes the track curve', () => {
+ const west = byId(289).geometry.coordinates[0][0], end = [228.848,543.627];
+ const bays = Math.ceil(Math.hypot(end[0]-west[0], end[1]-west[1])/2.4);
+ const existing = {a: west, c: west.map((v, i) => v + (end[i] - v) * (bays-3)/bays),
+                   source: 'way/880624094', pickId: 289};
+ const adjusted = entry.align([existing]);
+ assert.equal(adjusted[0], existing);
+ assert.equal(entry.align(adjusted), adjusted);
+ const walls = adjusted.slice(1).filter(r => r.style === 'masonry');
+ assert(walls.some(r => Math.hypot(r.a[0]-existing.c[0],r.a[1]-existing.c[1])<1e-6));
+ const ring = byId(248).geometry.coordinates[0];
+ // The sports parcel also includes the corner apron beside the track.
+ // Bound the actual northern curve between the two straight-lane mouths.
+ const arc = ring.slice(ring.findIndex(([x])=>x===297.812), ring.findIndex(([x])=>x===228.088)+1);
+ for (const wall of walls) for (const p of [wall.a, wall.c]) {
+  assert(arc.slice(1).every((c, i) => Y.Footprints.distSegment(p,arc[i],c)>8));
+ }
+ const east = adjusted.find(r => r.pickId === 287);
+ assert(Math.abs(east.a[0] - 326.790) < .001 && Math.abs(east.a[1] - 698.412) < .001);
+ assert(east.c[1] === 703.89 && Math.hypot(east.c[0]-east.a[0],east.c[1]-east.a[1]) < 5.5);
+});
+
+test('the gate leaves follow the collision runs and all visible meshes follow the terrain', () => {
+ const records = new Map();
+ entry.emit({add(key, g, pose, colour, meta) {
+  assert(entry.handles(key)); assert.equal(meta[1], key.endsWith('tennis-end') ? 287 : key.endsWith('asphalt') ? 0 : 248); records.set(key, g.v);
+ }});
+ assert.equal(records.size, 9);
+ const slope = (x, z) => 6 + x*.004 - z*.002;
+ for (const [key, flat] of records) {
+  const graded = entry.shape(key, slope).v;
+  assert.equal(flat.length, graded.length); assert(flat.length > 0);
+  for (let i = 0; i < flat.length; i += 8) {
+   assert(Math.abs(graded[i]-flat[i])<.001); assert(Math.abs(graded[i+2]-flat[i+2])<.001);
+   assert(Math.abs(graded[i+1]-flat[i+1]-slope(flat[i],flat[i+2]))<.001);
+   assert(Math.abs(Math.hypot(...graded.slice(i+3,i+6))-1)<1e-6);
+  }
+ }
+ const leaves = entry.align([]).filter(r => r.source.endsWith('open-leaf')), vertices = records.get('wusi-field-entry-gate');
+ for (let i = 0; i < vertices.length; i += 8) {
+  const p = [vertices[i], vertices[i+2]];
+  assert(leaves.some(r => Y.Footprints.distSegment(p,r.a,r.c)<.115));
+ }
+});
+
+test('the prepared asphalt and footways give way to a single paved approach at each threshold', () => {
+ vm.runInContext(read('campus-terrain'),ctx);
+ const terrain=Y.CampusTerrain;
+ for(const id of [553,554]){
+  const road=byId(id);
+  const native=Float32Array.from(Y.Geo.ribbon(road.geometry.coordinates,road.properties.width,.12).v);
+  assert.equal(terrain.cutFootprint(native,entry.apronCut).length,0);
+ }
+ function triangles(part){
+  const v=entry.shape('wusi-field-entry-'+part).v,faces=[];
+  for(let i=0;i<v.length;i+=24)faces.push([0,8,16,0].map(k=>[v[i+k],v[i+k+2]]));
+  return faces;
+ }
+ const surfaces=['asphalt','threshold','apron'].map(triangles);
+ const inSurface=(p,faces)=>faces.some(r=>Y.Footprints.insideRing(p,r));
+ for(const id of [553,554]){
+  const line=byId(id).geometry.coordinates;
+  for(let j=1;j<line.length;j++){
+   const a=line[j-1],b=line[j], n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.08);
+   for(let i=0;i<n;i++){
+    const p=a.map((v,k)=>v+(b[k]-v)*(i+.5)/n);
+    const hits=surfaces.filter(faces=>inSurface(p,faces));
+    assert.equal(hits.length,1,'single visible floor on '+id+' at '+p);
+   }
+  }
+ }
+ const original=byId(206),native=Float32Array.from(Y.Geo.ribbon(original.geometry.coordinates,original.properties.width,.12).v);
+ const clipped=terrain.cutFootprint(native,entry.streetCut);
+ for(let i=0;i<clipped.length;i+=24){
+  const p=[(clipped[i]+clipped[i+8]+clipped[i+16])/3,(clipped[i+2]+clipped[i+10]+clipped[i+18])/3];
+  assert(!surfaces.slice(0,2).some(f=>inSurface(p,f)));
+ }
+ const runs=entry.align([]);
+ assert.equal(walk([[221.4,541.1],[221.4,544.5]],runs),false,'adjacent broad gate is closed');
+});
+
+test('the gate forecourt follows the native terrain triangles through the bend in Nongyuan South Road', () => {
+ vm.runInContext(read('campus-terrain'),ctx);
+ const terrain=Y.CampusTerrain;
+ terrain.configure(require('../data/campus-relief.json'));
+ const key='wusi-field-entry-asphalt';
+ const warped=terrain.warp(key,entry.shape(key)).v;
+ const cross=(a,b,p)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+ function floor(p) {
+  for(let i=0;i<warped.length;i+=24){
+   const [a,b,c]=[0,8,16].map(j=>[warped[i+j],warped[i+j+2],warped[i+j+1]]);
+   const area=cross(a,b,c);
+   if(Math.abs(area)<1e-8)continue;
+   const u=cross(b,c,p)/area,v=cross(c,a,p)/area,w=cross(a,b,p)/area;
+   if(Math.min(u,v,w)>-.00001)return u*a[2]+v*b[2]+w*c[2];
+  }
+ }
+ for(let x=215;x<=223.5;x+=.17)for(let z=536.6;z<542;z+=.17) {
+  const actual=floor([x,z]);
+  assert(Number.isFinite(actual),'a continuous road surface at '+[x,z]);
+  assert(Math.abs(actual-terrain.height(x,z)-.12)<.0001,'road datum at '+[x,z]);
+ }
+});

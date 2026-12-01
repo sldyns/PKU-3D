@@ -129,6 +129,35 @@ test('Changchun adds one recorded west-verge tree after the existing rows',()=>{
  }
 });
 
+test('the northwest Heren verge gains one supported crown in the existing broadleaf bucket',()=>{
+ const load=name=>JSON.parse(fs.readFileSync(path.join(app,name),'utf8'));
+ const original=load('assets/runtime-v46/scene/manifest.json').campus.trees;
+ const input={...load('data/campus-canopy.json'),weixiu:load('data/weixiu-canopy.json'),
+  changchun:load('data/changchun-dining-tree.json')};
+ const prior=api.layout(input,original,()=>0);
+ const observation=load('data/academic-yard-tree.json');
+ const next=api.layout({...input,academicYard:observation},original,()=>0);
+ assert.equal(next.trees.length,prior.trees.length+1);
+ assert.deepEqual(next.trees.slice(0,-1),prior.trees);
+ const tree=next.trees.at(-1);
+ assert.equal(tree.id,871001);assert.equal(tree.type,'broad');assert.equal(tree.species,null);
+ assert.deepEqual(Array.from(tree.point),[38.5,556.5]);assert.equal(tree.height,10);
+ assert.equal(tree.rootUncertaintyM,3);assert.equal(tree.zone,'heren-west-verge');
+ const nearestCrown=Math.min(...prior.trees.map(t=>Math.hypot(t.point[0]-tree.point[0],t.point[1]-tree.point[1])-(t.crownRadius??t.height*.5)));
+ assert(nearestCrown>30);
+ const template=original.find(t=>t.id===815158),row=new Float32Array(28),bounds=new Float32Array(5);
+ row[0]=row[5]=row[10]=template.height;row[15]=1;row[21]=template.id;
+ for(const part of ['wood','shade','light']){
+  const key='tree46-broad-4-'+part,before=api.fitBucket(prior,key,row,bounds),after=api.fitBucket(next,key,row,bounds);
+  const count=before?.count??1;
+  assert.equal(after.count,count+1);
+  assert.deepEqual(after.data.slice(0,count*28),before?.data??row);
+  assert.deepEqual(after.spatial.slice(0,count*5),before?.spatial??bounds);
+  assert.deepEqual(Array.from(after.data.slice(count*28+12,count*28+15)),[38.5,0,556.5]);
+  assert.equal(after.data[count*28+21],871001);
+ }
+});
+
 test('the west steps reuse the two office trees, keeping the taller southern crown and an open central axis',()=>{
  const survey=JSON.parse(fs.readFileSync(path.join(app,'data/campus-canopy.json'),'utf8'));
  const src=JSON.parse(fs.readFileSync(path.join(app,'assets/runtime-v46/scene/manifest.json'),'utf8')).campus.trees;

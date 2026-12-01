@@ -6,6 +6,8 @@
 module.exports=function rootSupport(){
  const cell=8,bins=new Map(),trees=new Map(),capBins=new Map();
  const cellKey=(x,z)=>x+65536*z;
+ const yardFloor=/^academic-yard-(?:heren|south)-(?:grass|soil|paving|asphalt|setts)$/;
+ const yardPlanting=/^academic-yard-(?:heren|south)-(?:grass|soil)$/;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land-|mapped-green-|roads-pond|footpaths-pond|road-plazas|lawn-|site-verge-island-soil$|site-walk-|site-steps-|sports36-apron$|sport-\d+$|track40-infield$|island42-relief$|xiaojing42-hill-pond-ground-cut-3$)/;
  function probe(x,z){
   const p={x,z,floor:-Infinity},key=cellKey(Math.floor(x/cell),Math.floor(z/cell));
@@ -71,7 +73,7 @@ module.exports=function rootSupport(){
   }
  }
  function sample(rows,geometry,key=''){
-  const guard=bankGuard.test(key),planted=planting.test(key);
+  const guard=bankGuard.test(key),planted=planting.test(key)||yardPlanting.test(key);
   const v=geometry.v,face=new Float64Array(9);
   for(let i=0;i<rows.length;i+=28){
    for(let j=0;j<v.length;j+=24){
@@ -109,5 +111,5 @@ module.exports=function rootSupport(){
   }
   return result;
  }
- return {probe,register,sample,offsets,isSoil:key=>soil.test(key),isBankGuard:key=>bankGuard.test(key)};
+ return {probe,register,sample,offsets,isSoil:key=>soil.test(key)||yardFloor.test(key),isBankGuard:key=>bankGuard.test(key)};
 };

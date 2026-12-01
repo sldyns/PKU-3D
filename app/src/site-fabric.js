@@ -31,7 +31,7 @@ const xiaoyunTree={id:800251,point:[-222.85250606302066,-87.20793806450409]};
 // The July 2024 Boya Tower scan shows uninterrupted flagstone at this
 // generated root. The neighbouring eastern crown screens the planting edge.
 const boyaApronTree={id:800309,point:[147.9,-91.2]};
-const fittedPlantings=new Map([...teachingWestRoots,...dormGinkgoRoots,[xiaoyunTree.id,xiaoyunTree.point],[boyaApronTree.id,boyaApronTree.point]]);
+const fittedPlantings=new Map([...teachingWestRoots,...dormGinkgoRoots,...(Y.AcademicYardBoundaries?.treeRoots||[]),[xiaoyunTree.id,xiaoyunTree.point],[boyaApronTree.id,boyaApronTree.point]]);
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
 const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
 // The 2018 south-wall close-up shows a charcoal coping course and muted
@@ -2581,6 +2581,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.WusiTrackApron?.emit(engine);
  Y.ZhihuaEastCourt?.emit(engine);
  Y.WusiCourtFence?.emit(engine);
+ Y.HerenEastEntry?.emit(engine);
+ Y.AcademicYardBoundaries?.emit(engine);
+ Y.WusiFieldEntry?.emit(engine);
  Y.WusiCrowns?.emit(engine,trees,elevation);
  const geometry=new Map();
  for(const root of trees){if(!willowIds.has(root.id))continue;const t={...root,...willowRoots.get(root.id)};
@@ -2609,6 +2612,9 @@ function treesWithForms(trees){
    basis:'2019 年冠高栅格和 2022 年冬、2025 年春的影像支持小云路西支旁的树冠。树根按冠域和步道边缘拟合，树高沿用 13 米估计，树种未经现场确认。'};
   if(t.id===boyaApronTree.id)return {...t,point:boyaApronTree.point.slice(),
    basis:'2024 年 7 月博雅塔航测可辨石板铺地及其东缘的树冠。根位拟合在铺地外的冠下，树高沿用卫星冠高估计，树种未经现场确认。'};
+  const yardRoot=Y.AcademicYardBoundaries?.treeRoots?.get(t.id);
+  if(yardRoot)return {...t,point:yardRoot.slice(),
+   basis:'院落实景和冠高数据支持此处种植带。单株根位按铺地与冠层拟合，树高、冠幅和树形沿用既有估计。'};
   const ginkgoPoint=dormGinkgoRoots.get(t.id);
   if(ginkgoPoint)return {...t,point:ginkgoPoint.slice(),zone:'dorm31-frontage',zoneLabel:'31楼前 · 学宿北一街',
    basis:'校友记载31楼前路旁有两排银杏，改建照片可辨门前道路、两侧树带和院内混植。四个代表树位按路缘和楼门拟合，单株位置与树高未经测绘。'};
@@ -2641,16 +2647,23 @@ function walkNetwork(graph){
  const health=Y.TeachingHealthWalk?.extend(base)??base;
  return Y.XiaoyunPaths?.extend(health)??health;
 }
-Y.SiteFabric={walkNetwork,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,straightTreadCut,stairStreetEnd:id=>stepRuns?.find(r=>r?.id===id)?.apron,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
+function alignYardBoundaries(runs){
+ const yards=Y.AcademicYardBoundaries?.align(runs)??runs;
+ return Y.WusiFieldEntry?.align(yards)??yards;
+}
+Y.SiteFabric={walkNetwork,alignYardBoundaries,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,straightTreadCut,stairStreetEnd:id=>stepRuns?.find(r=>r?.id===id)?.apron,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
  if(base.sourceHash!==patch.parent||base.meshes.length!==patch.meshOffset||base.chunks.length!==patch.chunkOffset)throw Error('Site details do not match this campus');
+ let fenceRuns=base.campus.fenceRuns;
+ if(patch.wusiCourtFence)fenceRuns=YY.WusiCourtFence.align(fenceRuns);
+ if(patch.yardBoundaries)fenceRuns=YY.SiteFabric.alignYardBoundaries(fenceRuns);
  const buckets=base.buckets.slice(),registry=base.campus.registryIds;
  const landmarks=[YY.SacklerSundial,YY.AlumniSpring,YY.QianlongStele,YY.KaiyuanXiezhi,YY.WeixiuEastRange].filter(Boolean).map(site=>site.feature.properties.pickId);
  if(landmarks.some(id=>registry?.includes(id)))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
-  campus:{...base.campus,fenceRuns:patch.wusiCourtFence?YY.WusiCourtFence.align(base.campus.fenceRuns):base.campus.fenceRuns,network:YY.SiteFabric.walkNetwork(base.campus.network),registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+  campus:{...base.campus,fenceRuns,network:YY.SiteFabric.walkNetwork(base.campus.network),registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
 };

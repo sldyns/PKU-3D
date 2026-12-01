@@ -542,6 +542,7 @@ function exposeWeixiuBed(vertices){
  return excavate(vertices,{bounds:pond.properties.bounds,cutPolygons});
 }
 function isSurface(key){
+ if(Y.AcademicYardBoundaries?.handles(key)||Y.WusiFieldEntry?.handles(key))return true;
  if(key===westPlateKey||Y.ZhihuaEastCourt?.handles(key)||Y.JiayuanPlazaFocus?.handles(key))return true;
  // The broad mapped climbing apron slopes down toward the lakeside path.
  // Equipment and its landing mat keep their independent level platform.
@@ -1162,7 +1163,9 @@ function fitFootwayOverlaps(src){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
- if(Y.ZhihuaEastCourt?.handles(key))return {v:new Float32Array(Y.ZhihuaEastCourt.shape(key,height).v),detailWidth:0};
+ for(const site of [Y.ZhihuaEastCourt,Y.AcademicYardBoundaries,Y.WusiFieldEntry]){
+  if(site?.handles(key)&&!site.usesTerrainFaces?.(key))return {v:new Float32Array(site.shape(key,height).v),detailWidth:0};
+ }
  if(Y.WusiTrackApron?.handles(key)){
   const mesh=Y.WusiTrackApron.surface(key,objectHeight);
   return {v:new Float32Array(mesh.v),detailWidth:0};
@@ -1191,6 +1194,8 @@ function warp(key,g){
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
  if(key==='footpaths-pond-ground-cut-6')src=fitFootwayOverlaps(src);
  if(key==='roads-pond-ground-cut-5')src=mappedParkingSurfaces(src);
+ if(key==='footpaths-pond-ground-cut-6'&&Y.WusiFieldEntry?.apronCut)src=excavate(src,Y.WusiFieldEntry.apronCut);
+ if(key==='roads-pond-ground-cut-5'&&Y.WusiFieldEntry?.streetCut)src=excavate(src,Y.WusiFieldEntry.streetCut);
  const channel=Y.KangqiaoChannel,channelBank=key===channel?.bankKey;
  const pond=Y.MinghePond,gradedBank=channelBank||key===pond?.bankKey;
  if(channel?.oldShore(key)){

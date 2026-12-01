@@ -86,10 +86,11 @@ function previousTreeParts(fixture,key,data,spatial){
 }
 const xiaoyunTree=read(path.join(__dirname,'fixtures/xiaoyun-tree-row.json'));
 const boyaApronTree=read(path.join(__dirname,'fixtures/boya-apron-tree-row.json'));
+const academicYard=read(path.join(__dirname,'fixtures/academic-yard-tree-rows.json'));
 const dormGinkgos=read(path.join(__dirname,'fixtures/dorm31-ginkgo-rows.json'));
 // Verify the full fitted instance and sphere before replaying changed binary32 words.
-function previousFittedRows(key,data,spatial){
- for(const [index,id,fitted,prior] of [...(dormGinkgos.rows[key]||[]),...(xiaoyunTree.rows[key]||[]),...(boyaApronTree.rows[key]||[])]){
+function previousFittedRows(key,data,spatial,changes){
+ for(const [index,id,fitted,prior] of changes){
   const row=data.subarray(index*112,(index+1)*112),sphere=spatial.subarray(index*20,(index+1)*20);
   assert.equal(row.readFloatLE(84),id);
   const digest=require('node:crypto').createHash('sha256').update(row).update(sphere).digest('hex');
@@ -102,6 +103,11 @@ function previousFittedRows(key,data,spatial){
 }
 const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
 function historicalTrees(trees,stage){
+ const [yardIndex,yardId,yardHash]=academicYard.additions[stage].tree;
+ if(trees.at(-1)?.id===yardId){
+  assert.equal(trees.length-1,yardIndex);assert.equal(hash(trees.at(-1)),yardHash);
+  trees=trees.slice(0,-1);
+ }
  if(trees.at(-1)?.id===dining.id){
   assert.equal(trees.length-1,dining.stages[stage].index);
   assert.equal(hash(trees.at(-1)),dining.stages[stage].treeHash);
@@ -118,7 +124,7 @@ function historicalTrees(trees,stage){
   assert.equal(trees[index].id,id);assert.equal(hash(trees[index]),fitted);
   assert.equal(originals[index].id,id);trees[index]=originals[index];
  }
- if(stage==='relief')for(const [i,id,fitted,before] of [...courtyardConifers.trees,xiaoyunTree.tree,boyaApronTree.tree,...shoreWillows.trees]){
+ if(stage==='relief')for(const [i,id,fitted,before] of [...courtyardConifers.trees,xiaoyunTree.tree,boyaApronTree.tree,...academicYard.trees,...shoreWillows.trees]){
   assert.equal(trees[i].id,id);assert.equal(hash(trees[i]),fitted);trees[i]={...trees[i],...before};
  }
  const tree=trees[teaching.treeIndex],reference=teaching.stages[stage];
@@ -133,6 +139,12 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits){
+ const {before,after}=academicYard.roots;
+ const yardIds=new Set([...before,...after].map(([,row])=>row[0]));
+ for(const [i,row] of after)assert.deepEqual(fits[i],row);
+ assert.equal(fits.filter(row=>yardIds.has(row[0])).length,after.length);
+ fits=fits.filter(row=>!yardIds.has(row[0]));
+ for(const [i,row] of before)fits.splice(i,0,row);
  const [index,prior,currentRoot]=boyaApronTree.root;
  assert.deepEqual(fits[index],currentRoot);
  fits=fits.slice();fits[index]=prior;
@@ -391,7 +403,7 @@ for(const [stage,previousHash] of [
  test(stage+' retains the original instance and visibility bytes in all 78 tree buckets',
   {skip:!fs.existsSync(file)},()=>{
    const manifest=read(file),chunks=new Map();
-   assert.equal(manifest.campus.trees.length,hasDining?1454:1453);
+   assert.equal(manifest.campus.trees.length,hasDining?1455:1454);
    const priorTrees=historicalTrees(manifest.campus.trees,stage);
    assert.equal(hash(priorTrees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
@@ -445,12 +457,20 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    if(stage==='relief')previousFittedRows(bucket.key,data,spatial,academicYard.rows[bucket.key]||[]);
     const transfer=transfers.get(bucket.key);
     if(transfer){
      const {index,row,sphere}=transfer;assert.equal(sphere.length,20);assert.ok(index<=count);
      data=Buffer.concat([data.subarray(0,index*112),row,data.subarray(index*112)]);
      spatial=Buffer.concat([spatial.subarray(0,index*20),sphere,spatial.subarray(index*20)]);
      count++;transfers.delete(bucket.key);
+    }
+    const yardRow=academicYard.additions[stage].rows[bucket.key];
+    if(yardRow){
+     const [index,sha]=yardRow;assert.equal(index,count-1);
+     assert.equal(data.readFloatLE(112*index+84),871001);
+     assert.equal(digest(Buffer.concat([data.subarray(112*index),spatial.subarray(20*index)])),sha);
+     data=data.subarray(0,112*index);spatial=spatial.subarray(0,20*index);count--;
     }
     const addition=hasDining&&dining.stages[stage].patches[bucket.key];
     if(addition){
@@ -465,7 +485,8 @@ for(const [stage,previousHash] of [
     if(stage==='relief'){
      [data,spatial]=previousTreeParts(courtyardConifers,bucket.key,data,spatial);
      count=data.length/112;
-     previousFittedRows(bucket.key,data,spatial);
+     previousFittedRows(bucket.key,data,spatial,[...(dormGinkgos.rows[bucket.key]||[]),
+      ...(xiaoyunTree.rows[bucket.key]||[]),...(boyaApronTree.rows[bucket.key]||[])]);
      gardenGrade().historicalRows(bucket.key,data,spatial);
      if(graded)verifyRoadRows(bucket.key,data,spatial);
     }

@@ -6,6 +6,7 @@ const base=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json')));
 const survey=JSON.parse(read('data/campus-canopy.json'));
 survey.weixiu=JSON.parse(read('data/weixiu-canopy.json'));
 survey.changchun=JSON.parse(read('data/changchun-dining-tree.json'));
+survey.academicYard=JSON.parse(read('data/academic-yard-tree.json'));
 const source=JSON.stringify(survey);
 const c=vm.createContext({YY:{},Float32Array,Map,Set});for(const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','canopy-survey'])vm.runInContext(read('src/'+file+'.js'),c,{filename:file+'.js'});
 const api=c.YY.CanopySurvey,plan=api.layout(survey,base.campus.trees,c.YY.Landscape42.elevation),parts=[],records=[],decoded=new Map();let bytes=0,instances=0,triangles=0;
@@ -19,7 +20,8 @@ for(let i=0;i<base.buckets.length;i++){
  const d=append(result.data),s=append(result.spatial),n=result.count-b.count;instances+=n;triangles+=n*base.meshes[b.mesh].vertexCount/3;
  records.push([i,{key:b.key,count:result.count,data:d.ref,spatial:s.ref,dataHash:d.hash,spatialHash:s.hash}]);
 }
-if(!records.length||instances!==3*(survey.crowns.length+survey.weixiu.trees.length+survey.changchun.trees.length)||bytes>2*1024*1024)throw Error('Incomplete or oversized tree instance cache');
+const expectedTrees=survey.crowns.length+survey.weixiu.trees.length+survey.changchun.trees.length+survey.academicYard.trees.length;
+if(!records.length||instances!==3*expectedTrees||bytes>2*1024*1024)throw Error('Incomplete or oversized tree instance cache');
 const raw=Buffer.concat(parts),compressed=zlib.gzipSync(raw,{level:9}),digest=hash(compressed),key=digest.slice(0,24),file='chunk-'+key+'.bin.gz',fallback='chunk-'+key+'.js';
 const chunk={key,file,fallback,kind:'instances',bytes:compressed.length,rawBytes:raw.length,shuffle:0,sha256:hash(raw)};
 const sourceHash=hash([base.sourceHash,hash(source),hash(read('src/canopy-survey.js')),chunk.sha256].join(':'));

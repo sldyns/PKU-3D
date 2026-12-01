@@ -21,7 +21,7 @@ function layout(survey,trees,elevation){
  // Repeat-imagery crowns outside the campus CHM window retain independent IDs
  // and optical canopy-height estimates. The template is a shape, not a species record.
  const observedIds=new Set(added.map(t=>t.id));
- for(const area of [survey.weixiu,survey.changchun])for(const row of area?.trees||[]){
+ for(const area of [survey.weixiu,survey.changchun,survey.academicYard])for(const row of area?.trees||[]){
   const {id,template,point,height,templateScale,crownDiameter,evidence,rootUncertainty}=row;
   if(!Number.isInteger(id)||id<870000||id>=880000||byId.has(id)||observedIds.has(id))
    throw Error('Invalid observed canopy identifier');
@@ -136,7 +136,8 @@ function buildFallback(engine,build){
  Y.CanopyBranches?.configure(Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
  engine.canopyPlan={...plan,fenceRuns:campus.fenceRuns};
  try{upload.call(engine);}finally{delete engine.canopyPlan;}
- return {...campus,fenceRuns:Y.WusiCourtFence?.align(campus.fenceRuns)??campus.fenceRuns,network,trees:Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,treeCount:plan.trees.length};
+ const runs=Y.WusiCourtFence?.align(campus.fenceRuns)??campus.fenceRuns;
+ return {...campus,fenceRuns:Y.SiteFabric?.alignYardBoundaries?.(runs)??runs,network,trees:Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,treeCount:plan.trees.length};
 }
 Y.CanopySurvey={layout,handles,fitBucket,applyPackage,buildFallback};
 })(YY);

@@ -1,0 +1,20 @@
+{
+  "zone": "heren-west-verge",
+  "zoneLabel": "河仁苑",
+  "sources": {
+    "westStreet": {"date": "2013-09-20", "url": "https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=72&panoid=01002200001309200916370025L&heading=90&pitch=-2", "detail": "从西路向东可见挡墙后种植带与落叶树干。"},
+    "canopy2019": {"date": "2019-10-01", "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321001032.tif", "detail": "冠高栅格在19号楼西北挡墙内的冠带达到约11米。"},
+    "winter2026": {"date": "2026-01-11", "sensor": "WV02", "resolutionM": 0.5, "horizontalAccuracyM": 8.47, "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/19/198509/431524", "detail": "19号楼西北角外侧可见原绿带和树影。"}
+  },
+  "trees": [{
+    "id": 871001, "template": 815158, "point": [38.5, 556.5],
+    "height": 10, "templateScale": 10, "crownDiameter": 9.3, "rootUncertainty": 3,
+    "observationKey": "heren-northwest-verge",
+    "evidence": ["westStreet", "canopy2019", "winter2026"],
+    "siteObservation": {
+      "name": "西北绿地",
+      "interpretation": "19号楼西北侧挡墙后的阔叶树带见于街景及冬季卫星图，冠高栅格在此达到约11米。",
+      "rootBasis": "以一株约10米的树代表该处冠群。根位按挡墙与街景方位拟合，误差约3米，单株树种未实测。"
+    }
+  }]
+}

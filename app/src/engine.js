@@ -2884,8 +2884,8 @@ class Engine{
    if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
    const bridgeFit=Y.AlumniBridgeSite?.fitShared(key,b.data,b.spatial,b.geometry);
    if(bridgeFit){this.stats.instances+=bridgeFit.count-b.count;Object.assign(b,bridgeFit);}
-   const diningWest=Y.DiningWestFacades?.fit(key,b.data,b.spatial,b.geometry);
-   if(diningWest){this.stats.instances+=diningWest.count-b.count;Object.assign(b,diningWest);}
+   const facadeFit=Y.HerenEastEntry?.fit(key,b.data,b.spatial,b.geometry)||Y.DiningWestFacades?.fit(key,b.data,b.spatial,b.geometry);
+   if(facadeFit){this.stats.instances+=facadeFit.count-b.count;Object.assign(b,facadeFit);}
    let originalGeometry=b.geometry;
    if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
    const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);

@@ -170,6 +170,7 @@ node_modules/
 !/app/tests/fixtures/zhai-courtyard-tree-rows.json
 !/app/tests/fixtures/xiaoyun-tree-row.json
 !/app/tests/fixtures/boya-apron-tree-row.json
+!/app/tests/fixtures/academic-yard-tree-rows.json
 !/app/tests/fixtures/west-shore-willow-rows.json
 !/app/tests/fixtures/shore-tree-850242.json
 !/app/tests/fixtures/visibility-before46.js
@@ -333,6 +334,7 @@ node_modules/
 !/app/data/campus-canopy.json
 !/app/data/weixiu-canopy.json
 !/app/data/changchun-dining-tree.json
+!/app/data/academic-yard-tree.json
 !/app/tests/weixiu-canopy.test.cjs
 !/app/tests/yannan-tree-grade.cjs
 !/app/tests/weixiu-residence-floors.test.cjs
@@ -439,6 +441,12 @@ node_modules/
 
 !/app/src/wusi-court-fence.js
 !/app/tests/wusi-court-fence.test.cjs
+!/app/src/heren-east-entry.js
+!/app/tests/heren-east-entry.test.cjs
+!/app/src/academic-yard-boundaries.js
+!/app/tests/academic-yard-boundaries.test.cjs
+!/app/src/wusi-field-entry.js
+!/app/tests/wusi-field-entry.test.cjs
 !/app/tools/zhibeizi-gable-foot.cjs
 !/app/tests/zhibeizi-gable-foot.test.cjs
 !/app/tests/haiyantang-display.test.cjs
