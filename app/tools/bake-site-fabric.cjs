@@ -233,14 +233,14 @@ for(let i=0;i<base.buckets.length;i++){
  }else if(previous){previous[2]=fit;previous[3]=info;}
  else siteFits.push([i,bucket.key,fit,info]);
 }
-const siteCollector={add(key,g,m,colour,meta,uv=[0,0,1,1]){
+const westFrontTerrain={YY:{M:Y.M,Geo:Y.Geo}};
+vm.runInNewContext(read('src/campus-terrain.js'),westFrontTerrain);
+westFrontTerrain.YY.CampusTerrain.configure(JSON.parse(read('data/campus-relief.json')));
+const siteCollector={terrain:westFrontTerrain.YY.CampusTerrain,add(key,g,m,colour,meta,uv=[0,0,1,1]){
  let group=groups.get(key);if(!group){group={g,rows:[]};groups.set(key,group);}
  group.rows.push(...m,...Y.M.color(colour),1,...meta,...uv);
 }};
 S.emit(siteCollector,base.campus.trees,base.campus.fenceRuns,original(base.buckets.find(b=>b.key===Y.CentralLandmarks.hallKey).data),gateRows,original(base.meshes[libraryCanopy.mesh].buffer),S.walkNetwork(base.campus.network),southFloor,original(base.buckets.find(b=>b.key==='box').data));
-const westFrontTerrain={YY:{M:Y.M,Geo:Y.Geo}};
-vm.runInNewContext(read('src/campus-terrain.js'),westFrontTerrain);
-westFrontTerrain.YY.CampusTerrain.configure(JSON.parse(read('data/campus-relief.json')));
 Y.ZhibeiziWestFrontage.emit(siteCollector,westFrontTerrain.YY.CampusTerrain);
 Y.WestShoreLitter.emit(siteCollector,westFrontTerrain.YY.CampusTerrain);
 Y.StanfordNorthRoomPlates.emit(siteCollector);

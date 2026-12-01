@@ -223,6 +223,14 @@ function historicalRoots(fits,manifest){
  return previous;
 }
 function historicalWalls(walls){
+ // The five newly walkable entrances contribute architectural collision regions
+ // before the retained shoreline rows. Compare indices in the historical stream.
+ const entrances=new Set([138,182,200,224,389]);
+ const inserted=walls.filter(w=>entrances.has(w.owner));
+ if(inserted.length){
+  assert.deepEqual(inserted.map(w=>w.owner),[200,389,138,182,224]);
+  walls=walls.filter(w=>!entrances.has(w.owner));
+ }
  const posts=walls.flatMap((w,i)=>w.owner===0?[[i,hash(w)]]:[]);
  assert.deepEqual(posts,shoreTree.posts);
  const postIndices=new Set(shoreTree.posts.map(([i])=>i));

@@ -324,5 +324,54 @@
     "screen": "ATL08 class 1, ATL03 land confidence >=3, nominal quality; building clearance >11m, <6% high canopy within 7.5m; within both mapped road width and rendered road 38. Only 779903 supplies heights. 779904 is held out in full. One transverse crossing, no independent date on this pavement. Two extent-boundary returns assigned to different original ATL03 segments are excluded, so the fit and holdout share neither classified extents nor original segments.",
     "rawPhotonSHA256": "afe1dbc5199d1ffbc9a5de60156e2d708f64d34ad570359c89b8ee352ed5e0ee",
     "rawGeoidSHA256": "84cd5292e1e20d6f87e31dcf3d322d47d98154a00a0071a0909003d6dd33ae47"
+  },
+  "nongyuanSouthRoadCheck": {
+    "granule": "ATL03_20230705092844_02322006_007_01.h5",
+    "atl08Granule": "ATL08_20230705092844_02322006_007_01.h5",
+    "beam": "gt1l",
+    "parquetSHA256": "04f9653276531d4bf4b0126df71398858b199c36a4adda3931e70ce14948ea75",
+    "rawPhotonSHA256": "afe1dbc5199d1ffbc9a5de60156e2d708f64d34ad570359c89b8ee352ed5e0ee",
+    "rawGeoidSHA256": "84cd5292e1e20d6f87e31dcf3d322d47d98154a00a0071a0909003d6dd33ae47",
+    "feature": "https://www.openstreetmap.org/way/595764176",
+    "pickId": 206,
+    "pointColumns": [
+      "x",
+      "z",
+      "egm2008",
+      "surfaceIndex",
+      "classifiedParquetRow0",
+      "atl03PhotonRow0",
+      "landConfidence",
+      "renderedRoadEGM2008"
+    ],
+    "surfaces": [
+      {
+        "bucket": "roads-pond-ground-cut-5",
+        "offset": 0.12
+      }
+    ],
+    "screen": "ATL08 ground class 1, ATL03 quality 0 and land confidence >=3. Points fall inside the mapped 4 m road width and on the rendered road, at least 11 m from buildings and 10 m from water, canopy height <=2 m and <6% tall canopy within 7.5 m. Classified rows 1542 and 1543 belong to original ATL03 segment 779921 and are excluded.",
+    "comparisonSceneSourceHash": "d3f8ad623e0a31a4d6ce41e7184392d0bbb518255b3effbce71861d6e7003df5",
+    "observations": [
+      {
+        "role": "check-only",
+        "extentSegment": 779922,
+        "alongTrackSpanM": 9.9688,
+        "medianEGM2008": 50.662213,
+        "medianObservationMinusRenderedRoadM": -0.187054,
+        "points": [
+          [221.867776,503.26736,50.972676,0,1544,25586376,3,50.842177],
+          [221.799643,503.977509,50.478494,0,1545,25586378,4,50.843441],
+          [221.658071,505.394644,50.606683,0,1546,25586383,3,50.845922],
+          [221.374473,508.227559,50.976914,0,1548,25586393,3,50.849561],
+          [221.377557,508.229605,50.323243,0,1547,25586394,4,50.849547],
+          [221.164444,510.353736,50.692342,0,1549,25586402,3,50.847691],
+          [221.094609,511.062437,50.563233,0,1550,25586406,4,50.847852],
+          [220.952986,512.47867,50.716073,0,1551,25586418,3,50.84998],
+          [220.882926,513.187348,50.632085,0,1552,25586420,3,50.850843],
+          [220.881694,513.18653,50.893388,0,1553,25586422,3,50.850842]
+        ]
+      }
+    ]
   }
 }

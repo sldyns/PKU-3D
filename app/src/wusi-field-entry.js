@@ -77,6 +77,35 @@
   [224.979,560.791],[216.678,561.246],[215.10,561.335]];
  const courtSW=[228.848,543.627], courtNW=[228.848,537.807];
  const apronTip=[266.041,543.627+(535.375-543.627)*(266.041-228.848)/(363.795-228.848)];
+ // The resurfaced strip joins the long south edge of the basketball courts
+ // to the track surround and, farther east, the three small football pitches.
+ // Keep the west gate apron and the two distinct pitch datums at their edges.
+ function courtApron(height,objectHeight){
+  const g=new Y.Geo.Geometry(), east=363.795, footballWest=321.930;
+  function edge(x){
+   const u=(x-courtNW[0])/(east-courtNW[0]);
+   const north=courtNW[1]+(530.290-courtNW[1])*u;
+   let south=courtSW[1]+(535.375-courtSW[1])*u;
+   const pitchWeight=Math.max(0,Math.min(1,(x-(footballWest-4))/4));
+   // Meet the actual mapped football edge, including its northwest corner.
+   south+=(538.018+(x-footballWest)*(535.375-538.018)/(east-footballWest)-south)*pitchWeight;
+   const westWeight=Math.max(0,Math.min(1,(apronTip[0]+3-x)/3));
+   const surround=height(x,south)+.02+.17*westWeight;
+   const southY=surround+(objectHeight(288,x,south)+.20-surround)*pitchWeight;
+   return [[x,objectHeight(289,x,north)+.20,north],[x,southY,south]];
+  }
+  const breaks=[courtNW[0],apronTip[0],apronTip[0]+3,footballWest-4,footballWest,east];
+  let previous=edge(breaks[0]);
+  for(let j=1;j<breaks.length;j++){
+   const start=breaks[j-1],span=breaks[j]-start,n=Math.ceil(span/2);
+   for(let i=1;i<=n;i++){
+    const next=edge(start+span*i/n);
+    g.quad(previous[0],previous[1],next[1],next[0]);
+    previous=next;
+   }
+  }
+  return {v:Float32Array.from(g.v),detailWidth:0};
+ }
  const apron = [[corner,returnEnd,courtSW,apronTip,
   ...curve,side.south,sideInnerSouth,sideInnerNorth,side.north]];
  const caps = ring => Y.Footprints.capTriangles([[...ring, ring[0]]]);
@@ -229,6 +258,6 @@
  // surfaces use the same TIN clipping as the native asphalt and footway so
  // a large planar triangle cannot disappear into the ground between corners.
  const usesTerrainFaces = key => key === prefix+'asphalt' || key === prefix+'threshold';
- Y.WusiFieldEntry = {align, shape, emit, apronCut, streetCut, usesTerrainFaces, handles: key =>
+ Y.WusiFieldEntry = {align, shape, emit, courtApron, apronCut, streetCut, usesTerrainFaces, handles: key =>
   key.startsWith(prefix) && materials.has(key.slice(prefix.length))};
 })(YY);

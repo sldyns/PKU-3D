@@ -6,6 +6,7 @@ const ctx=vm.createContext({YY:{},Float32Array,atob,performance});
 for(const f of ['math','geometry','footprints','visibility','network','walk-network','fences-v35','wusi-court-fence','wusi-field-entry','athletic-field-access'])vm.runInContext(read(f),ctx);
 const app=read('app-v29');vm.runInContext(app.slice(0,app.indexOf('/* Time-based orbit transitions')),ctx);
 const Y=ctx.YY,field=Y.AthleticFieldAccess,D=require('../data/campus.json');
+Y.CAMPUS=D;
 const old=Y.WusiFieldEntry.align(Y.WusiCourtFence.align(Y.Fences35.plan(D))),next=field.align(old);
 const z=x=>538.018+(x-321.93)*(535.375-538.018)/(363.795-321.93);
 function walk(runs,a,b){
@@ -35,6 +36,31 @@ test('East Playground visitors enter through the wicket, while its street access
   const added=runs.filter(r=>r.source.startsWith('athletic-')).flatMap(r=>[r.a,r.c]).find(p=>Math.abs(p[0]-x)<.001);
   assert(added&&runs.some(r=>r.source==='way/226702532'&&[r.a,r.c].some(p=>Math.hypot(p[0]-added[0],p[1]-added[1])<1e-8)));
  }
+});
+test('the East Playground wicket paving meets the drawn lane and the level pitch',()=>{
+ vm.runInContext(read('campus-terrain'),ctx);
+ const T=Y.CampusTerrain,key='site-walk-east-field-wicket';
+ T.configure(require('../data/campus-relief.json'));
+ let surface;
+ field.emit({add(k,g){if(k===key)surface=T.warp(k,g).v;}});
+ const road=D.features.find(f=>f.properties.pickId===452);
+ const edge=Y.Geo.ribbon(road.geometry.coordinates,road.properties.width,.12).v;
+ const lane=[[edge[0],edge[2]],[edge[8],edge[10]]];
+ const pitch=D.features.find(f=>f.properties.pickId===49).geometry.coordinates[0].slice(1,3);
+ let laneEnd=0,turfEnd=0;
+ for(let i=0;i<surface.length;i+=24){
+  if(surface[i+4]<.95)continue;
+  for(const j of [i,i+8,i+16]){
+   const x=surface[j],y=surface[j+1],z=surface[j+2];
+   if(Y.Footprints.distSegment([x,z],...lane)<.00002){
+    assert(Math.abs(y-T.height(x,z)-.12)<.00001);laneEnd++;
+   }
+   if(Y.Footprints.distSegment([x,z],...pitch)<.00002){
+    assert(Math.abs(y-T.objectHeight(49,x,z)-.20)<.00001);turfEnd++;
+   }
+  }
+ }
+ assert(laneEnd>=2&&turfEnd>=2);
 });
 test('the original high wire is removed at the north gate without trimming the shared eastern enclosure',()=>{
  const m=Y.M.transform,beam=Y.Geo.box(),yaw=Math.atan2(z(0)-z(1),1);

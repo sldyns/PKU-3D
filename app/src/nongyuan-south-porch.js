@@ -77,6 +77,60 @@ function fit(key,source,spatial,geometry){
  const data=new Float32Array(rows.length*28);rows.forEach((r,i)=>data.set(r,i*28));
  return {data,geometry,spatial:Y.Visibility.prepare(data,geometry),count:rows.length};
 }
+// The stone yard in the southwest street views meets the east edge of
+// Nongyuan West Road. Resolve that edge in the hall's local coordinates.
+function westRoadEdge(){
+ const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/595764178');
+ const [a,b]=road.geometry.coordinates,dx=b[0]-a[0],dz=b[1]-a[1];
+ const half=road.properties.width/(2*Math.hypot(dx,dz)),[cx,cz]=centre();
+ const endpoints=[a,b].map(([x,z])=>{
+  x+=dz*half-cx;z-=dx*half+cz;
+  return [c*x-s*z,s*x+c*z];
+ });
+ const [start,end]=endpoints;
+ return z=>start[0]+(end[0]-start[0])*(z-start[1])/(end[1]-start[1]);
+}
+function paveWestCourt(apron,terrain,bottom){
+ const street=westRoadEdge(),landingX=-22.12,north=19.70,corner=28.60,south=31.85;
+ const datum=terrain?.ready?terrain.objectHeight(133,...centre()):0;
+ function ground(x,z,offset){
+  const p=world(x,0,z);
+  return (terrain?.height(p[0],p[2])||0)+offset-datum;
+ }
+ const southHeight=x=>ground(x,south,.02);
+ // The short southern apron drops from the level lobby toward open ground.
+ // The west apron shares its entire return edge, including the corner vertex.
+ const endX=-7.12;
+ apron.quad([landingX,bottom,corner],[landingX,southHeight(landingX),south],
+            [endX,southHeight(endX),south],[endX,bottom,corner]);
+ const inner=z=>z<=corner?bottom:bottom+(southHeight(landingX)-bottom)*(z-corner)/(south-corner);
+ function section(z){
+  const x=street(z);
+  return [[x,ground(x,z,.12),z],[landingX,inner(z),z]];
+ }
+ for(const [a,b] of [[north,corner],[corner,south]]){
+  const count=Math.ceil((b-a)/.5);
+  let [road,door]=section(a);
+  for(let i=1;i<=count;i++){
+   const [nextRoad,nextDoor]=section(a+(b-a)*i/count);
+   apron.quad(road,nextRoad,nextDoor,door);
+   road=nextRoad;door=nextDoor;
+  }
+ }
+ // Close the two exposed cross sections down to the sloping soil. Without
+ // the pavement bed the outermost visitor can see under the top triangles.
+ for(const z of [north,south]){
+  const [road,door]=section(z);
+  const top=t=>[road[0]+(door[0]-road[0])*t,road[1]+(door[1]-road[1])*t,z];
+  const toe=p=>[p[0],ground(p[0],z,-.025),z];
+  const spans=Math.ceil(door[0]-road[0]);
+  for(let i=0;i<spans;i++){
+   const a=top(i/spans),b=top((i+1)/spans);
+   if(z===north)apron.quad(toe(a),a,b,toe(b));
+   else apron.quad(toe(b),b,a,toe(a));
+  }
+ }
+}
 function emit(engine){
  const G=Y.Geo;
  const frame=matrix(0,0,0,1,1,1);
@@ -106,8 +160,7 @@ function emit(engine){
  const apron=mesh('court-paving','#aca99f',24);
  // The yard grade falls to the west. Meet the existing terrain at three open
  // edges instead of leaving the raised interior and counter landings as cliffs.
- apron.quad([-22.12,bottom,28.60],[-22.12,-.23,31.85],[-7.12,.035,31.85],[-7.12,bottom,28.60]);
- apron.quad([-24.55,-.02,19.70],[-24.55,-.29,28.60],[-22.12,bottom,28.60],[-22.12,bottom,19.70]);
+ paveWestCourt(apron,engine.terrain||Y.CampusTerrain,bottom);
  const z=35.58;
  apron.quad([-18,-.15,z-2.60],[-18,-.11,z+2.60],[-15.8,bottom,z+2.60],[-15.8,bottom,z-2.60]);
  box(stone,-15.8,.025,z-2.6,-12.72,bottom,z+2.60);

@@ -541,7 +541,10 @@ function exposeWeixiuBed(vertices){
  const cutPolygons=Y.Footprints.capTriangles(pond.geometry.coordinates).map(tri=>tri.reverse());
  return excavate(vertices,{bounds:pond.properties.bounds,cutPolygons});
 }
+const sportsEntryApron='043-road-entry-paving';
 function isSurface(key){
+ if(Y.JianEastGround?.handles(key))return true;
+ if(key===sportsEntryApron)return true;
  if(Y.AcademicYardBoundaries?.handles(key)||Y.WusiFieldEntry?.handles(key))return true;
  if(key===westPlateKey||Y.ZhihuaEastCourt?.handles(key)||Y.JiayuanPlazaFocus?.handles(key))return true;
  // The broad mapped climbing apron slopes down toward the lakeside path.
@@ -1166,6 +1169,7 @@ function fitFootwayOverlaps(src){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(key==='sports36-apron'&&Y.WusiFieldEntry)return Y.WusiFieldEntry.courtApron(height,objectHeight);
  const entrySteps=Y.IslandEntrySteps?.graded(key,g,objectHeight);
  if(entrySteps)return entrySteps;
  for(const site of [Y.ZhihuaEastCourt,Y.AcademicYardBoundaries,Y.WusiFieldEntry]){
@@ -1195,7 +1199,16 @@ function warp(key,g){
  }
  if(key.startsWith('site-steps-')&&Y.SiteFabric){const steps=Y.SiteFabric.gradedSteps(key,height);if(steps)return {v:new Float32Array(steps.v)};}
  const out=[];
- let src=g.v instanceof Float32Array?g.v:new Float32Array(g.v);
+ const jian=Y.JianEastGround?.handles(key)?Y.JianEastGround.fitted(key,g):null;
+ let src=jian?.v||(g.v instanceof Float32Array?g.v:new Float32Array(g.v));
+ const westSportsApron=key===sportsEntryApron;
+ if(westSportsApron){
+  // The outer two metres meet the service road. The remaining stone stays
+  // level under the entrance steps, turning landing and low ramp mouth.
+  const corner=i=>Array.from(src.subarray(i,i+8)),a=corner(0),b=corner(8),c=corner(16),d=corner(40);
+  const join=(p,q)=>p.map((v,k)=>v+.4*(q[k]-v)),e=join(a,b),f=join(d,c);
+  src=new Float32Array([a,e,f,a,f,d,e,b,c,e,c,f].flat());
+ }
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
  if(key==='footpaths-pond-ground-cut-6'){
   src=fitFootwayOverlaps(src);
@@ -1266,7 +1279,26 @@ function warp(key,g){
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  const eastGateFloor=key==='site-walk-east-frontage-forecourt'&&Y.EastFrontagePaving;
+ const eastWicket=key==='site-walk-east-field-wicket';
  function write(p,t){
+  if(jian){
+   const soil=t.dx*p[0]+t.dz*p[2]+t.constant,pad=objectHeight(200,p[0],p[2]);
+   const cap=.12+pad+jian.weight(p[0],p[2])*(soil-pad),base=soil-.012;
+   out.push(p[0],base+(cap-base)*(p[1]/.12),p[2],p[3],p[4],p[5],p[6],p[7]);return;
+  }
+  if(westSportsApron){
+   const road=t.dx*p[0]+t.dz*p[2]+t.constant+.12;
+   const pad=objectHeight(138,p[0],p[2])+p[1],blend=Math.min(1,p[6]/.4);
+   out.push(p[0],road+(pad-road)*blend,p[2],0,1,0,p[6],p[7]);return;
+  }
+  if(eastWicket){
+   // The street ribbon follows the TIN at +.12 and the pitch rests on
+   // owner 49's level anchor at +.20. The exposed sides end in local soil.
+   const terrain=t.dx*p[0]+t.dz*p[2]+t.constant;
+   const blend=Math.max(0,Math.min(1,(p[1]-.12)/.08));
+   const y=p[1]+terrain+blend*(objectHeight(49,p[0],p[2])-terrain);
+   out.push(p[0],y,p[2],0,1,0,p[6],p[7]);return;
+  }
   if(eastGateFloor){
    const ground=t.dx*p[0]+t.dz*p[2]+t.constant;
    const y=eastGateFloor.forecourtHeight(p[0],p[2],ground,p[1],objectHeight(764,p[0],p[2]));
@@ -1326,7 +1358,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(eastGateFloor||gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(westSportsApron||eastWicket||eastGateFloor||gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }

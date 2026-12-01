@@ -19,7 +19,7 @@ function cafeColumn(row,Y){
  const x=dx*co-dz*si,z=dx*si+dz*co;
  return Math.abs(z+46.48)<.01&&(Math.abs(x-11)<.01||Math.abs(x-20)<.01);
 }
-function collect(key,geometry,rows,Y,floor,wall){
+function collect(key,geometry,rows,Y,floor,wall,paving){
  const standing=floors.has(key);
  if(!standing&&!barrierKeys.has(key))return;
  const vertices=geometry().v;
@@ -34,7 +34,11 @@ function collect(key,geometry,rows,Y,floor,wall){
    // Include the actual inclined glass on both sides of the hip. The
    // horizontal ends of columns and rail caps supply no standing surface.
    const length=Math.hypot(...n);
-   if(standing){const slope=(key==='nongyuan133-south-court-paving'||key==='nongyuan133-loading-deck')?.95:.999;if(n[1]>slope*length)floor(owner,tri);}
+   if(standing){const slope=(key==='nongyuan133-south-court-paving'||key==='nongyuan133-loading-deck')?.95:.999;if(n[1]>slope*length){
+    floor(owner,tri);
+    // The exposed apron continues beyond the building opening to the street.
+    if(key==='nongyuan133-south-court-paving')paving?.(tri);
+   }}
    else if(Math.abs(n[1])<.8*length)wall(owner,tri);
   }
  }

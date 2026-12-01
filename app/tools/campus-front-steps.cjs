@@ -1,4 +1,5 @@
 'use strict';
+const dorm43 = require('./dorm43-east-ramp.cjs');
 
 // These exterior runs already have structural meshes in the scene. Add their
 // upward faces to ordinary paving so that the footprint still closes each door.
@@ -13,6 +14,16 @@ const frontSurfaces = new Map([
   ['v37-nong-south-entry-step', 133],
   ['061-entrance-061-entry-steps-box', 193]
 ]);
+// The west flight climbs straight to the glass doors. The narrow north
+// flight runs along the facade and turns on its landing to face the doors.
+for (const [prefix, count] of [['f389-', 10], ['f389-n133-', 12]]) {
+  frontSurfaces.set(prefix + 'landing', 389);
+  for (let i = 0; i < count; i++) frontSurfaces.set(prefix + 'step-' + i, 389);
+}
+const foreignBarriers = new Set([
+  'f389-door-glass', 'f389-n133-leaf-east', 'f389-n133-leaf-west',
+  'f389-n133-east-fixed', 'f389-n133-west-fixed', 'cyl8_1'
+]);
 // The photographed south doorway of the Foreign Languages Building is recessed
 // behind the mapped footprint. Use the centreline and bearing of its fitted
 // landing, stopping just outside the existing red door frame.
@@ -21,20 +32,95 @@ function areas() {
   const world = ([x, z]) => [centre[0] + x * Math.cos(angle) + z * Math.sin(angle),
                              centre[1] - x * Math.sin(angle) + z * Math.cos(angle)];
   const ring = [[-1.67, -.33], [1.67, -.33], [1.67, 2.54], [-1.67, 2.54], [-1.67, -.33]];
-  return [{pickId: 104, ring: ring.map(world)}];
+  return [{pickId: 104, ring: ring.map(world)}, ...dorm43.areas()];
+}
+const westRamp = '043-west-entry-apron-043-west-ramp-slope';
+const eastDorm = '055-face-1-055-east-entry-photo-association-provisional-055-ramp-3.3-';
+const legacyInclines = new Map([
+  [westRamp, 138], [eastDorm + '0.2', 182], [eastDorm + '1.96', 182],
+  ['064-entry-approach-064-entrance-incline', 224]
+]);
+
+// Retained base packets precede the repairs to the source building models.
+// Flip only the two sloping tread triangles. Preserve their diagonal, UVs,
+// positions and side panels in each building's own coordinate frame.
+function correctedIncline(key, rows, geometry) {
+  const owner = legacyInclines.get(key);
+  if (!owner || rows.length !== 28 || rows[21] !== owner) return null;
+  const original = geometry(), src = original.v;
+  let v;
+  // All four authored meshes start with the tread quad.
+  for (let i = 0; i < Math.min(48, src.length); i += 24) {
+    const dx = src[i+8] - src[i], dz = src[i+10] - src[i+2];
+    const ex = src[i+16] - src[i], ez = src[i+18] - src[i+2];
+    if (dz*ex - dx*ez >= 0 || src[i+4] > -.95) continue;
+    if (!v) v = Float32Array.from(src);
+    for (const [to, from] of [[0,0],[8,16],[16,8]]) {
+      for (let k = 0; k < 8; k++) v[i+to+k] = src[i+from+k] * (k >= 3 && k <= 5 ? -1 : 1);
+    }
+  }
+  return v ? {...original, v} : null;
+}
+
+const sportsPaving = '043-road-entry-paving';
+const sportsBox = '043-west-entry-apron-box';
+const sportsRail = '043-west-entry-apron-cyl8_1';
+function collectWestSportsEntry(key, geometry, rows, Y, wall, paving) {
+  const v = geometry().v;
+  for (let i = 0; i < rows.length; i += 28) {
+    if (rows[i+21] !== 138) continue;
+    const m = rows.subarray(i, i+16);
+    const rail = key === sportsRail || key === sportsBox && Math.abs(m[5]-.9) < .001;
+    // The over-door canopy is in the same batch as the landing and steps.
+    if (key === sportsBox && Math.abs(m[5]-.18) < .001) continue;
+    for (let j = 0; j < v.length; j += 24) {
+      const tri = [0,8,16].map(k => Y.M.apply(m, [v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
+      const normal = Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0]));
+      if (!rail && normal[1] > .95*Math.hypot(...normal)) paving(tri);
+      if (rail || key === sportsBox) wall(138, tri);
+    }
+  }
 }
 const ramp = '020-entrance-42-ramp';
-function collect(key, geometry, rows, Y, court, _wall, paving) {
+const libraryIncline = '064-entry-approach-064-entrance-incline';
+const libraryPorch = '064-south-porch-box';
+const libraryBarriers = new Set([
+  '064-entry-approach-box', '064-entry-approach-cyl8_1',
+  '064-revolving-entrance-064-revolving-clear-0', '064-revolving-entrance-064-revolving-clear-1',
+  '064-revolving-entrance-064-revolving-clear-2', '064-revolving-fixed-drum-064-fixed-drum-clear-east',
+  '064-revolving-fixed-drum-064-fixed-drum-clear-west'
+]);
+function collect(key, geometry, rows, Y, court, wall, paving) {
+  if (key === westRamp || key === sportsPaving || key === sportsBox || key === sportsRail) {
+    collectWestSportsEntry(key, geometry, rows, Y, wall, paving);
+    return;
+  }
+  if (key.startsWith(dorm43.prefix)) return dorm43.collect(key, geometry, rows, Y, court, wall, paving);
   const residence = residences.get(key.slice(0, 3));
   const entry = residence && /^(?:\d{3}-entrance-|039-facade-\d+-039-entrance-)/.test(key);
   const box = (entry && key.endsWith('-box')) || key === '025-separate-narrow-stair-box';
   const apron = entry && key.endsWith('-fitted-apron');
-  const owner = box || apron || key === ramp ? residence : frontSurfaces.get(key);
+  const library = key === libraryIncline || key === libraryPorch || libraryBarriers.has(key);
+  const owner = library ? 224 : foreignBarriers.has(key) ? 389 : box || apron || key === ramp ? residence : frontSurfaces.get(key);
   if (!owner) return;
   const v = geometry().v;
   for (let i = 0; i < rows.length; i += 28) {
     if (rows[i + 21] !== owner) continue;
     const m = rows.subarray(i, i + 16);
+    let barrier = libraryBarriers.has(key) || foreignBarriers.has(key);
+    if (owner === 389 && key === 'cyl8_1') {
+      // Only the metal rails of the two entrance flights, below the upper
+      // stair bays and roof. Beam origins are the first endpoints.
+      const base = Y.CampusTerrain.objectHeight(owner, m[12], m[14]);
+      if (rows[i + 20] !== 29 || m[13] - base > 3.56) continue;
+    }
+    if (key === libraryPorch) {
+      const base = Y.CampusTerrain.objectHeight(owner, m[12], m[14]);
+      // The single broad slab carries visitors. Only the low masonry piers
+      // beside it obstruct the visitor, below the overhead terrace and rail.
+      if (m[13] - base > 3.5) continue;
+      barrier = Math.abs(Math.hypot(m[0], m[2]) - 23.06) > .002;
+    }
     if (box) {
       // A few entrance batches also contain a canopy, metalwork and posts.
       // The stone landings and risers all begin at the building's local datum.
@@ -46,10 +132,14 @@ function collect(key, geometry, rows, Y, court, _wall, paving) {
     for (let j = 0; j < v.length; j += 24) {
       const tri = [0, 8, 16].map(k => Y.M.apply(m, [v[j+k], v[j+k+1], v[j+k+2], 1]).slice(0, 3));
       const normal = Y.M.cross(Y.M.sub(tri[1], tri[0]), Y.M.sub(tri[2], tri[0]));
+      if (barrier || (key === libraryPorch || owner === 389) && Math.abs(normal[1]) < .05 * Math.hypot(...normal)) {
+        wall(owner, tri);
+        continue;
+      }
       if (normal[1] <= .95 * Math.hypot(...normal)) continue;
       if (owner === 104) court(owner, tri);
       paving(tri);
     }
   }
 }
-module.exports = { collect, areas };
+module.exports = { collect, areas, correctedIncline };

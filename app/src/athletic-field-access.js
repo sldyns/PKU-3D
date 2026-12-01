@@ -58,6 +58,25 @@ function fit(key,data,spatial,geometry){
  }
  return {geometry,data:rows,spatial:bounds,count};
 }
+// The lane paving reaches the narrow sill under the wicket in the 2013
+// panorama. Bridge the mapped gap between the lane ribbon and the level turf.
+function eastWicketPaving(){
+ const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/1100821746');
+ const ribbon=Y.Geo.ribbon(road.geometry.coordinates.slice(0,3),road.properties.width,.12).v;
+ const ax=ribbon[0],az=ribbon[2],dx=ribbon[8]-ax,dz=ribbon[10]-az;
+ const street=([x,z])=>{
+  const t=((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz);
+  return [ax+t*dx,.12,az+t*dz];
+ };
+ const turf=([x,z])=>[x,.20,z],soil=([x,,z])=>[x,.015,z];
+ const west=inward(corner,southwest,1.85);
+ const a=street(west),b=street(corner),c=turf(corner),d=turf(west);
+ const g=new Y.Geo.Geometry();
+ g.quad(a,b,c,d);
+ g.quad(a,d,soil(d),soil(a));
+ g.quad(c,b,soil(b),soil(c));
+ return g;
+}
 function emit(engine){
  const geom=new Map(),unit=Y.Geo.box().v;
  const width=2.5;
@@ -101,6 +120,7 @@ function emit(engine){
    for(const mat of materials)engine.add(prefix+p.kind+'-'+mat,shape(p.kind,mat),m,colors[mat],[mat==='base'?24:29,p.owner,0,0]);
   }
  }
+ engine.add('site-walk-east-field-wicket',eastWicketPaving(),Y.M.identity(),'#a49b89',[24,49,0,0]);
 }
 Y.AthleticFieldAccess={align,emit,fit,handles:key=>key==='box'};
 })(YY);

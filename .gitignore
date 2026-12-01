@@ -84,6 +84,7 @@ node_modules/
 !/app/tools/geology-teaching-walk.cjs
 !/app/tools/shaoyuan-restaurant-walk.cjs
 !/app/tools/campus-front-steps.cjs
+!/app/tools/dorm43-east-ramp.cjs
 !/app/tools/dining-south-walk.cjs
 !/app/tools/science-two-porch-guide.cjs
 !/app/tools/audit-entrance-renderers.cjs
@@ -470,6 +471,8 @@ node_modules/
 !/app/tests/academic-yard-boundaries.test.cjs
 !/app/src/wusi-field-entry.js
 !/app/tests/wusi-field-entry.test.cjs
+!/app/tests/rare-books-entry-walk.test.cjs
+!/app/tests/wusi-west-entrance-walk.test.cjs
 !/app/tools/zhibeizi-gable-foot.cjs
 !/app/tests/zhibeizi-gable-foot.test.cjs
 !/app/tests/haiyantang-display.test.cjs
@@ -488,6 +491,7 @@ node_modules/
 !/app/tests/beigong-garden.test.cjs
 !/app/tests/campus-road-junctions.test.cjs
 !/app/tests/campus-front-steps.test.cjs
+!/app/tests/jian-east-approach.test.cjs
 !/app/tests/boya-apron-tree.test.cjs
 !/app/tests/mapped-stair-geometry.test.cjs
 !/app/tests/zhai-courtyard-trees.test.cjs

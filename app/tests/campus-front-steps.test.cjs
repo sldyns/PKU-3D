@@ -93,3 +93,111 @@ test('residential, dining and classroom entrance solids carry the walker up and 
     for (const expected of levels) assert(descending.some(y => Math.abs(y - expected) < .008), 'missing return elevation ' + expected);
   }
 });
+
+test('both exterior flights of dormitory 43 meet the turn and the closed door landing', () => {
+  const dorm = require('../tools/dorm43-east-ramp.cjs');
+  const canvas = {getContext: () => new Proxy({}, {get: () => () => {}})};
+  const ctx = vm.createContext({YY:{}, document:{createElement: () => canvas}});
+  for (const name of ['math','geometry','models','footprints','legacy/landmarks','architecture-adapter','architecture-v30','building055-v46']) {
+    vm.runInContext(read('src/'+name+'.js'), ctx);
+  }
+  const Y=ctx.YY, B=Y.Building055, floors=[], walls=[], areas=new Map();
+  let correctedFlights=0, correctedLandings=0;
+  Y.CampusTerrain={objectHeight:()=>0};
+  const builder = new Y.Builder({add(key, g, m, color, pick) {
+    if (!key.startsWith(dorm.prefix)) return;
+    const row = new Float32Array(28);
+    row.set(m); row[20]=pick[0]; row[21]=pick[1];
+    if (dorm.fitLanding(key, row)) correctedLandings++;
+    assert.equal(dorm.fitLanding(key, row), false, 'second fit preserves the landing');
+    const corrected=entries.correctedIncline(key,row,()=>g);
+    if (corrected) correctedFlights++;
+    const draw=corrected || g;
+    assert.equal(entries.correctedIncline(key,row,()=>draw), null, 'second fit preserves both tread faces');
+    entries.collect(key,()=>draw,row,Y,()=>{},(_,tri)=>walls.push(tri),tri=>{
+      floors.push(tri);
+      const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0]));
+      areas.set(key,(areas.get(key)||0)+n[1]/2);
+    });
+  }});
+  B.render(builder,{properties:{pickId:182}},()=>{});
+  assert.equal(correctedFlights,2);
+  assert.equal(correctedLandings,1);
+  for (const start of ['0.2','1.96']) assert(Math.abs(areas.get(dorm.prefix+'055-ramp-3.3-'+start)-7.8)<.001);
+  const stairs = 4*5.6*.35, turn = 1.28*3.06, landing = 6.1*1.64;
+  assert(Math.abs(areas.get(dorm.prefix+'box')-(stairs+turn+landing))<.001);
+  assert.equal(dorm.areas().length,3);
+  assert(dorm.areas().every(p=>p.pickId===182 && p.ring.length===5));
+  assert.equal(floors.length,16);
+  assert(walls.some(tri=>tri.every(p=>p[1]>1)), 'raised handrails stop a sideways crossing');
+});
+
+test('Foreign Languages north and west flights support each tread and stop at the closed doors and rails', () => {
+  const canvas = {getContext: () => ({scale() {}})};
+  const ctx = vm.createContext({YY: {Architecture30: {render() {}}}, document: {createElement: () => canvas}, Float32Array, atob});
+  for (const name of ['data', 'math', 'geometry', 'models', 'footprints', 'network', 'campus-terrain',
+                      'walk-network', 'foreign389-entry63', 'foreign389-north133']) {
+    vm.runInContext(read('src/' + name + '.js'), ctx);
+  }
+  const viewer = read('src/app-v29.js');
+  vm.runInContext(viewer.slice(0, viewer.indexOf('/* Time-based orbit transitions')), ctx);
+  const Y = ctx.YY, terrain = Y.CampusTerrain, floors = [], walls = [], treadTops = new Map();
+  terrain.configure(JSON.parse(read('data/campus-relief.json')));
+  const builder = new Y.Builder({add(key, geometry, matrix, color, params) {
+    const row = new Float32Array(28);
+    row.set(matrix); row[20] = params[0]; row[21] = params[1];
+    row[13] += terrain.objectHeight(389, row[12], row[14]);
+    entries.collect(key, () => geometry, row, Y,
+      () => assert.fail('both approaches are exterior to the envelope'),
+      (owner, tri) => { assert.equal(owner, 389); walls.push(...tri.flat()); },
+      tri => { floors.push(...tri.flat()); treadTops.set(key, tri[0][1]); });
+  }});
+  Y.Architecture30.render(builder, Y.CAMPUS.features.find(f => f.properties.pickId === 389));
+  assert.equal(treadTops.size, 24, '10 west and 12 north treads plus the two landings');
+  floors.crossingEnd = 0;
+  floors.obstacles = walls;
+  terrain.registerDecks(floors);
+  const campus = {network: {nodes: [], edges: []}, trees: [], fenceRuns: []};
+  const walker = Y.WalkNetwork.createWalker(Y.CAMPUS, campus);
+  const north = Y.Foreign389North133.frame(), west = Y.Foreign389Entry.frame();
+  function point(frame, u, v) {
+    const [x, , z] = frame.world(u, 0, v);
+    return [x, z];
+  }
+  function traverse(route) {
+    walker.position = route[0]; walker.supportPoint = null;
+    for (let i = 1; i < route.length; i++) {
+      const [x, z] = route[i-1], dx = route[i][0] - x, dz = route[i][1] - z;
+      const steps = Math.ceil(Math.hypot(dx, dz) / .055);
+      for (let j = 1; j <= steps; j++) {
+        assert(walker.tryStep([x + dx*j/steps, z + dz*j/steps]), 'approach and return through the same steps');
+      }
+      if (route[i].top !== undefined) assert(Math.abs(walker.supportFloor() - route[i].top) < .0001);
+    }
+  }
+  for (const [frame, prefix, count, street, tread, landing] of [
+    [west, 'f389-', 10, [[.61,10.93],[0,6]], i => [0,1.92+(9-i)*.34], [0,.31]],
+    [north, 'f389-n133-', 12, [[29.37,3.02],[29.37,2.24],[-5.85,2.24],[-5.85,.9]],
+      i => [-5.2+(i+.5)*4.7/12,.9], [.75,.31]]
+  ]) {
+    const route = street.map(([u,v]) => point(frame, u, v));
+    for (let i = 0; i < count; i++) {
+      const p = point(frame, ...tread(i));
+      p.top = treadTops.get(prefix + 'step-' + (frame === west ? 9-i : i));
+      route.push(p);
+    }
+    if (frame === north) route.push(point(frame,.75,.9));
+    const end = point(frame, ...landing);
+    end.top = treadTops.get(prefix + 'landing'); route.push(end);
+    traverse(route);
+    traverse(route.slice().reverse());
+    const pane = point(frame, landing[0], -.13);
+    assert(terrain.wallHits(...pane, end.top+.4, end.top+1.6, .22), 'closed glass physically blocks passage');
+    assert.equal(walker.allowed(point(frame, landing[0], -.5)), false, 'the rest of the footprint stays closed');
+  }
+  for (const [frame, u, v, key] of [[north,.75,1.76,'f389-n133-landing'],
+                                      [north,-3,1.76,'f389-n133-step-5'],[west,3.53,3,'f389-step-3']]) {
+    const q = point(frame, u, v), y = treadTops.get(key);
+    assert(terrain.wallHits(...q, y+.23, y+1.68, .22), 'flight and landing rails block sideways travel');
+  }
+});

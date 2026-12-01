@@ -13,7 +13,7 @@ function environment(){
 }
 test('walk up the south stair into the returning second-floor gallery, and back to the court',()=>{
  const Y=environment(),site=Y.NongyuanSouthPorch,T=Y.CampusTerrain;
- const floor=[],wall=[],groups=[];
+ const floor=[],paving=[],wall=[],groups=[];
  const c=Math.cos(.0467),s=Math.sin(.0467);
  const [cx,cz]=Y.CAMPUS.features.find(f=>f.properties.pickId===133).properties.centre;
  const world=(x,z)=>[cx+c*x+s*z,cz-s*x+c*z];
@@ -23,7 +23,7 @@ test('walk up the south stair into the returning second-floor gallery, and back 
   assert.equal(meta[1],133);
   const row=Float32Array.from([...matrix,...Y.M.color(tone),1,...meta,0,0,1,1]);
   row[13]+=datum;groups.push(key);
-  collector.collect(key,()=>geometry,row,Y,(_id,t)=>floor.push(t),(_id,t)=>wall.push(t));
+  collector.collect(key,()=>geometry,row,Y,(_id,t)=>floor.push(t),(_id,t)=>wall.push(t),t=>paving.push(t));
  }});
  assert.ok(groups.includes('nongyuan133-south-column')&&floor.length&&wall.length);
  const bake=read('tools/bake-campus-relief.cjs');
@@ -31,7 +31,11 @@ test('walk up the south stair into the returning second-floor gallery, and back 
  function pack(triangles,obstacles){
   const mesh={points:[],vertices:new Map(),courts:new Map(),crossings:[],paving:[]};
   const ids=triangles.flatMap(tri=>tri.map(p=>packer.walkVertex(mesh,p)));
-  if(obstacles)mesh.paving=ids;else mesh.courts.set(133,ids);
+  if(obstacles)mesh.paving=ids;
+  else{
+   mesh.courts.set(133,ids);
+   mesh.paving=paving.flatMap(tri=>tri.map(p=>packer.walkVertex(mesh,p)));
+  }
   return packer.packWalkways(mesh);
  }
  T.registerDecks({...pack(floor,false),obstacles:{version:2,regions:[{owner:133,bounds:[154,505,209,548],mesh:pack(wall,true)}]}});
@@ -51,6 +55,20 @@ test('walk up the south stair into the returning second-floor gallery, and back 
    }
   }
   return visited;
+ }
+ // Walk from Nongyuan West Road over the exposed incline, then descend the
+ // same incline without re-entering or snapping the walker onto the upper slab.
+ for(const z of [21,24,27.5,30]){
+  const points=follow([[-29.58,37.7],[-29.58,z],[-21.1,z]]);
+  for(const p of points.slice(0,-1).reverse()){
+   assert.ok(walker.tryStep(p),'return to the road '+p);
+   const dx=p[0]-cx,dz=p[1]-cz,x=dx*c-dz*s;
+   if(x>-27.54&&x<-22.13){
+    const draw=T.courtFloor(133,...p,datum+.21);
+    assert.ok(Number.isFinite(draw),'visible apron');
+    assert.ok(Math.abs(walker.supportHeight()-draw)<.001,'shoes meet the slope');
+   }
+  }
  }
  const stairs=[[-20.25,32.8],[-20.25,28.25],[-20.25,16.86],[-19.54,16.86],[-8.82,16.86],[-8.82,26.40]];
  const travelled=follow(stairs);

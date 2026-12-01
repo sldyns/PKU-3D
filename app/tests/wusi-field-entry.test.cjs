@@ -138,3 +138,24 @@ test('the gate forecourt follows the native terrain triangles through the bend i
   assert(Math.abs(actual-terrain.height(x,z)-.12)<.0001,'road datum at '+[x,z]);
  }
 });
+
+test('the shared north apron joins both pitch datums and presents an upper walking face along its entire length', () => {
+ const bed=(x,z)=>6.12+.0004*x+.0002*(z-540);
+ const pitch=id=>({288:6.33,289:6.26})[id];
+ const v=entry.courtApron(bed,pitch).v;
+ let lastX=228.848, crossedGate=false;
+ for(let i=0;i<v.length;i+=48){
+  const [x,y,z]=v.subarray(i,i+3), [sx,sy,sz]=v.subarray(i+8,i+11);
+  const nextX=v[i+16];
+  assert.ok(Math.abs(x-lastX)<.0001 && nextX>x && nextX-x<2.001);
+  assert.ok(Math.abs(y-6.46)<.00001 && Math.abs(sx-x)<.00001 && sz>z);
+  for(let j=i;j<i+48;j+=8)assert.ok(v[j+4]>.95,'triangle must face upward');
+  if(x>=321.93){
+   assert.ok(Math.abs(sz-(538.018+(x-321.93)*(535.375-538.018)/(363.795-321.93)))<.0001);
+   assert.ok(Math.abs(sy-6.53)<.00001);
+  }else if(x>270 && x<317)assert.ok(Math.abs(sy-bed(x,sz)-.02)<.00001);
+  if(x<=361.7 && nextX>=361.7)crossedGate=true;
+  lastX=nextX;
+ }
+ assert.ok(crossedGate && Math.abs(lastX-363.795)<.0001);
+});
