@@ -2454,6 +2454,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.YannanRoadside?.emit(engine);
  Y.MinghePond?.emit(engine);
  Y.QiuNorthPlaza?.emit(engine);
+ Y.BeigongNorthRail?.emit(engine);
  Y.QiuNorthSteps?.emit(engine);
  Y.QiuWestRamp?.emit(engine);
  Y.QiuPlazaRoutes?.emit(engine,network);
@@ -2556,6 +2557,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
   laid('site-wall-coping',wallCap,f.a,f.c,()=>stone?2.325:2.337,stone?.565:.535,.036,stone?'#a6a195':'#908c82',21,f.pickId||0,1.15);}
  Y.WusiTrackApron?.emit(engine);
  Y.ZhihuaEastCourt?.emit(engine);
+ Y.ZhihuaWestPaving?.emit(engine);
  Y.WusiCourtFence?.emit(engine);
  Y.HerenEastEntry?.emit(engine);
  Y.AcademicYardBoundaries?.emit(engine);

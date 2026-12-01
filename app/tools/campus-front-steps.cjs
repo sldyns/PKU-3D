@@ -12,13 +12,20 @@ const frontSurfaces = new Map([
   ['science3-entry8-apron', 8], ['science3-entry8-step', 8], ['science3-entry8-landing', 8],
   ['v30-foreign104-entry-restored-v16-west-flank-step', 104], ['v30-foreign104-entry-landing-box', 104],
   ['v37-nong-south-entry-step', 133],
-  ['061-entrance-061-entry-steps-box', 193]
+  ['061-entrance-061-entry-steps-box', 193],
+  ['entry83-872-hotwater-east-platform', 872]
 ]);
-// The west flight climbs straight to the glass doors. The narrow north
-// flight runs along the facade and turns on its landing to face the doors.
-for (const [prefix, count] of [['f389-', 10], ['f389-n133-', 12]]) {
-  frontSurfaces.set(prefix + 'landing', 389);
-  for (let i = 0; i < count; i++) frontSurfaces.set(prefix + 'step-' + i, 389);
+// Each flight and its landing are separate named solids in the retained scene.
+for (const [prefix, count, owner] of [
+  // The west flight climbs straight to the glass doors. The narrow north
+  // flight runs along the facade and turns on its landing to face the doors.
+  ['f389-', 10, 389], ['f389-n133-', 12, 389],
+  ['changchun871-north-', 5, 871], ['changchun871-west-', 5, 871], ['changchun871-east-', 5, 871],
+  ['entry83-872-north-lobby-', 3, 872], ['entry83-872-east-corridor-', 3, 872],
+  ['entry83-872-north-hotwater-west-', 3, 872]
+]) {
+  frontSurfaces.set(prefix + 'landing', owner);
+  for (let i = 0; i < count; i++) frontSurfaces.set(prefix + 'step-' + i, owner);
 }
 const foreignBarriers = new Set([
   'f389-door-glass', 'f389-n133-leaf-east', 'f389-n133-leaf-west',

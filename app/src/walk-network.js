@@ -198,6 +198,12 @@ function walkingGraph(graph){
    edges[edge.id]={...edge,points,length};costs.set(edge.id,length);
   }
  }
+ if(Y.ScienceOneWestFront)for(const edge of graph.edges){
+  const path=Y.ScienceOneWestFront.route(edge,edges[edge.id].points);if(!path)continue;
+  const points=path.points,length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+  edges[edge.id]={...edges[edge.id],points,length};costs.set(edge.id,length);
+  for(const [id,p] of path.nodes)movedNodes.set(id,p);
+ }
  // Playback and the access bake must travel the same centre line, including
  // bends supplied by the prepared graph or inserted by an entrance fitting.
  for(const edge of edges)if(edge.points.length>2)polylineEdges.add(edge.id);
@@ -462,6 +468,8 @@ function createWalker(D,campus,options={}){
  });
  const sampleHeight=terrain?.walkHeight||terrain?.height;
  const ground=(x,z)=>(Y.Landscape42?.elevation(x,z)||0)+(sampleHeight?.(x,z)||0);
+ const zhihuaBedding=Y.ZhihuaWestPaving?.cut;
+ const beddingEdge=zhihuaBedding?.cutPolygons[0],beddingRing=beddingEdge&&[...beddingEdge,beddingEdge[0]];
  // Match the maintained scene's road, lawn and sports surface heights so shoes
  // meet the ground after leaving a road. This adds no geometry to the scene.
  const surfaces=[],fitted=Y.Water392Road316;
@@ -559,6 +567,10 @@ function createWalker(D,campus,options={}){
   const soil=terrain?.sculptedFloor?.(x,z);
   if(soil!=null&&soil<=ceiling)return Math.max(soil,(sampleHeight?.(x,z)||0)+.02,floor??-Infinity,court??-Infinity);
   if(floor!=null&&Y.MinghePond?.contains(x,z))return floor;
+  // The two campus ground skins were excavated here. Only the published
+  // stone surface or tread can support a foot inside the bedding polygon.
+  if(floor!=null&&zhihuaBedding&&inBounds(x,z,0,zhihuaBedding.bounds)&&
+     F.insideRing([x,z],beddingRing))return floor;
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
   const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(onRoad(p,f,w*2))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,f.walkOffset);}return ground(x,z)+y;};
  const cameraGround=(x,z,y)=>{

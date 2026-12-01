@@ -10,8 +10,9 @@ const viewer=read('src/app-v29.js');vm.runInContext(viewer.slice(0,viewer.indexO
 const T=Y.CampusTerrain;T.configure(JSON.parse(read('data/campus-relief.json')));
 const frame=Y.QiuNorthSteps.westFrame(),datum=frame[13]+T.objectHeight(40,frame[12],frame[14]);
 const world=([x,z])=>{const p=Y.M.apply(frame,[x,0,z,1]);return [p[0],p[2]];};
-const floors=[],walls=[];
+const floors=[],walls=[],localMeshes=new Map();
 Y.QiuWestRamp.emit({add(key,mesh,m,colour,props){
+ localMeshes.set(key,mesh.v);
  assert.equal(props[1],40);const row=new Float32Array(28);row[21]=props[1];
  const part=Y.QiuWestRamp.collisionPart(key,row,0);assert.ok(part);
  const terrainY=T.objectHeight(props[1],m[12],m[14]);
@@ -65,5 +66,33 @@ test('west return guards enclose the lower turning nose and the gap between inde
  const w=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
  for(const line of [[[-10.94,2.325],[-12.30,2.325]],[[-6,5.625],[-6,7.275]]]){
   assert.ok(traverse(w,line).blocked);
+ }
+});
+
+test('each of the nine turns has a single level landing and a pier and beam beneath its nose',()=>{
+ const decks=localMeshes.get('qiu-west-ramp-deck'),concrete=localMeshes.get('qiu-west-ramp-piers');
+ function horizontalFaces(vertices,x,z){
+  const hits=[];
+  for(let i=0;i<vertices.length;i+=24){
+   const tri=[0,8,16].map(k=>vertices.slice(i+k,i+k+3));
+   if(!tri.every(p=>Math.abs(p[1]-tri[0][1])<1e-6))continue;
+   const cross=tri.map(([ax,,az],j)=>{
+    const [bx,,bz]=tri[(j+1)%3];return (bx-ax)*(z-az)-(bz-az)*(x-ax);
+   });
+   if(cross.every(v=>v>=-1e-6)||cross.every(v=>v<=1e-6))hits.push(tri[0][1]);
+  }
+  return hits;
+ }
+ for(let i=0;i<9;i++){
+  const x=i%2?-.775:-10.975,z=1.5+(i+1)*1.65;
+  // Use the same bearing point on the three pieces, just off the centre joint.
+  const slab=horizontalFaces(decks,x+.07,z+.05).sort((a,b)=>a-b);
+  const supports=horizontalFaces(concrete,x+.07,z+.05).sort((a,b)=>a-b);
+  assert.equal(slab.length,2);
+  assert.equal(supports.length,4);
+  assert.ok(Math.abs(supports[0]+.28)<1e-6);
+  assert.ok(Math.abs(supports[1]-supports[2])<1e-6);
+  assert.ok(Math.abs(supports[3]-slab[0])<1e-6);
+  assert.ok(Math.abs(T.walkFloor(...world([x,z]))-datum-slab[1])<.001);
  }
 });

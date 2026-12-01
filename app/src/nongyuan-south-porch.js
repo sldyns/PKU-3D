@@ -117,6 +117,29 @@ function paveWestCourt(apron,terrain,bottom){
    road=nextRoad;door=nextDoor;
   }
  }
+ // The counter steps and the south door meet the same paved yard in both
+ // southwest panoramas. Its inner edge turns around the planted corner.
+ // Match the two existing edges at the first section and the stone at the last.
+ const endOfPaving=-15.8,firstZ=32.98,lastZ=38.18;
+ const southAt=x=>southHeight(landingX)+(southHeight(endX)-southHeight(landingX))*(x-landingX)/(endX-landingX);
+ function yardSection(z,t){
+  const road=street(z),edge=-17.75+(endOfPaving+17.75)*t;
+  const h=ground(landingX,z,.035);
+  return [[road,ground(road,z,.12),z],[landingX,h+(southHeight(landingX)-h)*(1-t),z],
+   [edge,southAt(-17.75)*(1-t)+bottom*t,z]];
+ }
+ const sections=[yardSection(south,0),yardSection(firstZ,1),yardSection(lastZ,1)];
+ for(let i=1;i<sections.length;i++){
+  const a=sections[i-1],b=sections[i];
+  for(let j=0;j<2;j++)apron.quad(a[j],b[j],b[j+1],a[j+1]);
+ }
+ const outside=sections[2];
+ for(let i=0;i<2;i++){
+  const a=outside[i],b=outside[i+1];
+  apron.quad(a,[a[0],ground(a[0],lastZ,-.025),lastZ],[b[0],ground(b[0],lastZ,-.025),lastZ],b);
+ }
+ const a=sections[0][2],b=sections[1][2];
+ apron.quad(a,b,[b[0],ground(b[0],b[2],-.025),b[2]],[a[0],ground(a[0],a[2],-.025),a[2]]);
  // Close the two exposed cross sections down to the sloping soil. Without
  // the pavement bed the outermost visitor can see under the top triangles.
  for(const z of [north,south]){
@@ -162,18 +185,49 @@ function emit(engine){
  // edges instead of leaving the raised interior and counter landings as cliffs.
  paveWestCourt(apron,engine.terrain||Y.CampusTerrain,bottom);
  const z=35.58;
- apron.quad([-18,-.15,z-2.60],[-18,-.11,z+2.60],[-15.8,bottom,z+2.60],[-15.8,bottom,z-2.60]);
- box(stone,-15.8,.025,z-2.6,-12.72,bottom,z+2.60);
- for(let i=0;i<3;i++){const x=-12.72+i*.33,half=2.28-i*.12;
-  box(stone,x,.035,z-half,x+.33,bottom+(i+1)*.15,z+half);}
- box(stone,-11.73,.035,z-1.92,-10.79,.63,z+1.92);
+ box(stone,-15.8,.025,z-2.6,-10.79,bottom,z+2.60);
+ // The three lower stone noses wrap round both front corners of one landing.
+ // Build only their exposed annuli so the walk picker also sees a single top.
+ function outline(x,half,r){
+  const p=[[-10.79,z-half],[x+r,z-half]];
+  for(const sign of [-1,1])for(let i=0;i<=8;i++){
+   const angle=Math.PI/2*i/8,u=sign<0?angle:Math.PI/2-angle;
+   const q=[x+r-r*Math.sin(u),z+sign*(half-r+r*Math.cos(u))];
+   if(i||sign===1)p.push(q);
+  }
+  p.push([-10.79,z+half]);return p;
+ }
+ const stepEdges=Array.from({length:3},(_,i)=>outline(-12.72+i*.33,2.28-i*.18,.74-i*.17));
+ for(let i=0;i<3;i++){
+  const edge=stepEdges[i],next=stepEdges[i+1],lo=bottom+i*.15,hi=lo+.15;
+  const point=([x,zz],y)=>[x,y,zz];
+  for(let j=0;j<edge.length-1;j++){
+   const a=edge[j],b=edge[j+1];
+   stone.quad(point(a,hi),point(a,lo),point(b,lo),point(b,hi));
+   if(next)stone.quad(point(a,hi),point(b,hi),point(next[j+1],hi),point(next[j],hi));
+   else stone.tri([-11.2,hi,z],point(a,hi),point(b,hi));
+  }
+  if(!next)stone.tri([-11.2,hi,z],point(edge.at(-1),hi),point(edge[0],hi));
+ }
  for(let i=0;i<9;i++){
   const x=-10.79+i*.30;box(stone,x,.035,z-1.42,x+.30,.63+(i+1)*.15,z+1.42);
  }
  box(stone,-8.09,.035,30.08,-3.77,counterTop,37.10);
- for(const zz of [z-1.46,z+1.46]){
-  handrail([-10.79,.63,zz],[-8.09,counterTop,zz]);
-  handrail([-8.08,counterTop,zz],[-6.94,counterTop,zz]);
+ for(const side of [-1,1]){
+  const zz=z+side*1.50;
+  // The steel rails stand on continuous stone cheeks with level returns
+  // at either end of the sloping flight, as seen from the southwest road.
+  const profile=[[-11.63,.63],[-10.79,.63],[-8.09,counterTop],[-7.87,counterTop]];
+  for(let i=1;i<profile.length;i++){
+   const [xa,ya]=profile[i-1],[xb,yb]=profile[i],half=.085;
+   const A=[xa,ya+.41,zz-half],B=[xb,yb+.41,zz-half],C=[xb,yb+.41,zz+half],D=[xa,ya+.41,zz+half];
+   const foot=p=>[p[0],.06,p[2]];
+   brick.quad(D,C,B,A);brick.quad(A,B,foot(B),foot(A));brick.quad(D,foot(D),foot(C),C);
+   if(i===1)brick.quad(D,A,foot(A),foot(D));
+   if(i===profile.length-1)brick.quad(B,C,foot(C),foot(B));
+   handrail([xa,ya,zz],[xb,yb,zz]);
+  }
+  handrail([-7.87,counterTop,zz],[-6.94,counterTop,zz]);
  }
  handrail([-8.09,counterTop,30.10],[-8.09,counterTop,z-1.51]);
  // Sheet-metal visor and a single concrete round column through its middle.

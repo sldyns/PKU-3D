@@ -139,3 +139,15 @@ test('the teaching building card and lazy photo dialog use the verified north an
  vm.runInContext('renderReferenceGallery(p)',ui);
  assert.equal($('reference-gallery').hidden,true);
 });
+
+test('the connector label is on its horizontal wing and the centre opens on its signed frontage',()=>{
+ const link=props(y.CAMPUS.features,25),venue=props(y.CAMPUS.features,184);
+ assert.deepEqual(Array.from(link.labelPoint),[343,248]);
+ assert.deepEqual(Array.from(link.centre),Array.from(props(source.features,25).centre));
+ assert.equal(link.labelHeight,13.5);
+ assert.deepEqual(Array.from(venue.focusObservation46.target),[322.8,4.6,287.67]);
+ assert.equal(venue.frontObservation46.yaw,venue.focusObservation46.yaw);
+ assert.ok(venue.publicReferences.some(ref=>ref.url.endsWith('#page=124')));
+ assert.match(viewer,/\[x,z\]=p\.labelPoint\|\|p\.centre/);
+ assert.match(viewer,/anchor=p\.labelPoint\|\|p\.centre,\[x,z\]=anchor/);
+});

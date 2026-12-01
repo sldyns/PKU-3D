@@ -84,6 +84,10 @@ node_modules/
 !/app/tools/geology-teaching-walk.cjs
 !/app/tools/shaoyuan-restaurant-walk.cjs
 !/app/tools/campus-front-steps.cjs
+!/app/tools/market-west-stair.cjs
+!/app/tools/beigong-entrance-walk.cjs
+!/app/tools/firstgym-entrance-walk.cjs
+!/app/tools/zhihua-west-entrance.cjs
 !/app/tools/dorm43-east-ramp.cjs
 !/app/tools/dining-south-walk.cjs
 !/app/tools/science-two-porch-guide.cjs
@@ -491,6 +495,13 @@ node_modules/
 !/app/tests/beigong-garden.test.cjs
 !/app/tests/campus-road-junctions.test.cjs
 !/app/tests/campus-front-steps.test.cjs
+!/app/tests/market-west-stair.test.cjs
+!/app/tests/beigong-entrance-walk.test.cjs
+!/app/tests/beigong-north-rail.test.cjs
+!/app/tests/firstgym-entrance-walk.test.cjs
+!/app/tests/changchun-exterior-steps.test.cjs
+!/app/tests/zhihua-west-entrance.test.cjs
+!/app/tests/zhihua-west-paving.test.cjs
 !/app/tests/jian-east-approach.test.cjs
 !/app/tests/boya-apron-tree.test.cjs
 !/app/tests/mapped-stair-geometry.test.cjs
@@ -564,3 +575,11 @@ node_modules/
 !/app/tests/second-tennis-inscriptions.test.cjs
 !/app/tests/academic-wing-inscriptions.test.cjs
 !/app/tests/langrun-office-couplets.test.cjs
+!/app/src/yingjie-entrance-front.js
+!/app/tests/yingjie-entrance-front.test.cjs
+!/app/tests/wusi-perimeter-continuity.test.cjs
+!/app/tools/yingjie-entrance-walk.cjs
+!/app/src/science-one-west-front.js
+!/app/tests/science-one-west-front.test.cjs
+!/app/src/science-two-observatory.js
+!/app/tests/science-two-observatory.test.cjs

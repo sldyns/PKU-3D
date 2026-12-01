@@ -100,7 +100,10 @@ function escalatorMeshes(){
  // End plates span the metal skirts without putting a coplanar face below the belt.
  deck(e.lowerX,e.boardingX,z-.83,z+.83,e.low+.009,.06);
  deck(e.exitX-.016,3.86,z-.86,z+.86,e.high-.002,.19);
- deck(1.34,3.86,z+.854,-40.158,e.high,.19);
+ // The existing balcony is cut at x=1.32 and 3.88. Its rear landing
+ // ends at z=-40.17. Meet all three edges so feet crossing the notch
+ // stay supported even when a short walking step lands beside the joint.
+ deck(1.32,3.88,z+.854,-40.17,e.high,.19);
  deck(1.34,e.exitX,z-.86,z-treadHalf-.20,e.high,.19);
  deck(e.exitX-.31,e.exitX,z+treadHalf,z+.86,e.high,.19);
  // Protect the outside edge and return, leaving the opening onto the old gallery.

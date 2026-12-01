@@ -80,6 +80,20 @@ test('walk up the south stair into the returning second-floor gallery, and back 
  assert.ok(walker.supportHeight()<datum+.28);
  const sales=follow([[-19.2,35.58],[-14.45,35.58],[-6.4,35.58]]);
  assert.ok(Math.abs(walker.supportHeight()-datum-1.98)<.003);retrace(sales);
+ // The old model separated the courtyard from the sales steps with turf.
+ // Check the continuous marked paving while walking around their outer ends.
+ const across=follow([[-20.25,30],[-20.25,36.5],[-13.12,36.5]]);
+ for(const p of across){
+  const h=T.courtFloor(133,...p,datum+.22);
+  assert.ok(Number.isFinite(h)&&h>T.height(...p)-.001,'stone covers the native soil');
+ }
+ retrace(across);
+ for(const sign of [-1,1]){
+  const side=35.58+sign*1.585;
+  assert.ok(T.wallHits(...world(-10.4,side),datum+1.04,datum+1.13,.03),'solid inclined cheek');
+  const nose=world(-12.62,35.58+sign*2.24);
+  assert.ok(Math.abs(T.courtFloor(133,...nose,datum+.36)-datum-.18)<.002,'outside rounded lower nose');
+ }
  // Glazed panels stop visitors at the back of the counter, and the long
  // guard physically bounds the elevated gallery on the court-facing side.
  assert.ok(T.wallHits(...world(-3.98,35.58),datum+2.25,datum+3.55,.13));

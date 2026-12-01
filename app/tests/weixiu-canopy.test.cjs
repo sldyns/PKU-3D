@@ -223,7 +223,15 @@ function historicalRoots(fits,manifest){
  return previous;
 }
 function historicalWalls(walls){
- // The five newly walkable entrances contribute architectural collision regions
+ // The First Gym stair, Yingjie entrance and market stair insert three
+ // building regions before the historically numbered shoreline records.
+ const entryOwners=new Set([115,184,876]);
+ const laterEntries=walls.filter(w=>entryOwners.has(w.owner));
+ if(laterEntries.length){
+  assert.deepEqual(laterEntries.map(w=>w.owner),[115,184,876]);
+  walls=walls.filter(w=>!entryOwners.has(w.owner));
+ }
+ // The five earlier entrances contribute architectural collision regions
  // before the retained shoreline rows. Compare indices in the historical stream.
  const entrances=new Set([138,182,200,224,389]);
  const inserted=walls.filter(w=>entrances.has(w.owner));

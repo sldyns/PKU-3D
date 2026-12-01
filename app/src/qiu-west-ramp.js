@@ -37,8 +37,9 @@ function emit(engine){
   mesh.quad(a,d,c,b);mesh.quad(e,f,g,h);mesh.quad(a,b,f,e);
   mesh.quad(b,c,g,f);mesh.quad(c,d,h,g);mesh.quad(d,a,e,h);
  }
+ const thickness=.27,edge=.085;
  function slab(x0,x1,z0,z1,h0,h1){
-  prism(deck,x0,x1,z0,z1,h0-.22,h1-.22,h0,h1);
+  prism(deck,x0,x1,z0,z1,h0-thickness,h1-thickness,h0,h1);
  }
  // Tubular guards follow the rendered slab edges. Hexagonal sections retain
  // a round glint at close range without one draw submission per spindle.
@@ -49,7 +50,12 @@ function emit(engine){
   const ring=(c,j)=>c.map((n,k)=>n+r*(u[k]*Math.cos(j*Math.PI/3)+v[k]*Math.sin(j*Math.PI/3)));
   for(let j=0;j<6;j++)rails.quad(ring(a,j),ring(a,j+1),ring(b,j+1),ring(b,j));
  }
+ // The stone upstand follows every exposed deck edge and stops at the
+ // openings. On the venue photograph the posts sit in the granite kerb.
  function guard(x0,z0,h0,x1,z1,h1){
+  const hw=.054;
+  if(x0===x1)prism(piers,x0-hw,x0+hw,z0,z1,h0-.012,h0-.012,h0+.085,h0+.085);
+  else prism(piers,x0,x1,z0-hw,z0+hw,h0-.012,h1-.012,h0+.085,h1+.085);
   for(const [dy,r] of [[.57,.024],[.93,.031]])tube([x0,h0+dy,z0],[x1,h1+dy,z1],r);
   const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/1.75);
   for(let j=0;j<=n;j++){
@@ -57,42 +63,51 @@ function emit(engine){
    tube([x,y,z],[x,y+.93,z],.032);
   }
  }
- for(const run of runs){
-  slab(left,right,run.near,run.far,run.l,run.r);
-  slab(west,left,run.near,run.far,run.l,run.l);
-  slab(right,east,run.near,run.far,run.r,run.r);
-  // Keep the passage across each alternating turning landing open.
-  for(const side of ['near','far']){
-   const z=run[side]+(side==='near'?.04:-.04);
-   guard(left,z,run.l,right,z,run.r);
-  }
-  for(const x of [left+.28,-5.65,right-.28]){
-   const h=run.l+(run.r-run.l)*(x-left)/(right-left);
-   const z=(run.near+run.far)/2;
-   prism(piers,x-.17,x+.17,z-.18,z+.18,-.28,-.28,h-.20,h-.20);
-  }
- }
- // The narrow entry pavement joins the existing north plaza ending at z=0.
- // Outer guards enclose each turn, apart from the side opening onto the top
- // terrace. The east end of the first bay stays open towards the plaza.
- slab(right,east,0,first,entry,entry);
  const lowest=runs[0],highest=runs.at(-1);
  for(const run of runs){
-  guard(west+.05,run.near+.06,run.l,west+.05,run.far-.06,run.l);
-  if(run!==highest)guard(east-.05,run.near+.06,run.r,east-.05,run.far-.06,run.r);
+  slab(left,right,run.near,run.far,run.l,run.r);
+  for(const z of [run.near+edge,run.far-edge])guard(left,z,run.l,right,z,run.r);
+  const x=(left+right)/2,z=(run.near+run.far)/2,h=(run.l+run.r)/2;
+  if(h>thickness)prism(piers,x-.20,x+.20,z-.22,z+.22,-.28,-.28,h-thickness,h-thickness);
  }
- // At the middle plan boundary the adjoining runs differ in height. Guard
- // each exposed side, except where their equal-height end bays join.
- for(let i=0;i<runs.length-1;i++){
-  const a=runs[i],b=runs[i+1];
-  if(a.l!==b.l){guard(west+.05,a.far-.04,a.l,left,a.far-.04,a.l);guard(west+.05,b.near+.04,b.l,left,b.near+.04,b.l);}
-  if(a.r!==b.r){guard(right,a.far-.04,a.r,east-.05,a.far-.04,a.r);guard(right,b.near+.04,b.r,east-.05,b.near+.04,b.r);}
+ // Each pair of equal-height ends is one full-width turning platform.
+ // The northwest photograph shows the outer nose projecting past its pier;
+ // the university close-up shows a thicker stone beam above a square post.
+ for(const [side,x0,x1] of [['l',west,left],['r',right,east]]){
+  const outside=(side==='l'?x0+edge:x1-edge);
+  for(let i=0;i<runs.length;i++){
+   const a=runs[i],next=runs[i+1],h=a[side];
+   const matched=next&&Math.abs(h-next[side])<1e-6;
+   const end=matched?runs[++i]:a;
+   slab(x0,x1,a.near,end.far,h,h);
+   if(h>thickness){
+    const x=(x0+x1)/2,z=(a.near+end.far)/2,soffit=h-thickness;
+    prism(piers,x-.30,x+.30,a.near+.06,end.far-.06,soffit-.16,soffit-.16,soffit,soffit);
+    prism(piers,x-.25,x+.25,z-.29,z+.29,-.28,-.28,soffit-.16,soffit-.16);
+   }
+   // Only the east side of the top platform gives onto the stair terrace.
+   if(!(side==='r'&&a===highest))guard(outside,a.near+edge,h,outside,end.far-edge,h);
+   const start=side==='l'?outside:x0,stop=side==='l'?x1:outside;
+   if(!(a===lowest&&side==='r'))guard(start,a.near+edge,h,stop,a.near+edge,h);
+   guard(start,end.far-edge,h,stop,end.far-edge,h);
+   if(matched){
+    // Both handrails return around the dividing nose. Leave the passage
+    // around it clear for the next flight.
+    const x=side==='l'?x1:x0,sign=side==='l'?-1:1;
+    for(const [dy,radius] of [[.57,.024],[.93,.031]]){
+     let last=[x,h+dy,a.far-edge];
+     for(let j=1;j<=6;j++){
+      const angle=j*Math.PI/6;
+      const p=[x+sign*edge*Math.sin(angle),h+dy,a.far-edge*Math.cos(angle)];
+      tube(last,p,radius);last=p;
+     }
+    }
+   }
+  }
  }
- guard(west+.05,lowest.near+.04,lowest.l,left,lowest.near+.04,lowest.l);
- guard(west+.05,highest.far-.04,highest.l,left,highest.far-.04,highest.l);
- guard(right,highest.far-.04,highest.r,east-.05,highest.far-.04,highest.r);
+ slab(right,east,0,first,entry,entry);
  const matrix=Y.QiuNorthSteps.westFrame();
- for(const [key,mesh,color,mat] of [['deck',deck,'#aaa498',10],['piers',piers,'#a5a297',24],['guard',rails,'#a4abaa',37]]){
+ for(const [key,mesh,color,mat] of [['deck',deck,'#ae9e94',10],['piers',piers,'#a6988c',24],['guard',rails,'#a4abaa',37]]){
   engine.add(prefix+key,mesh,matrix,color,[mat,40,0,.8]);
  }
 }

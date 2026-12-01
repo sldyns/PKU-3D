@@ -21,8 +21,8 @@ test('enter, ride hands-free, leave and return along the real floors of Nongyuan
  let focused=true,phase=0;
  const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus,{canRide:()=>focused,escalatorTime:()=>phase});
  const near=(a,b,eps=.003)=>assert.ok(Math.abs(a-b)<=eps,`${a} expected ${b}`);
- const walkTo=(x,z)=>{
-  const a=walker.position,b=world(x,z),steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.065);
+ const walkTo=(x,z,stride=.065)=>{
+  const a=walker.position,b=world(x,z),steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/stride);
   for(let i=1;i<=steps;i++){
    const q=a.map((v,j)=>v+(b[j]-v)*i/steps);
    assert.ok(walker.tryStep(q),'walking to '+local(q));
@@ -58,7 +58,13 @@ test('enter, ride hands-free, leave and return along the real floors of Nongyuan
  // Both levels meet the same map footprint at the old north entrance.
  // The upper gallery spans the low door, while feet on the forecourt must stop outside.
  const northDoor=(depth,side=0)=>[168.451-.046681*depth-.998910*side,458.596-.998910*depth+.046681*side];
- walkTo(site.exitX,-40.11);walkTo(-14.25,-40.11);
+ walkTo(site.exitX,-40.11);
+ // A 35 mm substep placed the edge of the walking capsule in the old
+ // 20 mm slot beside the upper return. Cross both sides of the notch.
+ for(const stride of [.025,.035,.075]){
+  walkTo(4.0,-40.11,stride);walkTo(-1.10,-40.11,stride);
+ }
+ walkTo(-14.25,-40.11);
  const overlap=northDoor(.14);
  walkTo(...local(overlap));near(walker.supportHeight(),datum+site.high);
  walkTo(-14.25,-40.11);walkTo(site.exitX,-40.11);

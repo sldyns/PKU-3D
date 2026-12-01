@@ -32,6 +32,15 @@ function section(tri){
  for(const [axis,edge,sign] of [[v,bounds[0],1],[v,bounds[1],-1],[u,bounds[2],1],[u,bounds[3],-1]])p=clip(p,axis,edge,sign);
  return p;
 }
+// The render mesh keeps its metre-scale local coordinates until draw time.
+// Walk vertices are stored in world Float32. Round the inner arris toward
+// its backing tread, so an inward half-ULP cannot erase the visible lip.
+function roundToward(value, direction){
+ const rounded=Math.fround(value);
+ if((rounded-value)*direction>=0)return rounded;
+ const spacing=2**(Math.floor(Math.log2(Math.abs(value)))-23);
+ return Math.fround(rounded+direction*spacing);
+}
 function collect(key,geometry,rows,Y,floor,wall){
  if(key==='beigong-garden-rail'){
   // The continuous metal handrail spans every panel. Its two real vertical
@@ -48,9 +57,9 @@ function collect(key,geometry,rows,Y,floor,wall){
   return;
  }
  const ground=key==='campus-land-pond-ground-cut-2'||key==='site-walk-beigong-paving',isStone=stone.has(key),isDoor=walls.has(key),boxes=key==='v30-box';
- const upperSteps=key==='beigong105-door-steps',column=key==='v30-cyl16_1';
+ const nosing=key==='beigong105-step-faces',upperSteps=key==='beigong105-door-steps',column=key==='v30-cyl16_1';
  const protectedPart=key==='v30-office105-scan-dragons318'||key==='beigong105-stair-cheeks'||key==='beigong105-cover-frame'||key.startsWith('beigong105-cover-glass-');
- if(!ground&&!isStone&&!isDoor&&!boxes&&!upperSteps&&!protectedPart&&!column)return;
+ if(!ground&&!isStone&&!isDoor&&!boxes&&!nosing&&!upperSteps&&!protectedPart&&!column)return;
  let vertices;
  for(let i=0;i<rows.length;i+=28){
   const m=rows.subarray(i,i+28);if(!ground&&m[21]!==105)continue;
@@ -66,9 +75,19 @@ function collect(key,geometry,rows,Y,floor,wall){
    // The sloping side blocks carry the two porch columns. Only the flat
    // treads between them lead up to the door.
    const doorSideBlock=upperSteps&&Math.abs(tri.reduce((sum,p)=>sum+ranged(p[0],p[2],u),0)/3)>1.56;
-   const top=normal[1]>.85*length&&!isDoor&&!protectedPart&&!column&&!doorSideBlock;
-   const barrier=protectedPart||doorSideBlock||!ground&&!upperSteps&&!steps&&!sill&&Math.abs(normal[1])<.20*length;
+   // The dressed stone noses project up to 20 mm beyond the original boxes.
+   // Follow both upward bevels out to the lip, including the steeper round.
+   const top=normal[1]>(nosing?1e-6:.85)*length&&!isDoor&&!protectedPart&&!column&&!doorSideBlock;
+   const barrier=protectedPart||doorSideBlock||!nosing&&!ground&&!upperSteps&&!steps&&!sill&&Math.abs(normal[1])<.20*length;
    if(!top&&!barrier)continue;
+   if(nosing&&normal[1]>.85*length){
+    const rear=Math.min(vertices[j+2],vertices[j+10],vertices[j+18]);
+    const high=Math.max(tri[0][1],tri[1][1],tri[2][1]);
+    for(let k=0;k<3;k++)if(vertices[j+k*8+2]===rear&&tri[k][1]===high){
+     tri[k][0]=roundToward(tri[k][0],-Math.sign(v[0]));
+     tri[k][2]=roundToward(tri[k][2],-Math.sign(v[1]));
+    }
+   }
    const p=section(tri);
    for(let k=2;k<p.length;k++){const face=[p[0],p[k-1],p[k]];if(top)floor(105,face);else wall(105,face);}
   }

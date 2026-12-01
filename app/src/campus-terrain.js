@@ -493,6 +493,50 @@ function emitWestPlate(engine,rows){
  const i=westPlateRow(rows);if(i<0)return;
  engine.add(westPlateKey,Y.Geo.box(),rows.slice(i,i+16),'#e2e3d8',rows.slice(i+20,i+24),rows.slice(i+24,i+28));
 }
+// The visible backing between the two mapped garden lawns does not carry
+// a road mesh. Bring just the market approach onto the local terrain TIN.
+// The surrounding four-metre strip ties back into the original flat plate.
+const marketBed={left:-822,right:-799,north:-178,south:-126,shoulder:4};
+function marketBedRing(margin){
+ const {left,right,north,south}=marketBed,l=left-margin,r=right+margin,n=north-margin,s=south+margin;
+ return [[l,n],[r,n],[r,s],[l,s],[l,n]];
+}
+function marketBedFaces(){
+ const ring=marketBedRing(0),{left,right,north,south,shoulder}=marketBed;
+ const result=[],sides=[new Map(),new Map(),new Map(),new Map()],visited=new Set();
+ // Retain the exact breaks in slope, including where a TIN edge crosses the
+ // boundary. Both the centre and adjoining shoulder share those vertices.
+ cells([left,north,right,south],key=>{
+  for(const t of faceGroup(key)||[]){
+   if(visited.has(t))continue;
+   visited.add(t);
+   let poly=[t.c,t.b,t.a].map(([x,z])=>[x,0,z]);
+   for(let i=1;i<ring.length&&poly.length;i++)poly=clipAgainst(poly,ring[i-1],ring[i]);
+   if(poly.length<3)continue;
+   const points=poly.map(([x,,z])=>[x,t.dx*x+t.dz*z+t.constant+.02,z]);
+   for(const p of points){
+    const [x,,z]=p;
+    if(Math.abs(z-north)<1e-7)sides[0].set(x,p);
+    if(Math.abs(x-right)<1e-7)sides[1].set(z,p);
+    if(Math.abs(z-south)<1e-7)sides[2].set(-x,p);
+    if(Math.abs(x-left)<1e-7)sides[3].set(-z,p);
+   }
+   for(let i=2;i<points.length;i++)result.push([points[0],points[i-1],points[i]]);
+  }
+ });
+ const base=objectHeight(999999,westPlate.x,westPlate.z)-.20;
+ const outside=([x,,z])=>[
+  x+shoulder*(2*x-left-right)/(right-left),base,z+shoulder*(2*z-north-south)/(south-north)
+ ];
+ for(const side of sides){
+  const pts=[...side.entries()].sort((a,b)=>a[0]-b[0]).map(([,p])=>p);
+  for(let i=1;i<pts.length;i++){
+   const a=pts[i-1],b=pts[i],c=outside(b),d=outside(a);
+   result.push([a,b,c],[a,c,d]);
+  }
+ }
+ return result;
+}
 function westPlateMesh(){
  const {x,z,width,depth}=westPlate,right=x+width/2;
  const lawn=Y.CAMPUS.features.find(f=>f.properties.id==='way/849765905');
@@ -510,11 +554,15 @@ function westPlateMesh(){
  // Three outer walls and the original underside retain their exact corners.
  for(let i=0;i<box.length;i+=24){if(box[i+3]<.9&&box[i+4]<.9)g.v.push(...box.slice(i,i+24));}
  const local=(p,y)=>[(p[0]-x)/width,y,(p[1]-z)/depth];
- for(const [rings,y] of [[[rect,low],.5],[[low],floor]]){
+ for(const [rings,y] of [[[rect,low,marketBedRing(marketBed.shoulder)],.5],[[low],floor]]){
   for(const tri of Y.Footprints.capTriangles(rings)){
    const pts=tri.map(p=>local(p,y));
    g.tri(...pts,pts.map(v=>[v[0]+.5,.5-v[2]]));
   }
+ }
+ for(const face of marketBedFaces()){
+  const pts=face.map(([wx,wy,wz])=>local([wx,wz],.5+(wy-(sink-.20))/westPlate.height));
+  g.tri(...pts,pts.map(v=>[v[0]+.5,.5-v[2]]));
  }
  const edges=[],sign=Y.Footprints.area(low)>0;
  for(let i=1;i<low.length;i++){
@@ -1394,8 +1442,14 @@ function warp(key,g){
  const v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
  if(channelBank)channel.finishBank(v,height);
  const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
+ if(key===Y.ZhihuaWestPaving?.key)return Y.ZhihuaWestPaving.grade(surface,height,objectHeight(187,130,382));
  const station=Y.SouthGateFrontagePaving?.grade(key,surface,objectHeight);
- return station||Y.YannanHallCourt?.cutGround(key,surface)||surface;
+ const finished=station||Y.YannanHallCourt?.cutGround(key,surface)||surface;
+ // Preserve the finished TIN triangles outside the west entrance. Clipping
+ // the original campus-wide triangles first also changes distant soil contacts.
+ if(Y.ZhihuaWestPaving&&/^(?:geographic-basemap|campus-land)/.test(key))
+  return {...finished,v:excavate(finished.v,Y.ZhihuaWestPaving.cut)};
+ return finished;
 }
 // A masonry wall spans its two posts. Each short coping stone sits on that
 // same straight bed, including where the terrain bends between the posts.

@@ -68,6 +68,6 @@ test('the original high wire is removed at the north gate without trimming the s
  const rows=new Float32Array([record(307.3,288,[.018,3.64,.018]),record(307.1,288,[2.36,.065,.065]),record(307.2,288,[.09,3.8,.09]),record(322,288,[.018,3.64,.018]),record(307.3,289,[.018,3.64,.018]),record(307.3,288,[.018,3.64,.018],.4)].flat());
  const r=field.fit('box',rows,Y.Visibility.prepare(rows,beam),beam);assert.equal(r.count,3);assert.deepEqual(r.data,rows.slice(3*28));assert.deepEqual(r.spatial,Y.Visibility.prepare(r.data,beam));assert.equal(field.fit('box',r.data,r.spatial,beam),null);
  const found=new Map();
- field.emit({add(k,g,matrix,color,meta){assert([49,288].includes(meta[1]));assert(g.v.length&&g.v.every(Number.isFinite));if(found.has(k))assert.equal(found.get(k),g);found.set(k,g);}});
+ field.emit({add(k,g,matrix,color,meta){assert(k.includes('-divider-')?[198,288].includes(meta[1]):[49,288].includes(meta[1]));assert(g.v.length&&g.v.every(Number.isFinite));if(found.has(k))assert.equal(found.get(k),g);found.set(k,g);}});
  assert(found.has('athletic-field-access-field-transom-wire'));assert(found.has('athletic-field-access-track-panel-base'));
 });

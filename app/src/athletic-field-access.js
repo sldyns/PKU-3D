@@ -18,12 +18,25 @@ const south=inward(corner,southwest,Math.hypot(corner[0]-southwest[0],corner[1]-
 const side=inward(corner,northeast,Math.hypot(corner[0]-northeast[0],corner[1]-northeast[1])/56);
 const wicketA=inward(corner,southwest,1.70),wicketB=inward(corner,southwest,.32);
 const fieldFold=[wicketA[0]-.24,wicketA[1]-1.14],trackFold=[right[0]+.28,right[1]+2.05];
+// PKU's 2023 renovation panoramas (417.jpg and 425.jpg) show
+// two transverse ball screens between three football pitches and one
+// between the two rows of four volleyball courts. Follow the mapped
+// court outlines to the eastern fence. Keep the track-side green access
+// strip clear of the free ends; the exact opening widths are fits.
+function divider(westNorth,westSouth,eastNorth,eastSouth,t,owner){
+ const westEnd=between(westNorth,westSouth,t),eastEnd=between(eastNorth,eastSouth,t);
+ return {a:inward(westEnd,eastEnd,.38),c:eastEnd,kind:'divider-panel',owner};
+}
+const pitchNW=[321.930,538.018],pitchSW=[325.619,615.975],pitchNE=[363.795,535.375],pitchSE=[367.604,613.710];
 const pieces=[
  {a:north(west),c:left,kind:'track-panel',owner:288},{a:right,c:north(east),kind:'track-panel',owner:288},
  {a:left,c:middle,kind:'track-leaf',owner:288},{a:right,c:trackFold,kind:'track-leaf',owner:288},
  {a:south,c:wicketA,kind:'field-panel',owner:49},{a:wicketB,c:corner,kind:'field-post-bay',owner:49},
  {a:corner,c:side,kind:'field-panel',owner:49},{a:wicketA,c:fieldFold,kind:'field-leaf',owner:49},
- {a:wicketA,c:wicketB,kind:'field-transom',owner:49}
+ {a:wicketA,c:wicketB,kind:'field-transom',owner:49},
+ divider(pitchNW,pitchSW,pitchNE,pitchSE,1/3,288),
+ divider(pitchNW,pitchSW,pitchNE,pitchSE,2/3,288),
+ divider(pitchSW,[327.788,664.697],[374.538,613.343],[377.630,662.043],.5,198)
 ];
 function align(runs){
  if(!runs||runs.some(r=>r.source===prefix+'track-panel'||r.source===prefix+'field-panel'))return runs;
@@ -32,7 +45,7 @@ function align(runs){
  const out=runs.filter(r=>r.source!==shared||r.a[0]>=east-.001);
  for(const p of pieces){
   if((p.owner===49?!field:!track)||p.kind==='field-transom')continue;
-  const height=p.kind.endsWith('leaf')?2.05:p.owner===49?3.8:2.56;
+  const height=p.kind.endsWith('leaf')?2.05:p.kind==='divider-panel'?2.45:p.owner===49?3.8:2.56;
   out.push({a:p.a,c:p.c,pickId:p.owner,height,mesh:true,campus:false,source:prefix+p.kind});
  }
  return out;
@@ -97,15 +110,16 @@ function emit(engine){
  function shape(kind,mat){
   const k=kind+'-'+mat;if(geom.has(k))return geom.get(k);
   const g=new Y.Geo.Geometry(),track=kind.startsWith('track'),screen=kind==='track-panel';
-  const leaf=kind.endsWith('leaf'),transom=kind==='field-transom';
-  const lo=screen?.50:transom?2.20:.24,hi=leaf?2.14:track?2.68:3.96;
+  const leaf=kind.endsWith('leaf'),transom=kind==='field-transom',divider=kind==='divider-panel';
+  const lo=screen?.50:transom?2.20:.24,hi=divider?2.65:leaf?2.14:track?2.68:3.96;
   if(mat==='base'){
    block(g,0,.112,width,.70,.28);block(g,0,.458,width,.055,.32);
   }else if(mat==='frame'){
    block(g,0,lo,width,.048,.052);block(g,0,hi-.024,width,.048,.052);
-   for(const end of [-1,1])block(g,end*(width/2-.031),(lo+hi)/2,.062,hi-lo,.072);
+   const foot=divider?.194:lo;
+   for(const end of [-1,1])block(g,end*(width/2-.031),(foot+hi)/2,.062,hi-foot,.072);
    if(leaf)block(g,0,(lo+hi)/2,.042,hi-lo,.045);
-   if(!track&&!leaf&&!transom)block(g,0,2.17,width,.050,.055);
+   if(!track&&!leaf&&!transom&&!divider)block(g,0,2.17,width,.050,.055);
   }else wires(g,lo+.032,hi-.054);
   geom.set(k,g);return g;
  }

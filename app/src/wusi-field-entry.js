@@ -35,13 +35,23 @@
   gate.south = offset(gate.centre, gate.along, gate.half);
  }
  const [main, side] = gates;
+ // Looking southeast through the Nongyuan wicket in the 2013 panorama,
+ // a second pair of leaves opens on the brick approach, between the
+ // service-gate return and the long track/basketball fence (2023 PKU view).
+ // Fit the clear width around the mapped turn in footway 553.
+ const trackWest = [230.3, 538.018 + (230.3 - 321.93) * (535.375 - 538.018) / (363.795 - 321.93)];
+ const span = Math.hypot(trackWest[0]-returnEnd[0],trackWest[1]-returnEnd[1]);
+ const axis = trackWest.map((v,i)=>(v-returnEnd[i])/span);
+ const inner = {along:axis,half:1.42,north:offset(returnEnd,axis,.62),south:offset(returnEnd,axis,3.46)};
+ gates.push(inner);
  const northCheek = [223.78, 534.44], serviceWest = [218.66, 542.654];
  // In the east-looking street view, mesh first flanks the open wicket.
  // The wider barred leaves face the asphalt on the adjoining return.
  const service = [returnEnd, serviceWest];
  const screens = [
   [courtEnd, northCheek], [northCheek, main.north], [main.south, returnEnd], [serviceWest, corner],
-  [corner, side.north], [side.south, turn], [turn, southEnd]
+  [corner, side.north], [side.south, turn], [turn, southEnd],
+  [returnEnd,inner.north], [inner.south,trackWest]
  ];
  // Leaves fold into the grounds. Both mapped footways remain continuous.
  const leaves = gates.flatMap(gate => [gate.north, gate.south].map(p =>

@@ -875,7 +875,7 @@ function drawPlanNow(){Y.Dorm45Basement338?.hide();if(mode==='3d')return;const v
  if(show&&state.labels){
   const occupied=[],panels=labelPanels();
   for(const f of labelCandidates()){
-   const p=f.properties,[x,z]=p.centre;if(x<v[0]||x>v[0]+v[2]||z<v[1]||z>v[1]+v[3])continue;
+   const p=f.properties,[x,z]=p.labelPoint||p.centre;if(x<v[0]||x>v[0]+v[2]||z<v[1]||z>v[1]+v[3])continue;
    const screen=[(x-v[0])/m,(z-v[1])/m],width=Math.min(170,p.label.length*11);
    if(blocked(screen,width,20,occupied,panels))continue;
    occupied.push([screen[0]-p.label.length*5,screen[1]-10,width,20]);
@@ -961,9 +961,10 @@ function drawLabels(){
  for(const f of labelCandidates(orbit.distance>1500)){
   const p=f.properties;
   if(state.isolate&&p.pickId!==state.isolate)continue;
-  if(selected&&orbit.distance<180&&p.pickId!==selected&&Math.hypot(p.centre[0]-orbit.target[0],p.centre[1]-orbit.target[2])>100)continue;
-  if(withinView&&!withinView(p.centre))continue;
-  const [x,z]=p.centre,y=p.height+4+(Y.Landscape42?.elevation(x,z)||0)+(Y.CampusTerrain?.objectHeight(p.pickId,x,z)||0);
+  const anchor=p.labelPoint||p.centre,[x,z]=anchor;
+  if(selected&&orbit.distance<180&&p.pickId!==selected&&Math.hypot(x-orbit.target[0],z-orbit.target[2])>100)continue;
+  if(withinView&&!withinView(anchor))continue;
+  const y=(p.labelHeight??p.height+4)+(Y.Landscape42?.elevation(x,z)||0)+(Y.CampusTerrain?.objectHeight(p.pickId,x,z)||0);
   const q=engine.project([x,y,z],innerWidth,innerHeight),w=Math.min(205,p.label.length*10+14),h=22;
   if(!q.visible||blocked([q.x,q.y],w,h,occupied,panels))continue;
   occupied.push([q.x-w/2,q.y-h/2,w,h]);chosen.push({p,q});

@@ -36,7 +36,7 @@
  const yingjie = {
   label:'英杰交流中心',
   aliases:['英杰', '英杰（范围待核）', '阳光厅', '月光厅', '星光厅', 'Ho Ying Chie Overseas Exchange Center'],
-  summary:'英杰交流中心位于理科一号楼与理科二号楼之间。广场一侧的玻璃门厅上方题有「英杰交流中心」。一层设阳光厅、月光厅和星光厅，二层也设有会议室。',
+  summary:'英杰交流中心位于理科一号楼与理科二号楼之间。从南侧广场进入，三组玻璃自动门上方的镜面幕墙题有「英杰交流中心」。一层中央为阳光厅，月光厅位于其后方，另设星光厅。',
   scope:'此处定位到英杰朝向广场的入口和会场。校方记载英杰大楼由多个单位共用，对外交流中心使用一、二层的部分空间及中央天井。'
  };
  const wingReferences = [
@@ -47,6 +47,8 @@
  const yingjieReferences = [
   {title:'北京大学教育基金会 · 英杰交流中心命名与入口照片', url:'https://www.pkuef.org/info/1034/4378.htm'},
   {title:'北京大学对外交流中心 · 会场楼层与阳光厅沿革', url:'https://oec.pku.edu.cn/gywm/fzhg/7jlzx925.htm'},
+  {title:'大学社会责任高峰论坛 · 一层会场与主入口平面图', url:'https://www.usrnetwork.org/app/uploads/2021/10/USR_Summit_2016_brochure_web-2.pdf#page=124'},
+  {title:'北京大学新闻网 · 交流中心广场正面与玻璃门列', url:'https://news.pku.edu.cn/info/6251/790941.htm'},
   {title:'北京大学 · 英杰会议地点与前往农园的路线', url:'https://www.geophy.pku.edu.cn/docs/20211015110147892288.pdf#page=8'}
  ];
  function addReferences(row, refs) {
@@ -82,7 +84,12 @@
     row.scopeNote = place.scope;
     if (id === 25) {
      row.relatedPlaceId = 184;
+     row.labelPoint = [343,248];
+     row.labelHeight = 13.5;
      row.focusObservation46 = {target:[343,7,248], bounds:[318,0,234,365,15,265], yaw:.35, elevation:.95};
+    } else {
+     row.focusObservation46 = {target:[322.8,4.6,287.67], bounds:[307,.55,284,338.6,10.65,289.8], yaw:.055, elevation:.15};
+     row.frontObservation46 = row.focusObservation46;
     }
     addReferences(row, id === 25 ? wingReferences : yingjieReferences);
     break;
