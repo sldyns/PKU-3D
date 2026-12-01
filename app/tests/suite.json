@@ -199,6 +199,7 @@
     "changchun-dining-west.test.cjs",
     "west-gate-road.test.cjs",
     "alumni-bridge-walk.test.cjs",
+    "island-entry-steps.test.cjs",
     "island-bridge-stonework.test.cjs",
     "alumni-bridge-site.test.cjs",
     "west-bridge-guides.test.cjs",

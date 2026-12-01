@@ -591,7 +591,10 @@ function fitIslandSoil(v){
 }
 function metricDrawMesh(geometry,key){
  const v=new Float32Array(geometry.v);
- if(key==='island42-relief'&&islandGrade)fitIslandSoil(v);
+ if(key==='island42-relief'&&islandGrade){
+  fitIslandSoil(v);
+  Y.IslandEntrySteps?.fitSoil(v);
+ }
  if(key==='island42-relief'&&islandFloor){
   const {origin,step,columns,rows,weights}=islandFloor;
   if(columns<2||rows<2||!(step>0)||weights.length!==columns*rows)throw Error('Invalid island ground cover');
@@ -1163,6 +1166,8 @@ function fitFootwayOverlaps(src){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ const entrySteps=Y.IslandEntrySteps?.graded(key,g,objectHeight);
+ if(entrySteps)return entrySteps;
  for(const site of [Y.ZhihuaEastCourt,Y.AcademicYardBoundaries,Y.WusiFieldEntry]){
   if(site?.handles(key)&&!site.usesTerrainFaces?.(key))return {v:new Float32Array(site.shape(key,height).v),detailWidth:0};
  }
