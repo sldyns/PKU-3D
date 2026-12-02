@@ -63,6 +63,7 @@
   Y.ScienceCourtRoofs,
   Y.ScienceTwoEastPassage,
   Y.ScienceTwoEastInscription,
+  Y.ScienceTwoEastFacade,
   Y.ScienceTwoEastForecourt,
   Y.YingjieEntranceFront,
   Y.ScienceTwoObservatory,

@@ -76,12 +76,37 @@ test('the track entrance and north windows are cut through every fitted wall row
 test('both external flights meet a clear aisle through all five seating tiers',()=>{
  for(const dir of [-1,1]){
   const toe=69+dir*8.5,landing=toe+dir*(18*.32+.42);
-  const route=[[28,toe-dir*.65],[27.18,toe-dir*.65],[27.18,landing],[20.94,landing]];
+  const route=[[28,toe-dir*.65],[27.18,toe-dir*.65],[27.18,landing],[20.02,landing],[20.02,dir<0?4:128]];
   const heights=[];
   assert.equal(walk(route,(p,h)=>heights.push(h-datum)),null);
   assert.ok(Math.abs(heights.at(-1)-4.41)<.002,'reach top tier at its actual height');
   const steps=new Set(heights.map(y=>Math.round(y*100)/100));
   for(const y of [3.05,3.22,3.39,3.56,3.73,3.90,4.07,4.24,4.41])assert.ok(steps.has(y),'fitted tread '+y);
   assert.equal(walk(route.slice().reverse()),null);
+  // Check the slab itself: its top closes against the rear facade for
+  // the main hall and the separately fitted extension at the south.
+  assert.ok(covers('043-east-seating-box',19.74,4.39,dir<0?4:128));
  }
+});
+
+test('the south stand has continuous blue-grey tiers and a stepped aisle to its upper doorway',()=>{
+ const key='043-east-seating-box',rows=byKey.get(key).fit.data;
+ let tiers=0,northSeats=0;
+ for(let i=0;i<rows.length;i+=28){
+  const [,v]=H.local(rows[i+12],rows[i+14]),len=Math.hypot(rows[i+8],rows[i+10]);
+  if(len<2){assert.ok(v<82.5);northSeats++;}
+  else if(v>82.5){
+   assert.ok(Math.abs(v-len/2-82.5)<.001&&Math.abs(v+len/2-131.8)<.001);
+   assert.deepEqual(Array.from(rows.slice(i+16,i+19),x=>Math.round(x*255)),[131,147,166]);tiers++;
+  }
+ }
+ assert.ok(northSeats>0);assert.equal(tiers,5);
+ const route=[[28,76.85],[27.18,76.85],[27.18,83.68],[20.02,83.68],[20.02,94.5],[25.88,94.5]];
+ const heights=[];
+ assert.equal(walk(route,(_,h)=>heights.push(h-datum)),null);
+ assert.ok(Math.abs(heights.at(-1)-3.05)<.002);
+ assert.equal(walk(route.slice().reverse()),null);
+ assert.ok(walk([...route,[26.70,94.5]]),'rail protects the front edge');
+ for(const v of [93.2,94.5,95.8])for(const y of [4.6,5.8,7.1])assert.equal(covers('043-east-upper-box',19.67,y,v),false);
+ assert.ok(covers('043-east-upper-box',19.67,5.7,96.66),'solid wall between the door and south return');
 });

@@ -139,12 +139,12 @@ const letters=[
 function emit(engine){
  const mesh=new Y.Geo.Geometry();
  for(const [index,letter] of letters.entries()){
-  const level=levels[index],scale=level.width/letter.size[0],xy=letter.xy;
+  const fitted=Y.ScienceTwoEastFacade,level=fitted?fitted.signs[index]:levels[index],scale=level.width/letter.size[0],xy=letter.xy;
   // In the local face frame x reads right (north), z points east. The upper
   // tier is straight; the other two follow the slight cadastral edge skew.
   function vertex(i,depth){
    const v=level.v-(xy[2*i]-letter.size[0]/2)*scale;
-   const wall=.001-Math.max(0,v-1.08)*.0022;
+   const wall=fitted?fitted.front:.001-Math.max(0,v-1.08)*.0022;
    return [-v,level.y+(letter.size[1]/2-xy[2*i+1])*scale,depth-wall];
   }
   for(let j=0;j<letter.faces.length;j+=3){

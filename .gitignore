@@ -290,6 +290,8 @@ node_modules/
 !/app/tests/science-two-east-passage.test.cjs
 !/app/tests/science-two-east-inscription.test.cjs
 !/app/tests/science-two-east-forecourt.test.cjs
+!/app/tests/science-two-east-facade.test.cjs
+!/app/tests/science-two-lawn-trees.test.cjs
 !/app/tests/pavilion-north-rail.test.cjs
 !/app/tests/pavilion-north-terrace-walk.test.cjs
 !/app/tests/pavilion-south-entry.test.cjs

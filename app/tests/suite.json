@@ -165,6 +165,8 @@
     "science-two-east-passage.test.cjs",
     "science-two-east-inscription.test.cjs",
     "science-two-east-forecourt.test.cjs",
+    "science-two-east-facade.test.cjs",
+    "science-two-lawn-trees.test.cjs",
     "science-two-east-walk.test.cjs",
     "scene-format194.test.cjs",
     "scene-simd237.test.cjs",

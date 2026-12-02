@@ -127,7 +127,13 @@ function previousFittedRows(key,data,spatial,changes){
  }
 }
 const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
+const scienceLawnIds=[839260,839264,839262];
+const isScienceLawn=id=>scienceLawnIds.includes(id);
 function historicalTrees(trees,stage){
+ if(stage==='relief'){
+  assert.deepEqual(trees.slice(-3).map(t=>t.id),scienceLawnIds);
+  trees=trees.slice(0,-3);
+ }
  for(const [last,count,record] of [[871012,9,northeast[stage]],[871003,2,frontage.stages[stage]]]){
   if(trees.at(-1)?.id!==last)continue;
   assert.equal(record.trees.length,count);
@@ -172,6 +178,8 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits,manifest){
+ assert.deepEqual(fits.filter(r=>isScienceLawn(r[0])).map(r=>r[0]).sort(),scienceLawnIds.slice().sort());
+ fits=fits.filter(r=>!isScienceLawn(r[0]));
  fits=fits.map(fit=>{
   const tips=willowTipFits.get(fit[0]);if(!tips)return fit;
   const prior=fit.slice();
@@ -234,6 +242,8 @@ function historicalRoots(fits,manifest){
  return previous;
 }
 function historicalWalls(walls){
+ assert.deepEqual(walls.filter(w=>isScienceLawn(w.owner)).map(w=>w.owner).sort(),scienceLawnIds.slice().sort());
+ walls=walls.filter(w=>!isScienceLawn(w.owner));
  // The First Gym stair, Yingjie entrance and market stair insert three
  // building regions before the historically numbered shoreline records.
  const entryOwners=new Set([115,184,876]);
@@ -424,8 +434,10 @@ function verifyOfficeRows(manifest,bytes,stage){
   // stream and independently check every other byte against the prior export.
   const deck=manifest.buckets.find(b=>b.key==='alumnibridge1131-deck');
   const fittedArches=deck&&manifest.meshes[deck.mesh].hash==='be72787840faac01257e1ee8618695b3e6b0ebd0f1899d9dbf49ddb26bf15031';
+  const scienceFacade=manifest.buckets.some(b=>b.key==='science2-east-elevation-base');
+  const outsideScience=sha();
   const expected=[
-   fittedArches?'f1dd2a0bc163d48c783fb598a85823ab0ced7612d62f3911d571fe6bdadee004':'2d814f0398e949954c75e0970dbf5f1f50804b9e673ee2709d02e3fed81e04e9',
+   scienceFacade?'16464d0b13bd52b67a7f03716475dea9a2a938de32e66705ae31bcfc1850e94b':fittedArches?'f1dd2a0bc163d48c783fb598a85823ab0ced7612d62f3911d571fe6bdadee004':'2d814f0398e949954c75e0970dbf5f1f50804b9e673ee2709d02e3fed81e04e9',
    'b969736ab3e35572cc72a2e6cc397c4943fbe11cabe4a37946af881d7f6be344',
    'a32145c175d4aaabd8cc93b35905dc1d82fbf269e1294463d984a6375301d996',
    '2fd75d68499ad46d80bd02469d583877e7a22d2f83b485d6604b1bad7c12d25a'
@@ -437,6 +449,7 @@ function verifyOfficeRows(manifest,bytes,stage){
    for(let i=0;i<bucket.count;i++){
     const row=data.subarray(i*112,(i+1)*112),sphere=spatial.subarray(i*20,(i+1)*20);
     stream.update(row).update(sphere);
+    if(key==='cyl8_1'&&row.readFloatLE(84)!==26)outsideScience.update(row).update(sphere);
     if(key!=='cyl8_1'||roofs.has(row.readFloatLE(84)))continue;
     if(fittedArches&&row.readFloatLE(84)===1131&&Math.abs(row.readFloatLE(92)-.54)<.001){
      const matrix=Buffer.from(row),bounds=Buffer.from(sphere);
@@ -446,6 +459,8 @@ function verifyOfficeRows(manifest,bytes,stage){
    }
    assert.equal(stream.digest('hex'),expected[k],key);
   }
+  // Only the 310 Science Two roof-member rows move with the east steps.
+  if(scienceFacade)assert.equal(outsideScience.digest('hex'),'0a3113f487bf98f142d25c18ea962759ccf6cc1468e8195b017b97a3067c08ff');
   assert.equal(unrelated.digest('hex'),fittedArches?'7f24fbd2f78c674c07753b769bff5a92f73ba6b104be8ac1e9c334b12b6a0a5d':'71210bd46ab7d10cd446417fe79432a082c82428ca623ecd35aff81016cc1656');
   return;
  }
@@ -549,7 +564,7 @@ for(const [stage,previousHash] of [
   {skip:!fs.existsSync(file)},()=>{
    const manifest=read(file),chunks=new Map();
    const newer=hasNortheastTrees(manifest),southern=hasFrontageTrees(manifest);
-   assert.equal(manifest.campus.trees.length,(hasDining?1455:1454)+(southern?2:0)+(newer?9:0));
+   assert.equal(manifest.campus.trees.length,(hasDining?1455:1454)+(southern?2:0)+(newer?9:0)+(stage==='relief'?scienceLawnIds.length:0));
    const priorTrees=historicalTrees(manifest.campus.trees,stage);
    assert.equal(hash(priorTrees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
@@ -612,6 +627,15 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    if(stage==='relief'){
+     // Remove only the photographed lawn additions from the tail of their
+     // original native buckets before replaying the older signed streams.
+     const id=scienceLawnIds.find(id=>bucket.key.startsWith('tree46-'+(id===839262?'pine':'cypress')+'-'+id%6+'-'));
+     if(id!==undefined&&(id===839262||bucket.key.endsWith('-wood'))){
+      assert.equal(data.readFloatLE((count-1)*112+84),id);
+      count--;data=data.subarray(0,count*112);spatial=spatial.subarray(0,count*20);
+     }
+    }
     if(stage==='relief'&&newer&&bucket.key.endsWith('-wood')){
      for(const [index] of northeast[stage].rows[bucket.key]||[])
       assertNaturalRootContact(manifest,bucket,data.subarray(index*112),bytes,'site-walk-east-verge-soil');

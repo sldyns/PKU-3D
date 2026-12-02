@@ -540,8 +540,9 @@ function collectWalkways(key,geometry,rows){
  const pavilionWalls=Y.YannanFlowerSteles?.barriers.has(key)||key==='wusi248-flag-sides'||key==='wusi248-flag-metal'||linhuFurniture||Y.HaiyantangDisplay?.wall(key)||key==='pavilion-north-retaining-wall'||honghuWood||key==='site-verge-kang741-parapet'||Y.QiuNorthPlaza?.canopyWall?.(key)||gardenTree||officeTrunk||willowTrunk||key.startsWith('ciji-bench-')||key.startsWith('ciji-rail-')||key.startsWith('ciji-notice-')||langrunWall||lucePart==='wall'||key==='luce-court-gate'||key==='luce-court-bamboo'||/^bell-(?:plinth-(?:wall|coping)|seat-rails|guard-(?:rings|bars))$/.test(key);
  const pavilionPosts=key==='cyl16_1'||key==='cyl18_0.94';
  // The east forecourt's graded flagstones belong to ordinary outdoor paving.
- // Edging and lawn have no porch floor and stay out of the walking mesh.
- const sciencePorch=key!=='site-walk-science2-east-flags'&&/^(?:science2-entry299-|science2-south-|site-walk-science2-)/.test(key);
+ // The east lawn extension and flags share the outdoor surface index. Its vertical curb has no walkable top.
+ const eastCourtGround=key==='site-walk-science2-east-flags'||key==='site-walk-science2-east-lawn';
+ const sciencePorch=!eastCourtGround&&/^(?:science2-entry299-|science2-south-|site-walk-science2-)/.test(key);
  const philosophyPart=Y.PhilosophyPorch.collisionPart(key);
  const courtKey=key==='043-east-seating-box'||key.startsWith('wusi-hall-')||Y.ChangchunDiningWest.wall(key)||key.startsWith('zhibeizi-west-')||key.startsWith('s15-west-')||sciencePorch||key.startsWith('sackler-entry162-')||key.startsWith('langrun345-')||/^(?:008-|080-(?:garden|court)|studentcenter|new-sun-(?:main|inner|portal|court|bridge-paving)-|teaching-court-|hall45-(?:entry-box|doors149-|side-doors150-)|centennial-porch-paving$|shaoyuan125-(?:entry164|south)-|shaoyuan7-125-fretwork$)/.test(key)||key==='box';
  if(!diningSouth&&!xueyiSouth&&!philosophyPart&&!qiuKey&&!jingyuanEntry&&!biologyEntry&&!bridge&&!slab&&!paving&&!path&&!field&&!museum&&!monument&&!furniture&&!courtKey&&!pavilionDeck&&!pavilionWalls&&!pavilionPosts&&!gardenWall&&!boatWall&&!linhuStep&&!linhuBasin&&!westGate)return;

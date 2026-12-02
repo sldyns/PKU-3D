@@ -9,7 +9,29 @@ module.exports=function scienceTwoEastWalk(Y){
  const barriers=new Set(['science2-east-passage-walls','science2-east-passage-soffit','science2-east-passage-piers']);
  const seen=new Set(),passage=Y.ScienceTwoEastPassage;
  const fixtures=new Set(['v19-ground-plinth','v19-facade-frame','v19-window-sill','v19-ac-body','v19-ac-grille','v19-ac-slat','v19-rainpipe']);
- let plinth;
+ let plinth,shopFront,shopReturn;
+ const elevationPrefix='science2-east-elevation-';
+ const facadeParts=new Set(['base','head','shop','bronze','wall','unit','fan','bracket']);
+ function eastFacade(key,geometry,rows,wall){
+  const isBase=key===elevationPrefix+'base',vertices=geometry().v;
+  for(let i=0;i<rows.length;i+=28){
+   if(rows[i+21]!==26)throw Error('Unexpected Science Two exterior owner');
+   const m=rows.subarray(i,i+16),datum=Y.CampusTerrain.objectHeight(26,m[12],m[14]);
+   for(let j=0;j<vertices.length;j+=24){
+    const tri=[0,8,16].map(k=>Y.M.apply(m,[vertices[j+k],vertices[j+k+1],vertices[j+k+2],1]).slice(0,3));
+    const low=Math.min(...tri.map(p=>p[1]))-datum;
+    if(low>4.5)continue;
+    wall(26,tri);
+    if(!isBase||low>.25)continue;
+    const local=tri.map(([x,,z])=>passage.local(x,z)),u=local.map(p=>p[0]),v=local.map(p=>p[1]);
+    const du=Math.max(...u)-Math.min(...u),dv=Math.max(...v)-Math.min(...v);
+    // The base below the glass is one unbroken band. The perpendicular
+    // north wall closes the end of the old projecting wing.
+    if(du<.002&&dv>20)shopFront={u:u[0],south:Math.max(...v)};
+    if(dv<.002&&du>.10)shopReturn=v[0];
+   }
+  }
+ }
  function westFront(key,geometry,rows,wall){
   const terrain=Y.CampusTerrain;
   for(let i=0;i<rows.length;i+=28){
@@ -32,6 +54,19 @@ module.exports=function scienceTwoEastWalk(Y){
    }
   }
  }
+ function eastOutline(ring){
+  if(!shopFront&&shopReturn==null)return ring;
+  if(!shopFront||shopReturn==null)throw Error('Missing Science Two shop base or north return');
+  const i=ring.findIndex(p=>p[0]===420.025&&p[1]===300.637);
+  if(i<1||ring[i+1]?.[0]!==412.441)throw Error('Review Science Two east courtyard boundary');
+  const [top,bottom]=[ring[i-1],ring[i]].map(p=>passage.local(...p));
+  const along=(shopReturn-top[1])/(bottom[1]-top[1]),corner=passage.point(top[0]+along*(bottom[0]-top[0]),shopReturn);
+  // The public line follows the old projecting wing. Keep the northern
+  // segment and its return, then follow the new continuous shop plinth to the passage.
+  const mouth=passage.local(...ring[i+2]);
+  const join=passage.point(mouth[0],shopFront.south);
+  return [...ring.slice(0,i),corner,passage.point(shopFront.u,shopReturn),passage.point(shopFront.u,shopFront.south),join,...ring.slice(i+2)];
+ }
  function envelope(owner){
   const geom=Y.CAMPUS.features.find(f=>f.properties.pickId===owner).geometry;
   const [outer,...holes]=geom.coordinates[0];
@@ -42,7 +77,7 @@ module.exports=function scienceTwoEastWalk(Y){
   // Keep the other connector, the west corner and the courtyard hole intact.
   const wingCorner=passage.point(passage.depth,passage.local(...outer[index])[1]);
   const corrected=[...outer.slice(0,index),wingCorner,passage.point(passage.depth,plinth.v),passage.point(plinth.b,plinth.v),...outer.slice(index+3)];
-  return {...geom,coordinates:[[corrected,...holes],...geom.coordinates.slice(1)]};
+  return {...geom,coordinates:[[eastOutline(corrected),...holes],...geom.coordinates.slice(1)]};
  }
  function collect(key,geometry,rows,court,wall){
   // At body height each tubular rack has four separate wheel guides. Keep
@@ -60,6 +95,9 @@ module.exports=function scienceTwoEastWalk(Y){
     if(bike)panel(-.84,0,.84,0,.24,.74);
    }
    return true;
+  }
+  if(key==='science2-east-shop-planter'||key.startsWith(elevationPrefix)&&facadeParts.has(key.slice(elevationPrefix.length))){
+   eastFacade(key,geometry,rows,wall);return true;
   }
   if(fixtures.has(key)){westFront(key,geometry,rows,wall);return false;}
   const isFloor=key===floorKey;

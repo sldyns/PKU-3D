@@ -143,7 +143,8 @@ function bevelBox(r){
 function fitCrowns(key,rows,spatial,geometry){
  const survey=fitSurveyCrowns(key,rows,spatial,geometry);
  const fitted=Y.ZhaiCourtyardTrees?.fit(key,survey?.data||rows,survey?.spatial||spatial,geometry)||survey;
- return Y.WestPathBroadleaf?.fit(key,fitted?.data||rows,fitted?.spatial||spatial)||fitted;
+ const west=Y.WestPathBroadleaf?.fit(key,fitted?.data||rows,fitted?.spatial||spatial)||fitted;
+ return Y.ScienceTwoLawnTrees?.fit(key,west?.data||rows,west?.spatial||spatial,geometry)||west;
 }
 function fitSurveyCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
@@ -2432,6 +2433,7 @@ function emitOfficeGinkgoRail(engine,trees){
 function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,hillFloor,genericBoxes){
  if(!data)return;
  Y.ZhaiCourtyardTrees?.configure(trees);
+ Y.ScienceTwoLawnTrees?.emit(engine);
  Y.CampusTerrain?.emitWestPlate(engine,genericBoxes||engine.buckets?.get('box')?.instances);
  const boxes=westGateBoxes||engine.buckets?.get('v30-box')?.instances;
  emitWestGateStones(engine,boxes);
@@ -2655,8 +2657,10 @@ YY.SiteFabric.apply=function(base,patch){
  const buckets=base.buckets.slice(),registry=base.campus.registryIds;
  const landmarks=[YY.SacklerSundial,YY.AlumniSpring,YY.QianlongStele,YY.KaiyuanXiezhi,YY.WeixiuEastRange].filter(Boolean).map(site=>site.feature.properties.pickId);
  if(landmarks.some(id=>registry?.includes(id)))throw Error('Site landmark conflicts with a prepared campus picking identifier');
+ const trees=YY.SiteFabric.treesWithForms(base.campus.trees);
+ if(patch.scienceTwoLawn)trees.push(...YY.ScienceTwoLawnTrees.records());
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},
-  campus:{...base.campus,fenceRuns,network:YY.SiteFabric.walkNetwork(base.campus.network),registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees:YY.SiteFabric.treesWithForms(base.campus.trees)}};
+  campus:{...base.campus,fenceRuns,network:YY.SiteFabric.walkNetwork(base.campus.network),registryIds:registry&&landmarks.length?[...registry,...landmarks]:registry,trees,treeCount:trees.length}};
 };

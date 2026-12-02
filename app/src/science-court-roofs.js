@@ -239,8 +239,7 @@ const runs=[
  [15,'north',[291.9,229.7],[249.1,232.0],22.72,6.2,4.30,10],
  // South side of No. 2 is identifiable by the adjoining five short roof bands;
  // east side looks back over the lawn and the low link to the north.
- [26,'south',[368.3,309.1],[411.4,307.0],22.72,6.45,4.45,11],
- [26,'east',[420.3,293.5],[417.9,247.9],22.72,6.45,4.38,12],
+ ...Y.ScienceTwoUpperEaves.runs,
  [26,'north',[406.5,240.3],[371.7,242.1],22.72,6.15,4.24,9],
  // A single west-facing run is seen end-on behind the stepped south gable.
  [25,'western-return',[351.1,266.5],[352.25,290.3],22.72,6.15,4.05,6]
@@ -259,28 +258,33 @@ function emit(engine){
    const A=[l,top,near],B=[r,top,near],C=[r,top,far],D=[l,top,far];
    quad(part,A,B,C,D);quad(part,d,c,b,a);quad(part,a,b,B,A);quad(part,b,c,C,B);quad(part,c,d,D,C);quad(part,d,a,A,D);
   }
-  const ridge=eave+rise,roofAt=(v)=>eave+v*rise/run,inner=run+1.75,base=eave-.44;
+  const eastCorner=id===26&&(label==='south'||label==='east');
+  const ridge=eave+rise,roofAt=(v)=>eave+v*rise/run,inner=eastCorner?Y.ScienceTwoUpperEaves.depth(label):run+1.75,base=eave-.44;
   quad('roof',[0,eave,0],[length,eave,0],[length,ridge,run],[0,ridge,run]);
   quad('roof',[0,ridge,run],[length,ridge,run],[length,ridge,inner],[0,ridge,inner]);
   quad('cheeks',[0,base,inner],[0,ridge,inner],[length,ridge,inner],[length,base,inner]);
-  box('soffit',0,length,eave-.43,eave-.005,0,inner);
-  // An overhanging eave and close-set white cantilever beams frame the tiled band.
-  for(let i=0;i<=2*bays;i++){
-   const x=.25+(length-.5)*i/(2*bays);
-   box('soffit',x-.075,x+.075,eave-.70,eave-.42,.10,1.58);
-  }
-  for(const x of [0,length-.26]){
-   const xs=[x,x+.26],back=inner+.10;
-   for(const u of xs){
-    const pts=[[u,eave-.55,-.16],[u,eave+.50,-.16],[u,ridge+.62,run],[u,ridge+.36,back],[u,base,back]];
-    const face=u===xs[0]?pts:pts.reverse();
-    for(let i=2;i<face.length;i++)parts.cheeks.tri(at(...face[0]),at(...face[i-1]),at(...face[i]));
+  if(eastCorner){
+   Y.ScienceTwoUpperEaves.build(parts,label,at,length,eave,rise,run,bays);
+  }else{
+   box('soffit',0,length,eave-.43,eave-.005,0,inner);
+   // An overhanging eave and close-set white cantilever beams frame the tiled band.
+   for(let i=0;i<=2*bays;i++){
+    const x=.25+(length-.5)*i/(2*bays);
+    box('soffit',x-.075,x+.075,eave-.70,eave-.42,.10,1.58);
    }
-   quad('cheeks',[x,eave+.50,-.16],[x+.26,eave+.50,-.16],[x+.26,ridge+.62,run],[x,ridge+.62,run]);
-   quad('cheeks',[x,ridge+.62,run],[x+.26,ridge+.62,run],[x+.26,ridge+.36,back],[x,ridge+.36,back]);
-   quad('cheeks',[x,eave-.55,-.16],[x+.26,eave-.55,-.16],[x+.26,eave+.50,-.16],[x,eave+.50,-.16]);
+   for(const x of [0,length-.26]){
+    const xs=[x,x+.26],back=inner+.10;
+    for(const u of xs){
+     const pts=[[u,eave-.55,-.16],[u,eave+.50,-.16],[u,ridge+.62,run],[u,ridge+.36,back],[u,base,back]];
+     const face=u===xs[0]?pts:pts.reverse();
+     for(let i=2;i<face.length;i++)parts.cheeks.tri(at(...face[0]),at(...face[i-1]),at(...face[i]));
+    }
+    quad('cheeks',[x,eave+.50,-.16],[x+.26,eave+.50,-.16],[x+.26,ridge+.62,run],[x,ridge+.62,run]);
+    quad('cheeks',[x,ridge+.62,run],[x+.26,ridge+.62,run],[x+.26,ridge+.36,back],[x,ridge+.36,back]);
+    quad('cheeks',[x,eave-.55,-.16],[x+.26,eave-.55,-.16],[x+.26,eave+.50,-.16],[x,eave+.50,-.16]);
+   }
   }
-  const first=.18*run,last=.84*run,step=length/bays,width=Math.min(1.74,step*.47);
+  const first=.18*run,last=.84*run,step=length/bays,width=Math.min(1.74,step*(eastCorner?.36:.47));
   function strip(k,l,r,v0,v1,lift){quad(k,[l,roofAt(v0)+lift,v0],[r,roofAt(v0)+lift,v0],[r,roofAt(v1)+lift,v1],[l,roofAt(v1)+lift,v1]);}
   // Continuous tile rolls between the window stacks, with real relief at grazing angles.
   for(let x=.32;x<length-.28;x+=.29){
@@ -299,8 +303,8 @@ function emit(engine){
  }
  for(const [id,parts] of owners)for(const [name,colour,mat] of [
   ['roof','#75625e',2],['tiles','#8e7770',2],['cheeks','#d1cebf',24],['soffit','#d6d6c9',24],
-  ['glass','#596c70',28],['sashes','#778084',29]
- ])engine.add('science-court-'+id+'-'+name,parts[name],M.identity(),colour,[mat,id,0,.7]);
+  ['glass','#596c70',28],['sashes','#778084',29],['lining','#b0a795',24]
+ ])if(parts[name])engine.add('science-court-'+id+'-'+name,parts[name],M.identity(),colour,[mat,id,0,.7]);
 }
 Y.ScienceCourtRoofs={handles,fit,emit};
 })(YY);

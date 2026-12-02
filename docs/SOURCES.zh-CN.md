@@ -388,6 +388,12 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 2013 年 9 月 20 日的街景可见，「逸夫苑」三级退台题字下方开有一跨矩形通道，透过洞口能看到西侧的草木和另一处立面。东口两侧墙垛各挂两块金属牌，字迹难以辨认。2014 年 1 月刊出的纪念照片也拍到了洞口及门前的自行车停放区。OpenStreetMap 的东侧步道画到楼墙。按不同拍摄点的门垛位置估算，洞口净宽约 6–7 米、高约 3 米，从东口到南侧内壁尽头约 16 米。西口以外的路面走向仍待核实。入口地坪的纵坡按两端的模型地面衔接。车架按影像中的停车带排列，停放车辆的数量、颜色和空位作示意。[东面正视](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=22&panoid=01002200001309200828574715L&heading=264.45&pitch=1) · [斜向街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=22&panoid=01002200001309200828561525L&heading=253.16&pitch=1) · [2014 年 1 月照片](https://culture.ifeng.com/c/7fAmtkb2ahR) · [东侧步道](https://www.openstreetmap.org/way/1182823482)
 
+### 理科二号楼东侧屋面与窗列
+
+2023 年 1 月 10 日，从中关村北大街向西拍摄的街景记录了完整的东侧坡屋面。两端浅色山墙之间，深色坡面上有十三列顺坡排列的狭长采光窗。另一处机位拍到了挑檐和檐下内收的一排开间。树木和人行天桥挡住了下部立面的一部分。[东侧坡屋面](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=34&panoid=0900220012230110133612776AP&heading=263&pitch=13) · [东南斜视](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=30&panoid=0900220012230110133616730AP&heading=295&pitch=13) · [街景拍摄日期与位置](https://mapsv0.bdimg.com/?qt=sdata&sid=0900220012230110133612776AP)
+
+一段从自行车架旁仰拍的延时影像，可辨认退台转角的三个金字、矩形窗的分格，以及檐底的平行线条。拍摄者于 2023 年 3 月 16 日上传作品，具体拍摄日期、挑檐深度与窗框尺寸仍待核实。[拍摄者发布的延时影像](https://www.vjshi.com/watch/10536101.html)
+
 ### 哲学门西侧院道
 
 哲学系位于李兆基人文学苑二号楼。院道在建筑西墙处收束，地图结点在门廊中轴偏北。导航沿现有院道行走 28.7 米，在地图端点前约 4.6 米停步，可从院道看哲学门。2025 年的门前合影可见三级石阶及阶脚铺板。另一个步行入口设在这块铺板上。院道位置依据地图，视点、停步距离及石阶尺寸为拟合。[哲学系地址](https://www.phil.pku.edu.cn/bxgk/jj/index.htm) · [哲学系门前合影](https://www.phil.pku.edu.cn/tpxw/4130920116bf420b894f6e5e1262e736.htm) · [院道](https://www.openstreetmap.org/way/1075644752) · [建筑轮廓](https://www.openstreetmap.org/way/939378517)
@@ -611,6 +617,8 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 西北侧的街景还可辨折返坡前的窄绿带、低石缘和广场铺地上的 T 形导向砖。导向砖位置和可见长度按 2013 年画面拟合，翻修后的铺装细节仍缺近照。[西北侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200837556575L&heading=125&pitch=5)
 
 五四体育中心的室内跑廊位于首层。西看台从建筑东檐向田径场伸出，座席前沿与西直道间留有一条绿色场边通道。主席台下有通向田径场的门，两侧有上看台的外梯。棚顶和座席边线按航片定位，门窗与外梯进深按现场照片拟合。[北大体育教研部场馆介绍](https://pe.pku.edu.cn/ywz1/Venue/venue_profiles.htm) · [校方跑廊出口记录](https://www.pku.edu.cn/detail/2419.html) · [2024 年校运会](https://news.pku.edu.cn/info/7771/887251.htm) · [2026 年校运会](https://gh.pku.edu.cn/info/1017/22226.htm)
+
+2026 年 10 月 30 日机关运动会的照片中，主席台以南是一段连续的蓝灰色阶台，前沿有浅色栏杆，窄台阶通向后墙上的门。最高一级接到楼墙。台面深度、栏杆间距和门宽按影像比例拟合，门后路线仍缺实景资料。[北大新闻网运动会现场照片](https://news.pku.edu.cn/info/7921/3339781.htm)
 
 五四西北入口的砖路在临街门后转向场内。两个街景机位能辨出内侧网栏的端柱和供人通过的开口，未能辨认内侧门扇。翻修后的两个反向全景可辨小足球场间两道隔网，排球场两排之间另有一片横网。网高、门宽和开启角按画面拟合。门槛内侧的绿色场坪沿地势接向跑道外缘，门槛与跑道的既有高度约束两端，坪面的短坡由模型拟合。[农园侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=70&panoid=01002200001309200833549365L&heading=123&pitch=3) · [日间全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/417.jpg) · [反向全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/425.jpg)
 

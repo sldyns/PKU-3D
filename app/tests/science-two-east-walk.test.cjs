@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..'),read=f=>fs.readFileSync(path.join(app,f),'utf8');
 const env=vm.createContext({YY:{},Float32Array,atob,performance});
 for(const name of ['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30',
- 'landscape-v42','campus-terrain','science-two-east-passage','walk-network'])
+ 'landscape-v42','campus-terrain','science-two-east-passage','science-two-east-facade','science-two-parked-bicycle','science-two-east-forecourt','walk-network'])
  vm.runInContext(read('src/'+name+'.js'),env,{filename:name});
 const visitor=read('src/app-v29.js');
 vm.runInContext(visitor.slice(0,visitor.indexOf('/* Time-based orbit transitions')),env);
@@ -14,7 +14,7 @@ const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/1182823482');
 const network=Y.Network.build([{points:road.geometry.coordinates,w:road.properties.width,source:road.properties.id}]);
 
 // Build only this entrance from the same native instance rows as the relief bake.
-function entrance(){
+function entrance(shops=false){
  const bake=require('../tools/science-two-east-walk.cjs')(Y),obstacles=[],courts=new Map();
  function add(key,g,m,color,props){
   const row=new Float32Array(28);row.set(m);row.set(props,20);
@@ -25,6 +25,10 @@ function entrance(){
   },(id,tri)=>obstacles.push(...tri.flat()));
  }
  P.emit({add});
+ if(shops){
+  Y.ScienceTwoEastFacade.emit({add});
+  Y.ScienceTwoEastForecourt.emit({terrain:T,add(key,...args){if(key==='science2-east-shop-planter')add(key,...args);}});
+ }
  // Native dimensions of the west plinth and its first low condenser.
  function box(key,u0,u1,v0,v1,y0,y1){
   const p=P.point((u0+u1)/2,(v0+v1)/2),yaw=Math.atan2(.048203398,.998837535);
@@ -99,4 +103,27 @@ test('the mapped guide ends on the threshold and retains its surveyed width and 
   }
  }
  assert.equal(levels.size,2);assert(Math.abs(area-edge.length*edge.w)<.002);
+});
+
+test('the native shop plinth and northern return enclose the shops while their former footprint carries outdoor feet',()=>{
+ const {floors}=entrance(true);T.registerDecks(floors);
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,{network});
+ for(const u of [-6,-3,-1.6]){
+  const p=[P.point(u,-43.8),P.point(u,-5.7)];traverse(w,p);traverse(w,p.reverse());
+ }
+ for(const v of [-41,-31.2,-15,-5.9]){
+  traverse(w,[P.point(-9,v),P.point(-.36,v)]);
+  assert(!w.allowed(P.point(-.16,v)),'continuous base at '+v);
+ }
+ assert(!w.allowed(P.point(-3,-44.85)),'retained north range');
+ const turn=P.point(-3,-44.575),datum=T.objectHeight(26,...turn);
+ assert(T.wallHits(...turn,datum+1,datum+1.9,.10),'native north return');
+ const glass=P.point(.23,-28);
+ assert(T.wallHits(...glass,datum+1.3,datum+1.6,.10),'closed shop glazing');
+ for(const v of [-20.79,-27.73,-34.67]){
+  const stone=P.point(-1.09,v),soil=T.height(...stone);
+  assert(T.wallHits(...stone,soil+.23,soil+1.68,.22),'solid planter toe');
+  assert(!T.wallHits(...stone,soil+1.5,soil+1.7,.10),'view above the stone');
+ }
+ traverse(w,[P.point(-1,-5.7),P.point(-1,0),P.point(12,0)]);
 });

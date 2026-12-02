@@ -207,7 +207,7 @@ function deckTop(key){
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
-const fittedPathTrunks=new Set([800251,813515,813588,814000,850085,850113,850123,850546,850547]);
+const fittedPathTrunks=new Set([800251,813515,813588,814000,839260,839262,839264,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.CampusTerrain.openXiaojingPavilion=surfaceMesh?.openXiaojingPavilion===true;

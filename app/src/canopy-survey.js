@@ -136,11 +136,13 @@ function buildFallback(engine,build){
  if(Y.SiteFabric)Y.SiteFabric.emit(engine,plan.trees,campus.fenceRuns,undefined,undefined,undefined,network);
  Y.ZhibeiziWestFrontage?.emit(engine);
  for(const site of [Y.SacklerSundial,Y.AlumniSpring,Y.QianlongStele,Y.KaiyuanXiezhi,Y.WeixiuEastRange])if(site)campus.registry.set(site.feature.properties.pickId,site.feature);
- Y.CanopyBranches?.configure(Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
+ const trees=Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees;
+ if(Y.SiteFabric&&Y.ScienceTwoLawnTrees)trees.push(...Y.ScienceTwoLawnTrees.records());
+ Y.CanopyBranches?.configure(trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
  engine.canopyPlan={...plan,fenceRuns:campus.fenceRuns};
  try{upload.call(engine);}finally{delete engine.canopyPlan;}
  const runs=Y.WusiCourtFence?.align(campus.fenceRuns)??campus.fenceRuns;
- return {...campus,fenceRuns:Y.SiteFabric?.alignYardBoundaries?.(runs)??runs,network,trees:Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees,treeCount:plan.trees.length};
+ return {...campus,fenceRuns:Y.SiteFabric?.alignYardBoundaries?.(runs)??runs,network,trees,treeCount:trees.length};
 }
 Y.CanopySurvey={layout,handles,fitBucket,applyPackage,buildFallback};
 })(YY);

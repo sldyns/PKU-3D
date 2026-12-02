@@ -8,6 +8,8 @@
  const world=(u,v)=>[ox+c*u+s*v,oz-s*u+c*v];
  const local=(x,z)=>[(x-ox)*c-(z-oz)*s,(x-ox)*s+(z-oz)*c];
  const door=[67.40,70.60,0,2.54],northBay=[1.8,4.2,0,2.45],northWindows=[];
+ const southTerrace=82.5,upperDoor=[92.85,96.15,4.41,7.25],mainEnd=98.283;
+ const terraceColor=[131/255,147/255,166/255];
  // The east-most opening is narrow. Three broader groups repeat westward.
  for(const [mid,w] of [[17.9,1.0],[12.25,1.65],[8.35,1.65],[4.55,1.65]]){
   for(const [lo,hi] of [[4.65,6.35],[7.72,9.39]])northWindows.push([mid-w/2,mid+w/2,lo,hi]);
@@ -23,6 +25,16 @@
  // cylindrical supports keep their photographed dimensions and move rigidly.
  function warpRow(row,key){
   let scale=1,start=0,dest=0;
+  // The north end cap reaches the hall wall at u=15.2 in the original
+  // frame. Carry the highest tread to the same edge along both wings.
+  if(key==='043-east-seating-box'&&Math.hypot(row[8],row[10])>2){
+   const center=local(row[12],row[14])[0],width=Math.hypot(row[0],row[2]);
+   if(center<16.5){
+    const extra=center-width/2-15.2;
+    row[0]*=1+extra/width;row[2]*=1+extra/width;
+    row[12]-=extra*c/2;row[14]+=extra*s/2;
+   }
+  }
   if(mainKeys.has(key)){scale=roof/15.2;}
   else if(key==='043-east-upper-box'){dest=roof-15.2;}
   else if(key==='043-east-under-stands-box'){dest=front-19.73;}
@@ -47,7 +59,10 @@
   const [u,v]=local(row[12],row[14]),center=north?u:v;
   const width=Math.hypot(row[0],row[2]),h=row[5];
   const rect=[center-width/2,center+width/2,row[13]-h/2,row[13]+h/2];
-  let panels=[rect];for(const cut of north?northWindows:frontFace?[door,northBay]:[door])panels=panels.flatMap(q=>subtractRect(q,cut));
+  // Rebuild the complete door bay up to the south return. A partial
+  // legacy window would otherwise project through the photographed jamb.
+  const upperBay=[upperDoor[0],mainEnd,upperDoor[2],upperDoor[3]];
+  let panels=[rect];for(const cut of north?northWindows:frontFace?[door,northBay]:[door,upperBay])panels=panels.flatMap(q=>subtractRect(q,cut));
   return panels.map(([l,r,lo,hi])=>{
    const copy=row.slice(),d=(l+r)/2-center;
    copy[12]+=d*(north?c:s);copy[14]+=d*(north?-s:c);
@@ -60,22 +75,34 @@
   const out=[];
   for(let i=0;i<rows.length;i+=28){
    const row=rows.slice(i,i+28);
-   if(key==='043-east-seating-box'&&row[5]<.5&&Math.hypot(row[8],row[10])<2){
-    const v=local(row[12],row[14])[1];
-    if(stairTrips.some(({landing})=>Math.abs(v-landing)<.96))continue;
-   }
    if(row[21]!==owner)throw Error('Unexpected owner of '+key);
    warpRow(row,key);
+   if(key==='043-east-seating-box'){
+    const v=local(row[12],row[14])[1],length=Math.hypot(row[8],row[10]);
+    if(length<2){
+     if(v<southTerrace&&!stairTrips.some(({landing})=>Math.abs(v-landing)<.96))out.push(...row);
+    }else{
+     // The October 2026 field-level photograph shows continuous blue-grey
+     // tiers from the south side of the central canopy to the end wall.
+     for(const [start,end] of [[0,southTerrace],[southTerrace,131.8]]){
+      const part=row.slice(),delta=(start+end)/2-v;
+      part[12]+=s*delta;part[14]+=c*delta;
+      part[8]*=(end-start)/length;part[10]*=(end-start)/length;
+      if(start===southTerrace)part.set(terraceColor,16);
+      out.push(...part);
+     }
+    }
+    continue;
+   }
    if(key==='043-east-central-terrace-box'||key==='043-terrace-front-wall-box'){
     row[12]+=14*s;row[14]+=14*c;
    }
    if(key==='043-north-end-box'||key==='043-east-upper-box'||key==='043-east-under-stands-box'){
     for(const part of openPanel(row,key==='043-north-end-box',key==='043-east-under-stands-box'))out.push(...part);
    }else out.push(...row);
-   // Continue the existing seats and grille bays in front of the south low
-   // wing, as seen from the northeast. Trim the final bay to the end wall.
-   if(key==='043-east-seating-box'||key==='043-east-under-stands-box'){
-    const axis=key==='043-east-seating-box'?8:0;
+   // Continue the grille bays to the south end and trim the final bay.
+   if(key==='043-east-under-stands-box'){
+    const axis=0;
     const v=local(row[12],row[14])[1],w=Math.hypot(row[axis],row[axis+2]);
     const end=Math.min(33.517,v+w/2),start=Math.max(0,v-w/2);
     if(end-start>.01){
@@ -84,6 +111,11 @@
      out.push(...next);
     }
    }
+  }
+  if(key==='043-east-upper-box'){
+   const [,jamb,sill,head]=upperDoor,[x,z]=world(roof-.055,(jamb+mainEnd)/2);
+   const panel=Y.M.transform([x,(sill+head)/2,z],[mainEnd-jamb,head-sill,.11],angle+Math.PI/2);
+   out.push(...panel,...Y.M.color('#dddcd0'),1,24,owner,0,0,0,0,1,1);
   }
   const data=new Float32Array(out);
   return {data,geometry,spatial:Y.Visibility.prepare(data,geometry),count:data.length/28};
@@ -100,7 +132,7 @@
    return row[i+5]>.4?'wall':null;
   }
   if(key===prefix+'running-floor')return 'deck';
-  if(key===prefix+'treads')return 'apron';
+  if(key===prefix+'treads'||key===prefix+'south-aisle')return 'apron';
   return key===prefix+'walls'||key===prefix+'stair-guards'?'wall':null;
  }
  // Intersection with the actual west edge of the rendered track polygon.
@@ -129,7 +161,7 @@
   const G=Y.Geo,M=Y.M,style={
    'walls':['#d8d6c9',24],'running-floor':['#b86c60',11],'lane-mark':['#ece4d5',24],
    'lining':['#cecec0',24],'metal':['#565e58',29],'north-glass':['#536a6b',5],
-   'treads':['#c8c6b7',24],'stair-guards':['#83877d',29]
+   'treads':['#c8c6b7',24],'south-aisle':['#8393a6',24],'stair-guards':['#83877d',29]
   };
   const groups=new Map();
   function mesh(k){if(!groups.has(k))groups.set(k,new G.Geometry());return groups.get(k);}
@@ -173,6 +205,27 @@
    for(const u of [l,x,r])box('metal',u,y,.07,.047,hi-lo,.09);
    for(const h of [lo,hi])box('metal',x,h,.07,r-l,.047,.09);
   }
+  // Upper entrance beside the transition from the main hall to the low
+  // south wing. The 2026 photograph resolves the opening and its transom.
+  const [left,right,sill,head]=upperDoor,mid=(left+right)/2;
+  box('north-glass',roof-.12,(sill+head)/2,mid,.05,head-sill,right-left);
+  box('walls',roof-.20,(sill+head)/2,mid,.07,head-sill,right-left);
+  for(const v of [left,mid,right])box('metal',roof-.04,(sill+head)/2,v,.10,head-sill,.065);
+  for(const h of [head-.42,head])box('metal',roof-.04,h,mid,.10,.065,right-left);
+  for(let v=left+.14;v<right;v+=.15)box('metal',roof-.04,head-.21,v,.07,.35,.025);
+  // The aisle from this door descends to a continuous front guard.
+  function aisle(landing,key='treads'){
+   const width=(front-roof)/(19.73-15.2);
+   for(let i=0;i<4;i++){
+    const inner=roof+(19.25-i*.78-.395-15.2)*width;
+    box(key,inner+.25,3.05+i*.34+.085,landing,.50,.17,1.26);
+   }
+  }
+  aisle(mid,'south-aisle');
+  const guardStart=stairTrips[1].landing+.70,guardEnd=131.73,guardU=front-.19;
+  for(const h of [.48,.90])box('stair-guards',guardU,3.05+h,(guardStart+guardEnd)/2,.045,.045,guardEnd-guardStart);
+  const bays=Math.ceil((guardEnd-guardStart)/2.1);
+  for(let i=0;i<=bays;i++)box('stair-guards',guardU,3.50,guardStart+(guardEnd-guardStart)*i/bays,.05,.90,.05);
   // Opposed external flights run along the facade beside the central door.
   for(const {dir,toe,landing} of stairTrips){
    const w=1.28,depth=.32,steps=18,rise=(3.05-.15)/steps;
@@ -183,11 +236,7 @@
    box('treads',front+.52,3.05-.075,landing,1.52,.15,.84);
    // Split each 34 cm bleacher rise into two walkable rises beside the
    // landing. This clear aisle spans all five tiers.
-   const width=(front-roof)/(19.73-15.2);
-   for(let i=0;i<4;i++){
-    const inner=roof+(19.25-i*.78-.395-15.2)*width;
-    box('treads',inner+.25,3.05+i*.34+.085,landing,.50,.17,1.26);
-   }
+   aisle(landing);
    const hand=mesh('stair-guards'),x=front+w-.025;
    const guard=(z,y)=>[x,y,z];
    for(const h of [.50,.94]){

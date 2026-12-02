@@ -2893,7 +2893,7 @@ class Engine{
    const courtFence=key==='box'&&Y.WusiCourtFence?.fitBoxes(key,b.data,b.spatial,b.geometry);
    if(courtFence){this.stats.instances+=courtFence.count-b.count;Object.assign(b,courtFence);}
    const crownFit=Y.SiteFabric?.fitCrowns(key,b.data,b.spatial,b.geometry);
-   if(crownFit)Object.assign(b,crownFit);
+   if(crownFit){this.stats.instances+=crownFit.count-b.count;Object.assign(b,crownFit);}
    const diningFocus=Y.PublicBuildingDetails?.fit(key,b.data,b.spatial,b.geometry);
    if(diningFocus){this.stats.instances+=diningFocus.count-b.count;Object.assign(b,diningFocus);originalGeometry=b.geometry;}
    Y.SiteFabric?.paint(key,b.data);
