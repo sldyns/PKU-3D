@@ -73,6 +73,11 @@ const officeTrees=[
 ];
 const shoreTree=read(path.join(__dirname,'fixtures/shore-tree-850242.json'));
 const shoreWillows=read(path.join(__dirname,'fixtures/west-shore-willow-rows.json'));
+// Previously neutral root ends that now meet planted soil at every quality.
+const willowTipFits=new Map([
+ [800011,[[2,-29],[3,-28],[5,-29]]],
+ [850209,[[3,-26]]]
+]);
 const courtyardConifers=read(path.join(__dirname,'fixtures/zhai-courtyard-tree-rows.json'));
 // Verify transferred instance and visibility bytes before replaying their original buckets and order.
 function previousTreeParts(fixture,key,data,spatial){
@@ -167,6 +172,12 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits,manifest){
+ fits=fits.map(fit=>{
+  const tips=willowTipFits.get(fit[0]);if(!tips)return fit;
+  const prior=fit.slice();
+  for(const [sector,mm] of tips){assert.equal(fit[sector],mm);prior[sector]=0;}
+  return prior;
+ });
  fits=satelliteGrade().historicalRoots(fits);
  for(const [active,count,record] of [[hasNortheastTrees(manifest),9,northeast.relief],[hasFrontageTrees(manifest),2,frontage.stages.relief]]){
   if(!active)continue;
@@ -560,7 +571,16 @@ for(const [stage,previousHash] of [
    verifyOfficeRows(manifest,bytes,stage);
    if(stage==='relief'){
     const willows=manifest.buckets.filter(b=>b.key.startsWith('site-willow-')).map(b=>{
-     const [data,spatial]=previousTreeParts(shoreWillows,b.key,bytes(b.data),bytes(b.spatial));
+     const rows=Buffer.from(bytes(b.data));
+     if(b.key.endsWith('-wood'))for(let i=0;i<b.count;i++){
+      const start=i*112,tips=willowTipFits.get(rows.readFloatLE(start+84));
+      for(const [sector,mm] of tips||[]){
+       const offset=start+4*(sector===5?19:23+sector),tag=sector===5?-128:0;
+       assert.equal(rows.readFloatLE(offset),Math.fround(tag+mm/1000));
+       rows.writeFloatLE(tag,offset);
+      }
+     }
+     const [data,spatial]=previousTreeParts(shoreWillows,b.key,rows,bytes(b.spatial));
      assert.equal(data.length/112,spatial.length/20);
      return [b.key,data.length/112,digest(data),digest(spatial)];
     });

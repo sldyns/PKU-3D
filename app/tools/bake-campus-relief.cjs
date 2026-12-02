@@ -703,7 +703,7 @@ for(const b of manifest.buckets){
  const rows=view(b.data);
  if(B.metricBark(b.key,rows)){
   const g=sourceMesh(b.mesh),rings=B.rootRings(g);
-  const other=b.key.startsWith('tree46-')&&b.lods?.length===2?
+  const other=(b.key.startsWith('tree46-')||b.key.startsWith('site-willow-'))&&b.lods?.length===2?
    b.lods.map((id,k)=>B.rootRings(sourceMesh(id),k+1)):null;
   rootSupport.register(rows,rings,T.objectHeight,B.collarCorners(g,rings),other);
  }
