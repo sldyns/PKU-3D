@@ -9,7 +9,7 @@ const app = process.env.PKU_APP_ROOT || path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(app, file), 'utf8');
 const packet = path.join(app, 'assets/runtime-v46/scene/relief-walkways.json');
 
-test('NMR, KIAA and Jingchun 81 exterior stone supports the entire round trip to the closed doors', () => {
+test('Exterior stone at the South Gate station, NMR, KIAA and Jingchun 81 supports the entire round trip to the closed doors', () => {
   const ctx = vm.createContext({YY:{}, Float32Array, atob, performance});
   for (const file of ['data','math','geometry','models','footprints','network','architecture-adapter',
                       'architecture-v30','landscape-v42','campus-terrain','walk-network']) {
@@ -24,6 +24,9 @@ test('NMR, KIAA and Jingchun 81 exterior stone supports the entire round trip to
   // Origin and outward normals of the placed landings. Distances are along
   // the central approach. Heights are relative to that building's own datum.
   const routes = [
+    {id:137, centre:[155.024283,740.987195], outward:[.034165,.999416], start:8,
+      stop:-.645, leafStop:-.70, levels:[[4.57,-.95],[4.23,-.81],[3.89,-.67],[3.55,-.53],[3.21,-.39],[2.87,-.25],[2.53,-.11],[2.19,.03],[1.85,.17],[1.51,.31],[1.17,.45],[.4,.45],[-.45,.45]],
+      side:[.08,1.65], sideHeight:.45},
     {id:254, centre:[-210.209506,393.459473], outward:[-.998692,.051130], start:5.4,
       stop:-1.16, leafStop:-1.362, levels:[[3.18,.145],[2.84,.29],[2.50,.435],[2.16,.58],[1.82,.725],[0,.725]],
       side:[-.12,3.08], sideHeight:.725},
@@ -51,6 +54,12 @@ test('NMR, KIAA and Jingchun 81 exterior stone supports the entire round trip to
     for (const [d,h] of r.levels) {
       moveTo(d);
       assert(Math.abs(w.supportHeight()-base-h)<.002, r.id+' tread '+d);
+    }
+    if (r.id===137) {
+      for (const lateral of [-1.18,0,1.18]) {
+        const joint=at(1,lateral);
+        assert(Math.abs(w.surface(...joint)-base-.45)<.002,'station landing seam');
+      }
     }
     moveTo(r.stop+.03);
     const beyond = at(r.stop-.03);

@@ -612,9 +612,9 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 西门门楣上的门簪可见向外挑出的木身、蓝面和金边。东门主柱的灰砖凹面与浅色高勒脚可与竣工照片和 2025 年正面照相互对齐。门簪进深、凹框和石肩断面按照片比例拟合。两座侧拱下的灰色铺地按石柱与狮座的标高接平，再顺接街面。短栏杆的长度取相邻模型端点间距。[西门校方照片](https://www.sce.pku.edu.cn/xyfw/xyfg/27bjdxjxjyxy217370.html) · [东门基建记录](https://jjgcb.pku.edu.cn/sylm/zbyd/1059jjgcb142333.htm) · [2025 年东门正面照](https://commons.wikimedia.org/wiki/File:East_gate_of_Peking_University_(20250605110404).jpg)
 
-小东门校方工程报道中，小东门说明上方的动图能辨认街侧拱棚、檐口和后方经济学院弧形立面。建筑卡片引用这份原片。驿站的红檐板、灰瓦当及绿色椽头依据开站照片；南门两枚圆徽内能确认的人形来自 2017 年正面照片。[小东门工程原片](https://zwb.pku.edu.cn/images/content/2024-10/20241014142644216818.gif) · [南门驿站开站](https://news.pku.edu.cn/info/2921/161251.htm) · [南门正面照](https://commons.wikimedia.org/wiki/File:South_Gate_of_Peking_University_(20171026133148).jpg)
+小东门校方工程报道中，小东门说明上方的动图能辨认街侧拱棚、檐口和后方经济学院弧形立面。建筑卡片引用这份原片。驿站的红檐板、灰瓦当及绿色椽头依据开站照片；南门两枚圆徽内能确认的人形来自 2017 年正面照片。[小东门工程原片](https://zwb.pku.edu.cn/images/content/2024-10/20241014142644216818.gif) · [南门驿站开站](https://news.pku.edu.cn/info/7781/887781.htm) · [南门正面照](https://commons.wikimedia.org/wiki/File:South_Gate_of_Peking_University_(20171026133148).jpg)
 
-南门门楼实景前是带施工缝的灰色大板，从海淀路沿街沥青跨进门廊。驿站门前三阶与两侧种植带依开站照片布置。街侧坡面接在模型现有台阶脚和沿街步道之间，既有街树的根部留出方形树池。树池尺寸、坡高与施工缝间距按树根范围、照片和既有模型标高拟合。[海淀路](https://www.openstreetmap.org/way/177353873) · [街侧接入段](https://www.openstreetmap.org/way/970687430)
+南门门楼实景前是带施工缝的灰色大板，从海淀路沿街沥青跨进门廊。驿站开站照片可辨门前上段台阶、两侧种植带、内退门洞及相邻窗扇的红格棂。骑手发言照可以辨认梯段上部。北京台从街边拍摄的 1 分 21 秒至 1 分 23 秒画面同时收入门槛和街面，两道连续石质梯帮之间可数出十一级踏步。级高与踏深按画面比例拟合。[北京台现场视频](https://item.btime.com/41v514ko14s9hnq5bstasglcnu4) · [骑手发言时的入口全幅照片](https://img.meituan.net/smartvenus/2bdd9ec4b9059467de96981a5c513449190933.jpg) 街侧坡面接在模型现有台阶脚和沿街步道之间，既有街树的根部留出方形树池。树池尺寸、坡高与施工缝间距按树根范围、照片和既有模型标高拟合。[海淀路](https://www.openstreetmap.org/way/177353873) · [街侧接入段](https://www.openstreetmap.org/way/970687430)
 
 燕园大厦前的公共支路和勺园北路接颐和园路的一小段，依据地图道路轴线与航片接到校外街面。西门院内原有石板保留至人行道一侧，海淀路沿街铺装延伸至资源楼一带。路缘宽度、铺装颜色和接缝位置为拟合值。[燕园大厦前的支路](https://www.openstreetmap.org/way/1153752218) · [海淀路](https://www.openstreetmap.org/way/177353873)
 

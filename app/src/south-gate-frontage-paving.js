@@ -1,6 +1,6 @@
 /* The 2017 and 2020 south-facing-street photographs show a broad jointed
    concrete apron meeting asphalt. The 2024 station photograph shows the
-   three existing treads with planted strips on either side. Haidian Road
+   upper steps with planted strips on either side. Haidian Road
    follows OSM way 177353873; its north lip fits the archived aerial image
    and the junction on way 970687430. Widths and slab pitches are estimates. */
 (function(Y){
@@ -9,7 +9,14 @@ const prefix='site-walk-south-frontage-',origin=[164.069,740.678];
 const yaw=Math.atan2(7.606,222.494),co=Math.cos(yaw),si=Math.sin(yaw);
 const world=(u,v)=>[origin[0]+co*u+si*v,origin[1]-si*u+co*v];
 const local=(x,z)=>[(x-origin[0])*co-(z-origin[1])*si,(x-origin[0])*si+(z-origin[1])*co];
-const door=-9.05,toe=2.405,sidewalk=9.50,lip=12.70,north=-8.40,wing=.64;
+// The BRTV side view resolves eleven risers. Fit the run and rise to the
+// recessed landing and the adjacent pavement, using the same datum for both.
+const stationSteps={count:11,run:.34,rise:.14,start:1,top:.45};
+const toe=stationSteps.start+stationSteps.count*stationSteps.run;
+const toeHeight=stationSteps.top-stationSteps.count*stationSteps.rise;
+const outerJoint=2.405,halfOpening=1.62,transition=3.3;
+const [treeU,treeV]=local(161,745),halfPit=1.10;
+const door=-9.05,sidewalk=9.50,lip=12.70,north=-8.40,wing=.64;
 // These extents follow the fitted four-column portal, 13.4 m north of its
 // mapped point; the adjacent lower wings meet the outer part of the apron.
 const throat=[-45.65,-30.95],court=[-53.45,-23.20],mouth=[-48.10,-30.75];
@@ -21,10 +28,26 @@ const cuts=[[...throat,north,wing],[...court,wing,lip]].map(([a,b,c,d])=>{
  const pts=ring(a,b,c,d),xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
  return {bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons:[pts]};
 });
+const influence=u=>Math.max(0,Math.min(1,(transition-Math.abs(u-door))/(transition-halfOpening)));
 function emit(engine){
  const meshes=Object.fromEntries(Object.keys(materials).map(k=>[k,new Y.Geo.Geometry()]));
+ // The tree pit, flanking beds and outer sidewalk keep their surveyed
+ // layout. Pull just the inner paving rows forward to the longer stair.
+ const underToe=toe-.05;
+ function stationDepth(u,v){
+  const stations=[1.35,outerJoint,3.8,5.3],inner=[1.35,underToe,toe,5.3];
+  for(let i=1;i<stations.length;i++){
+   if(v<stations[i-1]||v>stations[i])continue;
+   const t=(v-stations[i-1])/(stations[i]-stations[i-1]);
+   const edge=inner[i-1]+t*(inner[i]-inner[i-1]);
+   return v+influence(u)*(edge-v);
+  }
+  return v;
+ }
  function tile(key,a,b,c,d,y){
-  const corners=[[a,c],[b,c],[b,d],[a,d]],xyz=corners.map(([u,v])=>{
+  const corners=[[a,c],[b,c],[b,d],[a,d]];
+  if(key==='station'||key==='bed')for(const p of corners)p[1]=stationDepth(p[0],p[1]);
+  const xyz=corners.map(([u,v])=>{
    const [x,z]=world(u,v);return [x,typeof y==='function'?y(u,v):y,z];
   });
   const uv=corners.map(([u,v])=>[u*.82,v*.58]);
@@ -64,15 +87,16 @@ function emit(engine){
  }
  tile('street',...limits,lip,22.42,.097);
  tile('sidewalk',court[1],-17.7,wing,sidewalk,.12);
- // Keep the existing three tread tops. Only the surround and street landing
- // are new. Use shorter bays where the local grading joins the station toe.
- const [treeU,treeV]=local(161,745),halfPit=1.10;
- const xs=[-17.7,-16,-14,-12.4,door-1.66,door,door+1.66,-5.7,-4,-2,0,2.6,treeU-halfPit,treeU+halfPit].sort((a,b)=>a-b);
- const zs=[.06,1.35,toe,3.8,5.3,7.2,8.55,sidewalk,treeV-halfPit,treeV+halfPit].sort((a,b)=>a-b);
+ // Split the forecourt at the stair and at the existing tree pit.
+ // Carry the approach a few centimetres under the bottom tread and its
+ // side stones. Their packed vertices and the terrain-cut tiles are rounded
+ // independently; an exact butt joint can expose the lower ground to a foot.
+ const xs=[-17.7,-16,-14,-12.4,door-halfOpening,door,door+halfOpening,-5.7,-4,-2,0,2.6,treeU-halfPit,treeU+halfPit].sort((a,b)=>a-b);
+ const zs=[.06,1.35,outerJoint,3.8,5.3,7.2,8.55,sidewalk,treeV-halfPit,treeV+halfPit].sort((a,b)=>a-b);
  for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
   const a=xs[i-1],b=xs[i],c=zs[j-1],d=zs[j];
-  if(d<=toe&&a>=door-1.66&&b<=door+1.66)continue;
-  const planted=d<=1.35&&((a>=-14&&b<=door-1.66)||(a>=door+1.66&&b<=-4));
+  if(d<=outerJoint&&a>=door-halfOpening&&b<=door+halfOpening)continue;
+  const planted=d<=1.35&&((a>=-14&&b<=door-halfOpening)||(a>=door+halfOpening&&b<=-4));
   // Preserve the complete root spread. Soil and stone share all edge
   // vertices so the terrain-clipped station grading meets on both sides.
   const treePit=a>=treeU-halfPit&&b<=treeU+halfPit&&c>=treeV-halfPit&&d<=treeV+halfPit;
@@ -80,7 +104,8 @@ function emit(engine){
  }
  for(const [key,[colour,mat]] of Object.entries(materials))engine.add(prefix+key,meshes[key],Y.M.identity(),colour,[mat,0,0,0]);
 }
-// The packed annex's actual plinth sits over a metre above the TIN at the toe.
+// The entrance landing belongs to the annex datum. The lower stair reaches
+// 1.09 m below that datum before meeting the street-side approach.
 // Meet that plinth at the existing tread; return to the street datum at all
 // three open edges. Evaluate after terrain clipping and recompute face normals.
 function grade(key,surface,objectHeight){
@@ -89,8 +114,19 @@ function grade(key,surface,objectHeight){
  for(let i=0;i<v.length;i+=8){
   const x=v[i],z=v[i+2],[u,d]=local(x,z);
   const across=clamp((u+17.7)/4)*clamp((2.6-u)/4);
+  // In the side view the pavement continues along the foot of the stair;
+  // the two stone cheeks retain the elevated doorway. Blend out only as
+  // the pavement reaches the existing street-tree bed to the east.
+  const pitEdge=treeU-halfPit,amount=clamp((pitEdge-u)/(pitEdge-door-halfOpening));
+  const outerReach=clamp((sidewalk-d)/(sidewalk-outerJoint));
   const reach=clamp((sidewalk-d)/(sidewalk-toe));
-  v[i+1]+=Math.max(0,objectHeight(137,x,z)+.006-v[i+1])*across*reach;
+  const stairBase=objectHeight(137,x,z)+toeHeight;
+  // Beside the toe the original walkway skin was 12 cm above the soil.
+  // Recess its bedding locally, keeping at least 4 cm over the terrain.
+  const recess=.08*clamp(3-Math.abs(u-door));
+  const outer=Math.max(0,objectHeight(137,x,z)+.006-v[i+1])*outerReach;
+  const inner=Math.max(-recess,stairBase+.006-v[i+1])*reach;
+  v[i+1]+=(outer+(inner-outer)*amount)*across;
  }
  for(let i=0;i<v.length;i+=24){
   const p=v.subarray(i,i+3),q=v.subarray(i+8,i+11),r=v.subarray(i+16,i+19);
@@ -99,5 +135,5 @@ function grade(key,surface,objectHeight){
  }
  return surface;
 }
-Y.SouthGateFrontagePaving={cuts,emit,grade};
+Y.SouthGateFrontagePaving={cuts,emit,grade,stationSteps};
 })(YY);

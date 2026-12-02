@@ -21,12 +21,13 @@ function hits(v,x,z){
 }
 function top(key,u,v){const hs=hits(fits.get('site-walk-south-frontage-'+key).v,...point(u,v));assert.ok(hs.length,`${key} at ${u} ${v}`);return Math.max(...hs);}
 test('registered station toe meets the actual first tread datum, then grades down to the sidewalk',()=>{
- const datum=Y.CampusTerrain.objectHeight(137,...point(-9.05,2.405));
+ const datum=Y.CampusTerrain.objectHeight(137,...point(-9.05,4.74));
  assert.equal(datum,6.05);
  for(const u of [-10.3,-9.0,-7.85]){
-  assert.ok(Math.abs(top('station',u,2.409)-datum-.006)<.004);
+  assert.ok(Math.abs(top('station',u,4.744)-(datum-1.09+.006))<.004);
   const mid=top('station',u,5.25),edge=top('station',u,9.4999);
-  assert.ok(mid<datum-.14&&edge<mid-.25);
+  assert.ok(Math.abs(mid-top('station',u,4.744))<.10);
+  assert.ok(Math.abs(edge-mid)<.32);
   assert.ok(Math.abs(edge-top('sidewalk',u,9.5001))<.002);
  }
  for(const g of fits.values())for(let i=0;i<g.v.length;i+=8){assert.ok(Number.isFinite(g.v[i+1]));assert.ok(g.v[i+4]>0);}

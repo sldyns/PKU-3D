@@ -65,6 +65,7 @@
     "southeast-gate-shelters.test.cjs",
     "east-gate-arch-joins.test.cjs",
     "south-gate-frontage-paving.test.cjs",
+    "south-gate-station-windows.test.cjs",
     "east-frontage-verge.test.cjs",
     "east-street-approaches.test.cjs",
     "west-south-street-approaches.test.cjs",

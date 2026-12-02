@@ -582,6 +582,7 @@ node_modules/
 !/app/tests/east-frontage-paving.test.cjs
 !/app/src/south-gate-frontage-paving.js
 !/app/tests/south-gate-frontage-paving.test.cjs
+!/app/tests/south-gate-station-windows.test.cjs
 !/app/src/east-frontage-verge.js
 !/app/tests/east-frontage-verge.test.cjs
 !/app/src/west-south-street-approaches.js

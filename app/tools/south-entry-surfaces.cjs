@@ -2,7 +2,11 @@
 
 // Read the terrain-placed packets. These batches mix load-bearing stone with
 // doors, frames, hidden stair infill and, at Jingchun 81, two side stones.
+const stationBoxes = '042-annex-south-entry-box';
+const stationFront = '042-west-annex-facade-18-box';
+const stationStairs = 'south-gate-station-stairs', stationCheeks = 'south-gate-station-cheeks';
 const parts = new Map([
+  [stationBoxes, 137], ['south-gate-station-annex-base', 137], [stationFront, 137], [stationStairs, 137], [stationCheeks, 137],
   ['071-stairs-box', 254], ['071-portico-box', 254],
   ['071-portico-071-doorway-glazing-box', 254],
   ['071-stairs-071-stair-cheek--1', 254], ['071-stairs-071-stair-cheek-1', 254],
@@ -21,6 +25,19 @@ const porches = new Map();
 
 function role(key, m, base) {
   const material = m[20], height = m[5];
+  if (key === stationBoxes) {
+    const width = Math.hypot(m[0], m[2]), depth = Math.hypot(m[8], m[10]);
+    const near = (a, b) => Math.abs(a - b) < .001;
+    if (near(width, 3.1) && near(depth, 2.1) && near(height, .45)) return 'porch';
+    return height > 2 ? 'wall' : null;
+  }
+  if (key === stationFront) {
+    // Only upright masonry, frames and glazing close this street-facing wall.
+    // The thin horizontal sill is level with the recessed landing.
+    return height > .5 ? 'wall' : null;
+  }
+  if (key === stationStairs) return 'paving';
+  if (key === stationCheeks) return 'cheek';
   if (key === 'huaining79-step-edging') return 'incline';
   if (key === '071-stairs-box' || key === 'huaining79-steps' || key === 'huaining79-threshold') return 'paving';
   if (key === '071-portico-box' && material === 21) return 'porch';
@@ -53,7 +70,15 @@ function collect(key, geometry, rows, Y, court, wall, paving) {
       const tri = [0,8,16].map(k => Y.M.apply(m, [v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
       const normal = Y.M.cross(Y.M.sub(tri[1],tri[0]), Y.M.sub(tri[2],tri[0]));
       const length = Math.hypot(...normal);
-      if (kind !== 'wall' && normal[1] > (kind === 'incline' ? .96 : .999)*length) {
+      if (kind !== 'wall' && normal[1] > (kind === 'cheek' ? .90 : kind === 'incline' ? .96 : .999)*length) {
+        if (key === stationBoxes && kind === 'porch') {
+          // The landing box and stair mesh store their transforms separately.
+          // Cover their shared level edge after Float32 packing at campus scale.
+          const dz=.0005/Math.hypot(m[8],m[10]);
+          for (let k=0;k<3;k++) if (v[j+8*k+2]>0) {
+            tri[k][0]+=dz*m[8]; tri[k][2]+=dz*m[10];
+          }
+        }
         if (kind === 'porch') court(owner, tri);
         paving(tri);
       } else if (Math.abs(normal[1]) < .01*length) {

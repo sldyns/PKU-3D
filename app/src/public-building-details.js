@@ -9,6 +9,8 @@
   Y.ResidenceNumberPlaques,
   Y.HeritageSigns,
   Y.SportsVenueSigns,
+  Y.SouthGateStationEaves?.windowLattice||{},
+  Y.SouthGateStationEaves?.entryStairs||{},
   Y.WusiRunningHall,
   Y.ServiceBuildingSigns,
   Y.CourtyardBuildingSigns,

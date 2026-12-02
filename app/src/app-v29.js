@@ -1411,6 +1411,7 @@ const namedWalks={
  181:[null,{visit:'north-terrace',label:'从北侧台阶上平台',target:[-225.218,509.981],offset:[-.229,-8.022],pitch:.075}],
  183:[null,{visit:'east-steps',label:'从东院登上门前台阶',get target(){return Y.ScienceTeachingEastSteps.visitorStop;},get from(){return Y.ScienceTeachingEastSteps.approachTurn;},pitch:.075}],
  184:[{visit:'south-forecourt',label:'从南广场走近门厅',target:[322.8494,288.6680],offset:[5.8251,16.1254],pitch:.016}],
+ 137:[{visit:'station-steps',label:'从街边走向南门驿站',target:[155.0243,740.9872],offset:[.2733,7.9953],pitch:.075}],
  138:[{visit:'running-hall',label:'从跑道进跑廊',target:[212.242,640.267],offset:[7.690,-.387],pitch:.06}],
  248:[null,null,{visit:'northwest-gate',label:'从西北门进场',target:[223.963,537.984],offset:[-3.663,-.084],pitch:.02}],
  54:[null,null,
