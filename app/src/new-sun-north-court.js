@@ -27,7 +27,7 @@ function geometry(){
  if(meshes)return meshes;
  const names=['treads','tread-joints','rails','risers','walls','coping','floor','drain-metal','drain-bed','columns','joints','sign-enamel','well-surface','well-lining','well-planter','well-foliage'];
  const g=Object.fromEntries(names.map(n=>[n,new G.Geometry()]));
- const treadBeds=[];
+ const treadBeds=[],guideFaces=[];
  function box(part,u,U,y,Yh,v,V){
   if(U<=u||Yh<=y||V<=v)return;
   for(let i=0;i<cube.length;i+=8)part.v.push(u+(cube[i]+.5)*(U-u),y+(cube[i+1]+.5)*(Yh-y),v+(cube[i+2]+.5)*(V-v),...cube.slice(i+3,i+8));
@@ -51,6 +51,11 @@ function geometry(){
    // beds share the same plan endpoints when packed to world float32.
    const support=h-.004;
    treadBeds.push([q(a,support,-1),q(b,support,-1),q(b,support,1),q(a,support,1)]);
+   // The grout and every stone on a tread share this wearing profile.
+   // A route overlay can span the full tread without repeating each joint.
+   for(const [d1,y1,d2,y2] of [[a,h,b-.004,h],[b-.004,h,b,support]]){
+    guideFaces.push([q(d1,y1,-1),q(d2,y2,-1),q(d2,y2,1),q(d1,y1,1)]);
+   }
    const cells=Math.max(2,Math.round(width/1.2)),pitch=width/cells;
    const edges=[0];for(let x=(i%2?.5:1)*pitch;x<width-.001;x+=pitch)edges.push(x);edges.push(width);
    function stone(left,right,joint,slab){
@@ -207,7 +212,7 @@ function geometry(){
    p[i+7]=(up?p[i+2]:p[i+1])*.60/.68;
   }
  }
- return meshes={...g,treadBeds};
+ return meshes={...g,treadBeds,guideFaces};
 }
 function built(g,src,colour,mat){
  const geometry={v:new Float32Array(g.v)},data=new Float32Array(src.slice(0,28));
@@ -248,9 +253,29 @@ function approach(court=false){
  const v=(upper.v0+upper.v1)*.5,p=model.world(court?[upper.end-1.20,14.65]:[upper.start+.67,v]),q=model.world(court?[well.u0+1.1,17.3]:[upper.end-.65,v]);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:court?-.14:-.48};
 }
+// The filmed descent crosses the upper landing, rounds the end of the
+// light-well guard and descends the narrower return to the lower gallery.
+const stairWay='way/1119535555';
+function passage(source,points){
+ if(source!==stairWay||points.length!==2)return null;
+ const reverse=model.local(points[0])[0]<model.local(points[1])[0];
+ const street=points[reverse?1:0],v=model.local(street)[1];
+ const landingU=upper.end-.85,turnV=well.v0-.85,lowerU=(inner.u0+inner.u1)/2;
+ const line=[street,...[[landingU,v],[landingU,turnV],[lowerU,turnV],[lowerU,well.v1-.82]].map(model.world)];
+ return reverse?line.reverse():line;
+}
+const mappedStair=Y.CAMPUS?.features?.find(f=>f.properties.id===stairWay);
+if(mappedStair){
+ const line=passage(stairWay,mappedStair.geometry.coordinates);
+ if(line){
+  mappedStair.properties.modelPlan={type:'LineString',coordinates:line};
+  mappedStair.properties.modelPlanBounds=[0,1].map(k=>Math.min(...line.map(p=>p[k])))
+   .concat([0,1].map(k=>Math.max(...line.map(p=>p[k]))));
+ }
+}
 function wellApproach(){
  const p=model.world([inner.u1-.47,well.v1-.82]),q=model.world([garden.edge-1.32,inner.end-1.35]);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.19};
 }
-Y.NewSunNorthCourt={upper,inner,well,garden,top,landing,lower,pavingCuts,sourceKeys,treadBeds:()=>geometry().treadBeds,fit,edgeRows,emit,approach,wellApproach};
+Y.NewSunNorthCourt={stairWay,passage,upper,inner,well,garden,top,landing,lower,pavingCuts,sourceKeys,treadBeds:()=>geometry().treadBeds,guideFaces:()=>geometry().guideFaces,fit,edgeRows,emit,approach,wellApproach};
 })(YY);

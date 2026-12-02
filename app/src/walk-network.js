@@ -127,7 +127,48 @@ for(const way of humanitiesWays){
  const xs=line.map(p=>p[0]),zs=line.map(p=>p[1]);
  q.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
 }
+// The survey line enters the partly closed north bay. The middle bay is
+// open in the placed gate. Use its axis for the connected road and graph.
+const gateWays=(Y.CAMPUS?.features||[]).filter(f=>['way/240825501','way/970687426'].includes(f.properties.id));
+const gateWay=gateWays.find(f=>f.properties.id==='way/240825501');
+const westGateBuilding=Y.CAMPUS?.features?.find(f=>f.properties.id==='way/226703926');
+const gateNodes=new Map();
+let gateEastJoin;
+function westGateLine(source,points){
+ const line=points.map(p=>gateNodes.get(p.join(','))||p);
+ if(!line.some((p,i)=>p!==points[i]))return null;
+ if(source==='way/970687426'&&gateEastJoin){
+  if(line[0]!==points[0])line.splice(1,0,...gateEastJoin);
+  else line.splice(line.length-1,0,...[...gateEastJoin].reverse());
+ }
+ return line;
+}
+if(gateWay&&westGateBuilding&&Y.ArchitectureAdapter){
+ const frame=Y.ArchitectureAdapter.frame(westGateBuilding.geometry,-Math.PI/2);
+ const dx=Math.sin(frame.r),dz=Math.cos(frame.r),[x,z]=frame.centre;
+ for(const p of gateWay.geometry.coordinates){
+  const d=(p[0]-x)*dx+(p[1]-z)*dz;
+  gateNodes.set(p.join(','),[x+d*dx,z+d*dz]);
+ }
+ const approach=gateWays.find(f=>f!==gateWay);
+ if(approach){
+  const [a,b]=approach.geometry.coordinates,exit=gateNodes.get(a.join(','));
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  // Leave the threshold square, then rejoin the original campus road
+  // before its next junction; the adjoining strip ends share their mitres.
+  gateEastJoin=[[exit[0]-dx*.75,exit[1]-dz*.75],b.map((v,i)=>v+(a[i]-v)*1.25/length)];
+ }
+ for(const f of gateWays){
+  const points=westGateLine(f.properties.id,f.geometry.coordinates);
+  f.properties.modelPlan={type:'LineString',coordinates:points};
+  const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
+  f.properties.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+ }
+}
 function fittedPassage(source,points){
+ if(source==='way/240825501'||source==='way/970687426'){
+  return westGateLine(source,points);
+ }
  if(humanitiesDoors.has(source))return humanitiesPassage(source,points);
  const westEntrance=Y.FangWestEntrance?.passage(source,points)||Y.MengWestEntrance?.passage(source,points);
  if(westEntrance)return westEntrance;
@@ -161,9 +202,9 @@ function footwayGuide(g){
 // Match both triangles of each original segment before replacing it. Building
 // a ribbon for the whole way keeps neighbouring mitres identical, including
 // when a single route edge gains bends beside the arena booth.
-function fitPavedWays(src){
+function fitPavedWays(src,roads=false){
  const starts=new Map();
- for(const f of fittedWays()){
+ for(const f of roads?gateWays.filter(f=>f.properties.modelPlan):fittedWays()){
   const {width,modelPlan,id}=f.properties,points=f.geometry.coordinates;
   const ribbon=line=>Float32Array.from(Y.Geo.ribbon(line,width,.12).v);
   const entrance=[Y.ShaoyuanRestaurantApproach,Y.FangWestEntrance,Y.MengWestEntrance].find(site=>site?.source===id);
@@ -335,7 +376,7 @@ function walkingGraph(graph){
  }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=fittedPassage(edge.source,edge.points)||Y.YiyuanEntrance?.passage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
+  const line=fittedPassage(edge.source,edge.points)||Y.YiyuanEntrance?.passage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||Y.NewSunNorthCourt?.passage(edge.source,edge.points)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
@@ -508,6 +549,13 @@ function createWalker(D,campus,options={}){
   const points=F.polygons(geometry).flat(2),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   return {geometry,properties:{kind,bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]}};
  };
+ // Use the final placed leaves, hinge stones, posts and masonry for this
+ // three-bay gate. Legacy packets retain the mapped building footprint.
+ const westGate=terrain?.westGate;
+ if(westGate){
+  const index=solids.findIndex(f=>f.properties.id==='way/226703926');
+  if(index>=0)solids.splice(index,1,...westGate.rings.map(ring=>footprintObstacle({type:'Polygon',coordinates:[ring]},'building')));
+ }
  const northAnnex=Y.TeachingFourCourt?.northAnnexFootprint;
  if(northAnnex)solids.push(footprintObstacle({type:'Polygon',coordinates:[[...northAnnex,northAnnex[0]]]},'building'));
  // The physical wall/rail ends come from the same clipped runs as the draw.
@@ -694,7 +742,8 @@ function createWalker(D,campus,options={}){
  }
  for(const f of D.features){
   const q=f.properties;
-  if(Y.ChangchunFootbridge && q.id===Y.ChangchunFootbridge.source)continue;
+  const overpass=Y.ChangchunFootbridge;
+  if(overpass&&(q.id===overpass.source||q.id===overpass.teachingLink))continue;
   if(!['road','landscape','sport'].includes(q.kind)||q.supersededBy43||terrain?.hasFittedPath?.(q.id))continue;
   let mesh=Y.ShaoyuanRestaurantApproach&&q.id===Y.ShaoyuanRestaurantApproach.source?
    Y.Geo.ribbon(Y.ShaoyuanRestaurantApproach.paving,q.width,.12):Y.XiaoyunPaths?.walkGeometry(f);
@@ -715,7 +764,7 @@ function createWalker(D,campus,options={}){
    }
   }else{
    const walkOffset=q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20;
-   const fittedPlan=humanitiesDoors.has(q.id)||q.id===libraryPathId||Y.QiuNorthPlaza?.westWays?.includes(f);
+   const fittedPlan=gateWays.includes(f)||humanitiesDoors.has(q.id)||q.id===libraryPathId||Y.QiuNorthPlaza?.westWays?.includes(f);
    const porch=Y.FangWestEntrance?.way===f?Y.FangWestEntrance:Y.MengWestEntrance?.way===f?Y.MengWestEntrance:null;
    const geometry=porch?{type:'LineString',coordinates:porch.paving}:fittedPlan&&q.modelPlan?q.modelPlan:f.geometry;
    const properties=(porch||fittedPlan)&&q.modelPlanBounds?{...q,bounds:q.modelPlanBounds}:q;
@@ -792,6 +841,7 @@ function createWalker(D,campus,options={}){
   if(floor!=null||court!=null)return Math.max(ground(x,z)+.02,floor??-Infinity,court??-Infinity);
   const p=[x,z];let y=.02;for(const f of coverQuery(x,z))if(F.insideRing(p,f.ring))y=.035;for(const f of surfaceQuery(x,z)){const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;if(x<b[0]-w||x>b[2]+w||z<b[1]-w||z>b[3]+w)continue;if(f.geometry.type==='LineString'){if(onRoad(p,f,w*2))y=Math.max(y,.12);}else if(F.inside(p,f.geometry))y=Math.max(y,f.walkOffset);}return ground(x,z)+y;};
  const cameraGround=(x,z,y)=>{
+  if(westGate&&inBounds(x,z,0,westGate.bounds))return surface(x,z);
   const landing=yannanCourt?.heightAt(x,z);
   if(landing!=null)return landing;
   if(channel?.contains(x,z))return surface(x,z,y);
@@ -824,7 +874,8 @@ function createWalker(D,campus,options={}){
    const stone=terrain.courtFloor(133,...q,top+.002);
    if(stone!=null&&Math.abs(stone-top)<.002)apronTop=stone;
   }
-  const next=surface(...q,southStair||pavilionStep?Infinity:from+(flight ? .32 : apronTop!=null ? .30 : .26));
+  const gateStep=westGate&&inBounds(...q,.32,westGate.bounds);
+  const next=surface(...q,southStair||pavilionStep||gateStep?Infinity:from+(flight ? .32 : apronTop!=null ? .30 : .26));
   if(apronTop!=null&&next<apronTop-.002)return null;
   if(!Number.isFinite(next)||southStair&&next-from>.26||Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+(flight ? .30 : .23),next+1.68,.22))return null;
   return next;
@@ -845,8 +896,8 @@ function arrivalNode(graph,p){
  const node=Y.Network.nearest(graph,p);
  // A new point on red paving is an arrival only when explicitly requested.
  // Other campus cards retain their established street junction.
- if(!node?.healthWalk||Math.hypot(node.p[0]-p[0],node.p[1]-p[1])<.001)return node;
- if(!establishedNodes.has(graph))establishedNodes.set(graph,{nodes:graph.nodes.filter(n=>!n.healthWalk)});
+ if(!node||(!node.healthWalk&&!node.mapOnly)||Math.hypot(node.p[0]-p[0],node.p[1]-p[1])<.001)return node;
+ if(!establishedNodes.has(graph))establishedNodes.set(graph,{nodes:graph.nodes.filter(n=>!n.healthWalk&&!n.mapOnly)});
  return Y.Network.nearest(establishedNodes.get(graph),p);
 }
 function nearby(graph,node,position){
@@ -870,7 +921,10 @@ function plan(campus,start,end){
  const g=walkingGraph(campus.network),N=Y.Network,a=arrivalNode(g,start),b=arrivalNode(g,end);
  if(!a||!b)return null;
  const routeBetween=(s,t,allowed)=>{
-  if(!N.routeNodes||!g.forks?.has(s.id)&&!g.forks?.has(t.id))return N.route(g,s.p,t.p,allowed);
+  if(!N.routeNodes)return N.route(g,s.p,t.p,allowed);
+  // The ground and upper nodes at a crossing can share X/Z. Retain the
+  // chosen storey when trying an alternative endpoint from its own links.
+  if(!g.forks?.has(s.id)&&!g.forks?.has(t.id))return N.routeNodes(g,s,t,allowed);
   let best=null;
   for(const from of g.forks.get(s.id)||[s])for(const to of g.forks.get(t.id)||[t]){
    const r=N.routeNodes(g,from,to,allowed);
@@ -879,7 +933,11 @@ function plan(campus,start,end){
   return best;
  };
  const original=routeBetween(a,b);
- if(!original||!original.length||!campus.walkAccess)return original;
+ if(!original||!original.length)return original;
+ if(!campus.walkAccess){
+  if(a.mapOnly||b.mapOnly)original.mapOnly=true;
+  return original;
+ }
  let flags=cachedFlags.get(campus.walkAccess);
  if(!flags){
   flags=new Uint8Array(g.edges.length);

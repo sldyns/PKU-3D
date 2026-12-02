@@ -65,3 +65,49 @@ test('ground movement follows the actual tileside ramp and the original south st
  assert(move(south,p(30.3,17.2))>.7);
  assert(move(south,p(30.3,25))<.008);
 });
+
+test('the upper link east of Teaching Building 1 is separate from the ground footway',()=>{
+ const {Y}=setup(),ctx=vm.createContext({YY:Y});
+ for(const name of ['changchun-footbridge','site-fabric','walk-route-search'])vm.runInContext(read('src/'+name+'.js'),ctx);
+ const upper='way/628032102',lower='way/876533992';
+ const ways=[upper,lower].map(id=>Y.CAMPUS.features.find(f=>f.properties.id===id));
+ assert.equal(ways[0].properties.tags.layer,'1');
+ const ribbons=ways.map(f=>Float32Array.from(Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v));
+ assert.deepEqual(Array.from(Y.ChangchunFootbridge.removeSourceRibbon(Float32Array.from([...ribbons[0],...ribbons[1]]))),Array.from(ribbons[1]));
+ const raw=Y.Network.build(ways.map(f=>({source:f.properties.id,points:f.geometry.coordinates,w:f.properties.width})));
+ const graph=Y.SiteFabric.walkNetwork(raw),campus={network:graph};
+ const ids=source=>graph.edges.filter(e=>e.source===source).map(e=>e.id);
+ const above=ids(upper),below=ids(lower);
+ assert.equal(above.length,3);assert.equal(below.length,2);
+ assert.equal(graph.nodes.length,raw.nodes.length+1);
+ assert.equal(Y.SiteFabric.walkNetwork(graph),graph);
+ for(const n of graph.nodes){
+  assert.equal(new Set(n.links.map(l=>graph.edges[l.edge].source)).size,1);
+  for(const l of n.links)assert(graph.nodes[l.to].links.some(back=>back.to===n.id&&back.edge===l.edge));
+ }
+ campus.walkAccess=require('../tools/bake-walk-access.cjs')(Y,campus);
+ assert.deepEqual(Array.from(campus.walkAccess),Array.from(above,id=>id*4+3));
+ const upperEnds=ways[0].geometry.coordinates,groundEnds=ways[1].geometry.coordinates;
+ assert(Y.WalkNetwork.plan({network:graph},upperEnds[0],upperEnds.at(-1)).mapOnly);
+ for(const [a,b] of [groundEnds,Array.from(groundEnds).reverse()]){
+  const route=Y.WalkNetwork.plan(campus,a,b);
+  assert(route&&!route.mapOnly);
+  assert.deepEqual(Array.from(Y.Network.pathEdges(graph,route.nodeIds)).sort(),Array.from(below).sort());
+ }
+ for(const tip of [upperEnds[0],upperEnds.at(-1)]){
+  assert.equal(Y.WalkNetwork.plan(campus,groundEnds[0],tip),null);
+  assert.equal(Y.WalkNetwork.plan(campus,tip,groundEnds[1]),null);
+ }
+ assert(Y.WalkNetwork.plan(campus,upperEnds[0],upperEnds.at(-1)).mapOnly);
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ assert(w.enter(upperEnds[0]));
+ assert(Math.hypot(w.position[0]-upperEnds[0][0],w.position[1]-upperEnds[0][1])>6);
+
+ // Exercise the alternate-endpoint solver with only the final elevated edge
+ // enabled. Its west end shares X/Z with the street, but only the upper node
+ // reaches its east end. This mask is local to the solver regression.
+ const mask=above.slice(0,-1).map(id=>id*4+3);
+ const partial=Y.WalkNetwork.plan({network:graph,walkAccess:mask},upperEnds[0],upperEnds.at(-1));
+ assert(partial&&!partial.mapOnly);
+ assert.deepEqual(Array.from(partial.nodeIds),[graph.edges[above.at(-1)].a,graph.edges[above.at(-1)].b]);
+});

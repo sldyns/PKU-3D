@@ -79,6 +79,37 @@ test('New Sun routes use the south stone flight and keep the under-bridge court 
    reset(route[0]);assert.ok(walk(route));
    assert.ok(Math.abs(w.supportFloor()-w.surface(...route.at(-1)))<.001);
   }
+  const north=Y.NewSunNorthCourt,route=edge(1119535555),raw=edge(1119535555,campus.network);
+  assert.equal(raw.points.length,2);
+  assert.deepEqual(route.points[0],raw.points[0]);
+  assert.ok(graph.polylineEdges.has(route.id));
+  assert.deepEqual(graph.nodes[route.b].p,route.points.at(-1));
+  const plan=Y.CAMPUS.features.find(f=>f.properties.id===north.stairWay).properties.modelPlan.coordinates;
+  assert.deepEqual(Array.from(plan,p=>Array.from(p)),Array.from(route.points,p=>Array.from(p)));
+  const datum=terrain.objectHeight(195,...route.points[0]);
+  for(const forward of [true,false]){
+   const line=forward?route.points:route.points.slice().reverse(),upper=new Set(),lower=new Set();
+   reset(line[0]);
+   let previous=w.supportFloor();
+   assert.ok(walk(line,(p,feet)=>{
+    assert.ok(Math.abs(feet-previous)<.18);
+    previous=feet;
+    const [u,v]=model.local(p),h=feet-datum;
+    if(u<north.upper.start&&u>north.upper.end){
+     const index=Math.floor((north.upper.start-u)/north.upper.tread);
+     const expected=north.top-(north.top-north.landing)*index/north.upper.steps;
+     assert.ok(Math.abs(h-expected)<.005);upper.add(index);
+    }
+    if(u>north.inner.u0&&u<north.inner.u1&&v>north.inner.start&&v<north.inner.end){
+     const index=Math.floor((v-north.inner.start)/north.inner.tread);
+     const expected=north.landing-(north.landing-north.lower)*index/north.inner.steps;
+     assert.ok(Math.abs(h-expected)<.005);lower.add(index);
+    }
+   }));
+   assert.equal(upper.size,north.upper.steps);
+   assert.equal(lower.size,north.inner.steps);
+   if(forward)assert.ok(Math.abs(w.supportFloor()-datum-north.lower)<.001);
+  }
   reset(under.points[0]);assert.ok(walk(under.points));
   const end=under.points.at(-1),courtHeight=w.supportFloor();
   assert.ok(Math.abs(courtHeight-terrain.objectHeight(195,...end)-spec.floor)<.001);

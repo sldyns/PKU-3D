@@ -26,6 +26,10 @@ function bakeWalkAccess(Y, campus) {
   }
   const blocked = [];
   for (const edge of graph.edges) {
+    if (edge.mapOnly) {
+      blocked.push(edge.id*4+3);
+      continue;
+    }
     const onOverpass = Y.ChangchunFootbridge && edge.source === Y.ChangchunFootbridge.source;
     const flags = (canTraverse(edge.points, onOverpass) ? 0 : 1) | (canTraverse(edge.points.slice().reverse(), onOverpass) ? 0 : 2);
     if (flags) blocked.push(edge.id*4+flags);

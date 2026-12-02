@@ -85,6 +85,7 @@ node_modules/
 !/app/tools/fang-west-entrance.cjs
 !/app/tools/meng-west-entrance.cjs
 !/app/tools/porch-approach-guide.cjs
+!/app/tools/new-sun-stair-guide.cjs
 !/app/src/humanities-court.js
 !/app/tools/humanities-entrance-walk.cjs
 !/app/tools/geology-teaching-walk.cjs
@@ -552,6 +553,7 @@ node_modules/
 !/app/tests/road-surface-materials.test.cjs
 !/app/tests/dorm31-ginkgo.test.cjs
 !/app/tests/beigong-porch.test.cjs
+!/app/tools/west-gate-passage.cjs
 !/app/tools/west-gate-lion-walls.cjs
 !/app/tests/west-gate-lion-walk.test.cjs
 

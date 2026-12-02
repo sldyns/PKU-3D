@@ -210,6 +210,7 @@ function deckTop(key){
 const fittedPathTrunks=new Set([800251,813515,813588,814000,839260,839262,839264,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
+ Y.CampusTerrain.westGate=surfaceMesh?.westGate;
  Y.CampusTerrain.openXiaojingPavilion=surfaceMesh?.openXiaojingPavilion===true;
  Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
  Y.CampusTerrain.buildingPorches=surfaceMesh?.buildingPorches||surfaceMesh?.langrunPorches||[];
@@ -1294,7 +1295,10 @@ function warp(key,g){
   if(Y.ScienceTeachingEastYard)src=Y.ScienceTeachingEastYard.trimFootway(src);
   for(const cut of Y.TeachingHealthWalk?.courtCuts||[])src=excavate(src,cut);
  }
- if(key==='roads-pond-ground-cut-5')src=mappedParkingSurfaces(src);
+ if(key==='roads-pond-ground-cut-5'){
+  if(Y.WalkNetwork?.fitPavedWays)src=Y.WalkNetwork.fitPavedWays(src,true);
+  src=mappedParkingSurfaces(src);
+ }
  if((key==='footpaths-pond-ground-cut-6'||key==='roads-pond-ground-cut-5')&&Y.EastFrontagePaving){
   for(const court of Y.EastFrontagePaving.cuts)src=excavate(src,court);
  }

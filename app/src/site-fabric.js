@@ -2643,7 +2643,12 @@ function walkNetwork(graph){
  const base=Y.QiuPlazaRoutes?.extend(graph)??graph;
  const health=Y.TeachingHealthWalk?.extend(base)??base;
  const graphWithPaths=Y.XiaoyunPaths?.extend(health)??health;
- return Y.ChangchunFootbridge?.splitLevels(graphWithPaths)??graphWithPaths;
+ const bridge=Y.ChangchunFootbridge;
+ if(!bridge)return graphWithPaths;
+ // The link between Teaching Building 1 and the eastern building is mapped
+ // on layer 1. Its OSM nodes are distinct from the street below. The public
+ // evidence does not resolve a walkable upper floor or a ground entrance.
+ return bridge.splitLevels(bridge.splitLevels(graphWithPaths),bridge.teachingLink,true);
 }
 function alignYardBoundaries(runs){
  const yards=Y.AcademicYardBoundaries?.align(runs)??runs;

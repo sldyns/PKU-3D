@@ -7,7 +7,7 @@ class FirstPerson {
   this.ground=ground;this.cameraGround=cameraGround;this.surface=surface;this.blocked=blocked;this.clear=clear;this.crosses=crosses;this.groundClear=groundClear;this.entryRadius=entryRadius;this.snapBlocked=snapBlocked;this.stepFloor=stepFloor;this.cameraBlocked=cameraBlocked;this.canStand=canStand;this.clock=clock;this.immediate=immediate;this.position=[0,0];this.yaw=0;this.pitch=0;this.component=null;this.cells=new Map();this.travel=0;this.moving=false;this.thirdDistance=4.5;this.resetCamera();
   const roots=graph.nodes.map((_,i)=>i),find=i=>{while(roots[i]!==i){roots[i]=roots[roots[i]];i=roots[i]}return i;};
   for(const e of graph.edges)roots[find(e.a)]=find(e.b);
-  this.segments=graph.edges.flatMap(e=>e.points.slice(1).map((b,i)=>({a:e.points[i],b,width:Math.max(.65,(e.w||3)/2-.3),component:find(e.a)}))).filter(s=>distance(s.a,s.b)>.001);
+  this.segments=graph.edges.flatMap(e=>e.mapOnly?[]:e.points.slice(1).map((b,i)=>({a:e.points[i],b,width:Math.max(.65,(e.w||3)/2-.3),component:find(e.a)}))).filter(s=>distance(s.a,s.b)>.001);
   for(const s of this.segments)for(let x=Math.floor((Math.min(s.a[0],s.b[0])-s.width)/24);x<=Math.floor((Math.max(s.a[0],s.b[0])+s.width)/24);x++)for(let z=Math.floor((Math.min(s.a[1],s.b[1])-s.width)/24);z<=Math.floor((Math.max(s.a[1],s.b[1])+s.width)/24);z++){const key=x+','+z;if(!this.cells.has(key))this.cells.set(key,[]);this.cells.get(key).push(s);}
  }
  enter(point,yaw=0){
@@ -1166,6 +1166,7 @@ const browseBridgeSources=new Set([
 ]);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
+ if(edge.source===Y.NewSunNorthCourt?.stairWay)return true;
  if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)return true;
  if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))return true;
  if(edge.healthWalk||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
@@ -1192,7 +1193,7 @@ function browseBridgeSpans(graph,route,edgeIds){
   if(browseBridgeEdge(graph,edgeIds[i])){
    const edge=graph.edges[edgeIds[i]],court=Y.TeachingCourtyard;
    if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)spans.push([start,station,'overpass']);
-   else if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))spans.push([start,station,'entrance']);
+   else if(edge.source===Y.NewSunNorthCourt?.stairWay||Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))spans.push([start,station,'entrance']);
    else spans.push(edge.healthWalk?[start,station,'health']:Y.CijiGate?.visitorEdge(edge)?[start,station,'ciji']:court&&court.bridgeLeg(edge)>=0?[start,station,court.owner]:[start,station]);
   }
  }

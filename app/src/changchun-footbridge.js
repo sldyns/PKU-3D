@@ -4,6 +4,7 @@
 (function(Y){
 'use strict';
 const source='way/128753717',prefix='changchun-footbridge-',deckKey=prefix+'deck';
+const teachingLink='way/628032102';
 const half=1.78, edgeOffset=half-.075;
 const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -117,37 +118,43 @@ function emit(engine,terrain){
 }
 // Keep the source edge IDs used by highlights. A street under the main span
 // has independent links; only the campus ramp toe meets its street at grade.
-function splitLevels(graph){
- const deckEdges=graph.edges.filter(e=>e.source===source);
+function splitLevels(graph,deckSource=source,mapOnly=false){
+ const deckEdges=graph.edges.filter(e=>e.source===deckSource);
  if(!deckEdges.length)return graph;
  const nodes=graph.nodes.slice(),edges=graph.edges.slice(),moved=new Map();
  for(const e of deckEdges)for(const id of [e.a,e.b]){
   if(moved.has(id))continue;
-  const node=nodes[id],upper=node.links.filter(l=>edges[l.edge].source===source);
+  const node=nodes[id],upper=node.links.filter(l=>edges[l.edge].source===deckSource);
   if(upper.length!==2||upper.length===node.links.length)continue;
   moved.set(id,nodes.length);nodes.push({...node,id:nodes.length,links:upper});
-  nodes[id]={...node,links:node.links.filter(l=>edges[l.edge].source!==source)};
+  nodes[id]={...node,links:node.links.filter(l=>edges[l.edge].source!==deckSource)};
  }
- if(!moved.size)return graph;
+ if(!moved.size&&(!mapOnly||deckEdges.every(e=>e.mapOnly)))return graph;
  for(const e of deckEdges){
   const a=moved.get(e.a)??e.a,b=moved.get(e.b)??e.b;
-  if(a===e.a&&b===e.b)continue;
-  edges[e.id]={...e,a,b};
+  if(a===e.a&&b===e.b&&!mapOnly)continue;
+  edges[e.id]=mapOnly?{...e,a,b,mapOnly:true}:{...e,a,b};
   for(const [id,to] of [[a,b],[b,a]])nodes[id]={...nodes[id],links:nodes[id].links.map(l=>l.edge===e.id?{...l,to}:l)};
+  if(mapOnly)for(const id of [a,b]){
+   if(nodes[id].links.every(l=>edges[l.edge].source===deckSource))nodes[id]={...nodes[id],mapOnly:true};
+  }
  }
  return {...graph,nodes,edges};
 }
 function removeSourceRibbon(src){
- const model=alignment();if(!model)return src;
- const expected=Float32Array.from(Y.Geo.ribbon(model.foot.geometry.coordinates,model.foot.properties.width,.12).v);
  const matches=new Map();
- for(let j=0;j<expected.length;j+=24){
-  const key=expected[j];if(!matches.has(key))matches.set(key,[]);
-  matches.get(key).push(j);
+ for(const foot of Y.CAMPUS.features){
+  if(foot.properties.id!==source&&foot.properties.id!==teachingLink)continue;
+  const expected=Float32Array.from(Y.Geo.ribbon(foot.geometry.coordinates,foot.properties.width,.12).v);
+  for(let j=0;j<expected.length;j+=24){
+   const tri=expected.subarray(j,j+24),key=tri[0];
+   if(!matches.has(key))matches.set(key,[]);
+   matches.get(key).push(tri);
+  }
  }
  const chunks=[];let from=0;
  for(let i=0;i<src.length;i+=24){
-  const match=matches.get(src[i])?.some(j=>[0,2,8,10,16,18].every(k=>expected[j+k]===src[i+k]));
+  const match=matches.get(src[i])?.some(tri=>[0,2,8,10,16,18].every(k=>tri[k]===src[i+k]));
   if(match){chunks.push(src.subarray(from,i));from=i+24;}
  }
  if(!from)return src;
@@ -246,5 +253,5 @@ function collectWalls(g,rows,add){
   }
  }
 }
-Y.ChangchunFootbridge={source,prefix,deckKey,near,enterDeck,emit,guides,splitLevels,removeSourceRibbon,alignBoundary,fitBoundaryRow,isSolid,collectWalls,approachStreet};
+Y.ChangchunFootbridge={source,teachingLink,prefix,deckKey,near,enterDeck,emit,guides,splitLevels,removeSourceRibbon,alignBoundary,fitBoundaryRow,isSolid,collectWalls,approachStreet};
 })(YY);
