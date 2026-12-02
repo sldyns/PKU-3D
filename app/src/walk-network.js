@@ -886,9 +886,8 @@ function createWalker(D,campus,options={}){
   const soil=terrain?.sculptedFloor?.(x,z);
   return soil==null?ground(x,z):Math.max(soil,(sampleHeight?.(x,z)||0)+.02);
  };
- // Nongyuan's north apron is one horizontal stone slab. Its front edge is
- // 0.28 m above the graded approach on the central line. Never select soil
- // below this stone; visitors at a higher lip can use the fitted west ramp.
+ // The north approach meets the middle of Nongyuan's level stone apron.
+ // At its exposed outer margins, keep feet on the slab above the soil.
  const nongyuanApron=(x,z)=>{
   if(x<156||x>187||z<443||z>449)return false;
   const dx=x-168.451,dz=z-458.596,u=-.998910*dx+.046681*dz,d=-.046681*dx-.998910*dz;

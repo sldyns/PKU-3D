@@ -84,6 +84,7 @@ node_modules/
 !/app/tools/academic-yard-walk.cjs
 !/app/tools/fang-west-entrance.cjs
 !/app/tools/meng-west-entrance.cjs
+!/app/tools/wusi-field-guides.cjs
 !/app/tools/porch-approach-guide.cjs
 !/app/tools/new-sun-stair-guide.cjs
 !/app/tools/new-sun-south-guides.cjs
@@ -231,6 +232,7 @@ node_modules/
 !/app/tests/qiu-roof338.test.cjs
 !/app/tests/qiu-north-facade.test.cjs
 !/app/tests/qiu-west-ramp.test.cjs
+!/app/tests/nongyuan-north-arrival.test.cjs
 !/app/tests/nongyuan-south-porch.test.cjs
 !/app/tests/nongyuan-roof-volumes.test.cjs
 !/app/tests/athletic-field-access.test.cjs

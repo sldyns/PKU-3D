@@ -251,6 +251,7 @@ function emitClassroomRoads(engine,graph){
 }
 function emit(engine,graph,shaoyuanPaving){
  if(!graph)return;
+ Y.NongyuanNorthArrival?.emit(engine,graph);
  emitClassroomRoads(engine,graph);
  for(const [id,site] of sites){
   if(!site.along&&!site.path&&site.kind!=='garden')continue;

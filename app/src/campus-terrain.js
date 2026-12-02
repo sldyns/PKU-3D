@@ -608,7 +608,7 @@ const sportsEntryApron='043-road-entry-paving';
 const shaoyuanCourtApron='061-entrance-approach-paving';
 function isSurface(key){
  if(key===Y.LinhuCourt?.oldCourtKey)return true;
- if(key===Y.YingjieEntranceFront?.apronKey)return true;
+ if(key===Y.YingjieEntranceFront?.apronKey||key===Y.NongyuanNorthArrival?.pavingKey)return true;
  if(Y.JianEastGround?.handles(key))return true;
  if(key===sportsEntryApron||key===shaoyuanCourtApron)return true;
  if(Y.LiushuiSouthGround?.handles(key))return true;
@@ -1242,6 +1242,7 @@ function fitFootwayOverlaps(src){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(key===Y.NongyuanNorthArrival?.pavingKey)return Y.NongyuanNorthArrival.paving(Y.CampusTerrain);
  if(key===Y.LinhuCourt?.oldCourtKey)return Y.LinhuCourt.basinStones(warp,clipAgainst);
  if(key==='sports36-apron'&&Y.WusiFieldEntry)return Y.WusiFieldEntry.courtApron(height,objectHeight);
  const entrySteps=Y.IslandEntrySteps?.graded(key,g,objectHeight);
@@ -1258,6 +1259,7 @@ function warp(key,g){
  }
  if(key===westPlateKey)return westPlateMesh();
  if(key.startsWith('route-')){
+  const north=Y.NongyuanNorthArrival?.guide(key,Y.CampusTerrain);if(north)return north;
   const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
   if(Y.XiaoyunPaths)g=Y.XiaoyunPaths.guide(key,g);
   g=Y.WalkNetwork?.footwayGuide?.(g)||Y.WalkNetwork?.hallGuide?.(g)||Y.WalkNetwork?.beigongGuide?.(g)||g;

@@ -21,7 +21,7 @@ test('the five dining halls emit the same owned facade and plaza geometry for th
  }});
  const counts=new Map();
  for(const group of groups.values())counts.set(group.owner,(counts.get(group.owner)||0)+1);
- assert.deepEqual([...counts].sort((a,b)=>a[0]-b[0]),[[128,9],[133,14],[179,2],[181,23],[196,9]]);
+ assert.deepEqual([...counts].sort((a,b)=>a[0]-b[0]),[[128,9],[133,17],[179,2],[181,23],[196,9]]);
  const effective=path.join(app,'assets/runtime-v46/scene/site-effective.json');
  if(!fs.existsSync(effective))return;
  const manifest=JSON.parse(fs.readFileSync(effective));

@@ -339,3 +339,25 @@ test('Erfen and Naihe shore approaches stop using the raised foot surface at the
   }
  }
 });
+
+test('ordinary route previews follow finished paving without switching to an upper floor',()=>{
+ const h=setup(),p=[3,7],ground=4.5;
+ h.Y.CampusTerrain={ready:true,height:()=>ground};
+ const layers=[ground+.14,ground+3.8];
+ h.ctx.walker={surface:(x,z,ceiling)=>{
+  assert.deepEqual([x,z],p);
+  return Math.max(...layers.filter(y=>y<=ceiling));
+ }};
+ assert.equal(h.ctx.browseRouteFloor({},0,p),layers[0]);
+ assert.equal(h.ctx.browseRouteFloor({mapOnly:true},0,p),ground);
+ layers.shift();
+ assert.equal(h.ctx.browseRouteFloor({},0,p),ground);
+});
+
+test('roundoff at a terminal station keeps its bridge deck above the road',()=>{
+ const h=setup(),route={browseBridgeSpans:[[0,19,'overpass']]};
+ h.Y.CampusTerrain={ready:true,height:()=>1,walkFloor:()=>4.3};
+ h.ctx.walker={surface:()=>1.12};
+ assert.equal(h.ctx.browseRouteFloor(route,19+4e-15,[1,1]),4.3);
+ assert.equal(h.ctx.browseRouteFloor(route,19.001,[1,1]),1.12);
+});

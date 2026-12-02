@@ -91,6 +91,7 @@ function paint(key,rows){
   if(key==='alumni-spring-nozzle')rows[i+19]=14;
   if(key==='new-sun-tablet-wing-glass'&&rows[i+20]===5)rows[i+19]=6;
   if(key==='new-sun-tablet-wing-brick'&&rows[i+20]===31)rows[i+19]=8;
+  if(key==='nongyuan133-focus-north-door-fascia'&&rows[i+20]===31&&rows[i+21]===133)rows[i+19]=9;
   if(key==='new-sun-tablet-wing-sill'&&rows[i+20]===62)rows[i+19]=7;
   const id=rows[i+21],mat=rows[i+20];if(id!==lastId){lastId=id;palette=finishes.get(id);factor=roof.get(id);}
   if(!palette&&(!factor||(!namedRoof&&mat!==25)))continue;

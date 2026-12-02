@@ -148,6 +148,26 @@ function lowerGlass(){
  }
  return g;
 }
+// The 2025 reopening photograph resolves 北门 on the opaque balcony nose
+// above the north doors. The smaller line beneath the name is indistinct.
+function northDoorLetters(){
+ const strokes=[
+  [[3.2,.5],[4.2,.5],[4.2,9.4],[3.2,9.4],[3.2,7.7],[.7,8.9],[.2,8.0],[3.2,6.6],[3.2,4.0],[.4,4.0],[.4,3.1],[3.2,3.1]],
+  [[5.6,.5],[6.6,.5],[6.6,4.0],[9.0,2.1],[9.7,2.9],[6.6,5.2],[6.6,8.2],[6.8,8.5],[8.6,8.5],[8.8,8.2],[9.0,6.8],[9.9,7.2],[9.6,8.9],[9.1,9.4],[6.5,9.4],[5.8,9.0],[5.6,8.4]],
+  [[14.5,.6],[15.2,.2],[16.5,1.8],[15.7,2.4]],
+  [[14.1,2.6],[15.1,2.6],[15.1,9.7],[14.1,9.7]],
+  [[16.8,.9],[22.6,.9],[22.6,8.7],[22.3,9.4],[21.7,9.7],[20.1,9.7],[19.8,8.7],[21.3,8.7],[21.6,8.5],[21.6,1.9],[16.8,1.9]]
+ ];
+ const g=new G.Geometry();
+ for(const stroke of strokes){
+  const v=G.polygon(stroke).v;
+  for(let i=0;i<v.length;i+=24){
+   const p=j=>[-14.25-(v[j]-11.4)*.024,5.63-(v[j+2]-5)*.024,-42.575];
+   g.tri(p(i),p(i+8),p(i+16));
+  }
+ }
+ return g;
+}
 function emit(engine,cube=G.box()){
  const center=Y.CAMPUS.features.find(f=>f.properties.pickId===133).properties.centre;
  const root=M.transform([center[0],0,center[1]],[1,1,1],rotation);
@@ -157,6 +177,21 @@ function emit(engine,cube=G.box()){
  function box(key,x,y,z,w,h,d,color,material){
   draw(key,cube,color,material,M.transform([x,y,z],[w,h,d],0));
  }
+ // In the August welcome photo the brickwork continues down over the slab
+ // edge. Finish the existing solid bay, ending at the tower and stair notch.
+ // The August frontal photo resolves 22 courses of 3.1:1 stretchers.
+ // Metric brick UVs put the beginning of the first course at the west foot.
+ const fascia=new G.Geometry(),lo=[-16.45,5.12,-42.560],hi=[-16.45,6.10,-42.560];
+ const eastLo=[1.32,5.12,-42.560],eastHi=[1.32,6.10,-42.560],w=129*.24,h=22*.060;
+ fascia.tri(lo,hi,eastHi,[[0,0],[0,h],[w,h]]);
+ fascia.tri(lo,eastHi,eastLo,[[0,0],[w,h],[w,0]]);
+ draw('north-door-fascia',fascia,'#b8ac9d',31);
+ // The square downlight is fixed beneath the slab directly above the doors.
+ box('north-door-light',-14.25,5.055,-42.11,.17,.13,.19,'#454747',29);
+ const lettering=northDoorLetters();
+ frontQuad(lettering,[-14.31,4.988,-42.17],[-14.19,4.988,-42.17],
+  [-14.19,4.988,-42.05],[-14.31,4.988,-42.05],[0,-1,0]);
+ draw('north-door-lettering-and-lens',lettering,'#e4e0d6',24);
  const liftGeometry=lift();
  draw('escalator-combs',liftGeometry.combs,'#57616a',29);
  draw('escalator-handrails',liftGeometry.rubber,'#283033',29);

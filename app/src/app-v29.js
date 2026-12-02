@@ -154,13 +154,27 @@ class FirstPerson {
   this.moving ||= moved;
   return moved;
  }
+ // Seed the requested storey before checking clearance at a stacked entrance.
+ // A rejected seek leaves the previous position and support intact.
+ enterFloor(point,floor){
+  if(!Number.isFinite(floor))return false;
+  const previous=this.position,support=this.supportPoint,height=this.supportY;
+  this.position=this.supportPoint=point;this.supportY=floor;
+  if(this.allowed(point)&&this.canStand(point,floor))return true;
+  this.position=previous;this.supportPoint=support;this.supportY=height;
+  return false;
+ }
  follow(route,d,seconds=0){
   if(!route||route.length<=0)return false;
   const p=Y.Network.sample(route.points,d),moved=distance(this.position,p.point);
-  // A seek or explicit return to the selected overpass knows the storey.
+  const vestibule=!seconds&&route.nongyuanApproachStart!=null&&d>=route.nongyuanApproachStart?
+   Y.NongyuanNorthArrival?.floor(...p.point,Y.CampusTerrain):null;
+  // A seek or explicit return to the selected route knows the storey.
   // Timed playback and manual motion continue from the reached support.
-  if(!seconds&&route.browseBridgeSpans?.some(([a,b,kind])=>kind==='overpass'&&d>=a&&d<=b)){
+  if(!seconds&&route.browseBridgeSpans?.some(([a,b,kind])=>kind==='overpass'&&d>=a-1e-8&&d<=b+1e-8)){
    if(!Y.ChangchunFootbridge.enterDeck(this,p.point,Y.CampusTerrain))return false;
+  }else if(vestibule!=null){
+   if(!this.enterFloor(p.point,vestibule))return false;
   }else if(this.blocked(p.point))return false;
   else if((seconds>0||moved<=.18)&&moved>1e-8&&this.stepFloor){
    // A running guide makes the same swept steps as free walking. Preserve
@@ -1212,7 +1226,7 @@ function browseBridgeSpans(graph,route,edgeIds){
    else if(court&&court.bridgeLeg(edge)>=0)spans.push([start,station,court.owner]);
    // The science forecourt and bell terrace have one walkable level. At a
    // clipped riser edge, sample the same side of the seam as the walker.
-   else if((edge.source==='way/993418137'||edge.source==='way/993418138'||edge.source==='way/240825571')&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
+   else if((edge.source==='way/993418137'||edge.source==='way/993418138'||edge.source==='way/240825571'||edge.source==='way/1157605791')&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
    else if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(edgeIds[i]))spans.push([start,station,'guide',edgeIds[i]]);
    else if(edge.source==='way/1100821748'||shoreFloorBridges.has(bridgeAtShoreApproach.get(edge.source)))spans.push([start,station,'shore']);
    else spans.push([start,station]);
@@ -1223,7 +1237,13 @@ function browseBridgeSpans(graph,route,edgeIds){
 function browseRouteFloor(route,d,[x,z]){
  const terrain=Y.CampusTerrain;
  const ground=(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
- const span=route.browseBridgeSpans?.find(([a,b])=>d>=a&&d<=b);
+ if(route.nongyuanApproachStart!=null&&d>=route.nongyuanApproachStart){
+  const floor=Y.NongyuanNorthArrival.floor(x,z,terrain);
+  return floor??(walker ||= makeWalker()).surface(x,z);
+ }
+ // Edge lengths and accumulated route stations can round to opposite sides
+ // of the same end vertex. Keep that vertex on its mapped storey.
+ const span=route.browseBridgeSpans?.find(([a,b])=>d>=a-1e-8&&d<=b+1e-8);
  if(span?.[2]==='guide'){
   const floor=Y.BridgeGuides.floor(span[3],x,z);
   if(floor!=null)return floor;
@@ -1248,6 +1268,13 @@ function browseRouteFloor(route,d,[x,z]){
   // beyond the last deck triangle. Match the walker's road surface there.
   return Number.isFinite(floor)?floor:ground+.12;
  }
+ // A grade-level itinerary runs on the finished road or plaza skin. Bound
+ // the floor search to one walking step above the terrain so a roof or an
+ // upper passage at the same map position cannot lift the preview camera.
+ if(!route.mapOnly&&terrain?.ready){
+  const support=(walker ||= makeWalker()).surface(x,z,ground+.26);
+  if(Number.isFinite(support)&&support>=ground-.26)return support;
+ }
  return ground;
 }
 function planRoute(){
@@ -1270,7 +1297,8 @@ function planRoute(){
  const yannanPorch=to.properties.pickId===263&&Y.WalkNetwork.yannan53Porch?.route.at(-1);
  const target=to.properties.routeApproach||yannanPorch||diningLanding(to.properties.pickId)||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
- route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):
+ route=arrivalId===133&&Y.NongyuanNorthArrival?Y.NongyuanNorthArrival.plan(campus,origin):
+  Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):
   to.properties.classroomDoors&&to.properties.routeApproach&&Y.CampusArrivals?.planClassroom?
   Y.CampusArrivals.planClassroom(campus,origin,target,arrivalId):Y.WalkNetwork.plan(campus,origin,target);
  routePlaying=false;routeDistance=0;
@@ -1290,14 +1318,16 @@ function planRoute(){
   const crossesPlaza=Y.QiuPlazaRoutes&&[...state.routeEdges].some(id=>campus.network.edges[id].source===Y.QiuPlazaRoutes.source);
   if(Number.isInteger(route.arrivalOverlay))state.routeEdges.add(route.arrivalOverlay);
   const road=from.properties.pairedBridge===to.properties.pickId?'沿桥面与岛上园路':crossesPlaza?'沿道路与广场铺面':'沿公开道路';
+  const trackEntry=arrivalId===248&&bySource.get('way/1157605791')?.geometry.coordinates.at(-1);
   const classroomLanding=to.properties.classroomDoors?.[0]?.landingName;
-  const arrival=arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
+  const arrival=arrivalId===133&&route.nongyuanApproachStart!=null?'终点在农园一楼北门前。':arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${centreGap} 米。`:
    arrivalId===847&&gap<1?'终点在治贝子园西门外的邱德拔路上。':
    arrivalId===1108&&gap<1?'终点在慈济寺山门护栏外。':arrivalId===1105&&gap<1?'终点在斯诺墓碑前的铺地上。':
    gym&&gymLanding&&gap<1?'终点在体育馆北侧四十级台阶上方、玻璃门前的平台。':
+   trackEntry&&Math.hypot(end[0]-trackEntry[0],end[1]-trackEntry[1])<.1?'终点在五四体育场西北门内的跑道外缘。':
    teachingEntry&&gap<1?'终点在二教庭院侧入口的桥面上。':
    arrivalId===1347&&gap<1?`终点在东岸园路北端，距长屋中心约 ${centreGap} 米。`:
    weixiuEnd&&gap<1?'终点在'+to.properties.label+'外侧的园路上。':

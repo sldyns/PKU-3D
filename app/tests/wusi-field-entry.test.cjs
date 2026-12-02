@@ -212,6 +212,35 @@ test('the northwest wicket reaches the green track surround above the native gro
  for(const [x,z] of [[262.156,542.537],[239.225,550.065],[228.088,560.613]]){
   assert.ok(Math.abs(at('apron',Math.fround(x),Math.fround(z))-(T.objectHeight(248,x,z)+.15))<.001,'retain the rigid track edge '+[x,z]);
  }
+ // The guide is clipped to the same green apron and brick the visitor stands on.
+ const edges=line.slice(1).map((b,id)=>({id,source:byId(553).properties.id,points:[line[id],b]}));
+ const guides=require('../tools/wusi-field-guides.cjs')(Y,{edges});
+ assert.equal(Object.keys(guides).length,3);
+ vm.runInContext(read('bridge-guides'),ctx);
+ floors.bridgeGuides=guides;T.registerDecks(floors);
+ const walker=Y.WalkNetwork.createWalker(campus,world);
+ // At the exact midpoint two separately rounded cuts in the previous strip
+ // left a slit between triangles, sending the browsing camera down to soil.
+ const gateMid=[223.3225,538.0065],midFloor=Y.BridgeGuides.floor(edges[0].id,...gateMid);
+ assert.notEqual(midFloor,null);
+ assert.ok(Math.abs(midFloor-walker.surface(...gateMid))<.00001);
+ for(const edge of edges){
+  const [a,b]=edge.points,dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+  for(const across of [-.899,-.55,0,.55,.899])for(let d=.012;d<len-.01;d+=.041){
+   const x=a[0]+(d*dx-across*dz)/len,z=a[1]+(d*dz+across*dx)/len;
+   const support=Y.BridgeGuides.floor(edge.id,x,z);
+   if(T.walkFloor(x,z)==null){
+    assert.equal(support,null,'guide ends at the inside corner of the paving');
+   }else{
+    assert.notEqual(support,null,'missing guide surface '+[edge.id,x,z]);
+    assert.ok(Math.abs(support-walker.surface(x,z))<.001,'finished surface at '+[edge.id,x,z]);
+   }
+  }
+  for(const sign of [-1,1]){
+   const off=sign*.901,s=len*.5;
+   assert.equal(Y.BridgeGuides.floor(edge.id,a[0]+(s*dx-off*dz)/len,a[1]+(s*dz+off*dx)/len),null);
+  }
+ }
 });
 
 test('the north service court, green surround and track-side passage join at walking height',()=>{

@@ -5,12 +5,59 @@ const app=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
 const read=f=>fs.readFileSync(path.join(app,f),'utf8');
 function environment(){
  const ctx=vm.createContext({YY:{},Float32Array,atob,performance});
- for(const name of ['data','math','geometry','visibility','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','districts-v37','nongyuan-treads','nongyuan-focus','nongyuan-south-porch','nongyuan-roof-volumes','walk-network'])
+ for(const name of ['data','math','geometry','visibility','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','districts-v37','nongyuan-treads','nongyuan-focus','nongyuan-south-porch','nongyuan-roof-volumes','walk-network','site-fabric'])
   vm.runInContext(read('src/'+name+'.js'),ctx,{filename:name});
  const viewer=read('src/app-v29.js');
  vm.runInContext(viewer.slice(0,viewer.indexOf('/* Time-based orbit transitions')),ctx);
  return ctx.YY;
 }
+
+test('north-door brick fascia, lettering and downlight fit the existing balcony',()=>{
+ const Y=environment(),parts=new Map(),courses=[];
+ Y.NongyuanFocus.emit({add(key,g,m,color,meta,uv){
+  parts.set(key,{g,m,meta});
+  if(key.endsWith('north-door-fascia'))courses.push({g,m,uv});
+ }});
+ const get=name=>parts.get('nongyuan133-focus-north-door-'+name);
+ const fascia=get('fascia'),inscription=get('lettering-and-lens'),lamp=get('light');
+ assert.equal(fascia.meta[0],31,'metric-UV brick');
+ for(const part of [fascia,inscription,lamp])assert.equal(part.meta[1],133);
+ const coords=g=>Array.from({length:g.v.length/8},(_,i)=>g.v.slice(8*i,8*i+6));
+ const face=coords(fascia.g),z=face[0][2];
+ assert(face.every(p=>p[5]<-.999&&p[2]===z));
+ const extent=(points,axis)=>[Math.min(...points.map(p=>p[axis])),Math.max(...points.map(p=>p[axis]))];
+ assert.equal(courses.length,1);
+ assert.equal(face.length,6,'the whole north fascia is one quad');
+ const [west,east]=extent(face,0),[low,high]=extent(face,1);
+ assert(Math.abs(west+16.45)<.000001&&Math.abs(east-1.32)<.000001);
+ assert(Math.abs(low-5.12)<.000001&&Math.abs(high-6.10)<.000001);
+ const uv=Array.from({length:6},(_,i)=>fascia.g.v.slice(i*8+6,i*8+8));
+ assert(uv.every(([u,v],i)=>Math.abs(u/.24-(face[i][0]===west?0:129))<.00001&&Math.abs(v/.060-(face[i][1]===low?0:22))<.00001));
+ Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{});
+ function marker(key,owner,material){
+  const row=new Float32Array(28);row[19]=1;row[20]=material;row[21]=owner;
+  Y.SiteFabric.paint(key,row);return row[19];
+ }
+ const brickKey='nongyuan133-focus-north-door-fascia';
+ assert.equal(marker(brickKey,133,31),9);
+ assert.equal(marker(brickKey,195,31),1);
+ assert.equal(marker(brickKey,133,24),1);
+ assert.equal(marker('other-brick',133,31),1);
+ assert.equal(marker('new-sun-tablet-wing-brick',195,31),8);
+ assert(z< -42.55&&z> -42.57);
+ const marks=coords(inscription.g),letters=marks.filter(p=>p[5]<-.999),lens=marks.filter(p=>p[4]<-.999);
+ assert.equal(marks.length,letters.length+lens.length);
+ assert.equal(lens.length,6);
+ assert(letters.length>36);
+ assert(letters.every(p=>p[2]<z&&z-p[2]<.020&&p[0]>-14.55&&p[0]<-13.95&&p[1]>5.50&&p[1]<5.76));
+ const left=letters.filter(p=>p[0]>-14.25),right=letters.filter(p=>p[0]<-14.25);
+ assert(extent(right,0)[1]<extent(left,0)[0]-.08,'the two characters have a clear gap');
+ assert(lens.every(p=>p[1]<4.99&&p[2]>-42.55&&p[2]<-39.78));
+ const lensCenter=Y.M.apply(inscription.m,[-14.25,4.988,-42.11,1]);
+ const housingBottom=Y.M.apply(lamp.m,[0,-.5,0,1]);
+ assert(Math.hypot(lensCenter[0]-housingBottom[0],lensCenter[2]-housingBottom[2])<.0001);
+ assert(housingBottom[1]>lensCenter[1]&&housingBottom[1]-lensCenter[1]<.004);
+});
 
 function building(Y){
  const groups=new Map(),builder=Object.assign(Object.create(Y.Builder.prototype),{

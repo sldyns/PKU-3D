@@ -1363,12 +1363,34 @@ void main(){
   bool tabletWing=vId==195.&&vColor.a==8.;
   // A median 33-by-11-pixel brick in the photograph, registered to the
   // adjoining tablet. Keep the stronger fired-brick variation on these bays.
-  vec2 b=vUV/(tabletWing?vec2(.21,.070):vec2(.24,.060));b.x+=mod(floor(b.y),2.)*.5;
-  vec2 q=fract(b),fw=fwidth(b);
+  vec2 b=vUV/(tabletWing?vec2(.21,.070):vec2(.24,.060));
+  bool northDoor=vId==133.&&vColor.a==9.;
+  vec2 grid=b;
+  float stagger=mod(floor(b.y),2.)*.5;
+  b.x+=stagger;
+  vec2 q=fract(b),fw,sx,sy,pairSign;
+  if(northDoor){
+   // A cropped brick extrapolates its UV into the neighbouring helper pixel.
+   // Reconstruct that local derivative without differentiating the UV wrap.
+   const vec2 inset=vec2(.058,.116),scale=1.-2.*inset;
+   q=inset+scale*q;
+   pairSign=1.-2.*mod(floor(gl_FragCoord.xy),2.);
+   sx=dFdx(grid)*scale*pairSign.x;sy=dFdy(grid)*scale*pairSign.y;
+   float fittedY=floor(b.y)+q.y;
+   sx.x+=mod(floor(fittedY+sx.y),2.)*.5-stagger;
+   sy.x+=mod(floor(fittedY+sy.y),2.)*.5-stagger;
+   fw=abs(sx)+abs(sy);
+  }else fw=fwidth(b);
   vec2 aa=smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,q)*smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,1.-q);
   float mortar=aa.x*aa.y,fade=1.-smoothstep(.4,1.8,max(fw.x,fw.y)),tone=hash(floor(b))-.5;
   base*=.97+(tabletWing?.27:.045)*tone*fade;base*=mix(.80,1.,mix(1.,mortar,fade));rough=.95;
-  if(dist<50.)n=bump(n,mortar*.0013*fade);
+  if(dist<50.&&northDoor){
+   vec4 neighbour=fract(vec4(q+sx,q+sy));
+   vec4 lo=vec4(.015,.020,.015,.020),hi=vec4(.035,.055,.035,.055)+fw.xyxy;
+   vec4 edge=smoothstep(lo,hi,neighbour)*smoothstep(lo,hi,1.-neighbour);
+   vec2 gradient=(edge.xz*edge.yw-mortar)*pairSign*(.0013*fade);
+   n=bumpWithDerivatives(n,dFdx(vWorld),dFdy(vWorld),gradient);
+  }else if(dist<50.)n=bump(n,mortar*.0013*fade);
  }
  if(mat==27.){vec2 b=st/vec2(.255,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,q)*smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.32,1.7,max(fw.x,fw.y));vec3 brick=base*(.97+.045*(hash(floor(b))-.5)*fade);base=mix(brick*1.10,brick,mix(1.,mortar,fade));rough=.91;if(dist<60.)n=bump(n,mortar*.0014*fade+noise(st*37.)*.00025);}
  if(mat==28.){rough=.10;metal=.08;base*=.88+.07*noise(st*.47);}

@@ -224,6 +224,7 @@
     "qiu-roof338.test.cjs",
     "qiu-north-facade.test.cjs",
     "qiu-west-ramp.test.cjs",
+    "nongyuan-north-arrival.test.cjs",
     "nongyuan-south-porch.test.cjs",
     "nongyuan-roof-volumes.test.cjs",
     "science-court-roofs.test.cjs",
