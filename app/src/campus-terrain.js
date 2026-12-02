@@ -820,12 +820,34 @@ function mappedParkingSurfaces(src){
  let offset=0;for(const part of parts){out.set(part,offset);offset+=part.length;}
  return out;
 }
+// The west arm of Nongyuan North Road was shortened at Wusi Road. Its far
+// corners still reach Nongyuan West Road, but its asphalt is in the separate
+// junction-approach mesh. Accept only the two actual, level replacement faces.
+function nongyuanWestArm(ribbon,approaches){
+ if(!approaches)return null;
+ const read=(v,i)=>[Math.fround(v[i]),Math.fround(v[i+2])];
+ const [a,b,c,d]=[0,8,16,40].map(i=>read(ribbon,i));
+ const same=(p,q)=>p[0]===q[0]&&p[1]===q[1];
+ function onSide(q,s,e){
+  const dx=e[0]-s[0],dz=e[1]-s[1],length2=dx*dx+dz*dz;
+  const along=(q[0]-s[0])*dx+(q[1]-s[1])*dz;
+  return along>0&&along<length2&&Math.abs(cross(s,e,...q))<.00005*Math.sqrt(length2);
+ }
+ const v=approaches.v;
+ for(let i=0;i+48<=v.length;i+=24){
+  const [l,endLeft,endRight,secondL,secondEndRight,r]=[0,8,16,24,32,40].map(j=>read(v,i+j));
+  if(!same(endLeft,b)||!same(endRight,c)||!same(secondEndRight,c)||!same(l,secondL))continue;
+  if(!onSide(l,a,b)||!onSide(r,d,c))continue;
+  if([0,8,16,24,32,40].every(k=>Math.fround(v[i+k+1])===ribbon[1]))return [r,c,b,l];
+ }
+ return null;
+}
 // Mapped streets each carry a ribbon to the shared node. Through lanes therefore
 // cover the ends of the side streets (or one another at a four-way crossing).
 // Keep the existing footprint and interpolated surface attributes. A bridge,
 // missing street arm or partial excavation leaves the crossing alone. Separate
 // footway draws never take ownership of an asphalt surface.
-function mappedStreetCuts(src){
+function mappedStreetCuts(src,approaches){
  if(!Y.CAMPUS?.features||!Y.Geo?.ribbon)return null;
  const faceKey=(v,i)=>[0,8,16].map(j=>v[i+j]+','+v[i+j+1]+','+v[i+j+2]).join('/');
  const faces=new Map();
@@ -842,19 +864,22 @@ function mappedStreetCuts(src){
   const v=ordinary?new Float32Array(Y.Geo.ribbon(points,p.width,.12).v):null;
   for(let j=1;j<points.length;j++){
    const a=points[j-1],b=points[j],offset=(j-1)*48;
-   let arm=null;
+   let arm=null,farArm=null;
    if(v){
     const ids=[faces.get(faceKey(v,offset)),faces.get(faceKey(v,offset+24))];
     if(ids.every(i=>i>=0)){
      const ring=[40,16,8,0].map(k=>[v[offset+k],v[offset+k+2]]);
      if(ring.every((q,n)=>cross(q,ring[(n+1)%4],...ring[(n+2)%4])>0))
       arm={ids,ring,width:p.width,id:p.pickId,segment:j};
+    }else if(p.pickId===87&&j===1&&ids.every(i=>i===undefined)){
+     const ring=nongyuanWestArm(v,approaches);
+     if(ring)farArm={ids:[],ring,width:p.width,id:p.pickId,segment:j};
     }
    }
    for(const q of [a,b]){
     const key=String(q);
     if(!nodes.has(key))nodes.set(key,[]);
-    nodes.get(key).push(arm);
+    nodes.get(key).push(arm||(q===b?farArm:null));
    }
   }
  }
@@ -1165,8 +1190,13 @@ function mappedRoadUV(src,footway){
 // The shared OSM nodes, adjacent crossings and winter campus aerial distinguish
 // them from through walks, raised tables and separate entrance plazas.
 const footwayStreetEnds=[
+ // At the western end of Centennial Hall South Road, both ends of the
+ // triangular service loop meet the two footways at the same map node.
+ [327,31],[443,31],[596,31],[434,31,'path'],[629,31,'steps'],
+ [568,30,'path'],[434,[30,457],'path'],[726,[30,457]],
  [328,31],[322,36],[321,36],[585,36],[591,36],[587,38],[735,62],[232,62],
- [230,62],[735,75],[499,76],[428,161],[602,447],[476,448],[619,75]
+ [230,62],[735,75],[499,76],[428,161],[602,447],[476,448],[619,75],
+ [578,37],[321,37],[646,37],[754,37],[642,37],[652,37,'path'],[511,37],[668,37]
 ];
 function fitFootwayOverlaps(src){
  if(!Y.Geo?.ribbon||!Y.CAMPUS?.features)return src;
@@ -1175,31 +1205,49 @@ function fitFootwayOverlaps(src){
   if(!ribbons.has(f))ribbons.set(f,Float32Array.from(Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v));
   return ribbons.get(f);
  }
- const starts=new Map();
- function register(foot,segment,arms,cutPolygons=[]){
-  const v=ribbon(foot).subarray(segment*48,(segment+1)*48);
+ const starts=new Map(),segments=new Map();
+ function register(foot,segment,arms,extra=[]){
+  let bySegment=segments.get(foot);
+  if(!bySegment){bySegment=new Map();segments.set(foot,bySegment);}
+  let cut=bySegment.get(segment);
+  if(!cut){
+   const v=ribbon(foot).subarray(segment*48,(segment+1)*48);
+   const xs=[v[0],v[8],v[16],v[40]],zs=[v[2],v[10],v[18],v[42]];
+   cut={bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons:[]};
+   bySegment.set(segment,cut);
+   for(const offset of [0,24]){
+    const tri=v.subarray(offset,offset+24);
+    if(!starts.has(tri[0]))starts.set(tri[0],[]);
+    starts.get(tri[0]).push({tri,cut});
+   }
+  }
+  // A short path may meet multiple streets on the very same pair of faces.
+  if(extra===null){cut.cutPolygons=null;return;}
+  if(!cut.cutPolygons)return;
+  cut.cutPolygons.push(...extra);
   for(const [road,j] of arms){
    const other=ribbon(road),at=j*48;
-   cutPolygons.push([40,16,8,0].map(k=>[other[at+k],other[at+k+2]]));
-  }
-  const xs=[v[0],v[8],v[16],v[40]],zs=[v[2],v[10],v[18],v[42]];
-  const cut=cutPolygons&&{bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons};
-  for(const offset of [0,24]){
-   const tri=v.subarray(offset,offset+24);
-   if(!starts.has(tri[0]))starts.set(tri[0],[]);
-   starts.get(tri[0]).push({tri,cut});
+   cut.cutPolygons.push([40,16,8,0].map(k=>[other[at+k],other[at+k+2]]));
   }
  }
- for(const [pathId,roadId] of footwayStreetEnds){
-  const foot=features.get(pathId),road=features.get(roadId);
-  if(!foot||!road)continue;
-  const f=foot.properties.tags||{},r=road.properties.tags||{};
-  if(f.highway!=='footway'||f.footway||f.crossing||f.bridge||f.tunnel||f.layer||f.surface&&f.surface!=='paved')continue;
-  if(!['residential','service'].includes(r.highway)||r.crossing||r.bridge||r.tunnel||r.layer||r.surface&&r.surface!=='asphalt')continue;
-  const pts=foot.geometry.coordinates,street=road.geometry.coordinates;
+ for(const [pathId,roadIds,highway='footway'] of footwayStreetEnds){
+  const foot=features.get(pathId),roads=[].concat(roadIds).map(id=>features.get(id));
+  if(!foot||roads.some(r=>!r))continue;
+  const f=foot.properties.tags||{};
+  if(f.highway!==highway||f.footway||f.crossing||f.bridge||f.tunnel||f.layer||f.surface&&f.surface!=='paved')continue;
+  if(roads.some(({properties:{tags:r={}}})=>!['residential','service'].includes(r.highway)||r.crossing||r.bridge||r.tunnel||r.layer||r.surface&&r.surface!=='asphalt'))continue;
+  const pts=foot.geometry.coordinates;
   for(const end of [0,pts.length-1]){
-   const q=pts[end],j=street.findIndex(p=>p[0]===q[0]&&p[1]===q[1]);
-   if(j>0&&j+1<street.length)register(foot,end===0?0:end-1,[[road,j-1],[road,j]]);
+   const node=pts[end],arms=[];
+   for(const road of roads){
+    const street=road.geometry.coordinates;
+    for(let j=0;j<street.length;j++){
+     if(street[j][0]!==node[0]||street[j][1]!==node[1])continue;
+     if(j>0)arms.push([road,j-1]);
+     if(j+1<street.length)arms.push([road,j]);
+    }
+   }
+   if(arms.length>1)register(foot,end===0?0:end-1,arms);
   }
  }
  // The original stair ribbons and their short connector are now covered by
@@ -1234,7 +1282,7 @@ function fitFootwayOverlaps(src){
   if(!candidates)continue;
   const mouth=candidates.find(({tri})=>[1,2,8,9,10,16,17,18].every(k=>src[i+k]===tri[k]));
   if(!mouth)continue;
-  const tri=src.subarray(i,i+24),rest=mouth.cut?excavate(tri,mouth.cut):tri.subarray(0,0);
+  const tri=src.subarray(i,i+24),rest=mouth.cut.cutPolygons?excavate(tri,mouth.cut):tri.subarray(0,0);
   if(rest===tri)continue;
   pieces.push(src.subarray(from,i),rest);from=i+24;
  }
@@ -1242,7 +1290,7 @@ function fitFootwayOverlaps(src){
  pieces.push(src.subarray(from));const out=new Float32Array(pieces.reduce((n,p)=>n+p.length,0));
  let offset=0;for(const p of pieces){out.set(p,offset);offset+=p.length;}return out;
 }
-function warp(key,g){
+function warp(key,g,streetApproaches){
  if(!limits||!isSurface(key))return null;
  if(key==='water-3'&&Y.LangrunWestBank)return Y.LangrunWestBank.sheet();
  if(key===Y.NongyuanNorthArrival?.pavingKey)return Y.NongyuanNorthArrival.paving(Y.CampusTerrain);
@@ -1486,7 +1534,7 @@ function warp(key,g){
  }
  // Trim against the already graded terrain polygons so a small junction does
  // not introduce extra diagonals along the entire approach.
- const streetCuts=key==='roads-pond-ground-cut-5'?mappedStreetCuts(src):null;
+ const streetCuts=key==='roads-pond-ground-cut-5'?mappedStreetCuts(src,streetApproaches):null;
  function writeFace(poly,t,cuts){
   let pieces=[poly];
   for(const ring of cuts)pieces=pieces.flatMap(p=>outsideStrip(p,ring));

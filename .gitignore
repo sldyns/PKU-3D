@@ -514,6 +514,7 @@ node_modules/
 !/app/tests/academic-yard-boundaries.test.cjs
 !/app/tests/academic-yard-walk.test.cjs
 !/app/tests/fang-west-entrance.test.cjs
+!/app/tests/fang-west-pier-details.test.cjs
 !/app/tests/meng-west-entrance.test.cjs
 !/app/tests/shaoyuan-four-lobby.test.cjs
 !/app/src/wusi-field-entry.js

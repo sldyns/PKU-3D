@@ -28,7 +28,8 @@ module.exports=function mengWestWalk(Y){
    const m=rows.subarray(i,i+28);if(m[21]!==site.owner)continue;
    const span=Math.hypot(m[8],m[10]),h=m[5];
    const floor=key===portico&&(near(span,17.6)||near(span,15))&&h<=.451;
-   const barrier=key===sideBays?h>2.4:near(h,7.6)||near(h,1)||near(h,2.95)||near(h,2.62)||near(h,2.66);
+   const foot=key===portico&&(near(h,1)||near(h,.52))&&near(Math.hypot(m[0],m[2]),.86);
+   const barrier=key===sideBays?h>2.4:near(h,7.6)||foot||near(h,2.95)||near(h,2.62)||near(h,2.66);
    if(!floor&&!barrier)continue;
    if(floor)floors++;
    for(let j=0;j<v.length;j+=24){
@@ -36,9 +37,15 @@ module.exports=function mengWestWalk(Y){
     const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0])),len=Math.hypot(...n);
     if(len<1e-8)continue;
     if(floor&&n[1]>.99*len)court(site.owner,tri);
-    // The metre-high stone plinth lies inside a standing visitor's body.
+    // The inner and outer stone plinths both lie within a standing body.
     // Its cap also blocks a fresh spawn in the middle of the solid pier.
-    if(barrier&&(Math.abs(n[1])<.01*len||near(h,1)&&n[1]>.99*len))wall(site.owner,tri);
+    if(barrier&&(Math.abs(n[1])<.01*len||foot&&n[1]>.99*len))wall(site.owner,tri);
+    // A visitor can arrive within a solid column without crossing its sides.
+    // Use an interior section of the shaft at standing-body height. This is
+    // collision data only; it must never be registered as a walkable floor.
+    if(key===portico&&near(h,7.6)&&near(span,1.82)&&n[1]>.99*len){
+     wall(site.owner,tri.map(([x,y,z])=>[x,y-h+1.3,z]));
+    }
    }
   }
  }

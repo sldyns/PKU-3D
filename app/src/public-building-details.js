@@ -81,6 +81,8 @@
   {emit:Y.BeigongGarden.emit},
   Y.ScienceOneNorthHedge,
   {emit:Y.CampusRoadJunctions.emit},
-  Y.BeigongPorch
+  Y.BeigongPorch,
+  Y.AcademicFacadeInscriptions?.mengPiers,
+  Y.FangWestPierDetails
  ].filter(Boolean));
 })(YY);

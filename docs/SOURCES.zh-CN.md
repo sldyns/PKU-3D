@@ -53,6 +53,10 @@
 
 五四路东侧的方李邦琴楼和蒙民伟楼各有西向门廊。两条公共步道在地图上止于楼体边线。模型沿院方合影可辨的台阶和廊柱调整最后一段路线，分别抵达铜门和玻璃门前。蒙民伟楼照片中阶脚前可见成片灰色硬地，铺面进深按照片拟合。[方李邦琴楼 2022 年迎新](https://hanyu.pku.edu.cn/xwgg/xyxw/366150.htm) · [方李邦琴楼 2025 年迎新](https://hanyu.pku.edu.cn/xwgg/xyxw/50176hyxycs391028.htm) · [蒙民伟楼西门合影](https://sjc.pku.edu.cn/images/26/01/31/12api3zuwb/8.jpg)
 
+校方正面和斜照显示，两座门廊的内柱均比旧模型宽。按原模型柱轴距换算，方李邦琴楼柱面宽约 1.56 米，蒙民伟楼约 1.82 米。方楼左柱并列三块竖牌，右柱一大两小三块横牌。右下小牌全文未能辨认。蒙楼左柱有「北京大学融媒体中心」和「新媒体研究院」，右柱有「新闻与传播学院」。铭牌厚度、安装高度和小字笔画按照片拟合。 [方楼 2025 年近照](https://hanyu.pku.edu.cn/images/2025-09/5e21b9df-2ea2-4eb3-a168-5384bcbfbf75.png) · [蒙楼正面](https://sjc.pku.edu.cn/images/26/01/31/12api3zuwb/7.jpg) · [蒙楼斜照](https://sjc.pku.edu.cn/images/20260326.jpg)
+
+五四路的哲学楼斜径、地学楼两侧支路、百讲广场径和新太阳台阶引路在车道边接入。百讲南路西端与三角地环路共用一个路口，两条步道分别从环路的两侧到达。东南门内大街沿线，理科二号楼南门等入口的人行铺装也止于沥青边。2013 年 9 月街景用于辨认铺面关系，五四路和百讲南路另以 2026 年 1 月 11 日冬季影像复核路网轮廓。树冠下的路缘位置沿底图路宽拟合。 [五四路街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=83&panoid=01002200001309161426465635Q&heading=15&pitch=-16) · [百讲南路西端](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=83&panoid=01002200001309201010115005L&heading=15&pitch=-16) · [理科二号楼南侧](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=83&panoid=01002200001309200841223215L&heading=5&pitch=-16) · [Esri 影像档案](https://livingatlas.arcgis.com/wayback/)
+
 ## 本部公共教学楼
 
 总务部在 2025 至 2026 学年第一学期期末的开放通知中列出一教、二教、三教、四教、理教、老地学楼和文史楼。地点目录沿用这七个名称，保留各楼原有的冠名与简称。[总务部期末服务通知](https://zwb.pku.edu.cn/zbtb/xgtz/7ef48e7b0f6d40d380f630d72a6d06ff.htm)
@@ -665,6 +669,8 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 南翼装卸院的正面台阶、等高钢平台和退进的两端立面取自设计院照片及南院街景。屋面暗区的轮廓由航片拟合。[设计院农园实景](https://www.brdr.com.cn/html/xiangmuzhanshi/600.html)
 
 西南院街景可见窗口前的石铺地、楼梯两侧的厚石壁和下段踏步的圆角。台阶宽度和圆角半径按照片拟合。[北大《治贝子园与农园》1 分 42 秒](https://www.youtube.com/watch?v=7FP6n9sLlXM&t=102s) · [农园二层早餐路线](https://news.pku.edu.cn/info/7921/2936301.htm) · [西南院街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200845331915L&heading=24&pitch=6)
+
+西南院一层入口上方，两段转角外廊的银灰板从二层踏面向下包住楼板外缘，上方为开敞栏杆。2013 年街景和拍摄者归入 2022 至 2024 年的改造前照片均可辨认。板高约 0.73 米、板缝间距按影像拟合。2025 年改造后这一面的近照仍缺。[改造前后照片及拍摄时间说明](https://note.com/seita21/n/nd5848e283d43)
 
 体育馆西侧步道在北端接入广场。2013 年两个街景站位可见浅色铺装，以及靠西停放的伸缩门和岗亭。2017、2020、2023 年的俯视影像均可辨认浅色铺装向南收窄的位置。模型按影像拟合北端铺面和南端折点；树影下的路缘位置仍有误差。历史岗亭仅用于辨认通行方向。[北口向南实景](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=70&panoid=01002200001309200837571085L&heading=185&pitch=4) · [西侧步道](https://www.openstreetmap.org/way/1149802303)
 

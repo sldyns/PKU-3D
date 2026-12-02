@@ -2923,6 +2923,7 @@ class Engine{
     bucket.instances=rows;
    }
   }
+  const streetApproaches=this.buckets.get('roads-pond-junction-approaches')?.geometry;
   const sharedColumns=Y.RoofCourses?.sharedColumnKeys?.(this.buckets);
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
@@ -2945,7 +2946,7 @@ class Engine{
    if(diningFocus){this.stats.instances+=diningFocus.count-b.count;Object.assign(b,diningFocus);originalGeometry=b.geometry;}
    Y.SiteFabric?.paint(key,b.data);
    if(Y.CampusTerrain?.ready){
-    const surface=Y.CampusTerrain.warp(key,originalGeometry);
+    const surface=Y.CampusTerrain.warp(key,originalGeometry,streetApproaches);
     const bark=Y.CanopyBranches?.metricBark(key,b.data);
     const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
     const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);

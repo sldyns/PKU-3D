@@ -261,6 +261,42 @@ function emit(engine){
  handrail([-11.14,high,28.51],[stairWest-.04,high,28.51]);
  handrail([stairWest-.04,high,28.51],[stairWest-.04,high,topZ+.05]);
  box(white,-22.08,8.70,13.44,-7.15,8.9,19.65);
+ // The southwest street view and the pre-renovation winter photograph show
+ // silver cladding below the two court-facing edges. Its top follows the
+ // standing person's feet and leaves the rails visible. The depth is fitted
+ // to the photographed 53:70 ratio between the fascia and the guard height.
+ const fascia=mesh('gallery-fascia','#adb1b1',29);
+ const skirtBottom=high-.73,front=.034,rear=.002;
+ const northEnd=[-21.94,22.35],bend=[-11.18,22.35],southEnd=[-11.18,28.55];
+ // Offset the common corner along both normals for a closed mitred fold.
+ // Shallow recessed seams approximate the visible joints in the metal sheets.
+ function clad(a,b,normalA,normalB,panels,first,last){
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]),halfJoint=.009/len;
+  const point=(t,offset,y)=>[
+   a[0]+(b[0]-a[0])*t+offset*(normalA[0]+(normalB[0]-normalA[0])*t),
+   y,
+   a[1]+(b[1]-a[1])*t+offset*(normalA[1]+(normalB[1]-normalA[1])*t)
+  ];
+  const profile=[[0,front]];
+  for(let i=1;i<panels;i++){
+   const t=i/panels;
+   profile.push([t-halfJoint,front],[t,front-.010],[t+halfJoint,front]);
+  }
+  profile.push([1,front]);
+  for(let i=1;i<profile.length;i++){
+   const [lo,d0]=profile[i-1],[hi,d1]=profile[i];
+   const A=point(lo,d0,skirtBottom),B=point(hi,d1,skirtBottom);
+   const C=point(hi,d1,high),D=point(lo,d0,high);
+   fascia.quad(A,B,C,D);
+   fascia.quad(D,C,point(hi,rear,high),point(lo,rear,high));
+   fascia.quad(B,A,point(lo,rear,skirtBottom),point(hi,rear,skirtBottom));
+  }
+  fascia.quad(point(1,rear,skirtBottom),point(0,rear,skirtBottom),point(0,rear,high),point(1,rear,high));
+  if(first)fascia.quad(point(0,rear,skirtBottom),point(0,front,skirtBottom),point(0,front,high),point(0,rear,high));
+  if(last)fascia.quad(point(1,front,skirtBottom),point(1,rear,skirtBottom),point(1,rear,high),point(1,front,high));
+ }
+ clad(northEnd,bend,[0,1],[-1,1],8,true,false);
+ clad(bend,southEnd,[-1,1],[-1,0],5,false,true);
  // Metal roof runners and narrow translucent roof lights stay beside the old brick.
  const canopy=mesh('gallery-glass','#a1b6b5',44);
  box(canopy,-21.93,8.35,19.65,-7.16,8.40,22.42);

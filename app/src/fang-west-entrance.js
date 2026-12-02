@@ -30,7 +30,7 @@ if(way){
  way.properties.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
 }
 // Only the central bay between the brick piers opens the mapped building envelope.
-const half=3.1-.68/2;
+const half=3.1-1.56/2;
 const ring=[[-half,toe],[half,toe],[half,-2.25],[-half,-2.25],[-half,toe]].map(([u,d])=>point(u,d));
 Y.FangWestEntrance={source,owner,way,point,passage,paving,stop,area:{pickId:owner,ring}};
 })(YY);

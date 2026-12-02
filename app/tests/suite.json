@@ -54,6 +54,7 @@
     "academic-yard-walk.test.cjs",
     "shaoyuan-four-lobby.test.cjs",
     "fang-west-entrance.test.cjs",
+    "fang-west-pier-details.test.cjs",
     "meng-west-entrance.test.cjs",
     "heren-east-entry.test.cjs",
     "wusi-field-entry.test.cjs",

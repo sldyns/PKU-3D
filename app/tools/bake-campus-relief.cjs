@@ -744,6 +744,8 @@ for(const b of manifest.buckets){
   rootSupport.register(rows,rings,T.objectHeight,B.collarCorners(g,rings),other);
  }
 }
+const approachBucket=manifest.buckets.find(b=>b.key==='roads-pond-junction-approaches');
+const streetApproaches=approachBucket&&sourceMesh(approachBucket.mesh);
 for(let i=0;i<manifest.buckets.length;i++){
  const b=manifest.buckets[i],d=view(b.data),sp=view(b.spatial),delta={key:b.key};
  const originalGeom={v:view(manifest.meshes[b.mesh].buffer)},surface=T.isSurface(b.key);
@@ -762,7 +764,7 @@ for(let i=0;i<manifest.buckets.length;i++){
  if(surface||(tree&&tree.part==='wood')){
   const bark=B.metricBark(b.key,d);
   const make=(index,level)=>{const reuse=b.key+'/'+index+'/'+level;if(replacements.has(reuse))return replacements.get(reuse);
-   const src=sourceMesh(index),authored=surface?T.warp(b.key,src):B.wood(b.key,src,level);
+   const src=sourceMesh(index),authored=surface?T.warp(b.key,src,streetApproaches):B.wood(b.key,src,level);
    if(bark&&level&&b.key.startsWith('site-willow-')){
     const words=new Uint32Array(src.v.buffer,src.v.byteOffset,src.v.length),sparse=[];
     for(let i=0;i<words.length;i+=8)for(let k=3;k<6;k++)if(Math.abs(src.v[i+k])<1e-12&&words[i+k])sparse.push(i+k,words[i+k]);

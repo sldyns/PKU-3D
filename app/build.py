@@ -320,7 +320,7 @@ sign_geometry_files = {
     'src/academic-wing-inscriptions.js',
     'src/langrun-office-couplets.js',
     'src/academic-yard-plaque.js', 'src/jinguang-facade-letters.js',
-    'src/academic-facade-inscriptions.js', 'src/residence-number-plaques.js',
+    'src/academic-facade-inscriptions.js', 'src/fang-west-pier-details.js', 'src/residence-number-plaques.js',
     'src/heritage-signs.js', 'src/sports-venue-signs.js',
     'src/service-building-signs.js', 'src/courtyard-building-signs.js',
     'src/research-entrance-signs.js', 'src/lau-hing-west-inscription.js',

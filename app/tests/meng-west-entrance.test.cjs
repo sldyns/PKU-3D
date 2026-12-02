@@ -4,7 +4,7 @@ const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const env=vm.createContext({YY:{},Float32Array,performance,atob});
 let build;
 for(const name of ['data','math','geometry','models','footprints','network','water392-road316','walk-route-search','architecture-adapter',
- 'architecture-v30','landscape-v42','campus-terrain','building041-v46','meng-west-entrance','walk-network']){
+ 'architecture-v30','landscape-v42','campus-terrain','visibility','academic-facade-inscriptions','building041-v46','meng-west-entrance','walk-network']){
  vm.runInContext(read('src/'+name+'.js'),env,{filename:name});
  if(name==='network')build=env.YY.Network.build;
 }
@@ -19,8 +19,11 @@ test('the three west porch bays of Meng Minwei share the photographed flight and
  function add(key,mesh,m,color,props){
   if(!key.startsWith('041-west-portico-'))return;
   const row=new Float32Array(28);row.set(m);row.set(props,20);
-  entry.fitRows(key,row);row[13]+=T.objectHeight(site.owner,m[12],m[14]);
-  entry.collect(key,()=>mesh,row,(id,tri)=>{
+  const pier=Y.AcademicFacadeInscriptions.mengPiers.fit(key,row,null,mesh);
+  const rows=pier?.data||row;
+  entry.fitRows(key,rows);
+  for(let i=0;i<rows.length;i+=28)rows[i+13]+=T.objectHeight(site.owner,rows[i+12],rows[i+14]);
+  entry.collect(key,()=>mesh,rows,(id,tri)=>{
    assert.equal(id,136);
    for(const p of tri){indices.push(stone.length/3);stone.push(...p);}
   },(id,tri)=>walls.push(...tri.flat()));
@@ -64,8 +67,11 @@ test('the three west porch bays of Meng Minwei share the photographed flight and
  for(const line of lines){walk(line);walk(line.slice().reverse());}
  const datum=T.objectHeight(site.owner,...site.stop);
  for(const [d,lift] of [[1.6,.15],[1.1,.30],[.60,.45],[-1,.45]])assert(Math.abs(w.surface(...site.point(0,d))-datum-lift)<.001);
- for(const a of [-7.2,-3.6,3.6,7.2])assert(!w.canStand(site.point(a,0))||!w.allowed(site.point(a,0)),'solid pier '+a);
+ for(const a of [-7.2,-4.36,-3.6,-2.84,2.84,3.6,4.36,7.2])assert(!w.canStand(site.point(a,0))||!w.allowed(site.point(a,0)),'solid pier '+a);
  for(const a of [-5.58,0,5.58])assert(!w.canStand(site.point(a,-2.39))||!w.allowed(site.point(a,-2.39)),'closed rear glass '+a);
+ const innerCaps=[];
+ for(let i=0;i<walls.length;i+=9)if([1,4,7].every(k=>Math.abs(walls[i+k]-datum-.52)<.001))innerCaps.push(walls.slice(i,i+9));
+ assert.equal(innerCaps.length,4,'both low stone feet supply their complete blocking caps');
  const guide=entry.guides(graph,{points:stone,courts:new Map([[136,indices]])})[0];
  assert(guide.some((v,i)=>i%3===1&&Math.abs(v-datum-.45)<.001));
  for(const a of [-8.29,-2.12,.51,7.95]){

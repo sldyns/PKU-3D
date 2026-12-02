@@ -148,3 +148,33 @@ test('the fitted camera-facing openings cut only their owner and the old window 
  assert.equal(site.fit('v37-window-glass',relocated.data,relocated.spatial,G),null);
  for(const k of ['v37-nong-main-roof','v37-nong-south-wing-roof','v37-nong37-north-stair-tread'])assert.equal(site.handles(k),false);
 });
+
+test('the silver skirt follows only the two court-facing edges below the second-floor rails',()=>{
+ const Y=environment(),groups=new Map();
+ Y.NongyuanSouthPorch.emit({add(key,geometry,matrix,color,meta){
+  groups.set(key,{geometry,matrix,meta});
+ }});
+ const key='nongyuan133-south-gallery-fascia',trim=groups.get(key);
+ assert.equal(trim.meta[1],133);
+ const vertices=trim.geometry.v,low=5.38-.73,top=5.38;
+ let southFace=false,westFace=false,creases=0;
+ const shared=[];
+ for(let i=0;i<vertices.length;i+=8){
+  const [x,y,z,nx,ny,nz]=vertices.slice(i,i+6);
+  assert(Math.abs(y-low)<.0001||Math.abs(y-top)<.0001);
+  assert(x<=-11.18&&z<=28.5501&&z>=22.35);
+  const cross=x>=-21.9401&&z<=22.3841;
+  const back=x>=-11.2141&&x<=-11.18&&z>=22.35;
+  assert(cross||back,'between the two photographed outer edges');
+  if(Math.abs(z-22.384)<.0001&&nz>.999)southFace=true;
+  if(Math.abs(x+11.214)<.0001&&nx<-.999)westFace=true;
+  if(Math.abs(z-22.374)<.0001||Math.abs(x+11.204)<.0001)creases++;
+  if(Math.abs(x+11.214)<.0001&&Math.abs(z-22.384)<.0001&&y===top)shared.push([nx,ny,nz]);
+ }
+ assert(southFace&&westFace&&creases);
+ assert(shared.some(n=>n[0]<-.999)&&shared.some(n=>n[2]>.999),'both outer faces meet at the mitre');
+ const collector=require(path.join(app,'tools/dining-focus-nongyuan-walk.cjs'));
+ const row=Float32Array.from([...trim.matrix,1,1,1,1,...trim.meta,0,0,1,1]);
+ const unexpected=()=>assert.fail('decorative cladding must not supply a new floor or wall');
+ collector.collect(key,()=>trim.geometry,row,Y,unexpected,unexpected,unexpected);
+});

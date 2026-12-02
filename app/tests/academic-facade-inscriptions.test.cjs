@@ -99,3 +99,58 @@ test('the legacy Yingjie sign is removed from the plane bucket independently of 
  assert.equal(model.fit('plane',fit.data,fit.spatial,fit.geometry),null);
  assert.equal(model.fit('box',rows,bounds,{}),null);
 });
+
+test('Meng west inner brick piers fit the frontal photograph without shifting their centres or changing their depth',()=>{
+ const {M,Geo,Visibility}=ctx.YY,f=model.facades[1],piers=model.mengPiers;
+ const c=Math.cos(f.angle),s=Math.sin(f.angle),key='041-west-portico-box';
+ const rows=[];
+ for(const v of [-7.2,-3.6,3.6,7.2])for(const [span,h] of [[.78,7.6],[.86,1]]){
+  const p=[f.origin[0]+6.61*c+(f.v+v)*s,h/2,f.origin[1]-6.61*s+(f.v+v)*c];
+  rows.push(...M.transform(p,[span,h,span],f.angle),.5,.5,.5,1,24,136,0,0,0,0,1,1);
+ }
+ const source=new Float32Array(rows),geometry=Geo.box(),spatial=Visibility.prepare(source,geometry);
+ const fitted=piers.fit(key,source,spatial,geometry),out=fitted.data;
+ assert.equal(fitted.count,8);
+ for(let j=0;j<8;j++){
+  const i=j*28;
+  if(j<2||j>5){assert.deepEqual(Array.from(out.subarray(i,i+28)),rows.slice(i,i+28).map(Math.fround));continue;}
+  assert.deepEqual(Array.from(out.subarray(i,i+3)),Array.from(source.subarray(i,i+3)));
+  assert.deepEqual([out[i+12],out[i+14],out[i+21]],[source[i+12],source[i+14],136]);
+  assert.ok(Math.abs(Math.hypot(out[i+8],out[i+10])/7.2-.254)<.002);
+  if(j%2){assert.ok(Math.abs(out[i+13]+out[i+5]/2-.52)<.0001);}else assert.equal(out[i+20],18);
+ }
+ assert.equal(piers.fit(key,out,fitted.spatial,geometry),null);
+ assert.equal(piers.fit('041-west-portico-041-pier-lanterns-box',source,spatial,geometry),null);
+ assert.ok(Math.abs(f.width-(7.2-1.82))<.03);
+ assert.ok(Math.abs(f.y-f.height/2-3.34)<.001);
+ const art=new Map();
+ piers.emit({add(k,g,m,colour,meta){assert.equal(meta[1],136);assert(g.v.every(Number.isFinite));art.set(k,{g,m});}});
+ assert.equal(art.size,7);
+ for(const [tag,dx] of [['red',-3.64],['gold',-3.05],['orange',3.63]]){
+  const base='academic-entrance-meng-pier-'+tag,b=art.get(base+'-board').m;
+  const x=b[12]-f.origin[0],z=b[14]-f.origin[1];
+  assert.ok(Math.abs(x*s+z*c-f.v-dx)<.001);
+  assert.ok(Math.abs(x*c-z*s-(6.61-.39-.018))<.001);
+  assert.ok(Math.abs(b[13]-b[5]/2-1)<.001&&Math.abs(b[13]+b[5]/2-3.02)<.001);
+  assert(art.get(base+'-ink').g.v.length>2400);
+ }
+});
+test('the west lintel returns behind the inner brick faces while the three exposed bays retain its original depth',()=>{
+ const {M,Geo,Visibility}=ctx.YY,f=model.facades[1],key='041-west-portico-box',g=Geo.box();
+ const c=Math.cos(f.angle),s=Math.sin(f.angle),u=6.61-.08;
+ const centre=[f.origin[0]+u*c+f.v*s,3.52,f.origin[1]-u*s+f.v*c];
+ const row=new Float32Array([...M.transform(centre,[.98,.36,18],f.angle),.8,.8,.8,1,24,136,0,0,0,0,1,1]);
+ const fit=model.mengPiers.fit(key,row,Visibility.prepare(row,g),g),r=fit.data;
+ assert.equal(fit.count,5);
+ let edge=-9;
+ for(let n=0;n<5;n++){
+  const i=n*28,x=r[i+12]-centre[0],z=r[i+14]-centre[2],mid=x*s+z*c;
+  const half=Math.hypot(r[i+8],r[i+10])/2,depth=Math.hypot(r[i],r[i+2]);
+  assert.ok(Math.abs(mid-half-edge)<.001);edge=mid+half;
+  assert.ok(Math.abs(depth-(n%2?.795:.98))<.001);
+  const front=u+x*c-z*s-depth/2;
+  assert.ok(Math.abs(front-(6.61-(n%2?.385:.57)))<.001);
+ }
+ assert.ok(Math.abs(edge-9)<.001);
+ assert.equal(model.mengPiers.fit(key,r,fit.spatial,g),null);
+});
