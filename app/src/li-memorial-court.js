@@ -3,6 +3,24 @@
  * Widths are fitted relative to the retained 1.12 m polished upright.
  * The near rail end is visible; the remote ends of the garden are unresolved. */
 (function(Y){'use strict';
+const source='way/1151417013';
+function passage(edge){
+ if(edge.source!==source)return null;
+ const site=Y.CAMPUS.features.find(f=>f.properties.pickId===1111);
+ if(!site)return null;
+ const {centre:[x,z],rotation}=site.properties,c=Math.cos(rotation),s=Math.sin(rotation);
+ const world=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
+ const a=edge.points[0],b=edge.points.at(-1);
+ const station=p=>(p[0]-x)*s+(p[1]-z)*c;
+ if(Math.max(station(a),station(b))<5.4||Math.min(station(a),station(b))> -4.35)return null;
+ // Enter past the end of the low rail. Use the wider, northern side of the
+ // existing flagstones and rejoin the mapped axis beyond the outer stone step.
+ const bends=[world(0,5.4),world(-2.7,3),world(-2.7,-2.8),world(0,-4.35)];
+ return [a,...(station(a)>station(b)?bends:bends.reverse()),b];
+}
+Y.LiMemorialWalk={source,passage,guideWidth:.9};
+})(YY);
+(function liMemorialPaving(Y){'use strict';
 function emit(engine){
  const feature=Y.CAMPUS.features.find(f=>f.properties.pickId===1111);
  if(!feature)return;

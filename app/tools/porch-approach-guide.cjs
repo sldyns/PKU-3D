@@ -3,7 +3,7 @@ const {bounds,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
 const {onFinishedPaving}=require('./teaching-health-guides.cjs');
 
 module.exports=function porchApproachGuide(Y,site,graph,walkways){
-  const faces=walkways.courts.get(site.owner);if(!faces)return {};
+  const faces=site.owner==null?walkways.paving:walkways.courts.get(site.owner);if(!faces)return {};
   const g=Y.WalkNetwork.walkingGraph(graph),edge=g.edges.find(e=>e.source===site.source);
   if(!edge)return {};
   const strip=Y.Landscape42.warp(Y.Geo.ribbon(edge.points,site.guideWidth||1.8,.32));

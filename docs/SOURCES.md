@@ -357,6 +357,8 @@ Figure 15.2 on page 33 of the August 2024 Palace Museum Journal shows the first 
 
 ## Li Dazhao memorial outside the Russian Building
 
+The mapped footway passes through the plinth. The walking itinerary enters past the end of the west rail, follows the existing flagstones north of the steps and rejoins the mapped path. The bend is a navigation choice within the court shown in the university photographs.
+
 The oblique photograph from the 2025 Qingming ceremony and the frontal photograph from 2026 show two broad stone steps beneath the polished pedestal. Taking the modeled 1.12 m upright as a scale gives an outer tread of approximately 3.62 × 3.44 m and an upper tread of 2.82 × 2.54 m. The paved approach follows the mapped west footpath. Only the near end of the low iron railing can be located from these photographs. The tread dimensions, rises and paving joints are fitted. [2025 PKU Youth League photographs](https://news.pku.edu.cn/info/7551/875061.htm) · [2026 PKU Youth League photographs](https://news.pku.edu.cn/info/7921/2760351.htm)
 
 ## Beigong Hall forecourt, bronze portraits and lakeside carvings

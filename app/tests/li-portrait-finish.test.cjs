@@ -153,3 +153,24 @@ test('the bridge, alae and closed lips have distinct side depths and the moustac
   }
  }
 });
+
+test('the memorial itinerary clears both stone steps and the west rail while retaining both mapped junctions',()=>{
+ vm.runInContext(fs.readFileSync(path.join(app,'src/li-memorial-court.js'),'utf8'),ctx);
+ const court=Y.LiMemorialWalk,way=Y.CAMPUS.features.find(f=>f.properties.id===court.source);
+ const bust=Y.CAMPUS.features.find(f=>f.properties.pickId===1111).properties;
+ const points=way.geometry.coordinates,c=Math.cos(bust.rotation),s=Math.sin(bust.rotation);
+ const forward=court.passage({source:court.source,points});
+ assert.equal(forward[0],points[0]);assert.equal(forward.at(-1),points.at(-1));
+ const reverse=court.passage({source:court.source,points:[...points].reverse()});
+ assert.deepEqual([...reverse].reverse(),[...forward]);assert.equal(court.passage({source:'unrelated',points}),null);
+ for(let i=1;i<forward.length;i++){
+  const a=forward[i-1],b=forward[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.04);
+  for(let j=0;j<=n;j++){
+   const [x,z]=a.map((v,k)=>v+(b[k]-v)*j/n-bust.centre[k]);
+   const u=c*x-s*z,v=s*x+c*z;
+   const stone=Math.hypot(Math.max(0,Math.abs(u)-1.81),Math.max(0,Math.abs(v)-1.72));
+   const rail=Math.hypot(Math.max(0,-4.74-u,u+1.21),v-5.62);
+   assert(Math.min(stone,rail)>court.guideWidth/2+.20);
+  }
+ }
+});
