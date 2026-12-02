@@ -311,7 +311,7 @@ function courtyardPart(key,owner,rows,i){
  }
  if(owner===195){
   if(key==='new-sun-court-north-well-foliage')return null;
-  if(/^new-sun-court-north-(?:floor|well-surface|tread-joints|drain-metal|drain-bed)$/.test(key))return 'solid';
+  if(key==='new-sun-court-south-tread-joints'||/^new-sun-court-north-(?:floor|well-surface|tread-joints|drain-metal|drain-bed)$/.test(key))return 'solid';
   if(key.startsWith('new-sun-court-'))return key.endsWith('-thresholds')||key.startsWith('new-sun-court-paving')?'sheet':'wall';
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
   if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame|bay-brick|gallery-stone)$/.test(key))return 'wall';
@@ -645,9 +645,9 @@ function collectWalkways(key,geometry,rows){
   const bankLevel=dryBank ? .535+T.objectHeight(252,rows[i+12],rows[i+14]) : 0;
   const mainStair=entrance==='stair'&&owner===40&&Y.QiuNorthSteps.collisionPart(key,rows,i)==='stair';
   const v=geometry().v,matrix=rows.subarray(i,i+16);
-  if(owner===195&&key==='studentcenter195-side-stairs-north-box'&&floor){
+  if(owner===195&&/^studentcenter195-side-stairs-(?:north|south)-box$/.test(key)&&floor){
    // Walking only. The visual stream keeps all stone joints and bevels.
-   for(const quad of Y.NewSunNorthCourt.treadBeds()){
+   for(const quad of Y.NewSunNorthCourt.treadBeds(key.includes('-south-'))){
     const [a,b,c,d]=quad.map(v=>walkVertex(walkways,Y.M.apply(matrix,[...v,1])));
     target.push(a,b,c,a,c,d);
    }

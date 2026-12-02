@@ -423,19 +423,6 @@ function emitStudent(engine){
  }
  for(const s of sideBays)for(const side of [-1,1])for(const y of [6.97,8.53])
   box('new-sun-transoms',arcadeRear+.019,y,28.713+side*s,.085,.078,1.84,'#594a40',6);
- // The south stair uses fitted metal-edged nosings. The north stone flight
- // and its intermediate landing are registered separately to the walk-through.
- const spec=Y.StudentCenter195SideStairs,g=new G.Geometry();
- for(const plan of spec.plans.filter(p=>p.side>0))for(let j=0;j<spec.steps;j++){
-  const edge=plan.start+plan.side*(j+1)*spec.tread;
-  const h=spec.top-(spec.top-spec.floor)*(j+1)/spec.steps;
-  const q=(offset,y,s)=>[spec.u+offset,y,edge+plan.side*s],l=-spec.width/2+.038,r=-l;
-  const tread=[q(l,h+.004,-.045),q(l,h+.004,0),q(r,h+.004,0),q(r,h+.004,-.045)];
-  const riser=[q(l,h+.004,0),q(l,h-.023,.001),q(r,h-.023,.001),q(r,h+.004,0)];
-  if(plan.side<0){tread.reverse();riser.reverse();}
-  g.quad(...tread,[0,1,0]);g.quad(...riser,[0,0,plan.side]);
- }
- add('new-sun-stair-edges',g,sunMatrix(0,0,0),'#acb1aa',24);
  // In the 2025 east-entry photograph the two tapering posts stand at the
  // street ends of the rails. Their faceted shoes and caps catch the sunlight.
  const bollard=new G.Geometry(),hardware=new G.Geometry();

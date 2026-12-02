@@ -16,9 +16,10 @@ for(const o of openings)boxes.push([front-o.depth-.065,back+.05,o.s-o.half-.015,
 const north=Y.NewSunNorthCourt;
 for(const key of north.sourceKeys)sourceKeys.add(key);
 const cutPolygons=boxes.map(([u,U,s,S])=>[[u,s],[U,s],[U,S],[u,S]].map(q=>local(...q)));
-const upper=north.upper;
+const {upper,southUpper}=north;
 const outline=[[back,-sideBack],[east,-sideBack],[east,upper.v0-mid],[upper.outer,upper.v0-mid],
- [upper.outer,upper.v1-mid],[east,upper.v1-mid],[east,sideBack],[back,sideBack]];
+ [upper.outer,upper.v1-mid],[east,upper.v1-mid],[east,southUpper.v0-mid],[southUpper.outer,southUpper.v0-mid],
+ [southUpper.outer,southUpper.v1-mid],[east,southUpper.v1-mid],[east,sideBack],[back,sideBack]];
 for(const o of openings.slice().reverse()){
  const b=front-o.depth-.065;outline.push([back,o.s+o.half+.015],[b,o.s+o.half+.015],[b,o.s-o.half-.015],[back,o.s-o.half-.015]);
 }
@@ -211,13 +212,6 @@ function emit(engine){
   pavement(back,east,Math.min(a,b),Math.max(a,b));
   // The small exposed returns close the raised plinth against the street end.
   block('stone',rear,Math.min(a,b),Math.max(a,b),floor,sideHead,east-front-.10,east-front);
- }
- // The street sits against the far edge of each upper landing. Carry its
- // retaining face up to the underside of the slab, leaving the deck open.
- const stairs=Y.StudentCenter195SideStairs;
- for(const plan of stairs.plans.filter(p=>p.side>0)){
-  const [a,b]=plan.opening;
-  block('stone',rear,a-mid,b-mid,floor,stairs.top-.20,east-front-.23,east-front);
  }
  north.emit(engine);
  const {joints,slabs}=pavingMeshes();

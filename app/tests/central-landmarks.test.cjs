@@ -112,18 +112,6 @@ test('separate street-facing tablet stations rest on raised platforms and keep t
   }
  }
 });
-test('the fitted south stair edges point outward and stay within five millimetres of the load-bearing treads',()=>{
- const {g}=rows.get('new-sun-stair-edges')[0],s=Y.StudentCenter195SideStairs;
- assert.equal(g.v.length/24,s.steps*4);
- for(let j=0;j<s.steps;j++){
-  const offset=j*4*24,y=s.top-(s.top-s.floor)*(j%s.steps+1)/s.steps,side=s.plans[1].side;
-  assert.ok(Math.abs(g.v[offset+1]-y-.004)<.00001);
-  for(let t=0;t<4;t++){
-   const k=offset+t*24,a=g.v.slice(k,k+3),b=g.v.slice(k+8,k+11),c=g.v.slice(k+16,k+19),n=Y.M.norm(Y.M.cross(Y.M.sub(b,a),Y.M.sub(c,a)));
-   assert.ok(t<2?n[1]>.999:n[2]*side>.995);
-  }
- }
-});
 test('the west cornice meets its photo profile with the same roof pitch, atrium sill and stone base',()=>{
  const profile=JSON.parse(fs.readFileSync(path.join(app,'data/new-sun-west-profile.json')));
  const geometry=Y.Geo.box(),heights=Y.StudentCenterSouth46.heights;
@@ -423,33 +411,48 @@ test('the terrace pavers cover the court once up to the lower light well and the
  const expected=model.world([0,28.713]);assert(Math.hypot(data[12]-expected[0],data[14]-expected[1])<.0001);
 });
 
-test('the two north flights meet the intermediate gallery from different directions at their authored heights',()=>{
- const n=Y.NewSunNorthCourt,row=new Float32Array(28);row.set(Y.M.identity());row[20]=24;row[21]=195;
- const part=n.fit('studentcenter195-side-stairs-north-box',row,Y.Geo.box());
- const v=Array.from(part.geometry.v);
- n.emit({add(key,g){if(key==='new-sun-court-north-tread-joints')v.push(...g.v);}});
- // Intersect uploaded horizontal triangles at the first, middle and far edges
- // of every tread. A crossing at the former narrow flight cannot pass this.
- function topAt(u,z){
-  let y=-Infinity;
-  for(let i=0;i<v.length;i+=24){
-   if(v[i+4]<.9999||Math.abs(v[i+1]-v[i+9])>.00001||Math.abs(v[i+1]-v[i+17])>.00001)continue;
-   const ax=v[i],az=v[i+2],bx=v[i+8]-ax,bz=v[i+10]-az,cx=v[i+16]-ax,cz=v[i+18]-az;
-   const det=bx*cz-bz*cx;if(Math.abs(det)<1e-7)continue;
-   const l=((u-ax)*cz-(z-az)*cx)/det,t=(bx*(z-az)-bz*(u-ax))/det;
-   if(l>=-1e-6&&t>=-1e-6&&l+t<=1.000001)y=Math.max(y,v[i+1]);
-  }return y;
+test('both street flights mirror each stone tread about the bridge and the north return reaches the light well',()=>{
+ const court=Y.NewSunNorthCourt,site=Y.StudentCenterSouth46,centre=Y.NewSunBridge.centre;
+ const row=new Float32Array(28);row.set(Y.M.identity());row[20]=24;row[21]=195;
+ const faces=[];
+ function addHorizontal(g,m){
+  for(let i=0;i<g.v.length;i+=24){
+   if(Math.abs(g.v[i+4]-1)>.00001||Math.abs(g.v[i+1]-g.v[i+9])>.00001||Math.abs(g.v[i+1]-g.v[i+17])>.00001)continue;
+   const vertices=[0,8,16].map(offset=>Y.M.apply(m,[...g.v.slice(i+offset,i+offset+3),1]));
+   const points=vertices.map(([x,,z])=>site.local([x,z]));
+   faces.push({points,y:vertices[0][1]});
+  }
  }
- for(let i=0;i<n.upper.steps;i++)for(const f of [.04,.5,.96]){
-  const z=n.upper.v0+(n.upper.v1-n.upper.v0)*f;
-  assert(Math.abs(topAt(n.upper.start-(i+.5)*n.upper.tread,z)-(n.top+i*(n.landing-n.top)/n.upper.steps))<1e-5);
+ for(const side of ['north','south']){
+  const key='studentcenter195-side-stairs-'+side+'-box';
+  const part=court.fit(key,row,Y.Geo.box());
+  assert.equal(part.count,1);
+  addHorizontal(part.geometry,part.data);
  }
- for(let i=0;i<n.inner.steps;i++)for(const f of [.08,.5,.92]){
-  const u=n.inner.u0+(n.inner.u1-n.inner.u0)*f;
-  assert(Math.abs(topAt(u,n.inner.start+(i+.5)*n.inner.tread)-(n.landing+i*(n.lower-n.landing)/n.inner.steps))<1e-5);
+ court.emit({add(key,g,m){if(key.includes('tread-joints'))addHorizontal(g,m);}});
+ function topAt(u,v){
+  let height=-Infinity;
+  for(const {points:[[x,z],[bx,bz],[cx,cz]],y} of faces){
+   const det=(bx-x)*(cz-z)-(bz-z)*(cx-x);
+   if(Math.abs(det)<1e-8)continue;
+   const a=((u-x)*(cz-z)-(v-z)*(cx-x))/det,b=((bx-x)*(v-z)-(bz-z)*(u-x))/det;
+   if(a>=-1e-6&&b>=-1e-6&&a+b<=1.000001)height=Math.max(height,y);
+  }
+  return height;
  }
- assert.equal(topAt((n.well.u0+n.inner.u0)*.5,15),-Infinity);
- assert.equal(part.count,1);assert(n.lower<n.landing&&n.landing<n.top);
+ const {upper,inner,top,landing,lower}=court;
+ for(let i=0;i<upper.steps;i++)for(const f of [.04,.27,.5,.74,.96]){
+  const u=upper.start-(i+.5)*upper.tread,v=upper.v0+(upper.v1-upper.v0)*f;
+  const expected=top+i*(landing-top)/upper.steps;
+  for(const z of [v,2*centre-v])assert.ok(Math.abs(topAt(u,z)-expected)<1e-5,`wearing surface at ${u}, ${z}`);
+ }
+ for(let i=0;i<inner.steps;i++)for(const f of [.08,.5,.92]){
+  const u=inner.u0+(inner.u1-inner.u0)*f;
+  assert.ok(Math.abs(topAt(u,inner.start+(i+.5)*inner.tread)-(landing+i*(lower-landing)/inner.steps))<1e-5);
+ }
+ assert.equal(topAt((court.well.u0+inner.u0)*.5,15),-Infinity);
+ assert.ok(lower<landing&&landing<top);
+ assert.ok(!rows.has('new-sun-stair-edges'),'former transverse south nosings must clear the new flight');
 });
 
 test('the lower return keeps its corridor and descends three equal risers to the light-well floor',()=>{
@@ -571,7 +574,7 @@ test('the baked walking index connects the outer and inner New Sun flights acros
  }finally{T.registerDecks(null);}
 });
 
-test('both New Sun flights support a foot at every staggered stone seam',t=>{
+test('both street flights and the lower north return support a foot at every staggered stone seam',t=>{
  const file=path.join(app,'assets/runtime-v46/scene/relief-walkways.json');
  if(!fs.existsSync(file))return t.skip('The packaged walking surface index is generated by the site build');
  ctx.atob=atob;
@@ -583,6 +586,7 @@ test('both New Sun flights support a foot at every staggered stone seam',t=>{
   const pad=floor(upper.start+.2,(upper.v0+upper.v1)*.5)-top;
   const flights=[
    [upper,top,landing,(d,f)=>[upper.start-d,upper.v0+(upper.v1-upper.v0)*f]],
+   [upper,top,landing,(d,f)=>[upper.start-d,2*Y.NewSunBridge.centre-(upper.v0+(upper.v1-upper.v0)*f)]],
    [inner,landing,lower,(d,f)=>[inner.u0+(inner.u1-inner.u0)*f,inner.start+d]]
   ];
   for(const [flight,from,to,local] of flights){

@@ -2,6 +2,19 @@
 const {bounds,corridor,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
 const {onFinishedPaving}=require('./teaching-health-guides.cjs');
 
+function treadFaces(Y,box,datum,south){
+ const treads={points:[],paving:[]};
+ for(const quad of Y.NewSunNorthCourt.guideFaces(south)){
+  const start=treads.points.length/3;
+  for(const [u,h,v] of quad){
+   const [x,z]=Y.StudentCenterSouth46.world([u,v]);
+   treads.points.push(Math.fround(x),Math.fround(h+datum),Math.fround(z));
+  }
+  treads.paving.push(start,start+1,start+2,start,start+2,start+3);
+ }
+ return pavingFaces(treads,box);
+}
+
 // The route crosses two landings and two flights over a planted light well.
 // Register its narrow strip to the same finished triangles under the walker.
 module.exports=function newSunStairGuide(Y,graph,walkways){
@@ -21,15 +34,8 @@ module.exports=function newSunStairGuide(Y,graph,walkways){
   .filter(f=>f.tri.every(p=>p[1]<=ceiling));
  const mean=f=>f.tri.reduce((v,p)=>v+p[1],0)/3;
  faces.sort((a,b)=>mean(b)-mean(a));
- const datum=terrain.objectHeight(195,...line[0]),treads={points:[],paving:[]};
- for(const quad of court.guideFaces()){
-  const start=treads.points.length/3;
-  for(const [u,h,v] of quad){
-   const [x,z]=Y.StudentCenterSouth46.world([u,v]);
-   treads.points.push(Math.fround(x),Math.fround(h+datum),Math.fround(z));
-  }
-  treads.paving.push(start,start+1,start+2,start,start+2,start+3);
- }
- const supports=[...pavingFaces(treads,box),...faces,...pavingFaces(walkways,box)];
+ const wearing=treadFaces(Y,box,terrain.objectHeight(195,...line[0]),false);
+ const supports=[...wearing,...faces,...pavingFaces(walkways,box)];
  return {[edge.id]:onFinishedPaving(xyz,supports)};
 };
+module.exports.treadFaces=treadFaces;

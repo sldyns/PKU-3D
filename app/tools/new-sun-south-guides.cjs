@@ -3,6 +3,8 @@
 const {bounds,corridor,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
 const {onFinishedPaving}=require('./teaching-health-guides.cjs');
 
+const {treadFaces}=require('./new-sun-stair-guide.cjs');
+
 const upperWays=new Set(['way/1100981979','way/1119535553']);
 const lowerWay='way/1119535554',stairWay='way/1157605809',streetWay='way/1159305417';
 
@@ -33,7 +35,8 @@ module.exports=function newSunSouthGuides(Y,graph,walkways){
   faces.sort((a,b)=>mean(b)-mean(a));
   // The excavated cut owns its floors even where a larger street or ground
   // triangle still projects through it. Exterior paving covers the street join.
-  routes[edge.id]=onFinishedPaving(xyz,[...faces,...pavingFaces(walkways,box)]);
+  const wearing=way===stairWay?treadFaces(Y,box,datum,true):[];
+  routes[edge.id]=onFinishedPaving(xyz,[...wearing,...faces,...pavingFaces(walkways,box)]);
  }
  return routes;
 };

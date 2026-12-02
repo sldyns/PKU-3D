@@ -17,7 +17,7 @@ function floor(xyz,x,z){
  }
  return null;
 }
-test('New Sun uses separate upper and lower supports and projects the side stair on its bent walking line',()=>{
+test('New Sun separates the two bridge levels and projects the south guide onto the broad stair stones',()=>{
  const court=[],packet={points:[],paving:[],courts:new Map([[195,court]])};
  function slab(indices,x,X,z,Z,y){
   const i=packet.points.length/3;
@@ -26,24 +26,29 @@ test('New Sun uses separate upper and lower supports and projects the side stair
  }
  slab(court,41,61,25,42,2.17);           // excavated stone court
  slab(court,41,58,24,34,6.67);           // entrance crossing above it
- slab(court,58,61.3,34,37,5.04);         // side stair landing and treads
- slab(court,58,61.3,37,38,4.88);
- slab(court,58,61.3,38,39,4.72);
+ slab(court,61,61.6,35,47,5.04);         // upper landing
+ const area=[[60,61,.22],[59,60,.06],[58,59,-.10]];
+ // Baked load-bearing beds run 4 mm beneath the wearing surfaces at seams.
+ for(const [left,right,level] of area)slab(court,left,right,35,47,4.82+level-.004);
+ const runtime={...Y,NewSunNorthCourt:{guideFaces(south){
+  assert.equal(south,true);
+  return area.map(([left,right,h])=>[[right,h,35],[left,h,35],[left,h,47],[right,h,47]]);
+ }}};
  slab(packet.paving,58,65,24,45,4.96);  // exterior paving projects through the excavation
  const edge=(id,source,points)=>({id,source:'way/'+source,points});
  const graph={edges:[
   edge(1100,1100981979,[[55,30],[42,30]]),edge(1221,1119535553,[[55,31],[42,31]]),
   edge(1222,1119535554,[[52,31],[52,40]]),
-  edge(1369,1157605809,[[62,35.5],[59.72,35.5],[59.72,40],[52,40]]),
+  edge(1369,1157605809,[[62,39],[57.5,39],[52,40]]),
   edge(1468,1159305417,[[69,28],[62,28]]),edge(1469,1159305417,[[62,28],[57,28]]),
   edge(1370,1157605810,[[52,40],[52,31]])]};
- const strips=compile(Y,graph,packet);
+ const strips=compile(runtime,graph,packet);
  assert.deepEqual(Object.keys(strips),['1100','1221','1222','1369','1469']);
  for(const [id,z] of [[1100,30],[1221,31]]){
   assert.ok(Math.abs(floor(strips[id],52,z)-6.67)<.00001);
   assert.ok(Math.abs(floor(strips[1222],52,32)-2.17)<.00001);
  }
- for(const [x,z,y] of [[61.8,35.5,4.96],[59.72,36,5.04],[59.72,37.5,4.88],[59.72,38.5,4.72],[59.72,40,2.17],[55,40,2.17]]){
+ for(const [x,z,y] of [[61.8,39,4.96],[61.3,39,5.04],[60.5,39,5.04],[59.5,39,4.88],[58.5,39,4.72],[57.5,39,2.17],[55,39.5,2.17]]){
   assert.ok(Math.abs(floor(strips[1369],x,z)-y)<.00001);
  }
  assert.equal(floor(strips[1369],57,37),null);

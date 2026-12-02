@@ -399,21 +399,16 @@ function hallGuide(g){
  }
  return Y.Landscape42.warp(strip);
 }
-// Fit the street-to-court guide to the existing south flight. Its lower
-// return stays outside the handrail end posts before crossing the stone court.
+// The south broad stair continues west onto the court paving. Its mapped
+// endpoints already fall on the upper landing and beyond the final riser.
 function newSunSouthPassage(edge){
- const spec=Y.StudentCenter195SideStairs;
- if(edge.source!=='way/1157605809'||!spec)return null;
- const model=Y.StudentCenterSouth46;
- const [a,b]=[edge.points[0],edge.points.at(-1)];
- const aIsStreet=model.local(a)[0]>model.local(b)[0];
- const [street,court]=aIsStreet?[a,b]:[b,a];
- const south=spec.plans.find(p=>p.side>0),head=(south.edge+south.start)/2;
- const toe=south.end+.80+.48; // rail extension and room for the turn
- const streetU=model.local(street)[0];
- const line=[[streetU,head],[spec.u,head],[spec.u,toe],[spec.u-spec.width/2-1,toe]].map(model.world);
- line.push(court);
- return aIsStreet?line:line.reverse();
+ if(edge.source!=='way/1157605809'||!Y.NewSunNorthCourt)return null;
+ const model=Y.StudentCenterSouth46,flight=Y.NewSunNorthCourt.southUpper;
+ const a=edge.points[0],b=edge.points.at(-1),forward=model.local(a)[0]>model.local(b)[0];
+ const [street,court]=forward?[a,b]:[b,a];
+ const v=model.local(street)[1];
+ const line=[street,model.world([flight.end-.50,v]),court];
+ return forward?line:line.reverse();
 }
 // The public way still ends at the cadastral wall. In the east courtyard
 // its walking line follows the paved aisle to the photographed glass doors.

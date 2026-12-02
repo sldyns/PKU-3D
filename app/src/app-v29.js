@@ -1701,19 +1701,9 @@ function landmarkApproach(id,stone=false,south=false){
  if(id===144&&Y.LuceCourt)return Y.LuceCourt.approach(innerWidth/innerHeight);
  if(id===143&&Y.StoneBoat)return Y.StoneBoat.approach();
  if(id===92&&Y.TeachingCourtyard)return Y.TeachingCourtyard.approach();
- if(id===195&&Y.StudentCenterSouth46&&Y.StudentCenter195SideStairs){
-  const s=Y.StudentCenter195SideStairs,n=s.plans[south?1:0],world=Y.StudentCenterSouth46.world;
-  if(stone){
-   return Y.NewSunTablet.approach(stone==='north-inscription',innerWidth/innerHeight);
-  }else if(!south&&Y.NewSunNorthCourt){
-   return Y.NewSunNorthCourt.approach();
-  }else{
-   const setback=s.landing*.625,eye=1.68,drop=s.top-s.floor;
-   p=world([s.u,n.start-n.side*setback]);q=world([s.u,n.end]);
-   // Centre the projected flight between its first nosing and the lower landing.
-   const first=Math.atan2(eye+drop/s.steps,setback+s.tread),last=Math.atan2(eye+drop,setback+Math.abs(n.end-n.start));
-   pitch=-(first+last)/2;
-  }
+ if(id===195&&Y.NewSunNorthCourt){
+  if(stone)return Y.NewSunTablet.approach(stone==='north-inscription',innerWidth/innerHeight);
+  return Y.NewSunNorthCourt.approach(false,south);
  }else if(id===838&&Y.YannanRoadside){
   return Y.YannanRoadside.approach();
  }else if(id===1){

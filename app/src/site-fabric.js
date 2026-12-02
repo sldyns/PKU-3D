@@ -86,7 +86,7 @@ function paint(key,rows){
   if(key==='site-walk-yannan-guide'||key==='site-walk-health-88-guide')rows[i+19]=15;
   if(key==='teaching-court-bridge')rows[i+19]=16;
   if(wallFinish)rows[i+19]=wallFinish===4&&rows[i+20]===29?3:wallFinish;
-  if((key==='studentcenter195-side-stairs-north-box'||key==='new-sun-court-north-risers')&&rows[i+20]===24)rows[i+19]=9;
+  if(/^(?:studentcenter195-side-stairs-(?:north|south)-box|new-sun-court-(?:north|south)-risers)$/.test(key)&&rows[i+20]===24)rows[i+19]=9;
   if(key==='site-walk-hall-stone-1')rows[i+19]=10;
   if(key==='site-walk-hall-stone-3')rows[i+19]=11;
   if(key==='site-walk-hall-stone-0'||key==='site-walk-hall-stone-2')rows[i+19]=12;

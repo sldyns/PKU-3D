@@ -6,6 +6,8 @@ const M=Y.M,G=Y.Geo,model=Y.StudentCenterSouth46;if(!model)return;
 const mid=28.713,top=.22,landing=-2.65,lower=-5.47;
 const upper={start:61.12,outer:61.98,tread:.35,steps:18,v0:10.18,v1:22.27};
 upper.end=upper.start-upper.tread*upper.steps;
+const acrossBridge=v=>2*mid-v;
+const southUpper={...upper,v0:acrossBridge(upper.v1),v1:acrossBridge(upper.v0)};
 const well={u0:43.15,u1:51.90,v0:10.67,v1:21.98};
 const inner={u0:49.78,u1:51.90,start:well.v0,tread:.31,steps:18};
 inner.end=inner.start+inner.steps*inner.tread;
@@ -20,7 +22,7 @@ const drains=[[drainU-channel/2,drainU+channel/2,9.10,upper.v1],
 const pavingCuts=[[well.u0,well.u1,well.v0,well.v1],...drains].map(([a,b,c,d])=>[a,b,c-mid,d-mid]);
 const o=model.world([0,0]),ex=model.world([1,0]),rotation=Math.atan2(o[1]-ex[1],ex[0]-o[0]);
 const frame=M.transform([o[0],0,o[1]],[1,1,1],rotation),cube=G.box().v;
-const sourceKeys=new Set(['studentcenter195-side-stairs-north-box','studentcenter195-side-stairs-north-cyl8_1','studentcenter195-side-stairs-street-guard-box']);
+const sourceKeys=new Set(['studentcenter195-side-stairs-north-box','studentcenter195-side-stairs-north-cyl8_1','studentcenter195-side-stairs-south-box','studentcenter195-side-stairs-south-cyl8_1','studentcenter195-side-stairs-street-guard-box']);
 const stone='#bcbab4',steel='#747d7d';
 let meshes;
 function geometry(){
@@ -88,8 +90,49 @@ function geometry(){
  // Across vectors chosen so distance along the flight crossed with width
  // gives an upward normal for the horizontal wearing surfaces.
  flight((d,y,x)=>[upper.start-d,y,northMid+x],top,landing,upper.tread,upper.steps,upper.v1-upper.v0);
- flight((d,y,x)=>[lowerMid+x,y,inner.start+d],landing,lower,inner.tread,inner.steps,inner.u1-inner.u0);
  box(g.treads,upper.start,upper.outer,top-.13,top,upper.v0,upper.v1);
+ box(g.walls,upper.end-.15,upper.start,landing,bridgeParapet,upper.v1,upper.v1+.16);
+ box(g.walls,upper.end,upper.start,landing,top+.18,upper.v0-.16,upper.v0);
+ box(g.walls,upper.start-2.24,upper.start,top+.18,top+1.89,upper.v0-.16,upper.v0);
+ // Slabs continue behind the signs. The joints in the pale lining meet
+ // the cap and follow the flight down to the platform.
+ const flank=upper.v1-.012,head=bridgeParapet;
+ for(let u=upper.end;u<upper.start-.001;u+=.91){
+  const end=Math.min(u+.91,upper.start);
+  const foot=top-(upper.start-u)*(top-landing)/(upper.start-upper.end)-.16;
+  for(let y=head;y>foot;y-=.63){
+   const bottom=Math.max(foot,y-.63)+.003;
+   g.columns.quad([end-.003,y-.003,flank],[end-.003,bottom,flank],
+    [u+.003,bottom,flank],[u+.003,y-.003,flank]);
+  }
+ }
+ // The silver handrails follow both grades. The rail beside the central
+ // bridge is fixed to its stone wall with short returns.
+ const broadHeight=d=>top-d*(top-landing)/(upper.start-upper.end);
+ for(const [v,side] of [[upper.v0+.12,-1],[upper.v1-.12,1]]){
+  rail([upper.start+.15,top+.89,v],[upper.start,top+.89,v],.055);
+  rail([upper.start,broadHeight(0)+.89,v],[upper.end,landing+.89,v],.055);
+  rail([upper.end,landing+.89,v],[upper.end-.15,landing+.89,v],.055);
+  for(let i=0;i<=6;i++){
+   const d=(upper.start-upper.end)*i/6,u=upper.start-d,y=broadHeight(d)+.87;
+   rail([u,y,v],[u,y-.045,v+side*.16],.029);
+  }
+ }
+ // Only the upper descent repeats across the entrance bridge. Reflect its
+ // finished faces before adding the north-only well, shop boards and return.
+ // Reverse each triangle's winding and normal so both wings face outward.
+ const south={};
+ for(const name of ['treads','tread-joints','risers','rails','walls','columns']){
+  const src=g[name].v,dst=new G.Geometry();
+  for(let i=0;i<src.length;i+=24)for(const j of [i,i+16,i+8]){
+   dst.v.push(src[j],src[j+1],acrossBridge(src[j+2]),src[j+3],src[j+4],-src[j+5],src[j+6],src[j+7]);
+  }
+  south[name]=dst;
+ }
+ const reflectedFaces=quads=>quads.map(quad=>quad.map(([u,y,v])=>[u,y,acrossBridge(v)]).reverse());
+ south.treadBeds=reflectedFaces(treadBeds);
+ south.guideFaces=reflectedFaces(guideFaces);
+ flight((d,y,x)=>[lowerMid+x,y,inner.start+d],landing,lower,inner.tread,inner.steps,inner.u1-inner.u0);
  // The return corridor stays level with the last main tread. Its short side
  // stair opens onto the green floor between the light-well columns.
  box(g.floor,garden.edge,well.u1,garden.floor-.05,lower,well.v0,well.v1);
@@ -136,36 +179,9 @@ function geometry(){
  box(lining,inner.u0-.10,well.u1+.15,lower,landing,well.v1+1.10,well.v1+1.23);
  box(lining,well.u0-.16,well.u0,garden.floor,landing,well.v0,well.v1);
  box(lining,well.u0,inner.u0,garden.floor,landing,well.v0-.17,well.v0);
- box(g.walls,upper.end-.15,upper.start,landing,bridgeParapet,upper.v1,upper.v1+.16);
- box(g.walls,upper.end,upper.start,landing,top+.18,upper.v0-.16,upper.v0);
- box(g.walls,upper.start-2.24,upper.start,top+.18,top+1.89,upper.v0-.16,upper.v0);
- // Slabs continue behind the signs. The joints in the pale lining meet
- // the cap and follow the flight down to the platform.
- const flank=upper.v1-.012,head=bridgeParapet;
- for(let u=upper.end;u<upper.start-.001;u+=.91){
-  const end=Math.min(u+.91,upper.start);
-  const foot=top-(upper.start-u)*(top-landing)/(upper.start-upper.end)-.16;
-  for(let y=head;y>foot;y-=.63){
-   const bottom=Math.max(foot,y-.63)+.003;
-   g.columns.quad([end-.003,y-.003,flank],[end-.003,bottom,flank],
-    [u+.003,bottom,flank],[u+.003,y-.003,flank]);
-  }
- }
  for(const [x,y] of [[0,0],[488,0],[488,140]]){
   box(g['sign-enamel'],sign.east-(x+480)*sign.pitch,sign.east-x*sign.pitch,
    sign.top-(y+134)*sign.pitch,sign.top-y*sign.pitch,sign.face,flank+.002);
- }
- // The silver handrails follow both grades. The rail beside the central
- // bridge is fixed to its stone wall with short returns.
- const broadHeight=d=>top-d*(top-landing)/(upper.start-upper.end);
- for(const [v,side] of [[upper.v0+.12,-1],[upper.v1-.12,1]]){
-  rail([upper.start+.15,top+.89,v],[upper.start,top+.89,v],.055);
-  rail([upper.start,broadHeight(0)+.89,v],[upper.end,landing+.89,v],.055);
-  rail([upper.end,landing+.89,v],[upper.end-.15,landing+.89,v],.055);
-  for(let i=0;i<=6;i++){
-   const d=(upper.start-upper.end)*i/6,u=upper.start-d,y=broadHeight(d)+.87;
-   rail([u,y,v],[u,y-.045,v+side*.16],.029);
-  }
  }
  function guard(u,U,v,V){
   const a=[u,landing+.31,v],b=[U,landing+.31,V],distance=Math.hypot(U-u,V-v),n=Math.ceil(distance/1.58);
@@ -205,14 +221,14 @@ function geometry(){
    for(const [s,S] of [[.020,width*.5-.007],[width*.5+.007,width-.020]])part(g['drain-metal'],a,b,s,S,landing-.012,landing);
   }
  }
- for(const part of [g.walls,g.coping]){
+ for(const part of [g.walls,g.coping,south.walls]){
   for(let i=0;i<part.v.length;i+=8){
    const p=part.v,up=Math.abs(p[i+4])>.8;
    p[i+6]=(up||Math.abs(p[i+3])<.5?p[i]:p[i+2])*.60/.85;
    p[i+7]=(up?p[i+2]:p[i+1])*.60/.68;
   }
  }
- return meshes={...g,treadBeds,guideFaces};
+ return meshes={...g,treadBeds,guideFaces,south};
 }
 function built(g,src,colour,mat){
  const geometry={v:new Float32Array(g.v)},data=new Float32Array(src.slice(0,28));
@@ -223,8 +239,10 @@ function edgeRows(src){
  const rows=[];
  for(let i=0;i<src.length;i+=28){
   const a=src.slice(i,i+28),[u,v]=model.local([a[12],a[14]]);
-  if(v<mid-6.35){
-   const length=Math.hypot(a[8],a[10]),lo=v-length*.5,hi=Math.min(upper.v0,v+length*.5);
+  if(Math.abs(v-mid)>6.35){
+   const length=Math.hypot(a[8],a[10]);
+   const lo=v<mid?v-length*.5:Math.max(southUpper.v1,v-length*.5);
+   const hi=v<mid?Math.min(upper.v0,v+length*.5):v+length*.5;
    if(hi<=lo+.0001)continue;
    const factor=(hi-lo)/length;a[8]*=factor;a[10]*=factor;
    const p=model.world([u,(lo+hi)*.5]);a[12]=p[0];a[14]=p[1];
@@ -234,14 +252,18 @@ function edgeRows(src){
  return new Float32Array(rows);
 }
 function fit(key,src,shape){
- if(key==='studentcenter195-side-stairs-north-box')return built(geometry().treads,src,stone,24);
- if(key==='studentcenter195-side-stairs-north-cyl8_1')return built(geometry().rails,src,steel,9);
+ if(key!=='studentcenter195-side-stairs-street-guard-box'){
+  const wing=key.includes('-south-')?geometry().south:geometry();
+  return key.endsWith('-box')?built(wing.treads,src,stone,24):built(wing.rails,src,steel,9);
+ }
  const data=edgeRows(src);return {geometry:shape,data,count:data.length/28,spatial:Y.Visibility.prepare(data,shape)};
 }
 function emit(e){
  const g=geometry();
- for(const [name,color,mat] of [['risers','#bab7b0',24],['tread-joints','#898982',24],['walls','#b4b2a9',26],['coping','#b1afa6',26],['floor','#a4a49d',24],['drain-metal','#757a79',9],['drain-bed','#363b39',21],['columns','#c2c0b7',24],['joints','#96958e',21],['sign-enamel','#8b3033',38]])
+ for(const [name,color,mat] of [['risers','#bab7b0',24],['tread-joints','#898982',24],['walls','#b4b2a9',26],['coping','#b1afa6',26],['floor','#a4a49d',24],['drain-metal','#757a79',9],['drain-bed','#363b39',21],['columns','#c2c0b7',24],['joints','#96958e',21],['sign-enamel','#8b3033',38]]){
   e.add('new-sun-court-north-'+name,g[name],frame,color,[mat,195,0,0]);
+  if(g.south[name])e.add('new-sun-court-south-'+name,g.south[name],frame,color,[mat,195,0,0]);
+ }
  for(const [name,color,mat] of [['well-surface','#819071',24],['well-lining','#b8b9af',36],['well-planter','#664f40',24],['well-foliage','#5c7b47',38]])
   e.add('new-sun-court-north-'+name,g[name],frame,color,[mat,195,0,0]);
  const data=Y.NewSunEntranceSigns,ink=new G.Geometry();
@@ -249,8 +271,8 @@ function emit(e){
  for(let i=0;i<data.triangles.length;i+=3)ink.tri(point(data.triangles[i]),point(data.triangles[i+1]),point(data.triangles[i+2]));
  e.add('new-sun-court-north-sign-lettering',ink,frame,'#f5eee3',[38,195,0,0]);
 }
-function approach(court=false){
- const v=(upper.v0+upper.v1)*.5,p=model.world(court?[upper.end-1.20,14.65]:[upper.start+.67,v]),q=model.world(court?[well.u0+1.1,17.3]:[upper.end-.65,v]);
+function approach(court=false,south=false){
+ const flight=south?southUpper:upper,v=(flight.v0+flight.v1)*.5,p=model.world(court?[upper.end-1.20,14.65]:[upper.start+.67,v]),q=model.world(court?[well.u0+1.1,17.3]:[upper.end-.65,v]);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:court?-.14:-.48};
 }
 // The filmed descent crosses the upper landing, rounds the end of the
@@ -277,5 +299,5 @@ function wellApproach(){
  const p=model.world([inner.u1-.47,well.v1-.82]),q=model.world([garden.edge-1.32,inner.end-1.35]);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:-.19};
 }
-Y.NewSunNorthCourt={stairWay,passage,upper,inner,well,garden,top,landing,lower,pavingCuts,sourceKeys,treadBeds:()=>geometry().treadBeds,guideFaces:()=>geometry().guideFaces,fit,edgeRows,emit,approach,wellApproach};
+Y.NewSunNorthCourt={stairWay,passage,upper,southUpper,inner,well,garden,top,landing,lower,pavingCuts,sourceKeys,treadBeds:(south=false)=>(south?geometry().south:geometry()).treadBeds,guideFaces:(south=false)=>(south?geometry().south:geometry()).guideFaces,fit,edgeRows,emit,approach,wellApproach};
 })(YY);

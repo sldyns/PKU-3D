@@ -28,7 +28,7 @@ test('stairs remain inside the excavated court, with finite meshes and tread-sup
 
 const sceneDirectory=path.join(app,'assets/runtime-v46/scene');
 const walkwaysFile=path.join(sceneDirectory,'relief-walkways.json');
-test('New Sun routes use the south stone flight and keep the under-bridge court separate from the main entrance',
+test('New Sun street descents work in both directions and keep the under-bridge court separate from the main entrance',
  {skip:!fs.existsSync(walkwaysFile)},()=>{
   ctx.atob=atob;
   for(const name of ['new-sun-north-court','new-sun-court','central-landmarks','campus-terrain','walk-route-search','walk-network'])load(name);
@@ -59,34 +59,35 @@ test('New Sun routes use the south stone flight and keep the under-bridge court 
    }
    return true;
   }
-  const flight=spec.plans.find(p=>p.side>0);
+  const north=Y.NewSunNorthCourt,upper=north.upper,centre=Y.NewSunBridge.centre;
+  const datum=terrain.objectHeight(195,...main.points[0]);
   const line=[...street.points,...descent.points.slice(1),...court.points.slice(1)];
   for(const dir of [1,-1]){
    const route=dir===1?line:line.slice().reverse(),treads=new Set();
    reset(route[0]);
-   assert.ok(walk(route,(p,height)=>{
+   const complete=walk(route,(p,height)=>{
     const [u,v]=model.local(p);
-    if(Math.abs(u-spec.u)>.01||v<=flight.start||v>=flight.end)return;
-    const i=Math.floor((v-flight.start)/spec.tread);
-    const actual=height-terrain.objectHeight(195,...p);
-    assert.ok(Math.abs(actual-(spec.top-(i+1)*(spec.top-spec.floor)/spec.steps))<.001);
+    if(u<=upper.end||u>=upper.start||v<=2*centre-upper.v1||v>=2*centre-upper.v0)return;
+    const i=Math.floor((upper.start-u)/upper.tread);
+    const expected=north.top-i*(north.top-north.landing)/upper.steps;
+    assert.ok(Math.abs(height-datum-expected)<.005,`south tread ${i} at ${u}, ${v}`);
     treads.add(i);
-   }));
-   assert.equal(treads.size,18);
+   });
+   assert.ok(complete,`south route stopped at ${model.local(w.position)}, height ${w.supportFloor()}`);
+   assert.equal(treads.size,upper.steps);
    assert.ok(Math.abs(w.supportFloor()-w.surface(...route.at(-1)))<.001);
   }
   for(const route of [main.points,main.points.slice().reverse()]){
    reset(route[0]);assert.ok(walk(route));
    assert.ok(Math.abs(w.supportFloor()-w.surface(...route.at(-1)))<.001);
   }
-  const north=Y.NewSunNorthCourt,route=edge(1119535555),raw=edge(1119535555,campus.network);
+  const route=edge(1119535555),raw=edge(1119535555,campus.network);
   assert.equal(raw.points.length,2);
   assert.deepEqual(route.points[0],raw.points[0]);
   assert.ok(graph.polylineEdges.has(route.id));
   assert.deepEqual(graph.nodes[route.b].p,route.points.at(-1));
   const plan=Y.CAMPUS.features.find(f=>f.properties.id===north.stairWay).properties.modelPlan.coordinates;
   assert.deepEqual(Array.from(plan,p=>Array.from(p)),Array.from(route.points,p=>Array.from(p)));
-  const datum=terrain.objectHeight(195,...route.points[0]);
   for(const forward of [true,false]){
    const line=forward?route.points:route.points.slice().reverse(),upper=new Set(),lower=new Set();
    reset(line[0]);
@@ -109,6 +110,32 @@ test('New Sun routes use the south stone flight and keep the under-bridge court 
    assert.equal(upper.size,north.upper.steps);
    assert.equal(lower.size,north.inner.steps);
    if(forward)assert.ok(Math.abs(w.supportFloor()-datum-north.lower)<.001);
+  }
+  // Use the entrance resolver shared by the place card and bookmark. Walk
+  // straight ahead from each camera with the same input as the movement pad.
+  Object.assign(ctx,{Y,by:new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f])),stoneCrossings:new Map(),innerWidth:390,innerHeight:844});
+  vm.runInContext(viewer.slice(viewer.indexOf('function makeWalker(){'),viewer.indexOf('function enterFirstPerson(')),ctx);
+  for(const south of [false,true]){
+   const view=ctx.landmarkApproach(195,false,south);
+   assert.ok(w.enterNearby(view.p,view.yaw));
+   assert.ok(Math.hypot(w.position[0]-view.p[0],w.position[1]-view.p[1])<.001,'visit opens at its own street landing');
+   const [u,v]=model.local(w.position),widthV=south?2*centre-v:v;
+   assert.ok(u>=upper.start&&u<=upper.outer&&widthV>upper.v0&&widthV<upper.v1);
+   assert.ok(view.pitch<0,'visitor looks down the stair');
+   const steps=new Set(),distance=u-upper.end+.45;
+   const count=Math.ceil(distance/.14),dt=distance/(2.1*count);
+   for(let i=0;i<count;i++){
+    assert.ok(w.move(1,0,dt),'forward input moves the visitor');
+    const [x,z]=model.local(w.position);
+    assert.ok(Math.abs(z-v)<.02,'the camera points along the broad flight');
+    if(x<=upper.end||x>=upper.start)continue;
+    const index=Math.floor((upper.start-x)/upper.tread);
+    const h=north.top-index*(north.top-north.landing)/upper.steps;
+    assert.ok(Math.abs(w.supportFloor()-datum-h)<.005,`visitor stands on tread ${index}`);
+    steps.add(index);
+   }
+   assert.equal(steps.size,upper.steps);
+   assert.ok(Math.abs(w.supportFloor()-datum-north.landing)<.005,'visitor arrives on the platform');
   }
   reset(under.points[0]);assert.ok(walk(under.points));
   const end=under.points.at(-1),courtHeight=w.supportFloor();
