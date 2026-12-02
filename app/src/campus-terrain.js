@@ -1280,6 +1280,7 @@ function warp(key,g){
   src=fitFootwayOverlaps(src);
   if(Y.YingjieEntranceFront)src=Y.YingjieEntranceFront.fitFootpath(src,clipAgainst);
   if(Y.ChangchunFootbridge)src=Y.ChangchunFootbridge.removeSourceRibbon(src);
+  if(Y.ScienceTeachingEastYard)src=Y.ScienceTeachingEastYard.trimFootway(src);
   for(const cut of Y.TeachingHealthWalk?.courtCuts||[])src=excavate(src,cut);
  }
  if(key==='roads-pond-ground-cut-5')src=mappedParkingSurfaces(src);

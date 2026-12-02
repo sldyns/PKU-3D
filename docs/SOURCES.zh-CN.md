@@ -49,7 +49,7 @@
 
 2013 年 9 月的街景从三个方向拍到三教西南门。正面短阶东侧有一条向南下行的石坡，双杆金属扶手贴着坡西沿。模型把门前平台接到这条坡上，再接南侧铺地。2023 年地图提供折角线位，坡宽、坡高和扶手尺寸按照片拟合。[西南门街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=42&panoid=01002200001309200834537035L&heading=28&pitch=-5) · [门前步道](https://www.openstreetmap.org/way/1159607773)
 
-理教西侧楼翼上的银白色楼名参考北京大学教育基金会原图。文史楼西南角腰线下的砖饰参考修缮竣工照片，西侧小门的位置另按原外景与道路对位。老地学楼两侧的灰瓦门棚、石刻和窗间距分别据宽门、窄门照片处理。照片所见入口与现行开放安排须分别核实。[理教外景](https://www.pkuef.org/old/info/1025/6206.htm) · [文史楼修缮](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159251.htm) · [文史楼西侧外景](https://cetl.pku.edu.cn/peking/cetl/view1/jiaoxuezhicheng/08-5.html) · [老地学楼宽门](https://news.pku.edu.cn/info/2981/2645211.htm) · [窄门照片](https://jjgcb.pku.edu.cn/images/content/2017-09/20240427163043545597.jpg)
+理教西侧楼翼上的银白色楼名参考北京大学教育基金会原图。文史楼西南角腰线下的砖饰参考修缮竣工照片，西侧小门的位置另按原外景与道路对位。老地学楼两侧的灰瓦门棚、石刻和窗间距分别据宽门、窄门照片处理。照片所见入口与现行开放安排须分别核实。[理教外景](https://www.pkuef.org/info/1034/4308.htm) · [文史楼修缮](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159251.htm) · [文史楼西侧外景](https://cetl.pku.edu.cn/peking/cetl/view1/jiaoxuezhicheng/08-5.html) · [老地学楼宽门](https://news.pku.edu.cn/info/2981/2645211.htm) · [窄门照片](https://jjgcb.pku.edu.cn/images/content/2017-09/20240427163043545597.jpg)
 
 ## 燕园食堂的门面与到达
 
@@ -257,7 +257,7 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 法学院 2019 年 8 月在凯原楼西门拍摄的照片可见内退的玻璃窗、透明栏板和方格反光墙面。计算机学院 2024 年 9 月 10 日健步走的正面合影中，铺地与石兽之间有低矮灌丛。结合前述两侧斜照，模型沿石台西缘和南北两侧可辨的近段布置灌丛。约 0.4–0.6 米的冠高与种植带内的位置均为照片估值，退廊进深和墙面端点仍待定位。[法学院西门合影，2019 年](https://www.law.pku.edu.cn/xwzx/xwdt/100330.htm) · [计算机学院健步走，2024 年](https://cs.pku.edu.cn/info/1306/3284.htm)
 
-法学院题为“陈明楼秋色”的照片拍到了玻璃转角和挑出的檐口。教育基金会的黄廷方楼照片能辨认中英文楼名、砖墙和屋檐，两张照片均未标注拍摄日期。家园食堂 2020 年 11 月开业报道标注了落成时的外景，可以辨认主楼体量和入口。[法学院风景图集](https://www.law.pku.edu.cn/xygk/xyfj/index.htm) · [教育基金会黄廷方楼资料](https://www.pkuef.org/old/info/1025/6206.htm) · [家园食堂开业与建筑外景](https://news.pku.edu.cn/info/2861/60671.htm)
+法学院题为“陈明楼秋色”的照片拍到了玻璃转角和挑出的檐口。教育基金会的黄廷方楼照片能辨认中英文楼名、砖墙和屋檐，两张照片均未标注拍摄日期。家园食堂 2020 年 11 月开业报道标注了落成时的外景，可以辨认主楼体量和入口。[法学院风景图集](https://www.law.pku.edu.cn/xygk/xyfj/index.htm) · [教育基金会黄廷方楼资料](https://www.pkuef.org/info/1034/4308.htm) · [家园食堂开业与建筑外景](https://news.pku.edu.cn/info/2861/60671.htm)
 
 基建工程部 2026 年 7 月 30 日报道勺园 5 甲楼和 5 号楼完成交付，文内拼图展示了室内装修。暑期工程总结还记录了燕南园 65 号修缮验收。这三处修缮后的外立面仍缺带日期的现场照片。[勺园竣工记录](https://jjgcb.pku.edu.cn/gcdt/a2028f5edae04662b7eaa0ef0c9c0bf1.htm) · [暑期工程总结](https://jjgcb.pku.edu.cn/sylm/bmdt/cedb1c4e979d4d06a59820c7b27075bc.htm)
 
@@ -431,6 +431,18 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 镜春园北侧池岸的两条步行线沿用此前根据公开校园扫描资料校正的走向。脚底取最终铺面三角形的高程，三岔口也使用同一组接点。三处模型树干占用路心，步行线在陆侧路肩绕过下干和露根。树干位置由 2019 年树冠资料估计，路肩绕行是模型中的通行处理。公开地图保留相应步道的来源标识。[西侧步道](https://www.openstreetmap.org/way/679485578) · [东支路](https://www.openstreetmap.org/way/1101010420)
 
 鸣鹤园池塘沿用公开地图的 16 段岸线。北大校园图标出了园区位置，冬季卫星影像可辨树木围合的水域，部分岸线被树影遮住。校园影像中心点的元数据标注为 2026 年 1 月 11 日获取的 0.5 米 WorldView-2 影像。模型取局部相对水位 0.00 米，从水线向内、外各用约 0.70 米衔接原有承底和地面。水位与坡宽均为模型拟合值，现有资料不能确定石岸细部和实际水深。[北京大学校园图](https://qbio.pku.edu.cn/QB2025/docs/20241225182041085560.pdf) · [OpenStreetMap 池塘轮廓](https://www.openstreetmap.org/way/679485581) · [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9)
+
+## 理科教学楼（黄廷方楼）东门与西门
+
+2013 年 9 月 20 日，从东北侧两个位置拍摄的街景可见东门的浅色短台阶、北侧面颜色较深的水平平台和细栏杆。两翼砖墙间的玻璃门厅上方有薄雨篷，斜拉杆连接上层立面。门前铺装向东横穿草坪，接向北的步道。2026 年 1 月 11 日拍摄的 WorldView-2 卫星影像仍可辨认这条横向铺带。照片能分辨阶梯轮廓，台阶尺寸及东门是否有字牌、字牌文字均待核实。[从东北侧看东门](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=20&panoid=01002200001309200826012255L&heading=199.47&pitch=2) · [第二机位](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=20&panoid=01002200001309200826025265L&heading=207.29&pitch=2) · [东门步道](https://www.openstreetmap.org/way/1159305375) · [WorldView-2 影像](https://livingatlas.arcgis.com/wayback/#active=3692&mapCenter=116.30748%2C39.99038%2C19)
+
+从科学路四个位置斜看东墙，可以据窗轴、雨篷外沿和台阶两端拟合门廊的位置。院内步行路线沿铺地接到平台。北侧石花池在墙角转折，南侧两段矮篱之间露出池口。2026 年 1 月的卫星影像早于相邻理科三号楼室外绿化工程中标公示，完工后的种植边界仍缺现场照片。[科学路街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=64&panoid=01002200001309200825599255L&heading=190.79&pitch=2) · [北大基建工程部中标公示](https://jjgcb.pku.edu.cn/zbtb/zbgs/15d63fd5e6b9465fbc97e84b0201b364.htm)
+
+2025 年 4 月和 2026 年 1 月的航片均可辨北横翼的长屋脊、东西两翼的坡顶和中央设备平台。南侧内院在春季影像中露出浅色底面，实际深度尚无测量；模型按约一层高差收口。屋面只绘制两期影像都能辨认的主要设备轮廓。[航片档案](https://livingatlas.arcgis.com/wayback/#active=3692&mapCenter=116.30748%2C39.99038%2C19)
+
+北大基建工程部记载，理教公共教室改造于 2011 年 9 月竣工。2012 年报道配图可见西门前的景石、自行车和上层退进玻璃窗。[改造竣工记录与外观照片](https://news.pku.edu.cn/info/6251/790891.htm)
+
+西门的台阶更长、更宽。北大 2018 年 5 月 2 日命名仪式的合影可辨中英文楼名，位于正对西门时左手的砖墙高处。2023 年 5 月 18 日刊发的《北京青年报》现场照片拍到行人上下台阶，台阶南侧有自行车棚。董辰兴 2012 年 7 月 21 日的照片记录了西门前的自行车停放区。[北大命名仪式合影](https://news.pku.edu.cn/info/12521/3276221.htm) · [记者拍摄的西门](https://www.ctdsb.net/c1716_202305/1758820.html) · [2012 年西门前场](https://commons.wikimedia.org/wiki/File:2012年07月21日北京暴雨北京大学理科教学楼西门前东南向.jpg)
 
 ## 吕志和楼与理科教学楼之间的科学路
 

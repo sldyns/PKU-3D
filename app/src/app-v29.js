@@ -1308,6 +1308,7 @@ const namedWalks={
  26:[null,{visit:'east-passage',label:'从东侧穿廊进院',target:[412.714,306.477],offset:[12.0,-.466],aim:[0,.38],pitch:.01}],
  40:[null,{visit:'west-ramp',label:'从折返坡脚上行',target:[412.947,441.889],offset:[-.203,-4.496],pitch:.065}],
  133:[null,null,{visit:'south-stairs',label:'从南门步梯上二楼',target:[172.2762,515.7600],offset:[-4.0711,15.7071],pitch:.078}],
+ 183:[null,{visit:'east-steps',label:'从东院登上门前台阶',get target(){return Y.ScienceTeachingEastSteps.visitorStop;},get from(){return Y.ScienceTeachingEastSteps.approachTurn;},pitch:.075}],
  184:[{visit:'south-forecourt',label:'从南广场走近门厅',target:[322.8494,288.6680],offset:[5.8251,16.1254],pitch:.016}],
  138:[{visit:'running-hall',label:'从跑道进跑廊',target:[212.242,640.267],offset:[7.690,-.387],pitch:.06}],
  248:[null,null,{visit:'northwest-gate',label:'从西北门进场',target:[223.963,537.984],offset:[-3.663,-.084],pitch:.02}],
@@ -1332,7 +1333,8 @@ function namedWalkApproach(id,view){
   const {north,south}=Y.OfficeQilinFinish.centres;
   look=view.centre==='north'?north:view.centre==='south'?south:[(north[0]+south[0])/2,(north[1]+south[1])/2];
  }
- let [dx,dz]=view.offset;
+ const from=view.from;
+ let [dx,dz]=from?[from[0]-look[0],from[1]-look[1]]:view.offset;
  if(id===105&&view.visit==='forecourt'){
   // With the walk camera's 1.05 rad vertical FOV, 18.5 m of retreat per
   // height/width shows both plinths and a little paving on either side.

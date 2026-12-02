@@ -131,6 +131,18 @@ function newSunSouthPassage(edge){
  line.push(court);
  return aIsStreet?line:line.reverse();
 }
+// The public way still ends at the cadastral wall. In the east courtyard
+// its walking line follows the paved aisle to the photographed glass doors.
+function huangEastPassage(edge){
+ const steps=Y.ScienceTeachingEastSteps;
+ if(edge.source!=='way/1159305375'||!steps?.visitorStop||!steps.approachTurn)return null;
+ const path=Y.ScienceTeachingEastYard?.approachPoints||[];
+ const points=edge.points.slice(),same=(p,x,z)=>Math.abs(p[0]-x)<.001&&Math.abs(p[1]-z)<.001;
+ if(points.some(p=>same(p,297.274,180.020)))return points.map(p=>same(p,297.274,180.020)?steps.visitorStop:steps.approachTurn);
+ if(same(points[points.length-1],303.158,180.031))return [points[0],...path,steps.approachTurn];
+ if(same(points[0],303.158,180.031))return [steps.approachTurn,...Array.from(path).reverse(),points.at(-1)];
+ return null;
+}
 const walkingGraphs=new WeakMap();
 function walkingGraph(graph){
  const fitted=Y.Water392Road316;
@@ -158,7 +170,7 @@ function walkingGraph(graph){
  }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
+  const line=huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
@@ -339,6 +351,9 @@ function createWalker(D,campus,options={}){
   if(f.properties.pickId!==1106&&f.properties.pickId!==1107)continue;
   solids.push(footprintObstacle(Y.HuabiaoEnclosures.footprint(f.properties.pickId,f.properties.centre),'open fence'));
  }
+ // The shallow stone lip is below knee height. The planted bed behind it
+ // occupies the entire strip between the kerb and the teaching wing.
+ for(const ring of Y.ScienceTeachingEastPlanting?.footprints()||[])solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'planter'));
  for(const geometry of Y.YannanFlowerSteles?.footprints||[])solids.push(footprintObstacle(geometry,'open fence'));
  for(const geometry of Y.YannanFlowerSteles?.retainingFootprints||[])solids.push(footprintObstacle(geometry,'wall'));
  if(Y.LaoziWestGate)solids.push(footprintObstacle(Y.LaoziWestGate.footprint,'monument'));

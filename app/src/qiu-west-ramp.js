@@ -68,7 +68,11 @@ function emit(engine){
   slab(left,right,run.near,run.far,run.l,run.r);
   for(const z of [run.near+edge,run.far-edge])guard(left,z,run.l,right,z,run.r);
   const x=(left+right)/2,z=(run.near+run.far)/2,h=(run.l+run.r)/2;
-  if(h>thickness)prism(piers,x-.20,x+.20,z-.22,z+.22,-.28,-.28,h-thickness,h-thickness);
+  if(h>thickness){
+   const halfWidth=.20,soffit=h-thickness;
+   const edgeRise=halfWidth*(run.r-run.l)/(right-left);
+   prism(piers,x-halfWidth,x+halfWidth,z-.22,z+.22,-.28,-.28,soffit-edgeRise,soffit+edgeRise);
+  }
  }
  // Each pair of equal-height ends is one full-width turning platform.
  // The northwest photograph shows the outer nose projecting past its pier;

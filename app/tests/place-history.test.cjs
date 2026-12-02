@@ -27,6 +27,7 @@ function session(entry,extraPlaces=[],viewport={innerWidth:1280,innerHeight:800}
    c.walk={pose,walk,id:place};Y.placeAddress.change(place,walk);return true;},
   exitFirstPerson(){state.firstPerson=false;c.select(c.walk.id);c.walk=null;}
  });
+ for(const file of ['math.js','science-teaching-east-steps.js'])vm.runInContext(read(file),c);
  vm.runInContext(app.slice(app.indexOf('const diningApproaches='),app.indexOf('function courtGateApproach(')),c);
  vm.runInContext(historySource,c);vm.runInContext(visits+'\n'+restore,c);
  Y.placeAddress=Y.PlaceHistory.create(browser,(params,initial)=>{restored.push(initial);c.restorePlaceAddress(params,initial);});
@@ -406,10 +407,12 @@ test('the Stone Boat can be picked inside its hull and the lake beside it',()=>{
 
 test('landmark entrances reopen at their public approaches',async()=>{
  const {features}=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/campus.json'),'utf8'));
+ const {approachTurn,visitorStop}=session('https://maps.example/').Y.ScienceTeachingEastSteps;
  const visits=[
   [40,'walk-stone','west-ramp','从折返坡脚上行',[412.744,437.393],[412.947,441.889],'north'],
   [15,'walk-stone','northwest-porch','走到西北门斗',[225.335,268.884],[233.323,268.448],'west-porch'],
   [26,'walk-stone','east-passage','从东侧穿廊进院',[424.714,306.011],[412.714,306.857],'nearby'],
+  [183,'walk-stone','east-steps','从东院登上门前台阶',approachTurn,visitorStop,'nearby'],
   [133,'walk-south','south-stairs','从南门步梯上二楼',[168.2051,531.4671],[172.2762,515.7600],'entrance'],
   [7,'walk-here','south-forecourt','从南门前庭走近',[401.61554,-91.806],[401.014,-100.993],'south-forecourt'],
   [402,'walk-here','garden-gate','走到怀宁园门前',[-68.408,-340.752],[-68.796,-347.111],'garden-gate'],

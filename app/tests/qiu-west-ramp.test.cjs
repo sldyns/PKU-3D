@@ -69,6 +69,31 @@ test('west return guards enclose the lower turning nose and the gap between inde
  }
 });
 
+function faceHeightAt(vertices,x,z,underside=false){
+  for(let i=0;i<vertices.length;i+=24){
+   const [ax,ay,az]=vertices.slice(i,i+3),dx=x-ax,dz=z-az;
+   const bx=vertices[i+8]-ax,bz=vertices[i+10]-az,cx=vertices[i+16]-ax,cz=vertices[i+18]-az,det=bx*cz-bz*cx;
+   if(Math.abs(det)<1e-8||(underside&&det<0))continue;
+   const b=(dx*cz-dz*cx)/det,c=(bx*dz-bz*dx)/det;
+   if(b>=-1e-6&&c>=-1e-6&&b+c<=1+1e-6)return ay+b*(vertices[i+9]-ay)+c*(vertices[i+17]-ay);
+  }
+ }
+
+test('all four upper corners of each mid-flight pier meet the inclined slab underside',()=>{
+ const decks=localMeshes.get('qiu-west-ramp-deck'),piers=localMeshes.get('qiu-west-ramp-piers');
+ for(let flight=0;flight<9;flight++){
+  const centreZ=2.325+flight*1.65;
+  for(const x of [-6.075,-5.675])for(const z of [centreZ-.22,centreZ+.22]){
+   let cap=-Infinity;
+   for(let i=0;i<piers.length;i+=8){
+    if(Math.abs(piers[i]-x)<1e-6&&Math.abs(piers[i+2]-z)<1e-6)cap=Math.max(cap,piers[i+1]);
+   }
+   const underside=faceHeightAt(decks,x,z,true);
+   assert.ok(Math.abs(cap-underside)<1e-6,`flight ${flight+1} corner (${x}, ${z}): pier ${cap}, slab underside ${underside}`);
+  }
+ }
+});
+
 test('each of the nine turns has a single level landing and a pier and beam beneath its nose',()=>{
  const decks=localMeshes.get('qiu-west-ramp-deck'),concrete=localMeshes.get('qiu-west-ramp-piers');
  function horizontalFaces(vertices,x,z){
@@ -109,21 +134,12 @@ test('the west forecourt has a three-arm tactile cue on stone and low grass conf
  function local(x,z){
   const dx=x-frame[12],dz=z-frame[14];return [dx*frame[0]+dz*frame[2],dx*frame[8]+dz*frame[10]];
  }
- function floorAt(x,z){
-  for(let i=0;i<base.length;i+=24){
-   const [ax,ay,az]=base.slice(i,i+3),dx=x-ax,dz=z-az;
-   const bx=base[i+8]-ax,bz=base[i+10]-az,cx=base[i+16]-ax,cz=base[i+18]-az,det=bx*cz-bz*cx;
-   if(Math.abs(det)<1e-8)continue;
-   const b=(dx*cz-dz*cx)/det,c=(bx*dz-bz*dx)/det;
-   if(b>=-1e-6&&c>=-1e-6&&b+c<=1+1e-6)return ay+b*(base[i+9]-ay)+c*(base[i+17]-ay);
-  }
- }
  const tactile=parts.get('tactile'),zones=new Set(),checked=new Map();
  for(let i=0;i<tactile.length;i+=8){
   const [x,y,z]=tactile.subarray(i,i+3),[u,v]=local(x,z);
   assert.ok(u>=-19.05&&u<=-13.96&&v>=-2.65&&v<=-.24);
   const coord=x+','+z;
-  if(!checked.has(coord))checked.set(coord,floorAt(x,z));
+  if(!checked.has(coord))checked.set(coord,faceHeightAt(base,x,z));
   const rise=y-checked.get(coord);assert.ok(rise>=.0004&&rise<=.0061,'raised relief must be supported by paving');
   if(u<-18.94)zones.add('west');if(u>-14.3)zones.add('east');if(v>-.5)zones.add('south');
   if(Math.hypot(u+18.3,v+2.22)<.12)zones.add('junction');
