@@ -255,9 +255,13 @@ node_modules/
 !/app/tests/lake-island-bridge-guide.test.cjs
 !/app/tools/red-lake-guides.cjs
 !/app/tools/teaching-court-guides.cjs
+!/app/tools/centennial-plaza-guides.cjs
+!/app/tests/centennial-plaza-guides.test.cjs
+!/app/tools/library-teaching-entrance-guides.cjs
 !/app/tools/teaching-health-guides.cjs
 !/app/tools/weixiu-bridge-surfaces.cjs
 !/app/tools/ciji-gate-guides.cjs
+!/app/tools/zhongting-shore-guide.cjs
 !/app/tests/red-lake-guides.test.cjs
 !/app/tests/honghu-marker.test.cjs
 !/app/tests/pavilion-north-terrace.test.cjs

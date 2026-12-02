@@ -103,3 +103,27 @@ test('the hillside planting follows each root and keeps the full width of both f
  }
  assert.ok(Math.max(...heights)-Math.min(...heights)>1);
 });
+
+test('the south-shore guide follows the bell apron and horizontal stele treads on the climbing path',()=>{
+ const compile=require('../tools/zhongting-shore-guide.cjs'),road=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825571');
+ const foot=site.world(...site.stations[0]),i=road.geometry.coordinates.findIndex((a,i,line)=>i&&Y.Footprints.distSegment(foot,line[i-1],a)<.01);
+ const points=road.geometry.coordinates.slice(i-1,i+1),edge={id:337,source:road.properties.id,points};
+ const graph={edges:[{...edge,id:336,points:road.geometry.coordinates.slice(i-2,i)},edge]};
+ const xyz=[],packet={points:[],paving:[]};
+ function quad(x,X,level){
+  const corners=[[x,0],[x,1],[X,1],[X,0]],start=packet.points.length/3;
+  for(const [a,z] of corners)packet.points.push(a,level(a),z);
+  packet.paving.push(...[0,1,2,0,2,3].map(n=>start+n));
+ }
+ quad(0,6,x=>2-x*.25);               // original uphill paving
+ quad(2,3,()=>1.72);quad(3,4,()=>1.50); // exposed level stone treads
+ for(const [x,z] of [[0,0],[0,1],[6,1],[0,0],[6,1],[6,0]])xyz.push(x,2.2-x*.25,z,0,1,0,0,0);
+ const terrain={...Y.CampusTerrain,ground:(x,z)=>1.88-x*.25};
+ const guides=compile({...Y,CampusTerrain:terrain},graph,packet,()=>xyz);
+ assert.deepEqual(Object.keys(guides),['337']);
+ const faces=guides[337];faces.crossingEnd=faces.length/3;
+ Y.CampusTerrain.registerDecks(faces);
+ for(const [x,y] of [[.5,1.875],[1.99,1.5025],[2.01,1.72],[2.99,1.72],[3.01,1.50],[3.99,1.50],[4.01,.9975],[5.9,.525]]){
+  assert.ok(Math.abs(Y.CampusTerrain.walkFloor(x,.45)-y)<.00001);
+ }
+});

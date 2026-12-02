@@ -1,5 +1,5 @@
 'use strict';
-const {bounds,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
+const {bounds,overlaps,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
 const {onFinishedPaving}=require('./teaching-health-guides.cjs');
 const theta=Math.atan2(3.497,66.282),cx=Math.cos(theta),sx=Math.sin(theta);
 const history={x:114.689+1.65*cx+9.82*sx,z:114.665-1.65*sx+9.82*cx,r:theta-Math.PI/2};
@@ -63,21 +63,48 @@ function collect(key,geometry,rows,Y,floor,wall){
   }
  }
 }
-// The mapped west stair crosses the existing forecourt paving, then climbs
-// eleven drawn stone levels. Split the native strip at each tread nose.
+// The slanted ends of the south entrance paths expose bare ground beside
+// the steps. Project the mapped ribbons themselves, including their bends.
+function teachingThreeRoads(Y,area){
+ const faces=[];
+ for(const f of Y.CAMPUS.features){
+  const q=f.properties;if(q.kind!=='road'||q.supersededBy43||f.geometry.type!=='LineString')continue;
+  const w=q.width||3,[l,n,r,s]=q.bounds;
+  if(!overlaps(area,[l-w/2,n-w/2,r+w/2,s+w/2]))continue;
+  const v=new Float32Array(Y.Geo.ribbon(f.geometry.coordinates,w,0).v);
+  for(let i=0;i<v.length;i+=24){
+   const tri=[0,8,16].map(j=>[v[i+j],0,v[i+j+2]]),box=bounds(tri);
+   if(overlaps(box,area))faces.push({tri,box,height:p=>p[1]-.10});
+  }
+ }
+ return faces;
+}
+// These mapped classroom approaches stay on an existing exterior landing or
+// pavement. The two south flights at Teaching Three are in the paving index.
+const entranceOwners=new Map([
+ ['way/1159305374',183],['way/1151227555',48],['way/1159305376',185],['way/1159305377',185],
+ ['way/1159607772',91],['way/1159607773',91],['way/1159607775',91],['way/1159607776',91]
+]);
 function guides(Y,graph,walkways){
  const result={};
  for(const edge of graph.edges){
-  if(edge.source!=='way/1159305374')continue;
+  const owner=entranceOwners.get(edge.source);if(!owner)continue;
   const [a,b]=edge.points,dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
   // The published centreline uses doubles; keep the endpoint inside its
   // rounded Float32 cap even when the path meets the stair at a slight angle.
   const cap=.00005/length,path=[[a[0]-dx*cap,a[1]-dz*cap],[b[0]+dx*cap,b[1]+dz*cap]];
-  const v=Y.CampusTerrain.warp('route-'+edge.id,Y.Geo.ribbon(path,1.8,.32)).v,xyz=[];
+  const v=Y.CampusTerrain.warp('route-'+edge.id,Y.Geo.ribbon(path,1.8,owner===91?.22:.32)).v,xyz=[];
   for(let i=0;i<v.length;i+=8)xyz.push([v[i],v[i+1],v[i+2]]);
-  const area=bounds(xyz),steps=pavingFaces({points:walkways.points,paving:walkways.courts.get(183)},area);
+  const area=bounds(xyz),court=walkways.courts.get(owner);
+  const steps=court?pavingFaces({points:walkways.points,paving:court},area):[];
   steps.sort((a,b)=>b.tri[0][1]-a.tri[0][1]);
-  result[edge.id]=onFinishedPaving(xyz,[...steps,...pavingFaces(walkways,area)]);
+  const paving=pavingFaces(walkways,area);
+  if(owner===91){
+   const lift=face=>face.tri.reduce((sum,[x,y,z])=>sum+y-Y.CampusTerrain.height(x,z),0);
+   paving.sort((a,b)=>lift(b)-lift(a));
+   paving.push(...teachingThreeRoads(Y,area));
+  }
+  result[edge.id]=onFinishedPaving(xyz,[...steps,...paving]);
  }
  return result;
 }

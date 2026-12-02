@@ -60,6 +60,19 @@ function westDepartment(engine){
   const tile=Y.M.multiply(pose,Y.M.transform([i*2.13,0,-.063],[2.121,.465,.126],0));
   engine.add('science1-west-stone-header',slab,tile,'#a5a699',[24,15,0,0]);
  }
+ // In the April 2023 portrait each stone end jamb occupies about 70 of the
+ // lintel's 1016 pixels. It returns into the side glazing. Two darker belts
+ // cross the right jamb and are also visible on the sunlit left jamb.
+ const courses=[[2.28,'#b9b9ad'],[2.37,'#9c9d92'],[3.42,'#b9b9ad'],
+                [3.51,'#9c9d92'],[3.807-.465/2,'#b9b9ad']];
+ for(const side of [-1,1]){
+  let bottom=.54;
+  for(const [top,color] of courses){
+   const panel=Y.M.multiply(frame,Y.M.transform([side*4.965,(bottom+top)/2,-.801],[.75,top-bottom,.326]));
+   engine.add('s15-west-stone-jamb-outer',slab,panel,color,[24,15,0,0]);
+   bottom=top;
+  }
+ }
  // Letter centres, widths and vertical motion follow each compact character
  // in the photo. Regular Song type fits portions hidden by specular reflection.
  const centres=[-2.09,-1.49,-.865,-.292,.280,.874,1.516,2.137];

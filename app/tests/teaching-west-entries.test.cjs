@@ -69,3 +69,31 @@ test('the west door route climbs all eleven stone levels while the adjoining foo
  }
  assert(Math.abs(scene.BridgeGuides.floor(1412,...end)-4.63)<1e-5);
 });
+
+test('Teaching Three keeps each south ramp above underlying paving and follows the slanted end of the mapped path',()=>{
+ const west=require(path.join(root,'tools/teaching-west-walk.cjs'));
+ const edge={id:1476,source:'way/1159607773',points:[[0,0],[4,0]]};
+ const localVM=vm.createContext({YY:{},Float32Array,atob});
+ for(const name of ['math','geometry','bridge-guides','campus-terrain'])
+  vm.runInContext(read('src/'+name+'.js'),localVM);
+ const scene=localVM.YY;
+ scene.CAMPUS={features:[{geometry:{type:'LineString',coordinates:[[0,0],[4,0],[4,6]]},
+  properties:{id:edge.source,kind:'road',width:2,bounds:[0,0,4,6]}}]};
+ // The registered flat stones and inclined slab overlap between x=1 and 3.
+ const walkways={points:[],paving:[],courts:new Map()};
+ for(const [lo,hi,yl,yh] of [[1,3,.12,.12],[1,3,.20,.60]]){
+  const first=walkways.points.length/3;
+  walkways.points.push(lo,yl,-.8,lo,yl,.8,hi,yh,.8,hi,yh,-.8);
+  walkways.paving.push(...[0,1,2,0,2,3].map(i=>first+i));
+ }
+ const terrain=scene.CampusTerrain,compiler={...scene,CampusTerrain:{warp:(key,mesh)=>mesh,height:()=>0}};
+ const guides=west.guides(compiler,{edges:[edge,{...edge,id:99,source:'another-way'}]},walkways);
+ terrain.registerDecks({version:2,tiles:[],courtIds:[],tileSize:32,bridgeGuides:guides});
+ assert.deepEqual(Object.keys(guides),['1476']);
+ const floor=(x,z)=>scene.BridgeGuides.floor(1476,x,z);
+ for(const z of [-.70,0,.70]){
+  assert(Math.abs(floor(.6,z)-.12)<1e-5);
+  assert(Math.abs(floor(2,z)-.40)<1e-5);
+ }
+ assert(Math.abs(floor(4,-.88)-.02)<1e-5);
+});

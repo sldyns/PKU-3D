@@ -514,14 +514,14 @@ for(const [id,card] of diningCards){
 // door keeps the original courtyard or eaves walk in that button slot.
 const classroomBuildings=[
  [48,'一教',[
-  {label:'走向一教南主门',visit:'south-door',p:[29.98,73.77],look:[29.15,60.2],pitch:.13},
+  {label:'走向一教南主门',visit:'south-door',p:[29.98,73.77],look:[29.15,60.2],pitch:.13,landing:[29.123,59.859],landingName:'一教南门平台'},
   {label:'沿北门坡道上行',visit:'north-ramp',p:[37.857,38.756],look:[28.201,39.758],pitch:.035}
  ]],
  [92,'二教',[null,
   {label:'沿西侧步道走到门前',visit:'west-door',p:[236.492,427.216],look:[254.845,425.674],pitch:.05}
  ]],
  [91,'三教',[
-  {label:'从南侧走向三教西南门',visit:'southwest-door',p:[300.31,491.70],look:[299.767,483.711],pitch:.07},
+  {label:'从南侧走向三教西南门',visit:'southwest-door',p:[300.31,491.70],look:[299.767,483.711],pitch:.07,landing:[299.819,484.355],landingName:'三教西南门平台'},
   {label:'看东北转角',visit:'east-door',p:[362.00,458.52],look:[353.81,458.82],pitch:.065},
   {label:'走向三教东南门',visit:'southeast-door',p:[348.32,489.10],look:[347.70,480.72],pitch:.07}
  ]],
@@ -529,13 +529,13 @@ const classroomBuildings=[
   {label:'从邱德拔路走向四教东门',visit:'east-door',p:[361.60,436.93],look:[356.50,437.31],pitch:.055}
  ]],
  [183,'理教',[
-  {label:'走向理教西门石阶',visit:'west-door',p:[216.80,183.61],look:[232.781,182.885],pitch:.12,landing:[232.811,183.529]}
+  {label:'走向理教西门石阶',visit:'west-door',p:[216.80,183.61],look:[232.781,182.885],pitch:.12,landing:[232.811,183.529],landingName:'理教西门石阶上方的平台'}
  ]],
  [178,'文史楼',[null,
   {label:'沿西侧小路走近门前',visit:'west-door',p:[109.08,124.38],look:[116.85,124.38],pitch:.04}
  ]],
  [185,'老地学楼',[
-  {label:'走向宽门前的石阶',visit:'wide-door',p:[150.10,197.84],look:[149.2271,181.8594],pitch:.095},
+  {label:'走向宽门前的石阶',visit:'wide-door',p:[150.10,197.84],look:[149.2271,181.8594],pitch:.095,landing:[148.842,182.685],landingName:'老地学楼南侧宽门平台'},
   {label:'去另一侧的窄门',visit:'narrow-door',p:[147.78,155.44],look:[148.3245,165.4242],pitch:.07}
  ]]
 ];
@@ -1165,15 +1165,17 @@ const browseBridgeSources=new Set([
  'way/1151416998','way/1169804432','way/1192032404','way/1192032405','way/1192032408'
 ]);
 const jingjiApproaches=new Set(['way/1151417000','way/1151417001']);
+const shoreFloorBridges=new Set(['way/873446767','way/272351545']);
 const bridgeAtShoreApproach=new Map([
- ['way/304218700','way/1098805615'],
+ ['way/304218700','way/1098805615'],['way/240825571','way/873446767'],
+ ...['way/272351544','way/272351547','way/304218701','way/1165051996'].map(way=>[way,'way/272351545']),
  ...Array.from(jingjiApproaches,way=>[way,'way/1151416998']),
  ['way/1098805619','way/1098805618'],['way/1098805620','way/1098805618']
 ]);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
  if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(id))return true;
- if(edge.source===Y.NewSunNorthCourt?.stairWay)return true;
+ if(edge.source===Y.NewSunNorthCourt?.stairWay||edge.source==='way/1100821748')return true;
  if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)return true;
  if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))return true;
  if(edge.healthWalk||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
@@ -1205,7 +1207,11 @@ function browseBridgeSpans(graph,route,edgeIds){
    else if(edge.healthWalk)spans.push([start,station,'health']);
    else if(Y.CijiGate?.visitorEdge(edge))spans.push([start,station,'ciji']);
    else if(court&&court.bridgeLeg(edge)>=0)spans.push([start,station,court.owner]);
+   // The science forecourt and bell terrace have one walkable level. At a
+   // clipped riser edge, sample the same side of the seam as the walker.
+   else if((edge.source==='way/993418137'||edge.source==='way/993418138'||edge.source==='way/240825571')&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
    else if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(edgeIds[i]))spans.push([start,station,'guide',edgeIds[i]]);
+   else if(edge.source==='way/1100821748'||shoreFloorBridges.has(bridgeAtShoreApproach.get(edge.source)))spans.push([start,station,'shore']);
    else spans.push([start,station]);
   }
  }
@@ -1232,7 +1238,7 @@ function browseRouteFloor(route,d,[x,z]){
  // The rounded outer corner at the south arch falls just outside the deck
  // on one side. Use the same shore paving as a visitor's feet at that point.
  if(span?.[2]==='jingji')return terrain?.walkFloor(x,z)??(walker ||= makeWalker()).surface(x,z);
- if(span?.[2]==='ciji'||span?.[2]==='health'||span?.[2]==='entrance')return (walker ||= makeWalker()).surface(x,z);
+ if(span?.[2]==='shore'||span?.[2]==='ciji'||span?.[2]==='health'||span?.[2]==='entrance')return (walker ||= makeWalker()).surface(x,z);
  if(terrain?.walkFloor&&span){
   const floor=(span[2]&&terrain.courtFloor?.(span[2],x,z))??terrain.walkFloor(x,z);
   // A few exact endpoints belong to the centre of the ordinary paved road
@@ -1280,6 +1286,7 @@ function planRoute(){
   const crossesPlaza=Y.QiuPlazaRoutes&&[...state.routeEdges].some(id=>campus.network.edges[id].source===Y.QiuPlazaRoutes.source);
   if(Number.isInteger(route.arrivalOverlay))state.routeEdges.add(route.arrivalOverlay);
   const road=from.properties.pairedBridge===to.properties.pickId?'沿桥面与岛上园路':crossesPlaza?'沿道路与广场铺面':'沿公开道路';
+  const classroomLanding=to.properties.classroomDoors?.[0]?.landingName;
   const arrival=arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
@@ -1292,7 +1299,7 @@ function planRoute(){
    weixiuEnd&&gap<1?'终点在'+to.properties.label+'外侧的园路上。':
    bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
    arrivalId===180&&gap<1?'终点在松林餐厅东门前的台阶平台。':
-   arrivalId===183?(gap<1?'终点在理教西门石阶上方的平台。':`终点距理教西门平台约 ${gap} 米。`):
+   classroomLanding?(gap<1?`终点在${classroomLanding}。`:`终点距${classroomLanding}约 ${gap} 米。`):
    to.properties.classroomDoors&&to.properties.routeApproach?`终点距教学楼门前的步行起点约 ${gap} 米。`:
    dining?`终点距${arrivalId===190?'五乙楼北侧观察点':'食堂门前的步行起点'}约 ${gap} 米。`:
    (gym||forecourt)&&gap<1?'终点在体育馆北侧台阶前的广场。':

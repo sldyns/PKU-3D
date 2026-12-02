@@ -23,4 +23,26 @@ function area(parts){
              edge(recess,glass,1),edge(recess,glass,-1),edge(recess,landing,-1),edge(landing,landing,-1)];
  return {pickId:15,ring:[...ring,ring[0]]};
 }
-module.exports={part,record,area};
+// The fitted strips retain their photographed turns and taper beside the
+// risers. The packet stores only the supporting surface, before highlight lift.
+function guides(Y,graph,walkways){
+ const {bounds,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
+ const {onFinishedPaving}=require('./teaching-health-guides.cjs');
+ const result={};
+ for(const edge of graph.edges){
+  const south=Y.ScienceOneForecourt?.guide(edge);
+  const strip=Y.ScienceOneWestFront?.guide(edge,south)||south;
+  if(!strip)continue;
+  // Outside the two flagstone aprons the mapped footway is 12 cm above
+  // the TIN. Warp it before clipping so it follows every terrain break.
+  for(let i=1;i<strip.v.length;i+=8)strip.v[i]=.32;
+  const v=Y.CampusTerrain.warp('route-'+edge.id,strip).v,xyz=[];
+  for(let i=0;i<v.length;i+=8)xyz.push([v[i],v[i+1],v[i+2]]);
+  const faces=pavingFaces(walkways,bounds(xyz));
+  const lift=f=>f.tri.reduce((h,[x,y,z])=>h+y-Y.CampusTerrain.height(x,z),0);
+  faces.sort((a,b)=>lift(b)-lift(a));
+  result[edge.id]=onFinishedPaving(xyz,faces);
+ }
+ return result;
+}
+module.exports={part,record,area,guides};

@@ -325,3 +325,17 @@ test('Songlin visits and departures use the last spur node on the public east la
  assert.deepEqual(Array.from(h.ctx.route.points[0]),door);
  assert.deepEqual(h.ctx.diningApproaches[id].p,photoPoint);
 });
+
+test('Erfen and Naihe shore approaches stop using the raised foot surface at their inland junction',()=>{
+ const h=setup();
+ for(const [shore,bridge] of [['way/240825571','way/873446767'],['way/272351547','way/272351545']]){
+  const graph=h.Y.Network.build([{points:[[0,0],[6,0],[12,0]],source:shore},{points:[[12,0],[18,0]],source:bridge}]);
+  h.Y.CampusTerrain={height:()=>0,walkFloor:()=>.74};h.ctx.walker={surface:()=>.82};
+  for(const reverse of [false,true]){
+   const ends=reverse?[[18,0],[0,0]]:[[0,0],[18,0]];
+   const route=h.Y.Network.route(graph,...ends),ids=h.Y.Network.pathEdges(graph,route.nodeIds);
+   route.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,route,ids);
+   for(const [x,y] of [[3,0],[9,.82],[15,.74]])assert.equal(h.ctx.browseRouteFloor(route,reverse?18-x:x,[x,0]),y);
+  }
+ }
+});

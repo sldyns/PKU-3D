@@ -62,7 +62,36 @@ function world(x,z){
  // the actual glazed doors or at the curtain behind the other bays.
  const porch=[[-32.65,25.79],[32.65,25.79],[32.65,30.10],[34.5,30.10],[34.5,34.10],
   [-34.5,34.10],[-34.5,30.10],[-32.65,30.10],[-32.65,25.79]].map(p=>world(...p));
- Y.CentennialPorch={walkArea:{pickId:45,ring:porch}};
+ // The paved field is continuous through the contrasting stone inlays.
+ // The same outer arris registers the finished floor and its route highlights.
+ const front=34.08,westFront=-34.3+(-49+34.3)*(front-30.1)/(43.7-30.1),
+  eastFront=34.3+(51.3-34.3)*(front-30.1)/(49.4-30.1);
+ const plaza={height:.205,boundary:[[-49,43.7],[westFront,front],[eastFront,front],[51.3,49.4],
+  [16.3,94.7],[7,101],[-5.8,101],[-16.7,95.2],[-48.5,53.7]]};
+ // The southern corner of the west flowerbed occupies a mapped path node.
+ // The angled east gallery's piers occupy the straight mapped line. Follow
+ // the continuous flagstones on the plaza side of both photographed fixtures.
+ const beds='way/1157945332',gallery='way/1160812166';
+ const planterCorner=[76.291,419.688],innerStone=world(-8.75,86.75);
+ const galleryEnds=[[82.047,368.868],[69.203,369.412]],
+  galleryBends=[world(45.827,48.396),world(35.641,36.768)];
+ const same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<.001;
+ function passage(source,points){
+  if(source===beds&&points.some(p=>same(p,planterCorner)))return points.map(p=>same(p,planterCorner)?innerStone:p);
+  if(source!==gallery)return null;
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],forward=same(a,galleryEnds[0])&&same(b,galleryEnds[1]);
+   if(forward||same(a,galleryEnds[1])&&same(b,galleryEnds[0]))
+    return [...points.slice(0,i),...(forward?galleryBends:galleryBends.slice().reverse()),...points.slice(i)];
+  }
+  return null;
+ }
+ for(const f of Y.CAMPUS.features){
+  if(f.properties.id!==beds&&f.properties.id!==gallery)continue;
+  const points=passage(f.properties.id,f.geometry.coordinates);
+  if(points)f.properties.modelPlan={type:'LineString',coordinates:points};
+ }
+ Y.CentennialPorch={walkArea:{pickId:45,ring:porch},plaza,passage};
 })(YY);
 (function(Y){'use strict';
 const M=Y.M,G=Y.Geo,plaque=Y.NewSunTablet;
@@ -1019,12 +1048,10 @@ function emitHall(engine,root){
  // In the winter view the transverse ribbons cross the two longitudinal
  // pairs at different distances from the facade. Keep the mapped curb and
  // entrance edge fixed while laying the stone grid at its observed angle.
- const skew=.065,depthOffset=x=>skew*(x-cx),front=34.08;
- const westFront=-34.3+(-49+34.3)*(front-30.1)/(43.7-30.1);
- const eastFront=34.3+(51.3-34.3)*(front-30.1)/(49.4-30.1);
+ const skew=.065,depthOffset=x=>skew*(x-cx),plaza=Y.CentennialPorch.plaza;
  // Retain the mapped diagonal curb and the stone margin outside the seated
  // planter corners. Tree cover obscures the western edge in the January image.
- const boundary=[[-49.0,43.7],[westFront,front],[eastFront,front],[51.3,49.4],[16.3,94.7],[7.0,101],[-5.8,101],[-16.7,95.2],[-48.5,53.7]]
+ const boundary=plaza.boundary
   .map(([x,z])=>[x,z-depthOffset(x)]);
  function surface(poly,tone,chart){
   for(let i=0;i<boundary.length&&poly.length;i++){
@@ -1037,7 +1064,7 @@ function emitHall(engine,root){
    }
    poly=next;
   }
-  const g=surfaces[tone],p=poly.map(([x,z])=>{const [u,v]=at(x,z+depthOffset(x));return [u,.205,v];});
+  const g=surfaces[tone],p=poly.map(([x,z])=>{const [u,v]=at(x,z+depthOffset(x));return [u,plaza.height,v];});
   for(let i=1;i+1<p.length;i++){
    const a=p[0],b=p[i],c=p[i+1],tc=[poly[0],poly[i],poly[i+1]].map(([x,z])=>chart?chart(x,z):[x*.71,z*.69]);
    const ny=M.cross(M.sub(b,a),M.sub(c,a))[1];if(Math.abs(ny)<1e-9)continue;

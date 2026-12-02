@@ -133,6 +133,7 @@
     "route-zero-length46.test.cjs",
     "campus-arrivals.test.cjs",
     "changchun-dining-pavement.test.cjs",
+    "centennial-plaza-guides.test.cjs",
     "science-one-west-walk.test.cjs",
     "dining-entrance-walk.test.cjs",
     "jiayuan-north-terrace.test.cjs",

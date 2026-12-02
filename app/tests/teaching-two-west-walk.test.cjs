@@ -32,3 +32,28 @@ test('the west five tread tops reach the closed Teaching Two doors and the easte
  assert(Math.abs(w.supportHeight()-datum-east.bridge)<.01);
  assert(!w.allowed(world(12,-1)),'the west brick facade still blocks walking');
 });
+
+test('entrance guides use only the local library and west teaching landings',()=>{
+ const fit=require('../tools/library-teaching-entrance-guides.cjs');
+ // Both teaching levels coexist at x=60. The existing bridge guide owns them.
+ const points=[],courts=new Map();
+ function top(owner,x,y){
+  const start=points.length/3;
+  points.push(x,y,0,x,y,1,x+1,y,0);
+  if(!courts.has(owner))courts.set(owner,[]);
+  courts.get(owner).push(start,start+1,start+2);
+ }
+ top(1,0,2);top(1,0,2.3);top(92,20,3.1);top(92,20,3.4);top(92,60,3.77);top(92,60,0);
+ const edges=[['way/1101490161',0],['way/970687417',20],['way/1160812196',20],
+  ['way/1101490161',-10],['way/1157605800',60]].map(([source,x],id)=>({source,id,x}));
+ const raw=id=>{
+  const x=edges[id].x;
+  return [[x,1,0],[x,1,1],[x+1,1,0]].flatMap(p=>[...p,0,0,0,0,0]);
+ };
+ const strips=fit({edges},{points,courts},raw);
+ assert.deepEqual(Object.keys(strips),['0','1','2']);
+ for(const [id,y] of [[0,2.3],[1,3.4],[2,3.4]]){
+  assert.equal(strips[id].length,9);
+  for(let i=1;i<9;i+=3)assert(Math.abs(strips[id][i]-y)<1e-6);
+ }
+});

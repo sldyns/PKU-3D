@@ -47,6 +47,17 @@ test('the three connected paths end at the forecourt, and both viewing distances
   assert(u>2.4&&u<2.52&&v>8.9&&v<15.3);
  }
 });
+
+test('west frontage guide packets store the road and flagstone elevations before drawing the highlight',()=>{
+ const strip={v:new Float32Array([0,.32,0,0,1,0,0,0, 0,.32,2,0,1,0,0,0, 2,.15,0,0,1,0,0,0])};
+ const site={ScienceOneForecourt:{guide:e=>e.id===9?strip:null},
+  CampusTerrain:{height:()=>3,warp:(_key,g)=>({v:g.v.map((v,i)=>i%8===1?v+3:v)})}};
+ const paving={points:[0,3.18,0,0,3.18,1,1,3.18,0],paving:[0,1,2]};
+ const {9:xyz,...rest}=H.guides(site,{edges:[{id:9},{id:10}]},paving);
+ assert.deepEqual(rest,{});
+ const levels=new Set(xyz.filter((_,i)=>i%3===1).map(y=>y.toFixed(2)));
+ assert.deepEqual(levels,new Set(['3.12','3.18']));
+});
 test('a guide using only the west porch roads follows each fitted bend in both directions',()=>{
  const walking=Y.WalkNetwork.walkingGraph(graph);
  for(const e of graph.edges.filter(S.adjacent)){

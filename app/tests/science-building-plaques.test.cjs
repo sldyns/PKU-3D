@@ -7,12 +7,13 @@ const context=vm.createContext({YY:{}});
 for(const module of ['math','geometry','visibility','science-two-south-porch','science-building-plaques']){
  vm.runInContext(fs.readFileSync(path.join(app,'src',module+'.js'),'utf8'),context);
 }
-const Y=context.YY,records=new Map(),supports=[],headTiles=[];
+const Y=context.YY,records=new Map(),supports=[],headTiles=[],endJambs=[];
 Y.ScienceTwoSouthPorch.emit({add(key,g,m){
  if(key==='science2-south-plaques')supports.push(m);
 }});
 Y.ScienceBuildingPlaques.emit({add(key,g,m,color,props){
  if(key==='science1-west-stone-header'){headTiles.push(m);return;}
+ if(key==='s15-west-stone-jamb-outer'){endJambs.push({m,props});return;}
  assert.ok(!records.has(key));records.set(key,{g,m,color,props});
 }});
 function near(a,b,epsilon=.00008){assert.ok(Math.abs(a-b)<epsilon,a+' ≠ '+b);}
@@ -31,6 +32,26 @@ test('the 2025 south-entrance picture fixes which pier and which level carries e
  assert.ok(records.has('science2-plaque-badge-west-third'));
  assert.ok(records.has('science2-plaque-badge-electronics'));
  assert.equal(supports.length,9);
+});
+
+test('the two stone end jambs meet the lintel and cover the outside frames of the sidelights',()=>{
+ const head=headTiles[2],yaw=-Math.PI/2+Math.atan2(.854,15.411);
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ for(const side of [-1,1]){
+  const panels=endJambs.filter(({m})=>side*((m[12]-235.604)*c-(m[14]-310.5)*s)>0)
+                      .sort((a,b)=>a.m[13]-b.m[13]);
+  assert.equal(panels.length,5);
+  let previous=.54;
+  for(const {m,props} of panels){
+   assert.equal(props[1],15);
+   near(m[13]-m[5]/2,previous);
+   const dx=m[12]-235.604,dz=m[14]-310.5;
+   near(side*(dx*c-dz*s)+Math.hypot(m[0],m[2])/2,5.34);
+   near(dx*s+dz*c+Math.hypot(m[8],m[10])/2,-.638);
+   previous=m[13]+m[5]/2;
+  }
+  near(previous,head[13]-head[5]/2);
+ }
 });
 
 test('all south-entrance marks face the viewer and sit inside one of the existing brass supports',()=>{

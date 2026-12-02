@@ -376,7 +376,7 @@ function walkingGraph(graph){
  }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=fittedPassage(edge.source,edge.points)||Y.YiyuanEntrance?.passage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||Y.NewSunNorthCourt?.passage(edge.source,edge.points)||newSunSouthPassage(edge);if(!line)continue;
+  const line=Y.CentennialPorch?.passage?.(edge.source,edge.points)||fittedPassage(edge.source,edge.points)||Y.YiyuanEntrance?.passage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||Y.NewSunNorthCourt?.passage(edge.source,edge.points)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));

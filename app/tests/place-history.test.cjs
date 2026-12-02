@@ -284,10 +284,11 @@ test('the public classroom directory resolves all seven buildings and their door
    assert.ok(d.label&&d.visit);
    assert.ok(Math.hypot(d.p[0]-d.look[0],d.p[1]-d.look[1])>1);
   }
-  if(id===183){
-   assert.deepEqual(Array.from(doors[0].p),[216.80,183.61]);
-   assert.deepEqual(Array.from(p.routeApproach),[232.811,183.529]);
+  const landing=new Map([[48,[29.123,59.859]],[91,[299.819,484.355]],[183,[232.811,183.529]],[185,[148.842,182.685]]]).get(id);
+  if(landing){
+   assert.deepEqual(Array.from(p.routeApproach),landing);
    assert.deepEqual(p.routeOrigin,p.routeApproach);
+   assert(Math.hypot(...landing.map((v,i)=>v-doors[0].p[i]))>1);
   }else if(id!==92)assert.deepEqual(p.routeApproach,doors[0].p);
  }
 });
