@@ -3807,7 +3807,12 @@ fenceInstancePool239(pass,cached=null){
     if(reduced){instanceRuns=reduced.kept;skippedTriangles+=reduced.removed*(item.roofIndices||b.vertexCount)/3;if(!instanceRuns.length){index++;skippedDraws++;continue;}}
    }
    if(groundWitness&&index<cached.drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&
-      (b.ceramicExtent||b.primaryOpaque&&!b.animated&&b.resource.waterLocalBox)&&b.vertexCount*record.count>=12000){
+      (b.ceramicExtent||b.primaryOpaque&&!b.animated&&b.resource.waterLocalBox)&&
+      (b.vertexCount*record.count>=12000||
+       // The moving probe also submits many single static roofs and walls.
+       // Reuse the witnessed ground depth before issuing their whole draw.
+       this.probeRasterTarget&&b.count===1&&record.count===1&&b.primaryOpaque&&
+       b.resource.waterLocalBox&&!b.animated&&!b.escalatorTreads&&b.data[22]===0&&b.vertexCount>=1800)){
     if(groundProof.hides(groundWitness,ReflectionCoverage.staticBounds(b))){
      const n=instanceRuns?instanceRuns.reduce((s,r)=>s+r[1],0):record.count;
      const vertices=ranges?ranges.reduce((s,r)=>s+r[1],0):b.vertexCount;
