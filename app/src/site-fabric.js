@@ -150,7 +150,11 @@ function fitCrowns(key,rows,spatial,geometry){
  const fitted=Y.ZhaiCourtyardTrees?.fit(key,survey?.data||rows,survey?.spatial||spatial,geometry)||survey;
  const west=Y.WestPathBroadleaf?.fit(key,fitted?.data||rows,fitted?.spatial||spatial)||fitted;
  const lawn=Y.ScienceTwoLawnTrees?.fit(key,west?.data||rows,west?.spatial||spatial,geometry)||west;
- return Y.YingjiePlazaTrees?.fit(key,lawn?.data||rows,lawn?.spatial||spatial,geometry)||lawn;
+ let fittedTrees=lawn;
+ for(const trees of [Y.YingjiePlazaTrees,Y.JiayuanStreetTrees,Y.QiudebaLawnTree]){
+  fittedTrees=trees?.fit(key,fittedTrees?.data||rows,fittedTrees?.spatial||spatial,geometry)||fittedTrees;
+ }
+ return fittedTrees;
 }
 function fitSurveyCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
@@ -2495,6 +2499,9 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.DiningWestFacades?.emit(engine);
  Y.DiningHallFrontages?.emit(engine);
  Y.JiayuanNorthTerrace?.emit(engine);
+ Y.JiayuanStreetTrees?.emit(engine);
+ Y.QiudebaLawnTree?.emit(engine);
+ Y.XueyiEastFlowers?.emit(engine);
  Y.JiayuanNorthPlanting?.emit(engine);
  Y.PublicBuildingDetails?.emit(engine);
  Y.OldYardSigns?.emitApproach(engine);
@@ -2688,6 +2695,8 @@ YY.SiteFabric.apply=function(base,patch){
  const trees=YY.SiteFabric.treesWithForms(base.campus.trees);
  if(patch.scienceTwoLawn)trees.push(...YY.ScienceTwoLawnTrees.records());
  if(patch.yingjiePlazaTrees)trees.push(...YY.YingjiePlazaTrees.records());
+ if(patch.jiayuanStreetTrees)trees.push(...YY.JiayuanStreetTrees.records());
+ if(patch.qiudebaLawnTree)trees.push(...YY.QiudebaLawnTree.records());
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},

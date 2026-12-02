@@ -79,6 +79,7 @@
   Y.AthleticFieldAccess,
   Y.BeigongWestStairs,
   {emit:Y.BeigongGarden.emit},
+  Y.ScienceOneNorthHedge,
   {emit:Y.CampusRoadJunctions.emit},
   Y.BeigongPorch
  ].filter(Boolean));

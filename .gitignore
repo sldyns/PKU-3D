@@ -192,6 +192,7 @@ node_modules/
 !/app/tests/fixtures/southeast-frontage-tree-rows.json
 !/app/tests/fixtures/northeast-frontage-tree-rows.json
 !/app/tests/fixtures/langrun-bank-tree-rows.json
+!/app/tests/fixtures/street-tree-additions.json
 !/app/tests/fixtures/west-shore-willow-rows.json
 !/app/tests/fixtures/shore-tree-850242.json
 !/app/tests/fixtures/visibility-before46.js
@@ -669,3 +670,11 @@ node_modules/
 !/app/tests/langrun-north-footbridge.test.cjs
 !/app/tests/langrun-north-path.test.cjs
 !/app/tests/langrun-west-bank.test.cjs
+!/app/src/jiayuan-street-trees.js
+!/app/tests/jiayuan-street-trees.test.cjs
+!/app/src/qiudeba-lawn-tree.js
+!/app/tests/qiudeba-lawn-tree.test.cjs
+!/app/src/science-one-north-hedge.js
+!/app/tests/science-one-north-hedge.test.cjs
+!/app/src/xueyi-east-flowers.js
+!/app/tests/xueyi-east-flowers.test.cjs

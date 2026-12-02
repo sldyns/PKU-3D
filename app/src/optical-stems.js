@@ -45,6 +45,13 @@
   ['tree46-upright-5-wood',{first:110,ids:[871011]}]
  ]);
 
+ // The four surveyed street trees are appended after the earlier layout.
+ // Keep each new stem native while validating every original owner in order.
+ const streetTreeTails=new Map([
+  ['tree46-upright-0-wood',839280],['tree46-upright-1-wood',839281],
+  ['tree46-upright-2-wood',839282],['tree46-broad-3-wood',839283]
+ ]);
+
  // Source EBO packing. Capped stems have separate normals on each side and
  // cap. Smooth twigs share rim vertices. Three first buttresses have split
  // cap normals after ground fitting. Compare every original uint16.
@@ -112,10 +119,12 @@
  }
  function certifiedOwners(p,b){
   if(b.data?.length!==28*b.count)return null;
-  const added=b.count===p.ownerCount?null:frontageInsertions.get(p.key);
-  if(b.count!==p.ownerCount+(added?.ids.length||0))return null;
+  const tail=streetTreeTails.get(p.key);
+  const previousCount=tail!==undefined&&b.data[(b.count-1)*28+21]===tail?b.count-1:b.count;
+  const added=previousCount===p.ownerCount?null:frontageInsertions.get(p.key);
+  if(previousCount!==p.ownerCount+(added?.ids.length||0))return null;
   const owners=new Set();let hash=2166136261;
-  for(let row=0;row<b.count;row++){
+  for(let row=0;row<previousCount;row++){
    const id=b.data[28*row+21];
    if(!Number.isInteger(id)||id<=0)return null;
    if(added&&row>=added.first&&row<added.first+added.ids.length){

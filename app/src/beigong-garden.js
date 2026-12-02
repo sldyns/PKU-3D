@@ -174,6 +174,26 @@ function railMesh(){
  for(let i=1;i<path.length;i++)bar([...path[i-1],0],[...path[i],0],.011);
  return g;
 }
+function line(a,b,spacing,fn){
+ const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),n=Math.ceil(len/spacing);
+ for(let i=0;i<n;i++){const v=(i+.5)/n;fn(a[0]+dx*v,a[1]+dz*v,len/n,Math.atan2(dx,dz),i);}
+}
+let hedge,leaves,cap;
+function plantLine(engine,a,b,w,h){
+ hedge??=Array.from({length:3},(_,i)=>hedgeMesh(7561+i));
+ leaves??=Array.from({length:3},(_,i)=>leafMesh(4601+i));
+ cap??=capMesh();
+ line(a,b,1.18,(x,z,l,r,i)=>{
+  const variant=i%3,mat=M.transform([x,.015,z],[w,h,l+.008],r);
+  engine.add('beigong-garden-hedge-'+variant,hedge[variant],mat,'#626f53',[33,0,0,0]);
+  engine.add('beigong-garden-leaves-'+variant,leaves[variant],mat,['#5c684e','#606b51','#5b674d'][variant],[46,0,0,0]);
+ });
+ // Only the ends of the continuous hedge need cross faces.
+ const r=Math.atan2(b[0]-a[0],b[1]-a[1]);
+ for(const [p,turn] of [[a,r],[b,r+Math.PI]]){
+  engine.add('beigong-garden-hedge-end',cap,M.transform([p[0],.015,p[1]],[w,h,1],turn),'#626f53',[33,0,0,0]);
+ }
+}
 function emit(engine){
  engine.add('footpaths-pond-beigong-retained',retainedCrossLane(),M.identity(),'#cbc7b7',[7,0,0,0]);
  engine.add('site-walk-beigong-paving',paving(),M.identity(),'#c8c7be',[26,105,0,0]);
@@ -183,27 +203,10 @@ function emit(engine){
  for(const p of [[[-9.65,6.9],[-10.18,6.32],[-10.24,4.25],[-9.60,3.37],[-7.38,3.08],[-6.12,4.25],[-6.16,6.28],[-6.94,6.91]],
   [[7.23,5.72],[7.15,4.05],[7.62,3.02],[10.12,2.99],[11.17,3.94],[10.95,5.42],[10.26,5.93],[8.06,5.95]]])floor(soil,p,.050);
  engine.add('mapped-green-beigong-plinth-earth',soil,M.identity(),'#887a64',[38,0,0,0]);
- const hedge=Array.from({length:3},(_,i)=>hedgeMesh(7561+i)),leaves=Array.from({length:3},(_,i)=>leafMesh(4601+i));
- const rail=railMesh(),cap=capMesh();
- function line(a,b,spacing,fn){
-  const pa=point(...a),pb=point(...b),dx=pb[0]-pa[0],dz=pb[1]-pa[1],len=Math.hypot(dx,dz),n=Math.ceil(len/spacing);
-  for(let i=0;i<n;i++){const v=(i+.5)/n;fn(pa[0]+dx*v,pa[1]+dz*v,len/n,Math.atan2(dx,dz),i);}
- }
- function plant(a,b,w,h){
-  line(a,b,1.18,(x,z,l,r,i)=>{
-   const variant=i%3,mat=M.transform([x,.015,z],[w,h,l+.008],r);
-   engine.add('beigong-garden-hedge-'+variant,hedge[variant],mat,'#626f53',[33,0,0,0]);
-   engine.add('beigong-garden-leaves-'+variant,leaves[variant],mat,['#5c684e','#606b51','#5b674d'][variant],[46,0,0,0]);
-  });
-  // Only real ends are capped. No interior cross face can cast a vertical
-  // band down the side or flicker against the next segment's end.
-  const pa=point(...a),pb=point(...b),r=Math.atan2(pb[0]-pa[0],pb[1]-pa[1]);
-  for(const [p,turn] of [[pa,r],[pb,r+Math.PI]]){
-   engine.add('beigong-garden-hedge-end',cap,M.transform([p[0],.015,p[1]],[w,h,1],turn),'#626f53',[33,0,0,0]);
-  }
- }
+ const rail=railMesh();
+ function plant(a,b,w,h){plantLine(engine,point(...a),point(...b),w,h);}
  function fence(a,b){
-  line(a,b,1.27,(x,z,l,r)=>engine.add('beigong-garden-rail',rail,M.transform([x,.035,z],[l,1,1],r-Math.PI/2),'#426a58',[24,0,0,0]));
+  line(point(...a),point(...b),1.27,(x,z,l,r)=>engine.add('beigong-garden-rail',rail,M.transform([x,.035,z],[l,1,1],r-Math.PI/2),'#426a58',[24,0,0,0]));
  }
  // Outer beds have an L of broad, level-topped hedge. The rings of the
  // western road and the whole main cross aisle stay open to pedestrians.
@@ -224,5 +227,5 @@ function emit(engine){
   for(let j=1;j<path.length;j++)fence([path[j-1][0],path[j-1][1]-.035],[path[j][0],path[j][1]-.035]);
  }
 }
-Y.BeigongGarden={path68,handles,fit,emit};
+Y.BeigongGarden={path68,handles,fit,emit,plantLine};
 })(YY);

@@ -207,7 +207,7 @@ function deckTop(key){
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
-const fittedPathTrunks=new Set([800251,800486,800556,800589,813515,813588,814000,839260,839262,839264,839273,850085,850113,850123,850546,850547]);
+const fittedPathTrunks=new Set([800251,800486,800556,800589,813515,813588,814000,839260,839262,839264,839273,839280,839281,839282,839283,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.CampusTerrain.westGate=surfaceMesh?.westGate;
@@ -1691,6 +1691,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   // The portal's mapped anchor is the Economics Bridge landing itself. Its
   // legacy heritage rows already contain the generic ten-centimetre lift.
   let dy=id===1120?objectHeight(id,x,z)-.10:undefined;
+  if(key.startsWith('xueyi-east-flower-')||key==='qiu-visitor-lawn-low-forks')dy=height(x,z);
   if(huainingGate&&id===402){
    // Centre of the outer nosing in the old-yard-signs gate frame. The native
    // campus-land surface is 2 cm above the terrain interpolation here.

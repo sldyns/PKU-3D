@@ -187,7 +187,7 @@ test('frontage trees stay native and every original signed stem keeps its own dr
  // Exercise both bake layouts even with only one release's assets installed.
  // These two new rows precede the last existing upright-0 owner.
  const b=groups.find(b=>b.qualityKey==='tree46-upright-0-wood'),original=[];
- for(let i=0;i<b.data.length;i+=28)if(!frontage.has(b.data[i+21]))original.push(b.data.slice(i,i+28));
+ for(let i=0;i<b.data.length;i+=28)if(!frontage.has(b.data[i+21])&&b.data[i+21]!==839280)original.push(b.data.slice(i,i+28));
  function publish(rows){
   b.count=rows.length;b.data=new Float32Array(28*b.count);rows.forEach((row,i)=>b.data.set(row,i*28));
   Y.OpticalStems.instances(e,b.qualityKey,b);return b.stemOwners;
@@ -200,6 +200,26 @@ test('frontage trees stay native and every original signed stem keeps its own dr
  assert.equal(publish([...original.slice(0,70),additions[0],additions[0],...original.slice(70)]),null);
  const changed=inserted.slice();[changed[0],changed[1]]=[changed[1],changed[0]];
  assert.equal(publish(changed),null);assert.deepEqual(publish(original),owners);
+});
+
+test('surveyed street stems stay native without disabling the original aerial stem draw',()=>{
+ const e=engine();
+ for(const [form,id] of [['upright-0',839280],['upright-1',839281],['upright-2',839282],['broad-3',839283]]){
+  const key='tree46-'+form+'-wood',b=bucket(e,key);
+  assert(b.stemOwners);const owners=b.stemOwners;
+  assert(!owners.has(id));
+  const tail=b.data.slice(-28);tail[21]=id;
+  const previous=b.data[b.data.length-7]===id?b.data.slice(0,-28):b.data;
+  function publish(rows){
+   b.data=Float32Array.from(rows);b.count=b.data.length/28;
+   Y.OpticalStems.instances(e,key,b);return b.stemOwners;
+  }
+  assert.deepEqual(publish(previous),owners);
+  assert.deepEqual(publish([...previous,...tail]),owners);
+  assert.equal(publish([...previous,...tail,...tail]),null);
+  tail[21]=839299;
+  assert.equal(publish([...previous,...tail]),null);
+ }
 });
 
 test('stems share actual signed water, original tree matrices and colour-pass protection',()=>{

@@ -1515,6 +1515,24 @@ void main(){
    else if(uSeason>1.5)base=mix(vec3(.43,.40,.27),vec3(.67,.61,.41),dry);
   }
   if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));
+  if(mat==3.&&vId==179.&&vUV.y< -3.){
+   if(vUV.y> -6.){
+    // Fine feather grass turns pale towards its arching tips.
+    base*=mix(.66,1.12,vUV.x);
+    base=mix(base,vec3(.67,.65,.40),.28*smoothstep(.57,1.,vUV.x));
+   }else if(vUV.y> -10.){
+    // Each small allium floret has a darker centre and pale petal tips.
+    // Fade the pattern once a cell projects below a pixel.
+    vec2 uv=vec2(vUV.x*35.,(-8.-vUV.y)*18.);
+    float row=floor(uv.y);uv.x+=.5*mod(row,2.);
+    vec2 cell=fract(uv)-.5;
+    float r=length(cell),angle=atan(cell.y,cell.x+1e-6);
+    float lobes=.29+.13*cos(5.*angle+hash(floor(uv))*6.28);
+    float petal=(1.-smoothstep(lobes-.08,lobes+.04,r))*smoothstep(.025,.18,r);
+    float detail=1.-smoothstep(.24,.78,max(fwidth(uv.x),fwidth(uv.y)));
+    base*=mix(.89,.63+.50*petal+.12*hash(floor(uv)),detail);
+   }
+  }
   if(mat==3.&&vId==252.&&vUV.y< -3.){
    bool head=vUV.y> -6.,blade=vUV.y> -10.&&!head;
    float height=clamp(vUV.x,0.,1.),dry=uSeason>2.5?1.:uSeason>1.5?.47+.51*height:.08;

@@ -139,6 +139,8 @@ function buildFallback(engine,build){
  const trees=Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees;
  if(Y.SiteFabric&&Y.ScienceTwoLawnTrees)trees.push(...Y.ScienceTwoLawnTrees.records());
  if(Y.SiteFabric&&Y.YingjiePlazaTrees)trees.push(...Y.YingjiePlazaTrees.records());
+ if(Y.SiteFabric&&Y.JiayuanStreetTrees)trees.push(...Y.JiayuanStreetTrees.records());
+ if(Y.SiteFabric&&Y.QiudebaLawnTree)trees.push(...Y.QiudebaLawnTree.records());
  Y.CanopyBranches?.configure(trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
  engine.canopyPlan={...plan,fenceRuns:campus.fenceRuns};
  try{upload.call(engine);}finally{delete engine.canopyPlan;}
