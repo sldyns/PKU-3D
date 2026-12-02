@@ -80,15 +80,95 @@ const sides=[
   sign:[8.37,5,.19,1.43,3.30]}
 ];
 const endPane='062-face-east-062-east-vestibule-062-clear-pane-24';
-function handles(key){return key===endPane;}
+const sideDoorPane='062-face-north-062-north-vestibule-062-clear-pane-14';
+function handles(key){return key===endPane||key===sideDoorPane;}
 function fit(key,source,spatial,geometry){
  if(!handles(key)||source.length!==28||source[21]!==196)return null;
+ if(key===sideDoorPane){
+  // The existing single plane backs both leaves and already stops the walker.
+  // Extend only its foot from the old .52 m sill to the .45 m landing.
+  if(source[20]!==44||Math.abs(source[5]-2.66)>.001)return null;
+  const data=new Float32Array(source);
+  data[5]+=.07;data[13]-=.035;
+  return {data,count:1,geometry,spatial:Y.Visibility.prepare(data,geometry)};
+ }
  // This is the opaque NE return of the projecting east door enclosure.
  // Retain the actual pane triangles and their registered walking barrier.
  if(source[20]!==44)return null;
  const data=new Float32Array(source);
  data.set(M.color('#aaada9'),16);data[20]=24;
  return {data,count:1,geometry,spatial};
+}
+const northVestibule=sides[0],rampEnd=5.9,toeLevel=.035;
+function sidePoint(out,across){
+ const u=wallWidth/2-northVestibule.door+northVestibule.width/2+out;
+ const v=-northVestibule.depth/2-across,c=Math.cos(rotation),s=Math.sin(rotation);
+ return [origin[0]+c*u+s*v,origin[2]-s*u+c*v];
+}
+function passage(edge){
+ if(edge.source!=='way/1192032389')return null;
+ const start=edge.points[0],last=edge.points.at(-1),streetFirst=start[1]<last[1];
+ const path=[streetFirst?start:last,sidePoint(2.17,2.08),sidePoint(rampEnd+1.1,2.08),
+  sidePoint(rampEnd+1.1,0),sidePoint(.44,0)];
+ return streetFirst?path:path.reverse();
+}
+// Looking west at the short face, x spans the door and z runs out to the east.
+function northSideDoor(side,draw,cube){
+ const frame=M.transform([side.door-side.width/2,0,side.depth/2],[1,1,1],-Math.PI/2);
+ const add=(key,mesh,mat,tone,local)=>draw('side-'+key,mesh,mat,tone,M.multiply(frame,local));
+ function trim(x,y,z,w,h,d,tone){
+  add('door-frame',cube,29,tone,M.transform([x,y,z],[w,h,d]));
+ }
+ const top=3.18,sill=.45,head=2.71,doorHalf=.81,skin='#a9b2b1',stile='#c3cac2';
+ // Pale metal clad returns flank the narrow double doors and their transom.
+ // The old pane and its outside jambs stay behind the two fitted side panels.
+ for(const sign of [-1,1]){
+  const edge=side.depth/2,mid=sign*(edge+doorHalf)/2;
+  for(const [lo,hi] of [[sill,1.30],[1.312,2.19],[2.202,top]])
+   trim(mid,(hi+lo)/2,.065,edge-doorHalf,hi-lo,.12,skin);
+  trim(sign*doorHalf,(sill+top)/2,.086,.092,top-sill,.125,stile);
+  const leaf=doorHalf-.055;
+  for(const [y,h] of [[sill+.071,.142],[1.58,.092],[head,.092]])
+   trim(sign*leaf/2,y,.09,leaf-.014,h,.102,stile);
+  trim(sign*.033,(sill+head)/2,.084,.050,head-sill,.13,stile);
+ }
+ // The visitor photograph resolves a short landing followed by continuous
+ // paving between rails. The run is fitted from the model sill to the yard.
+ // The existing platform already reaches .22 m out from this door frame.
+ const start=.22,landing=1.48,end=rampEnd,halfWidth=1.12;
+ const stations=[[start,sill],[landing,sill],[end,toeLevel]],deck=new G.Geometry(),bottom=-.04;
+ for(let i=1;i<stations.length;i++){
+  const [z0,h0]=stations[i-1],[z1,h1]=stations[i],w=halfWidth;
+  const a=[-w,h0,z0],b=[-w,h1,z1],c=[w,h1,z1],d=[w,h0,z0];
+  deck.quad(a,b,c,d);
+  deck.quad([-w,bottom,z0],[-w,bottom,z1],b,a);
+  deck.quad([w,bottom,z1],[w,bottom,z0],d,c);
+ }
+ deck.quad([-halfWidth,bottom,end],[halfWidth,bottom,end],[halfWidth,toeLevel,end],[-halfWidth,toeLevel,end]);
+ // The outer sidewalk turns around the toe. Its west edge follows the
+ // existing registered footway mesh where the old mapped spur meets it.
+ const outer=3.04,turn=end+1.95;
+ deck.quad([halfWidth,.091,3.1635],[halfWidth,toeLevel,turn],
+           [outer,toeLevel,turn],[outer,.053,3.1596]);
+ deck.quad([-halfWidth,toeLevel,end],[-halfWidth,toeLevel,turn],
+           [halfWidth,toeLevel,turn],[halfWidth,toeLevel,end]);
+ add('paving',deck,21,'#c3c0b3',M.identity());
+ const cylinder=G.cylinder(8);
+ function tube(a,b,radius){
+  const delta=M.sub(b,a),axis=M.norm(delta),ref=Math.abs(axis[1])>.9?[1,0,0]:[0,1,0];
+  const right=M.mul(M.norm(M.cross(axis,ref)),radius),forward=M.cross(right,axis);
+  add('handrail',cylinder,9,'#a3aaa5',[...right,0,...delta,0,...forward,0,...a,1]);
+ }
+ for(const sign of [-1,1]){
+  const x=sign*(halfWidth-.075),tip=end-.12;
+  const level=z=>sill-(sill-toeLevel)*Math.max(0,z-landing)/(end-landing);
+  for(const lift of [.52,.94]){
+   for(const [a,b] of [[start,landing],[landing,tip]])
+    tube([x,level(a)+lift,a],[x,level(b)+lift,b],lift>.6?.025:.018);
+  }
+  for(const z of [start+.04,landing,landing+(tip-landing)/3,landing+2*(tip-landing)/3,tip])
+   tube([x,level(z),z],[x,level(z)+.94,z],.022);
+ }
 }
 function emit(engine){
  const root=M.transform(origin,[1,1,1],rotation),cube=G.box();
@@ -99,6 +179,7 @@ function emit(engine){
   const draw=(key,g,mat,tone,local=M.identity())=>{
    engine.add('yannan196-focus-'+side.name+'-'+key,g,M.multiply(frame,local),tone,[mat,196,0,0]);
   };
+  if(side.name==='north')northSideDoor(side,draw,cube);
   const casing=new G.Geometry(),groove=new G.Geometry();
   // The ledge changes projection twice above the apron. The recessed dark
   // strip runs continuously around the three exposed edges of the canopy.
@@ -166,5 +247,5 @@ function emit(engine){
   draw('folded-fascia',casing,24,'#b7bdba');
  }
 }
-Y.YannanFocus={emit,handles,fit};
+Y.YannanFocus={emit,handles,fit,passage,sidePoint};
 })(YY);

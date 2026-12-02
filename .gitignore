@@ -280,6 +280,8 @@ node_modules/
 !/app/tests/teaching-west-entries.test.cjs
 !/app/tests/yannan-hall-court.test.cjs
 !/app/tests/dining-plaza-walk.test.cjs
+!/app/tests/jiayuan-north-terrace.test.cjs
+!/app/tests/jiayuan-north-planting.test.cjs
 !/app/tests/xuewu-focus.test.cjs
 !/app/tests/xuewu-east-court.test.cjs
 !/app/tests/science-two-south-porch.test.cjs

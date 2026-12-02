@@ -67,3 +67,56 @@ test('Changchun east and both Yannan vestibules support their exterior treads an
  }
 
 });
+
+test('Yannan north side door is reached from the street around the rail ends, up the paving and back',{skip:!fs.existsSync(path.join(root,packet))},()=>{
+ const env=vm.createContext({YY:{},performance,Float32Array,atob});
+ for(const name of ['data','math','geometry','models','footprints','network','architecture-adapter','architecture-v30','landscape-v42','campus-terrain','bridge-guides','water392-road316','yannan-focus','walk-route-search','walk-network'])
+  vm.runInContext(read('src/'+name+'.js'),env,{filename:name});
+ const code=read('src/app-v29.js');vm.runInContext(code.slice(0,code.indexOf('/* Time-based orbit transitions')),env);
+ const Y=env.YY,t=Y.CampusTerrain,side=Y.YannanFocus.sidePoint;
+ t.configure(JSON.parse(read('data/campus-relief.json')));t.registerDecks(JSON.parse(read(packet)));
+ const {campus}=JSON.parse(read('assets/runtime-v46/scene/relief-effective.json'));
+ const raw=campus.network.edges.find(e=>e.source==='way/1192032389');
+ const edge=Y.WalkNetwork.walkingGraph(campus.network).edges[raw.id],street=raw.points[0],stop=side(.44,0);
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,campus,{clock:()=>0,immediate:()=>true});
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),close=(a,b,eps=.001)=>assert(Math.abs(a-b)<eps,[a,b]);
+ assert(t.hasFittedPath(raw.source));assert(dist(raw.points.at(-1),stop)>1.5);
+ assert(dist(edge.points[0],street)<.001&&dist(edge.points.at(-1),stop)<.001);
+ const datum=t.objectHeight(196,...stop);
+ function travel(pt){
+  const from=w.position,n=Math.ceil(dist(from,pt)/.035);
+  for(let i=1;i<=n;i++)assert(w.tryStep(from.map((v,k)=>v+(pt[k]-v)*i/n)),JSON.stringify({from:w.position,to:pt}));
+ }
+ for(const lane of [-.43,0,.43]){
+  assert(w.enterNearby(street));
+  const approach=edge.points.slice(1,-1);for(const pt of approach)travel(pt);
+  travel(side(6.5,lane));
+  for(const [out,h] of [[5.9,.035],[4.795,.13875],[3.69,.2425],[2.585,.34625],[1.48,.45],[.32,.45]]){
+   travel(side(out,lane));close(w.supportHeight(),datum+h,.002);
+  }
+  assert(!w.tryStep(side(.16,lane)),'closed side glazing');
+  travel(side(6.5,lane));for(const pt of approach.reverse())travel(pt);travel(street);
+ }
+ for(const out of [1,3.5,5])for(const across of [-1.045,1.045]){
+  const p=side(out,across),h=t.walkFloor(...p);assert(t.wallHits(...p,h+.21,h+1.68,.22),'continuous guard');
+ }
+ for(const [a,b] of [[street,stop],[stop,street]]){
+  const route=Y.WalkNetwork.plan(campus,a,b);assert(route&&dist(route.points.at(-1),b)<.001);
+  const frames=Math.ceil(route.length/.105);
+  for(let i=1;i<=frames;i++)assert(w.follow(route,route.length*i/frames,.05),'guided frame '+i);
+  assert(dist(w.position,b)<1e-5);
+ }
+ // Heights of the native highlight match physical paving and the ramp across
+ // their shared joints. Include each clipped triangle with appreciable area.
+ const guide=Y.BridgeGuides.fit('route-'+edge.id);assert(guide);
+ let rampFaces=0;
+ for(let i=0;i<guide.v.length;i+=24){
+  const pts=[0,8,16].map(k=>Array.from(guide.v.slice(i+k,i+k+3)));
+  const cross=Y.M.cross(Y.M.sub(pts[1],pts[0]),Y.M.sub(pts[2],pts[0]));
+  if(Math.abs(cross[1])<1e-5)continue;
+  const [x,h,z]=pts[0].map((_,k)=>pts.reduce((n,p)=>n+p[k],0)/3);
+  const floor=t.walkFloor(x,z);
+  if(floor!==null){close(h-.20,floor,.004);if(floor>datum+.2)rampFaces++;}
+ }
+ assert(rampFaces>1,'highlight covers the inclined and level entrance paving');
+});

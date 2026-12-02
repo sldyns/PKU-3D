@@ -131,6 +131,8 @@
     "changchun-dining-pavement.test.cjs",
     "science-one-west-walk.test.cjs",
     "dining-entrance-walk.test.cjs",
+    "jiayuan-north-terrace.test.cjs",
+    "jiayuan-north-planting.test.cjs",
     "dining-north-walk.test.cjs",
     "dining-south-entrances-walk.test.cjs",
     "dining-south-facades.test.cjs",

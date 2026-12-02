@@ -1174,7 +1174,7 @@ function fitFootwayOverlaps(src){
    cutPolygons.push([40,16,8,0].map(k=>[other[at+k],other[at+k+2]]));
   }
   const xs=[v[0],v[8],v[16],v[40]],zs=[v[2],v[10],v[18],v[42]];
-  const cut={bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons};
+  const cut=cutPolygons&&{bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)],cutPolygons};
   for(const offset of [0,24]){
    const tri=v.subarray(offset,offset+24);
    if(!starts.has(tri[0]))starts.set(tri[0],[]);
@@ -1192,6 +1192,12 @@ function fitFootwayOverlaps(src){
    const q=pts[end],j=street.findIndex(p=>p[0]===q[0]&&p[1]===q[1]);
    if(j>0&&j+1<street.length)register(foot,end===0?0:end-1,[[road,j-1],[road,j]]);
   }
+ }
+ // The original stair ribbons and their short connector are now covered by
+ // the photo-fitted Jiayuan terrace. Remove only source triangles of these ways.
+ for(const id of Y.JiayuanNorthTerrace?.backingIds||[]){
+  const foot=features.get(id);if(!foot)continue;
+  for(let j=0;j+1<foot.geometry.coordinates.length;j++)register(foot,j,[],null);
  }
  // The promenade joins three asphalt approaches at the Nongyuan intersection.
  if([299,87,88].every(id=>features.has(id)))register(features.get(299),0,
@@ -1219,7 +1225,7 @@ function fitFootwayOverlaps(src){
   if(!candidates)continue;
   const mouth=candidates.find(({tri})=>[1,2,8,9,10,16,17,18].every(k=>src[i+k]===tri[k]));
   if(!mouth)continue;
-  const tri=src.subarray(i,i+24),rest=excavate(tri,mouth.cut);
+  const tri=src.subarray(i,i+24),rest=mouth.cut?excavate(tri,mouth.cut):tri.subarray(0,0);
   if(rest===tri)continue;
   pieces.push(src.subarray(from,i),rest);from=i+24;
  }

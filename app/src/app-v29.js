@@ -1156,13 +1156,13 @@ function offerPairedOrigin(id){
 // against the floor reached from both directions.
 const browseBridgeSources=new Set([
  'way/272351545','way/835960151','way/873446767','way/970687416',
- 'way/1159153756','way/1159153759',
+ 'way/1159153756','way/1159153759','way/1192032389',
  'way/1098805614','way/1098805615','way/1098805618','way/1101010410',
  'way/1151416998','way/1169804432','way/1192032404','way/1192032405','way/1192032408'
 ]);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
- if(edge.healthWalk||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
+ if(edge.healthWalk||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
  // Beyond the last public tread this way continues through the closed facade.
  if(edge.source==='way/1157605799')return !!Y.BridgeGuides?.has(id);
  // Six metres of the long island walk meet the short bridge at a shared node.
@@ -1308,6 +1308,7 @@ const namedWalks={
  26:[null,{visit:'east-passage',label:'从东侧穿廊进院',target:[412.714,306.477],offset:[12.0,-.466],aim:[0,.38],pitch:.01}],
  40:[null,{visit:'west-ramp',label:'从折返坡脚上行',target:[412.947,441.889],offset:[-.203,-4.496],pitch:.065}],
  133:[null,null,{visit:'south-stairs',label:'从南门步梯上二楼',target:[172.2762,515.7600],offset:[-4.0711,15.7071],pitch:.078}],
+ 181:[null,{visit:'north-terrace',label:'从北侧台阶上平台',target:[-225.218,509.981],offset:[-.229,-8.022],pitch:.075}],
  183:[null,{visit:'east-steps',label:'从东院登上门前台阶',get target(){return Y.ScienceTeachingEastSteps.visitorStop;},get from(){return Y.ScienceTeachingEastSteps.approachTurn;},pitch:.075}],
  184:[{visit:'south-forecourt',label:'从南广场走近门厅',target:[322.8494,288.6680],offset:[5.8251,16.1254],pitch:.016}],
  138:[{visit:'running-hall',label:'从跑道进跑廊',target:[212.242,640.267],offset:[7.690,-.387],pitch:.06}],

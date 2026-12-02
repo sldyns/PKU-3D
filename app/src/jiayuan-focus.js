@@ -70,12 +70,14 @@ function textMesh(word,glyphs,height,pitch,width,depth,brushStyle=false){
  }
  return g;
 }
-function emit(engine,cube=G.box()){
+function modelFrame(){
  const feature=Y.CAMPUS.features.find(f=>f.properties.pickId===owner);
  const fr=Y.ArchitectureAdapter.frame(feature.geometry,0);
- const root=M.multiply(M.transform([fr.centre[0],0,fr.centre[1]],[(fr.w-.15)/96.5,.8520306930049945,(fr.d-.15)/85.92500000074506],fr.r),
+ return M.multiply(M.transform([fr.centre[0],0,fr.centre[1]],[(fr.w-.15)/96.5,.8520306930049945,(fr.d-.15)/85.92500000074506],fr.r),
                        M.transform([0,0,-3.33750000037253],[1,1,1],0));
- const south=38.75,east=43.75;
+}
+function emit(engine,cube=G.box()){
+ const root=modelFrame(),south=38.75,east=43.75;
  function place(key,g,x,y,z,w,h,d,color,material,angle=0){
   engine.add('jiayuan181-focus-'+key,g,M.multiply(root,M.transform([x,y,z],[w,h,d],angle)),color,[material,owner,0,0]);
  }
@@ -134,6 +136,158 @@ function emit(engine,cube=G.box()){
  }
  place('soffit-panels',panels,0,0,south,1,1,1,'#c7bfae',24);
  place('soffit-lamps',lights,0,0,south,1,1,1,'#f0deb1',24);
+ northGallery(place,cube);
 }
-Y.JiayuanFocus={emit};
+// North road elevation. The November 2020 completion view and the 2025 street
+// frame register the five-slit western screen in FRONT of the upper glazing.
+// The tree-obscured east end, bay widths and setbacks are photographic fits.
+const sill=2.20/.8520306930049945,doorPlane=-36.75,front=-40.45;
+const shellKey='v30-clipped-181-jiayuan-#a8aaa4|1|0';
+const glassKey='v30-clipped-181-jiayuan-#546c76|5|0';
+const shared=new Set(['v30-box','v30-plane','v30-recessFrametrue','v30-recessFramefalse']);
+function handles(key){return shared.has(key)||key===shellKey||key===glassKey;}
+function fit(key,rows,spatial,geometry){
+ if(!handles(key))return null;
+ const inverse=M.inverse(modelFrame());
+ if(shared.has(key)){
+  const removed=[];
+  for(let i=0;i<rows.length;i+=28){
+   if(rows[i+21]!==owner)continue;
+   const [x,y,z]=M.apply(inverse,[rows[i+12],rows[i+13],rows[i+14],1]);
+   if(Math.abs(x)<40&&y>2&&y<21&&z< -38.9&&z> -39.4)removed.push(i/28);
+  }
+  if(!removed.length)return null;
+  const count=rows.length/28-removed.length,data=new Float32Array(count*28),bounds=new Float32Array(count*5);
+  let from=0,offset=0;
+  for(const n of [...removed,rows.length/28]){
+   data.set(rows.subarray(from*28,n*28),offset*28);
+   bounds.set(spatial.subarray(from*5,n*5),offset*5);offset+=n-from;from=n+1;
+  }
+  return {data,spatial:bounds,geometry,count};
+ }
+ // These two packets contain clipped world-space triangles shared with the
+ // other elevations. Cut only inside the recessed north wing. Interpolate all
+ // eight vertex fields at the aperture edges and retain the untouched records.
+ if(rows.length!==28||rows[21]!==owner)return null;
+ const old=geometry.v,mesh=new G.Geometry();
+ const planes=[p=>p[8]+40.95,p=>40.95-p[8],p=>-36.58-p[10],p=>19.0-p[9]];
+ let changed=false;
+ for(let i=0;i<old.length;i+=24){
+  const tri=[0,8,16].map(j=>{
+   const v=Array.from(old.slice(i+j,i+j+8));
+   return [...v,...M.apply(inverse,[v[0],v[1],v[2],1]).slice(0,3)];
+  });
+  if(planes.some(d=>tri.every(v=>d(v)<=1e-5))){
+   mesh.v.push(...old.slice(i,i+24));continue;
+  }
+  let core=tri;const pieces=[];
+  for(const distance of planes){
+   if(!core.length)break;
+   const inside=[],outside=[];let a=core.at(-1),da=distance(a);
+   for(const b of core){
+    const db=distance(b);
+    if(da*db<0){
+     const q=a.map((v,k)=>v+(b[k]-v)*da/(da-db));inside.push(q);outside.push(q);
+    }
+    if(db>=0)inside.push(b);
+    if(db<=0)outside.push(b);
+    a=b;da=db;
+   }
+   if(outside.length>=3)pieces.push(outside);core=inside;
+  }
+  if(core.length<3){mesh.v.push(...old.slice(i,i+24));continue;}
+  changed=true;
+  for(const poly of pieces)for(let j=2;j<poly.length;j++){
+   const t=[poly[0],poly[j-1],poly[j]].map(v=>v.slice(0,8));
+   const norm=M.cross(M.sub(t[1].slice(0,3),t[0]),M.sub(t[2].slice(0,3),t[0]));
+   if(Math.hypot(...norm)>1e-8)mesh.v.push(...t.flat());
+  }
+ }
+ if(!changed)return null;
+ if(!mesh.v.length)return {geometry,data:new Float32Array(),spatial:new Float32Array(),count:0};
+ return {data:rows,geometry:mesh,spatial:Y.Visibility.prepare(rows,mesh),count:1};
+}
+function northGallery(place,cube){
+ const brick='#81837f',pale='#c5c4b9',metal='#454d4d',glass='#506267';
+ const bx=(key,l,r,lo,hi,n,s,col,mat)=>place('north-'+key,cube,(l+r)/2,(lo+hi)/2,(n+s)/2,r-l,hi-lo,s-n,col,mat);
+ const wall=(l,r,lo,hi,n,s,col=brick)=>bx('brick',l,r,lo,hi,n,s,col,27);
+ const stone=(l,r,lo,hi,n,s)=>bx('cladding',l,r,lo,hi,n,s,pale,24);
+ const frame=(l,r,lo,hi,n,s)=>bx('frames',l,r,lo,hi,n,s,metal,29);
+ const pane=(l,r,lo,hi,n,s,col=glass)=>bx('panes',l,r,lo,hi,n,s,col,28);
+ const west=-35.5,first=-14.25,last=31.35,east=35.9,slot=15.25,header=12.35;
+ // Full-depth masonry sill/soffit and side returns close the cut in the old
+ // envelope. The independent stone terrace lands level at the rear doors.
+ wall(-40.95,40.95,18.96,19.08,-38.75,-36.53);
+ wall(-40.95,40.95,0,19.03,-36.57,-36.41);
+ wall(-40.95,-40.73,0,19.03,-38.76,-36.43);
+ wall(40.73,40.95,0,19.03,-38.76,-36.43);
+ wall(-43.74,43.74,19.0,22.805,-38.79,-38.74);
+ bx('floor',first,last,sill-.16,sill,-39.4200,doorPlane+.08,'#bdbdb4',24);
+ wall(west,east,header,slot,front,-36.58);
+ stone(west-.06,east+.06,slot,slot+.14,front-.10,-37.40);
+ // Western screen: five actual slit openings with deep brick reveals and a
+ // pale spandrel across each slot. The 2025 frame resolves the side returns.
+ const slots=[-28.55,-26.0,-23.45,-20.90,-18.35],slit=.91;
+ bx('wing-bases',west,first,0,3.83,front,-38.44,pale,24);
+ bx('wing-bases',last,east,0,3.83,front,-38.44,pale,24);
+ let edge=west;
+ for(const x of slots){
+  wall(edge,x-slit/2,3.83,header,front,front+1.22);
+  pane(x-slit/2,x+slit/2,3.83,header,-38.53,-38.48,'#3f5053');
+  stone(x-slit/2,x+slit/2,6.27,7.60,front+.14,front+.54);
+  edge=x+slit/2;
+ }
+ wall(edge,first,3.83,header,front,front+1.22);
+ wall(last,east,3.83,header,front,front+1.22);
+ // The main wall behind the lower screen has single tall windows towards
+ // the west end, and shorter slits beside the long top-floor ribbon.
+ for(const [l,r] of [[-40.95,west],[east,40.95]]){
+  const x=(l+r)/2,w=.82;
+  wall(l,x-w/2,sill,19,-38.79,-36.58);wall(x+w/2,r,sill,19,-38.79,-36.58);
+  stone(l,r,0,sill,-38.81,-36.58);
+  for(const y of [4.65,11.03])stone(x-w/2,x+w/2,y,y+1.24,-38.76,-37.85);
+  pane(x-w/2,x+w/2,sill,19,-38.16,-38.10);
+ }
+ const upperWest=-22.05;
+ for(const [l,r] of [[west,-34.4],[-33.56,-32.3],[-31.5,-30.24],[-29.44,-28.18],[-27.38,-26.12],[-25.32,-24.06],[-23.26,upperWest]]){
+  wall(l,r,slot,19,-38.77,-36.58);
+ }
+ pane(west,upperWest,slot,19,-37.88,-37.82);
+ pane(upperWest,east,slot,19,-37.91,-37.85,'#657578');
+ // A corner of the ribbon projects toward the terrace above the western
+ // open bays. The metal transom continues around its shallow glass return.
+ const end=-8.13;
+ pane(upperWest,end,slot+.14,18.97,-39.94,-39.87,'#738588');
+ pane(end-.07,end,slot+.14,18.97,-39.87,-37.89);
+ for(const [l,r,n] of [[upperWest,end,-40.00],[end,east,-37.97]]){
+  const count=Math.round((r-l)/1.75);
+  for(let i=0;i<=count;i++){
+   const x=l+(r-l)*i/count;frame(x-.046,x+.046,slot+.14,19,n,n+.10);
+  }
+  frame(l,r,16.80,16.89,n,n+.10);
+ }
+ for(let i=0;i<=8;i++){
+  const x=first+5.70*i;
+  bx('pier-feet',x-.58,x+.58,sill,4.86,front,front+.87,pale,24);
+  wall(x-.51,x+.51,4.86,header,front,front+.80);
+  if(i===8)break;
+  const right=x+5.70,mid=x+2.85,l=x+.51,r=right-.51;
+  // First-floor dark framed glazing, recessed beneath the pale upper-storey
+  // panels. The two door leaves align with the middle landing.
+  const door=i===2,gap=door?1.91:r-l;
+  bx('doors',x,right,sill,6.28,doorPlane,doorPlane+.07,door?'#405054':'#4b5b5f',28);
+  for(const xx of [l,mid,r])frame(xx-.043,xx+.043,sill,6.32,doorPlane-.054,doorPlane+.07);
+  frame(l,r,5.30,5.40,doorPlane-.065,doorPlane+.07);
+  if(door){
+   for(const xx of [mid-gap/2,mid+gap/2])frame(xx-.046,xx+.046,sill,5.34,doorPlane-.065,doorPlane+.07);
+   for(const xx of [mid-.12,mid+.12])frame(xx-.024,xx+.024,sill+.94,sill+1.46,doorPlane-.16,doorPlane-.054);
+  }
+  stone(l,r,6.21,9.16,front+.55,-36.59);
+  for(const yy of [7.15,8.18])frame(l,r,yy,yy+.032,front+.537,front+.557);
+  frame(mid-.018,mid+.018,6.23,9.14,front+.537,front+.557);
+  pane(l,r,9.16,header,doorPlane,doorPlane+.07);
+  for(const xx of [l,mid,r])frame(xx-.043,xx+.043,9.16,header,doorPlane-.05,doorPlane+.07);
+ }
+}
+Y.JiayuanFocus={emit,handles,fit};
 })(YY);

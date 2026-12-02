@@ -33,12 +33,13 @@ test('Dining entrances use their actual exterior floor triangles up to the close
  // The west road crosses the rendered joining slab, turns up the side ramp and
  // returns past the columns on the same north platform as the broad staircase.
  const at=(x,z,dx,dz,u,d)=>[x+dz*u+dx*d,z-dx*u+dz*d];
- function roundTrip(line){
+ function roundTrip(line,atGoal){
   assert(walker.enterNearby(line[0]));const trace=[line[0]];
   for(let i=1;i<line.length;i++){
    const a=line[i-1],b=line[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.075);
    for(let j=1;j<=n;j++){const q=a.map((v,k)=>v+(b[k]-v)*j/n);assert(walker.tryStep(q));trace.push(q);}
   }
+  if(atGoal)atGoal();
   for(const q of trace.slice(0,-1).reverse())assert(walker.tryStep(q));
  }
  roundTrip([[14,-1.6],[10.2,-1.6],[10.2,9.86],[0,9.86],[0,.55]].map(([u,d])=>at(168.451,458.596,-.046681,-.998910,u,d)));
@@ -46,6 +47,29 @@ test('Dining entrances use their actual exterior floor triangles up to the close
  // The western transect passes the end leaf on its east side and returns
  // to the same bay at the colonnade.
  roundTrip([[-7,16.4],[-5.45,14],[-5.45,10.2],[-7,8.8],[-7,.55]].map(([u,d])=>at(-191.668,585.084,.028494,.999594,u,d)));
+ // Four ground-floor leaves face the east campus roadways. The inner
+ // two approaches bend around the lower ends of the crossing escalators.
+ const east=[.999593973,-.028493671];
+ const galleryDoors=[
+  [-164.261246,528.227661,10.48889,0],[-163.882965,541.497925,10.54236,-2.5],
+  [-163.504700,554.768250,10.46419,2.5],[-163.126419,568.038513,15.94812,0]
+ ];
+ for(const [x,z,road,offset] of galleryDoors){
+  const p=(depth,side=0)=>[x+depth*east[0]-side*east[1],z+depth*east[1]+side*east[0]];
+  const turns=offset?[p(8.5,offset),p(.65,offset)]:[];
+  roundTrip([p(road),p(8.5),...turns,p(.65),p(.34)],()=>{
+   assert(Math.abs(walker.supportHeight()-4.832244)<.001,'rendered first-floor stone');
+   assert(!walker.tryStep(p(.16)),'closed glass stops the visitor');
+   assert(!walker.allowed(p(-.5)),'interior stays enclosed');
+  });
+ }
+ for(const [x,z,standOff] of [[-159.736,548.615,.45],[-160.88,542.261,.80],[-162,555,.75]]){
+  const p=d=>[x+east[0]*d,z+east[1]*d];
+  assert(walker.enterNearby(p(4)));
+  let remaining=4;
+  for(let d=3.95;d>=0;d-=.05){if(!walker.tryStep(p(d)))break;remaining=d;}
+  assert(Math.abs(remaining-standOff)<.06,'east pier or escalator side stops the visitor');
+ }
  // Traverse both sides of the central approach at fine increments. A broad
  // footing under the rim must never carry the visitor beneath the visible slab.
  for(const u of [-.52,0,.52]){

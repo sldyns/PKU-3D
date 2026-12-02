@@ -2,6 +2,7 @@
 const changchun='854-detail-box';
 const north='062-face-north-062-north-vestibule-',east='062-face-east-062-east-vestibule-';
 const trim=north+'062-north-entry-trim-box';
+const sidePaving='yannan196-focus-north-side-paving',sideRail='yannan196-focus-north-side-handrail';
 // Width and projection of the two as-built vestibule meshes in building062-v46.
 const yannan=new Map();
 for(const [prefix,width,depth,first,count] of [[north,6.05,2.65,12,4],[east,10.50,1.90,20,5]]){
@@ -22,7 +23,7 @@ function clip(polygon,distance){
 }
 function collect(key,geometry,rows,Y,floor,wall,paving){
  const vestibule=yannan.get(key);
- if(key!==changchun&&key!==trim&&!vestibule)return;
+ if(key!==changchun&&key!==trim&&!vestibule&&key!==sidePaving&&key!==sideRail)return;
  const v=geometry().v,id=key===changchun?854:196;
  for(let i=0;i<rows.length;i+=28){
   if(rows[i+21]!==id)continue;
@@ -33,14 +34,14 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
   const apron=key===vestibule?.box&&mat===21&&near(w,vestibule.width+.44)&&near(d,vestibule.depth+.28);
   const jamb=key===vestibule?.box&&mat===24&&near(w,.24)&&near(d,.22);
   const mullion=key===trim&&mat===24&&near(w,.25)&&near(d,.26);
-  const barrier=jamb||mullion||vestibule?.pane;
-  if(!eastFloor&&!tread&&!apron&&!barrier)continue;
+  const barrier=jamb||mullion||vestibule?.pane||key===sideRail;
+  if(!eastFloor&&!tread&&!apron&&!barrier&&key!==sidePaving)continue;
   const draw=p=>Y.M.apply(m,[...p,1]).slice(0,3);
   for(let j=0;j<v.length;j+=24){
    const local=[0,8,16].map(k=>[v[j+k],v[j+k+1],v[j+k+2]]);
    const tri=local.map(draw);
    const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0])),len=Math.hypot(...n);
-   if(barrier){if(Math.abs(n[1])<.15*len)wall(id,tri);continue;}
+   if(barrier){if(Math.abs(n[1])<(key===sideRail?.5:.15)*len)wall(id,tri);continue;}
    if(n[1]<.98*len)continue;
    if(!apron){paving(tri);continue;}
    // The slab extends underneath the enclosed vestibule. Keep only the
@@ -55,4 +56,23 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
   }
  }
 }
-module.exports={collect};
+// The mapped spur ends at the north building envelope. The walking graph
+// routes its last metres around the outer rail to the east-facing leaves.
+function guides(Y,graph,walkways){
+ const {bounds,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
+ const {onFinishedPaving}=require('./teaching-health-guides.cjs');
+ const guides={};
+ for(const edge of Y.WalkNetwork.walkingGraph(graph).edges){
+  const terrace=Y.JiayuanNorthTerrace?.walkWays.has(edge.source);
+  if(!terrace&&edge.source!=='way/1192032389')continue;
+  const strip=Y.Geo.ribbon(edge.points,terrace ? .86 : 1.42,.32);
+  const vertices=Y.CampusTerrain.warp('route-'+edge.id,strip).v,xyz=[];
+  for(let i=0;i<vertices.length;i+=8)xyz.push([vertices[i],vertices[i+1],vertices[i+2]]);
+  const faces=pavingFaces(walkways,bounds(xyz));
+  const lift=({tri})=>tri.reduce((total,[x,y,z])=>total+y-Y.CampusTerrain.height(x,z),0);
+  faces.sort((a,b)=>lift(b)-lift(a));
+  guides[edge.id]=onFinishedPaving(xyz,faces);
+ }
+ return guides;
+}
+module.exports={collect,guides};

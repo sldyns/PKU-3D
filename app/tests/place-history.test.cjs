@@ -412,6 +412,7 @@ test('landmark entrances reopen at their public approaches',async()=>{
   [40,'walk-stone','west-ramp','从折返坡脚上行',[412.744,437.393],[412.947,441.889],'north'],
   [15,'walk-stone','northwest-porch','走到西北门斗',[225.335,268.884],[233.323,268.448],'west-porch'],
   [26,'walk-stone','east-passage','从东侧穿廊进院',[424.714,306.011],[412.714,306.857],'nearby'],
+  [181,'walk-stone','north-terrace','从北侧台阶上平台',[-225.447,501.959],[-225.218,509.981],'entrance'],
   [183,'walk-stone','east-steps','从东院登上门前台阶',approachTurn,visitorStop,'nearby'],
   [133,'walk-south','south-stairs','从南门步梯上二楼',[168.2051,531.4671],[172.2762,515.7600],'entrance'],
   [7,'walk-here','south-forecourt','从南门前庭走近',[401.61554,-91.806],[401.014,-100.993],'south-forecourt'],

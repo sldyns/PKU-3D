@@ -170,7 +170,7 @@ function walkingGraph(graph){
  }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
+  const line=Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
@@ -192,7 +192,7 @@ function walkingGraph(graph){
    edges[edge.id]={...edge,points,length};costs.set(edge.id,length);movedNodes.set(porch.jointNode,Y.ScienceOneForecourt.joint);
    continue;
   }
-  if(movedNodes.has(edge.a)||movedNodes.has(edge.b)){
+  if(courtPaths.has(edge.id)||movedNodes.has(edge.a)||movedNodes.has(edge.b)){
    const points=courtPaths.get(edge.id)||edge.points.slice();
    if(movedNodes.has(edge.a))points[0]=movedNodes.get(edge.a);
    if(movedNodes.has(edge.b))points[points.length-1]=movedNodes.get(edge.b);
@@ -354,6 +354,7 @@ function createWalker(D,campus,options={}){
  // The shallow stone lip is below knee height. The planted bed behind it
  // occupies the entire strip between the kerb and the teaching wing.
  for(const ring of Y.ScienceTeachingEastPlanting?.footprints()||[])solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'planter'));
+ for(const ring of Y.JiayuanNorthPlanting?.footprints()||[])solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'planter'));
  for(const geometry of Y.YannanFlowerSteles?.footprints||[])solids.push(footprintObstacle(geometry,'open fence'));
  for(const geometry of Y.YannanFlowerSteles?.retainingFootprints||[])solids.push(footprintObstacle(geometry,'wall'));
  if(Y.LaoziWestGate)solids.push(footprintObstacle(Y.LaoziWestGate.footprint,'monument'));

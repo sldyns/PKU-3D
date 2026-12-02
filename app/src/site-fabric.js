@@ -60,6 +60,7 @@ function configure(survey,facades,shapes=[],streetProfile=null,willowWaterOffset
   }
  }
  const replaced=new Set((Y.CAMPUS?.features||[]).filter(f=>modelledStairWays.has(f.properties.id)).map(f=>f.properties.pickId));
+ for(const id of Y.JiayuanNorthTerrace?.stairIds||[])replaced.add(id);
  stepRuns=(survey.stepRuns||[]).map(run=>replaced.has(run[0])?null:prepareSteps(...run));
  data=survey;roof=new Map(survey.roofFactors.map(([i,...v])=>[i,v.map(x=>x/1024)]));
  finishes=new Map(Object.entries({...stadiumFinishes,...facades}).map(([id,f])=>[Number(id),new Map(f.colours.map(([m,a,b])=>[m*16777216+parseInt(a,16),M.color('#'+b)]))]));
@@ -2482,6 +2483,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.ChangchunDiningWest?.emit(engine);
  Y.DiningWestFacades?.emit(engine);
  Y.DiningHallFrontages?.emit(engine);
+ Y.JiayuanNorthTerrace?.emit(engine);
+ Y.JiayuanNorthPlanting?.emit(engine);
  Y.PublicBuildingDetails?.emit(engine);
  Y.OldYardSigns?.emitApproach(engine);
  Y.CampusPerimeterFinishes?.emitCourses(engine,fences);

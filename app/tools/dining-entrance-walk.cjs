@@ -52,9 +52,47 @@ function areas(){
   const a=point(s,-s.half,.12),b=point(s,s.half,.12),c=point(s,s.half,s.depth),d=point(s,-s.half,s.depth);
   return {pickId:s.id,ring:[a,b,c,d,a]};
  });
- return registered.concat([...finishedDoorLandings.values()]);
+ const ring=[[-1,.10],[1,.10],[1,eastGallery.depth],[-1,eastGallery.depth],[-1,.10]]
+  .map(([side,d])=>point(eastGallery,side*eastGallery.half,d));
+ return registered.concat([...finishedDoorLandings.values()],{pickId:181,ring});
 }
 const land='campus-land-pond-ground-cut-2';
+// Back edge and axes of the stone slab in the fitted east223 gallery. Its
+// four recessed ground-floor doors face the public way beyond the footprint.
+const eastGallery={centre:[-163.843613,548.732406],out:[.999593973,-.028493671],half:26.55,depth:8.35};
+const eastParts='v30-jiayuan181-east223-';
+function collectEastGallery(key,geometry,rows,Y,floor,wall){
+ const soil=key===land,box=key===eastParts+'box',v=geometry().v;
+ const datum=Y.CampusTerrain.objectHeight(181,...eastGallery.centre);
+ for(let i=0;i<rows.length;i+=28){
+  const m=rows.subarray(i,i+16);
+  if(!soil&&rows[i+21]!==181)continue;
+  const w=Math.hypot(m[0],m[2]),d=Math.hypot(m[8],m[10]);
+  const slab=box&&rows[i+20]===24&&d>53&&w>4&&m[13]<datum+.12;
+  const sill=box&&rows[i+20]===24&&Math.abs(w-.243)<.002&&Math.abs(d-12.476)<.002;
+  if(box&&m[13]-.5*m[5]>datum+2.15)continue;
+  for(let j=0;j<v.length;j+=24){
+   // The campus land is stored in world space. Reject distant triangles
+   // before transforming them, then clip the exposed strip to its real lip.
+   if(soil&&(Math.max(v[j],v[j+8],v[j+16])<-165||Math.min(v[j],v[j+8],v[j+16])>-154||
+      Math.max(v[j+2],v[j+10],v[j+18])<521||Math.min(v[j+2],v[j+10],v[j+18])>576))continue;
+   const tri=[0,8,16].map(k=>Y.M.apply(m,[v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
+   if(!soil&&!slab&&!sill){
+    // Pillars, glazing and the two crossed flights retain their native
+    // heights. A visitor beside a flight cannot pass through its skirt.
+    if(tri.some(p=>p[1]<datum+2.15))wall(181,tri);
+    continue;
+   }
+   const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0]));
+   if(n[1]<=.8*Math.hypot(...n))continue;
+   if(!soil){floor(181,tri);continue;}
+   // Extend the soil a few centimetres into the slab and beyond the cut
+   // boundary so the packed terrain and the footprint share a continuous floor.
+   const poly=clip(tri,eastGallery,4.30,-eastGallery.half-.02,eastGallery.half+.02,eastGallery.depth+.02);
+   for(let k=2;k<poly.length;k++)floor(181,[poly[0],poly[k-1],poly[k]]);
+  }
+ }
+}
 const floors=new Map([['v37-nong-forecourt-apron',133],['v37-nong-forecourt-step',133],
  ['v37-nong-forecourt-platform',133],['v30-jiayuan181-south223-floor',181],['site-walk-jiayuan181-forecourt',181]]);
 const rampFaces=['v37-nong-ramp-upper-landing','v37-nong-ramp-bottom-landing','nong37-side-ramp',
@@ -105,6 +143,7 @@ function tongyuanPaving(key,geometry,rows,Y,paving){
  if(faces!==expected)throw Error('Unexpected Tongyuan entrance floor triangles for '+key);
 }
 function collect(key,geometry,rows,Y,floor,wall,paving){
+ if(key===land||key.startsWith(eastParts))collectEastGallery(key,geometry,rows,Y,floor,wall);
  if(key===xuewuSill||key===xuewuApron||key===xueyiPortal){collectDoorLanding(key,geometry,rows,Y,floor,wall);return;}
  if(key===tongRamp||key===tongSteps||key===tongPorch){
   tongyuanPaving(key,geometry,rows,Y,paving);return;

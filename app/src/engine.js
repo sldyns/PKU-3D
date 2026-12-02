@@ -3603,7 +3603,22 @@ fenceInstancePool239(pass,cached=null){
     landmarkHidden=result.triangles;triangles-=landmarkHidden;culled+=result.count;submitted-=result.count;
    }
    const clearStart=items.length;clear.sort((a,b)=>b.depth-a.depth);items.push(...clear);
-   const grouped=this.groupDraws(items,clearStart,slot===0&&hasWater?water:null);
+   // The gallery is baked after the campus shell. From the north lane its
+   // opaque frontage covers most of the screen. Submit these visible records
+   // first so depth testing can reject the campus behind them. Keep the saved
+   // visibility records, instance-buffer offsets and sorted clear pass intact.
+   let drawOrder=items;
+   if(slot===0&&!state.isolate&&!state.explode&&lodEye?.[1]<24&&
+      lodEye[0]>-246&&lodEye[0]<-141&&lodEye[2]>469&&lodEye[2]<516){
+    const front=[],rest=[];
+    for(let i=0;i<clearStart;i++){
+     const item=items[i];
+     if(item.b.qualityKey?.startsWith('jiayuan181-focus-north-'))front.push(item);
+     else rest.push(item);
+    }
+    if(front.length)drawOrder=front.concat(rest,items.slice(clearStart));
+   }
+   const grouped=this.groupDraws(drawOrder,clearStart,slot===0&&hasWater?water:null);
   return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream};
   }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
