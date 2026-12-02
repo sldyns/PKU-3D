@@ -505,6 +505,8 @@ node_modules/
 !/app/tests/changchun-exterior-steps.test.cjs
 !/app/tests/zhihua-west-entrance.test.cjs
 !/app/tests/zhihua-west-paving.test.cjs
+!/app/src/liushui-south-ground.js
+!/app/tests/liushui-south-forecourt.test.cjs
 !/app/tests/jian-east-approach.test.cjs
 !/app/tests/boya-apron-tree.test.cjs
 !/app/tests/mapped-stair-geometry.test.cjs

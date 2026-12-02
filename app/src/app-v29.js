@@ -1303,6 +1303,7 @@ function gardenGateApproach(gate){
 // Card slots share one pose with the corresponding URL. Offsets are measured
 // from the target on the horizontal campus plane.
 const namedWalks={
+ 7:[{visit:'south-forecourt',label:'从南门前庭走近',target:[401.014,-100.993],offset:[.60154,9.187],pitch:.075}],
  15:[null,{visit:'northwest-porch',label:'走到西北门斗',target:[233.323,268.448],offset:[-7.988,.436],pitch:.16}],
  40:[null,{visit:'west-ramp',label:'从折返坡脚上行',target:[412.947,441.889],offset:[-.203,-4.496],pitch:.065}],
  133:[null,null,{visit:'south-stairs',label:'从南门步梯上二楼',target:[172.2762,515.7600],offset:[-4.0711,15.7071],pitch:.078}],
@@ -1317,6 +1318,7 @@ const namedWalks={
   {visit:'forecourt',label:'从广场看双麒麟',offset:[-22.52,.015],pitch:.025},
   {visit:'south-qilin',label:'近看南侧石麒麟',centre:'south',offset:[-4.316,1.238],aim:[-.052,-.168],pitch:-.151}
  ],
+ 402:[{visit:'garden-gate',label:'走到怀宁园门前',target:[-68.796,-347.111],offset:[.388,6.359],pitch:.10}],
  764:[null,{visit:'north-lion',label:'近看东门北石狮',target:[455.55,121.03],offset:[3.20,-2.58],pitch:.1794}],
  1104:[{visit:'portrait',label:'走到蔡元培像前',offset:[-.23,6.41],pitch:.075}],
  1111:[null,{visit:'portrait',label:'近看铜像与题字',offset:[-4.19,.59],pitch:.115}],

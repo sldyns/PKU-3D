@@ -23,14 +23,25 @@ module.exports=function cijiGateGuides(Y,graph,walkways){
   }
  }
  const guides={};
+ const shore=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825571');
+ const bridgeNode=shore?.geometry.coordinates[9];
+ const apron=walkways.erfenEastApron?
+  pavingFaces({points:walkways.points,paving:walkways.erfenEastApron},area):[];
+ const surfaces=[...paving,...roadFaces];
  for(const [edge,line] of paths){
+  // A passage on the south shore lands on this particular stone apron. Its
+  // overlapping earth triangles can have a higher *average* Y despite being
+  // below the stone at the same XZ. Other ways keep their own vertical level.
+  const landsOnApron=apron.length&&bridgeNode&&edge.source===shore.properties.id&&
+   [edge.points[0],edge.points.at(-1)].some(p=>p[0]===bridgeNode[0]&&p[1]===bridgeNode[1]);
+  const supports=landsOnApron?[...apron,...surfaces]:surfaces;
   const ribbon=corridor(Y,line,1.8);
   const verts=terrain.warp('site-walk-memorial-guide',Y.Landscape42.warp(ribbon)).v;
   const out=[];
   for(let i=0;i<verts.length;i+=24){
    const tri=[0,8,16].map(k=>[verts[i+k],verts[i+k+1],verts[i+k+2]]),ext=bounds(tri);
    let pieces=[tri];
-   for(const face of [...paving,...roadFaces]){
+   for(const face of supports){
     if(!overlaps(ext,face.box))continue;
     const next=[];
     for(const piece of pieces){

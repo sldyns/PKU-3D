@@ -295,6 +295,7 @@
     "changchun-exterior-steps.test.cjs",
     "zhihua-west-entrance.test.cjs",
     "zhihua-west-paving.test.cjs",
+    "liushui-south-forecourt.test.cjs",
     "jian-east-approach.test.cjs",
     "boya-apron-tree.test.cjs",
     "mapped-stair-geometry.test.cjs",

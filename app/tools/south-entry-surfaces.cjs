@@ -12,13 +12,16 @@ const parts = new Map([
   ['079-main-west-079-wall-box', 283], ['079-main-west-north-flank-079-wall-box', 283],
   ['079-main-west-south-flank-079-wall-box', 283],
   ['401-steps-box', 401], ['401-court-wall-box', 401], ['401-jamb-box', 401],
-  ['401-door-frame-box', 401], ['401-closed-leaves-box', 401]
+  ['401-door-frame-box', 401], ['401-closed-leaves-box', 401],
+  ['huaining79-steps', 402], ['huaining79-threshold', 402], ['huaining79-gate-leaf', 402],
+  ['huaining79-jamb', 402], ['huaining79-stone', 402],
+  ['huaining79-west-masonry', 402], ['huaining79-east-masonry', 402]
 ]);
 const porches = new Map();
 
 function role(key, m, base) {
   const material = m[20], height = m[5];
-  if (key === '071-stairs-box') return 'paving';
+  if (key === '071-stairs-box' || key === 'huaining79-steps' || key === 'huaining79-threshold') return 'paving';
   if (key === '071-portico-box' && material === 21) return 'porch';
   if (key === '079-entrance-door-box' && material === 10) return 'paving';
   if (key === '079-entrance-landing-box' && Math.abs(height - .80) < .001) return 'paving';

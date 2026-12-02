@@ -599,9 +599,11 @@ function exposeWeixiuBed(vertices){
 }
 const sportsEntryApron='043-road-entry-paving';
 function isSurface(key){
+ if(key===Y.LinhuCourt?.oldCourtKey)return true;
  if(key===Y.YingjieEntranceFront?.apronKey)return true;
  if(Y.JianEastGround?.handles(key))return true;
  if(key===sportsEntryApron)return true;
+ if(Y.LiushuiSouthGround?.handles(key))return true;
  if(Y.AcademicYardBoundaries?.handles(key)||Y.WusiFieldEntry?.handles(key))return true;
  if(key===westPlateKey||Y.ZhihuaEastCourt?.handles(key)||Y.JiayuanPlazaFocus?.handles(key))return true;
  // The broad mapped climbing apron slopes down toward the lakeside path.
@@ -1226,6 +1228,7 @@ function fitFootwayOverlaps(src){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(key===Y.LinhuCourt?.oldCourtKey)return Y.LinhuCourt.basinStones(warp,clipAgainst);
  if(key==='sports36-apron'&&Y.WusiFieldEntry)return Y.WusiFieldEntry.courtApron(height,objectHeight);
  const entrySteps=Y.IslandEntrySteps?.graded(key,g,objectHeight);
  if(entrySteps)return entrySteps;
@@ -1258,6 +1261,8 @@ function warp(key,g){
  const out=[];
  const jian=Y.JianEastGround?.handles(key)?Y.JianEastGround.fitted(key,g):null;
  let src=jian?.v||(g.v instanceof Float32Array?g.v:new Float32Array(g.v));
+ const liu=Y.LiushuiSouthGround?.grade(key,src,clipAgainst);
+ if(liu)src=liu.vertices;
  const westSportsApron=key===sportsEntryApron;
  if(westSportsApron){
   // The outer two metres meet the service road. The remaining stone stays
@@ -1345,6 +1350,10 @@ function warp(key,g){
  const pavilionPath=key==='footpaths-pond-ground-cut-6'||key==='route-1072'||key==='route-1073';
  const moundDatum=pavilionPath?objectHeight(390,-296.3645,-330.4495):0;
  function write(p,t){
+  if(liu){
+   const ground=t.dx*p[0]+t.dz*p[2]+t.constant;
+   out.push(p[0],liu.height(p,ground,objectHeight),p[2],0,1,0,p[6],p[7]);return;
+  }
   if(jian){
    const soil=t.dx*p[0]+t.dz*p[2]+t.constant,pad=objectHeight(200,p[0],p[2]);
    const cap=.12+pad+jian.weight(p[0],p[2])*(soil-pad),base=soil-.012;
@@ -1431,7 +1440,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(wusiApron||westSportsApron||eastWicket||eastGateFloor||gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(liu||wusiApron||westSportsApron||eastWicket||eastGateFloor||gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }
@@ -1480,6 +1489,10 @@ function warp(key,g){
  // the original campus-wide triangles first also changes distant soil contacts.
  if(Y.ZhihuaWestPaving&&/^(?:geographic-basemap|campus-land)/.test(key))
   return {...finished,v:excavate(finished.v,Y.ZhihuaWestPaving.cut)};
+ if(key==='lawn-385'&&Y.LiushuiSouthGround){
+  const cut=Y.LiushuiSouthGround.southBedding();
+  if(cut)return {...finished,v:excavate(finished.v,cut)};
+ }
  if(key==='mapped-green-pond-ground-cut-4')return {...finished,v:excavate(finished.v,weiliApronCut)};
  return finished;
 }
@@ -1514,6 +1527,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  if(key.startsWith('weiming-bridge-bank-')||key.startsWith('jingchun-bank-')||/^weiming-stone-(?:146|276|440)-(?:rail|masonry)$/.test(key)||Y.ChangchunFootbridge&&key.startsWith(Y.ChangchunFootbridge.prefix))return;
  if(!limits)return;
  if(changedMesh){
+  if(key===Y.LinhuCourt?.oldCourtKey)data.set([116/255,119/255,110/255],16);
   if(key===westPlateKey)data[13]+=objectHeight(999999,data[12],data[14]);
   // Material changes belong to the baked instance record. Surface-colour runs
   // carry RGBA only and visibility is compiled from the actual material field.
@@ -1546,7 +1560,10 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  const lawnTree=key.startsWith('teaching-court-tree-lawn-'),gardenPlanting=key.startsWith('linhu-bamboo-')||key.startsWith('linhu-garden-');
  const coping=key==='site-wall-coping',beds=coping&&fenceRuns?copingBeds(fenceRuns):null;
  if(key==='v30-cyl8_1')Y.LuceCourt?.fitWindows(key,data);
- let statueDatum,altered=key==='island42-relief'&&!!islandGrade;
+ // All 79 gate components, including its three signboards, stand on the
+ // south path. The mapped building's terrain anchor is inside the courtyard.
+ const huainingGate=key.startsWith('huaining79-')||key.startsWith('old-yard-402-');
+ let gateDatum,statueDatum,altered=key==='island42-relief'&&!!islandGrade;
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
   if(Y.ChangchunFootbridge?.fitBoundaryRow(key,data,i))altered=true;
   if(data[i+21]===1116&&Y.LaoziWestGate){
@@ -1590,6 +1607,25 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   // The portal's mapped anchor is the Economics Bridge landing itself. Its
   // legacy heritage rows already contain the generic ten-centimetre lift.
   let dy=id===1120?objectHeight(id,x,z)-.10:undefined;
+  if(huainingGate&&id===402){
+   // Centre of the outer nosing in the old-yard-signs gate frame. The native
+   // campus-land surface is 2 cm above the terrain interpolation here.
+   gateDatum??=ground(-68.86145,-346.42354)+.02;
+   dy=gateDatum;
+   // Preserve the tops, but extend masonry and the ground-contact boxes to
+   // the low corners of the sloping path so their sides meet the ground.
+   if(key==='huaining79-steps'||key==='huaining79-threshold'||key==='huaining79-jamb'||
+      key==='huaining79-west-masonry'||key==='huaining79-east-masonry'){
+    const bottom=dy+data[i+13]-data[i+5]/2;
+    let lowest=bottom;
+    for(const u of [-.5,.5])for(const v of [-.5,.5]){
+     const px=x+u*data[i]+v*data[i+8],pz=z+u*data[i+2]+v*data[i+10];
+     lowest=Math.min(lowest,ground(px,pz));
+    }
+    const extension=bottom-lowest;
+    data[i+5]+=extension;data[i+13]-=extension/2;altered=true;
+   }
+  }
   // The freestanding name stone shares Zhanggui Hall's pick target but
   // stands beside the path on higher ground, away from the hall's footing.
   if(id===414&&key.startsWith('shouren-centre-stone-'))dy=ground(x,z);

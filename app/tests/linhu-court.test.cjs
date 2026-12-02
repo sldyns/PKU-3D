@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const c=vm.createContext({YY:{},Float32Array});
+const c=vm.createContext({YY:{},Float32Array,atob,performance});
 for(const name of ['data','math','geometry','models','footprints','architecture-v30','building050-v46','landscape-v42','visibility','linhu-court']){
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8'),c);
 }
@@ -175,4 +175,63 @@ test('the original bamboo poles, branches and leaf sprays retreat together from 
   assert.ok(clearance(worldRing(ring,m))>.045);checked++;
  }
  assert.equal(checked,78);
+});
+
+test('stone insets follow the finished courtyard gravel and leave both planting beds open',()=>{
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/campus-terrain.js'),'utf8'),c);
+ const T=Y.CampusTerrain,read=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'../data',name)));
+ T.configure(read('campus-relief.json'),read('terrain-ground-faces.json'));
+ let raw;
+ L.emit({add(key,g){if(key==='site-walk-linhu-pebbles')raw=g;}});
+ const pebble=T.warp('site-walk-linhu-pebbles',raw).v;
+ const inset=T.warp(L.oldCourtKey,{}).v;
+ assert(inset.length>24);
+ function height(v,x,z){
+  for(let i=0;i<v.length;i+=24){
+   const dx=v[i+8]-v[i],dz=v[i+10]-v[i+2],ex=v[i+16]-v[i],ez=v[i+18]-v[i+2];
+   const det=dx*ez-dz*ex;if(Math.abs(det)<1e-9)continue;
+   const a=((x-v[i])*ez-(z-v[i+2])*ex)/det,b=((z-v[i+2])*dx-(x-v[i])*dz)/det;
+   if(a>=-1e-7&&b>=-1e-7&&a+b<=1+1e-7)return v[i+1]+a*(v[i+9]-v[i+1])+b*(v[i+17]-v[i+1]);
+  }
+  return null;
+ }
+ const sides=new Set();
+ for(let i=0;i<inset.length;i+=24){
+  const x=(inset[i]+inset[i+8]+inset[i+16])/3,z=(inset[i+2]+inset[i+10]+inset[i+18])/3;
+  const [u,v]=L.local(x,z),y=(inset[i+1]+inset[i+9]+inset[i+17])/3,bed=height(pebble,x,z);
+  assert.notEqual(bed,null);assert(Math.abs(y-bed-.009)<.00005);
+  sides.add(Math.sign(u-15.2));assert(v>10.6&&v<11.5);
+ }
+ assert.equal(sides.size,2);
+ for(const [u,v] of [[12.335,9.1],[18.065,9.1],[11.7,13.4],[18.5,14.1],[10.2,14.6],[21,15]]){
+  assert.equal(height(inset,...L.world(u,v)),null);
+  assert.equal(height(pebble,...L.world(u,v)),null,'soil stays accessible to planted roots');
+ }
+});
+
+const packet=process.env.PKU_LINHU_WALK_PACKET||path.resolve(__dirname,'../assets/runtime-v46/scene/relief-walkways.json');
+test('the three approach treads reach the front leaves while the two porch columns stop the walker',{skip:!fs.existsSync(packet)},()=>{
+ for(const name of ['network','walk-route-search','walk-network'])vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../src',name+'.js'),'utf8'),c);
+ const appSource=fs.readFileSync(path.resolve(__dirname,'../src/app-v29.js'),'utf8');
+ vm.runInContext(appSource.slice(0,appSource.indexOf('/* Time-based orbit transitions')),c);
+ vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../src/campus-terrain.js'),'utf8'),c);
+ const T=Y.CampusTerrain;T.configure(JSON.parse(fs.readFileSync(path.resolve(__dirname,'../data/campus-relief.json'))));
+ T.registerDecks(JSON.parse(fs.readFileSync(packet)));
+ for(const off of [0,-.58,.58,-1.54,1.54]){
+  const at=v=>L.world(15.2+off,v),net={nodes:[{},{}],edges:[{a:0,b:1,points:[at(9),at(8.5)],w:3}]};
+  const w=Y.WalkNetwork.createWalker(Y.CAMPUS,{network:net});
+  w.position=at(8.58);
+  const forward=[];let stop=null;
+  for(let v=8.57;v>6.05;v-=.014){
+   const p=at(v);if(!w.tryStep(p)){stop=v;break;}
+   forward.push([p,w.supportHeight()]);
+  }
+  const atColumn=Math.abs(off)>1;
+  assert(stop!=null&&T.wallHits(...at(stop),w.supportHeight()+.23,w.supportHeight()+1.68,.22));
+  assert(atColumn?stop>7.03&&stop<7.08:stop>6.65&&stop<6.71);
+  assert(!w.allowed(at(5.9)),'the building stays enclosed');
+  for(const [p,y] of forward.slice(0,-1).reverse()){
+   assert(w.tryStep(p));assert(Math.abs(w.supportHeight()-y)<.001);
+  }
+ }
 });

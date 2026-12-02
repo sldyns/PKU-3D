@@ -126,3 +126,45 @@ test('visitors reach the outside of the Ciji enclosure and the Snow tablet forec
   assert.ok(distance(tomb,stone.properties.centre)>2.30);
   assert.equal(JSON.stringify(network),before);
 });
+
+test('the shore guide uses its own Erfen approach where the bank projects beneath it',()=>{
+ const compile=require('../tools/ciji-gate-guides.cjs');
+ for(const file of ['models','architecture-v30','landscape-v42'])
+  vm.runInContext(read('src/'+file+'.js'),ctx,{filename:file});
+ const road=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825571');
+ const [a,b]=road.geometry.coordinates.slice(8,10);
+ const approach={id:318,source:road.properties.id,points:[a,b]};
+ const other={id:317,source:road.properties.id,points:road.geometry.coordinates.slice(7,9)};
+ // A route that stays along the water must remain under independent bridge
+ // geometry. Only the two signed Ciji passages are owned by this compiler.
+ const riverside={id:999,source:'shore-level-path',points:[a,b]};
+ const graph={edges:[approach,other,riverside]};
+ // Two native triangles on the east apron. The bank has the higher mean Y,
+ // although at this location the paved slope is 5 cm above it.
+ const points=[
+  -35.333504,.172585,-64.667206, -35.743664,.269387,-64.492859, -34.306812,.119750,-62.971489,
+  -35.365891,.157895,-64.375870, -35.725235,.204454,-64.660561, -35.685287,.219709,-64.336502
+ ];
+ const packet={points,crossings:[0,1,2,3,4,5],paving:[]};
+ const baseline=compile(Y,graph,packet);
+ const updated=compile(Y,graph,{...packet,erfenEastApron:[0,1,2]});
+ assert.deepEqual(updated[317],baseline[317]);
+ assert.equal(updated[999],undefined);
+ function heightAt(guide,x,z){
+  let top=-Infinity;
+  for(let i=0;i<guide.length;i+=9){
+   const ax=guide[i],az=guide[i+2],bx=guide[i+3]-ax,bz=guide[i+5]-az;
+   const cx=guide[i+6]-ax,cz=guide[i+8]-az,det=bx*cz-bz*cx;
+   if(Math.abs(det)<1e-9)continue;
+   const u=((x-ax)*cz-(z-az)*cx)/det,v=(bx*(z-az)-bz*(x-ax))/det;
+   if(u>=0&&v>=0&&u+v<=1)
+    top=Math.max(top,guide[i+1]+u*(guide[i+4]-guide[i+1])+v*(guide[i+7]-guide[i+1]));
+  }
+  return top;
+ }
+ const q=[-35.617977,-64.367558];
+ close(heightAt(baseline[318],...q),.205092,.00001);
+ close(heightAt(updated[318],...q),.255607,.00001);
+ const backwards=compile(Y,{edges:[{...approach,points:[b,a]}]},{...packet,erfenEastApron:[0,1,2]});
+ close(heightAt(backwards[318],...q),.255607,.00001);
+});

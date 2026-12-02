@@ -63,6 +63,34 @@ function emitGround(engine){
   engine.add('site-walk-linhu-'+key,g,M.identity(),col,[mat,154,0,0]);
  }
 }
+// The OIR front view shows inset dark flagstones flanking the near side of
+// the basin, with continuous planted ground on both sides of the pebble path.
+const oldCourtKey='050-central-court-paving';
+function basinStones(warp,clip){
+ let gravel;
+ emitGround({add(key,geo){if(key==='site-walk-linhu-pebbles')gravel=geo;}});
+ // Interpolate the finished, tessellated gravel itself. Sampling the TIN or
+ // evaluating the smooth apron formula at new vertices can leave thin gaps.
+ const bed=warp('site-walk-linhu-pebbles',gravel).v,out=[];
+ for(const side of [-1,1]){
+  const u=centre+side*1.18,v=basinV+.85;
+  const ring=[[-.38,-.13],[-.23,-.23],[.27,-.19],[.39,-.06],[.31,.16],[-.03,.23],[-.34,.13]]
+   .map(([du,dv])=>world(u+du,v+dv+side*du*.21));
+  const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+  const l=Math.min(...xs),r=Math.max(...xs),n=Math.min(...zs),s=Math.max(...zs);
+  for(let i=0;i<bed.length;i+=24){
+   let poly=[0,8,16].map(k=>Array.from(bed.subarray(i+k,i+k+8)));
+   if(poly.every(p=>p[0]<l)||poly.every(p=>p[0]>r)||poly.every(p=>p[2]<n)||poly.every(p=>p[2]>s))continue;
+   for(let k=0;k<ring.length&&poly.length>=3;k++)poly=clip(poly,ring[k],ring[(k+1)%ring.length]);
+   for(let j=1;j+1<poly.length;j++){
+    const face=[poly[0],poly[j],poly[j+1]];
+    if(Math.abs((face[1][0]-face[0][0])*(face[2][2]-face[0][2])-(face[2][0]-face[0][0])*(face[1][2]-face[0][2]))<1e-9)continue;
+    for(const p of face)out.push(p[0],p[1]+.009,p[2],...p.slice(3));
+   }
+  }
+ }
+ return {v:Float32Array.from(out),detailWidth:0};
+}
 const stepKey='050-bamboo-entry-provisional-box',basinKey='050-bamboo-entry-provisional-entry-basin-profile';
 const doorKey='050-court-center-south-050-bamboo-door-box',postKey='050-court-center-south-cyl10_1';
 const bambooWoodKey='050-bamboo-entry-provisional-cyl8_1';
@@ -316,6 +344,24 @@ function approach(){
  const p=world(15.06,17.38),q=world(centre,6.64);
  return {p,yaw:Math.atan2(q[0]-p[0],p[1]-q[1]),pitch:.029};
 }
+const landing={pickId:154,ring:[[13.66,6.29],[16.74,6.29],[16.74,7.35],[13.66,7.35],[13.66,6.29]].map(([u,v])=>world(u,v))};
+function collectLanding(key,geometry,rows,Y,floor,wall){
+ const support=key===stepKey;
+ if(!support&&key!==doorKey&&key!==postKey&&key!=='linhu-column-bases')return;
+ const vs=geometry().v;
+ for(let i=0;i<rows.length;i+=28){
+  const m=rows.subarray(i,i+28);
+  if(m[21]!==154)continue;
+  const [u,v]=local(m[12],m[14]);
+  if(u<13.4||u>17||v>7.38||v<6.15)continue;
+  for(let j=0;j<vs.length;j+=24){
+   const tri=[0,8,16].map(k=>M.apply(m,[vs[j+k],vs[j+k+1],vs[j+k+2],1]).slice(0,3));
+   const normal=M.cross(M.sub(tri[1],tri[0]),M.sub(tri[2],tri[0])),length=Math.hypot(...normal);
+   if(support&&normal[1]>.999*length)floor(154,tri);
+   else if(!support&&Math.abs(normal[1])<.06*length)wall(154,tri);
+  }
+ }
+}
 function emit(engine){emitGround(engine);emitDoor(engine);emitBamboo(engine);emitFurniture(engine);}
-Y.LinhuCourt={world,local,floorHeight,guideHeight,visitorPath,stations,sourceKeys,stepKey,basinKey,bambooLeafKey,fit,emit,approach,pineId,pinePoint};
+Y.LinhuCourt={oldCourtKey,basinStones,landing,collectLanding,world,local,floorHeight,guideHeight,visitorPath,stations,sourceKeys,stepKey,basinKey,bambooLeafKey,fit,emit,approach,pineId,pinePoint};
 })(YY);

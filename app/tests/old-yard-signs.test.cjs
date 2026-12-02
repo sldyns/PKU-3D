@@ -40,3 +40,60 @@ test('the independent garden plaque and address face the south walk, east of the
  assert.ok(address[12]>sign[12]+2.0&&address[13]<sign[13]-1);
  assert.ok(sign[13]-sign[5]/2>2.80&&sign[13]+sign[5]/2<3.55);
 });
+
+test('the detached Huaining courtyard gate seats its stone and signs on the path, and closes the courtyard', () => {
+ const app=path.resolve(__dirname,'..'),read=file=>fs.readFileSync(path.join(app,file),'utf8');
+ const env=vm.createContext({YY:{},Float32Array,atob,performance});
+ for(const name of ['data','math','geometry','models','visibility','footprints','network','architecture-adapter','architecture-v30','landscape-v42',
+                    'campus-terrain','walk-network','old-yard-signs']){
+  vm.runInContext(read('src/'+name+'.js'),env);
+ }
+ const viewer=read('src/app-v29.js');
+ vm.runInContext(viewer.slice(0,viewer.indexOf('/* Time-based orbit transitions')),env);
+ const Y=env.YY,T=Y.CampusTerrain,collector=require('../tools/south-entry-surfaces.cjs');
+ T.configure(JSON.parse(read('data/campus-relief.json')));
+ const paving=[],walls=[],tops={},bounds=[],shifts=[];
+ const frame=Math.atan2(2.04,25.49),c=Math.cos(frame),s=Math.sin(frame);
+ const at=(u,d)=>[-68.95+c*u+s*d,-347.53-s*u+c*d];
+ const toe=at(0,1.11),datum=T.ground(...toe)+.02;
+ function place(key,g,m,mat,id){
+  const row=new Float32Array(28);row.set(m);row[20]=mat;row[21]=id;
+  const spatial=Y.Visibility.prepare(row,g);
+  T.place(key,row,spatial,g,false);
+  assert.deepEqual([...spatial].map(x=>Math.round(x*1e4)),[...Y.Visibility.prepare(row,g)].map(x=>Math.round(x*1e4)));
+  return row;
+ }
+ Y.OldYardSigns.emit({add(key,g,m,col,[mat,id]){
+  if(id!==402)return;
+  const row=place(key,g,m,mat,id);
+  shifts.push(row[13]+row[5]/2-(m[13]+m[5]/2));
+  if(key==='huaining79-threshold'||key==='huaining79-steps')tops[key]=row[13]+row[5]/2;
+  if(key.endsWith('-masonry')||key==='huaining79-steps')for(const a of [-.5,.5])for(const b of [-.5,.5]){
+   const x=row[12]+a*row[0]+b*row[8],z=row[14]+a*row[2]+b*row[10];
+   bounds.push(row[13]-row[5]/2-T.ground(x,z));
+  }
+  collector.collect(key,()=>g,row,Y,()=>assert.fail('no courtyard opening'),(owner,tri)=>walls.push(...tri.flat()),tri=>paving.push(...tri.flat()));
+ }});
+ assert(shifts.length>=40 && shifts.every(d=>Math.abs(d-datum)<.0001),'gate body, wall caps, signs and ink move together');
+ assert(Math.max(...bounds)<.0001,'stone reaches soil on both flanks and outer nosing');
+ const building=T.objectHeight(402,...toe);
+ const room=place('math42-wall-402',Y.Geo.box(),Y.M.transform([-80,4,-362],[1,2,1]),24,402);
+ assert(Math.abs(room[13]-4-building)<.0001 && datum-building>.1,'original courtyard building retains its own anchor');
+ assert.equal(paving.length,4*9);
+ paving.crossingEnd=0;paving.obstacles=walls;T.registerDecks(paving);
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,{network:{nodes:[],edges:[]},trees:[],fenceRuns:[]});
+ for(const lateral of [-.48,0,.48]){
+  const route=[at(lateral,2)];w.position=route[0];w.supportPoint=null;
+  for(let i=1;i<=86;i++){
+   const depth=2-i*.02,q=at(lateral,depth);
+   assert(w.tryStep(q),'approach at '+depth);route.push(q);
+   if(depth>=.62&&depth<=1.09)assert(Math.abs(w.supportHeight()-tops['huaining79-steps'])<.0001);
+   if(depth>=.29&&depth<=.57)assert(Math.abs(w.supportHeight()-tops['huaining79-threshold'])<.0001);
+  }
+  assert(!w.tryStep(at(lateral,.25)),'closed gate leaf blocks the body');
+  for(const q of route.slice(0,-1).reverse())assert(w.tryStep(q),'return to the path');
+ }
+ for(const [u,d] of [[.84,.41],[-.84,.41],[1.70,.067],[-5,.24],[5,.24],[-5,-.24],[5,-.24]]){
+  const q=at(u,d);assert(T.wallHits(...q,datum+.164+.23,datum+.164+1.68,.22),'solid gate obstacle '+u);
+ }
+});
