@@ -329,6 +329,18 @@ sign_builders = []
 asset_scripts = {'src/assets.js', 'src/materials.js', 'src/reference-gallery.js', 'src/scene-package46.js'}
 for file in scripts:
     source = (R / file).read_text()
+    if file == 'src/campus-actor-meshes.js':
+        # Compile the immutable character data apart from the application.
+        # Run its initializer in source order, after the shared math types exist.
+        actor_atlases = set(re.findall(r'(?:visitor|classmate|athlete|student)-[0-9a-f]{8,64}\.js', source))
+        if {name.split('-')[0] for name in actor_atlases} != {'visitor', 'classmate', 'athlete', 'student'} or len(actor_atlases) != 4:
+            raise ValueError('Incomplete campus character atlas list')
+        actor_data = 'globalThis.__PKU_ACTOR_DATA = function(YY){\n' + source + '\n};'
+        digest = hashlib.sha256(actor_data.encode()).hexdigest()
+        name = 'campus-actors-' + digest[:16] + '.js'
+        (destination / name).write_text(actor_data, encoding='utf-8')
+        runtime_data.append({'file': name, 'bytes': len(actor_data.encode()), 'sha256': digest})
+        source = 'globalThis.__PKU_ACTOR_DATA(YY);delete globalThis.__PKU_ACTOR_DATA;'
     if file == 'src/engine.js':
         source = runtime_geometry_pages(source, scene_manifest)
     if file in ('src/data.js', 'src/architecture-data.js'):
@@ -421,6 +433,7 @@ style_name = 'style-' + hashlib.sha256(style).hexdigest()[:16] + '.css'
 gallery = {'images': {}, 'places': {}}
 # Provider map mosaics and development photos are not release assets.
 paths = {'assets/materials-display.jpg', texture_file, 'assets/brand/ink-swallow.png', *appearance_files.values()}
+paths.update('assets/campus-actors/' + name for name in actor_atlases)
 manifest = scene_manifest
 scene_paths = [manifest['atlas']] + codec_files
 scene_out = destination / 'runtime/scene'

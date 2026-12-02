@@ -48,13 +48,68 @@
   }
   return mask;
  }
- function actorsAtCapture(engine,existing){
+ // The vertex shader blends affine joint transforms with nonnegative weights
+ // that sum to one. Bounding each influenced rest vertex's displacement for
+ // every joint also bounds the displacement of its blended world position.
+ function skinMotionWithin(before,after,boxes,limit){
+  if(before.length!==after.length||after.length!==boxes.length*12)return false;
+  for(let joint=0;joint<boxes.length;joint++){
+   const box=boxes[joint];if(!box)continue;
+   let squared=0;
+   for(let axis=0;axis<3;axis++){
+    const row=12*joint+4*axis;
+    let low=after[row+3]-before[row+3],high=low;
+    for(let col=0;col<3;col++){
+     const diff=after[row+col]-before[row+col];
+     const a=diff*box.min[col],b=diff*box.max[col];
+     low+=Math.min(a,b);high+=Math.max(a,b);
+    }
+    squared+=Math.max(low*low,high*high);
+   }
+   if(!(squared<=limit*limit))return false;
+  }
+  return true;
+ }
+ function captureSkins(layer,mask,vp,height,previous){
+  if(!layer.actorPoses)return null;
+  const renderer=layer.actorRenderer;
+  if(!renderer)return null;
+  const current=previous?.renderer===renderer?previous:{renderer,poses:new Map()};
+  current.appearance=renderer.appearanceVersion;
+  const poses=current.poses;
+  for(const p of poses.keys())if(!(mask&(1<<p.ri))||!layer.actorPoses.includes(p))poses.delete(p);
+  for(const p of layer.actorPoses){
+   if(!(mask&(1<<p.ri)))continue;
+   const pose=renderer.pose(p,layer.version);
+   let ref=poses.get(p);
+   if(!ref||ref.rows.length!==pose.rows.length){ref={rows:new Float32Array(pose.rows.length)};poses.set(p,ref);}
+   ref.model=p.model;ref.pack=p.pack;ref.tier=renderer.tier(p,vp,height);ref.rows.set(pose.rows);
+  }
+  return current;
+ }
+ function skinsStable(layer,mask,prior,vp,height,limit){
+  if(!layer.actorPoses)return !prior;
+  const renderer=layer.actorRenderer;
+  if(!prior||renderer!==prior.renderer||renderer.appearanceVersion!==prior.appearance)return false;
+  let count=0;
+  for(const p of layer.actorPoses){
+   if(!(mask&(1<<p.ri)))continue;
+   const ref=prior.poses.get(p);
+   if(!ref||p.model!==ref.model||p.pack!==ref.pack||renderer.tier(p,vp,height)!==ref.tier)return false;
+   const pose=renderer.pose(p,layer.version);
+   if(!skinMotionWithin(ref.rows,pose.rows,pose.local,limit))return false;
+   count++;
+  }
+  return count===prior.poses.size;
+ }
+ function actorsAtCapture(engine,existing,vp){
   const layer=engine.people;
   if(!layer?.active)return {layer,active:false};
   if(!(Y.Pedestrians46?.Walkers&&layer instanceof Y.Pedestrians46.Walkers)||layer.disposed||!Number.isInteger(layer.version)||!layer.meshes)return null;
   const mask=waterRoutes(layer);if(mask<0)return null;
   const current=existing?.layer===layer&&existing.meshes?existing:{layer,meshes:new Map()};
   current.active=true;current.mask=mask;current.version=layer.version;
+  current.skins=mask?captureSkins(layer,mask,vp,engine.probeTarget.h,current.skins):null;
   if(!mask)return current;
   for(const mesh of layer.meshes.values()){
    if(!Number.isInteger(mesh.count)||mesh.count<0||!mesh.data||mesh.count*28>mesh.data.length||!mesh.ranges)return null;
@@ -96,6 +151,7 @@
   const mask=waterRoutes(layer);
   if(layer.disposed||mask<0||mask!==capture.mask)return false;
   if(!mask)return true;
+  if(!skinsStable(layer,mask,capture.skins,liveVP,engine.probeTarget.h,maxMotion))return false;
   if(layer.meshes.size!==capture.meshes.size)return false;
   if(layer.version===capture.version)return true;
   for(const mesh of layer.meshes.values()){
@@ -159,7 +215,7 @@
  }
  function record(store,key,now,eye,vp,target,engine,scene){
   const trusted=engine&&qualified.has(scene)&&engine.qualityPreset==='high'&&!engine.state?.distantDetail&&engine.camera?.eye[1]-engine.waterLevel>560;
-  const actors=trusted?actorsAtCapture(engine,store.live?.actors):null;
+  const actors=trusted?actorsAtCapture(engine,store.live?.actors,vp):null;
   store.live={key,when:now,eye:eye.slice(),vp:new Float32Array(vp),target,scene:trusted?scene:null,generation:trusted?engine.bucketIndexGeneration:0,actors};
  }
  Y.ReflectionProbe={eligible,sceneKey,decide,record,registerScene};

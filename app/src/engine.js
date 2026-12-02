@@ -2400,11 +2400,15 @@ class Engine{
  }
  // Share identical stage sources only during the initial program batch.
  // Linked programs own their executables; release all temporary stages afterward.
+ compileCampusActors(){
+  Y.CampusActorRenderer?.compile(this,shaderSection(FRAG,'vec3 horizonLight(','// The model-derived atlas')+
+   shaderSection(FRAG,'float shadow(','vec3 bumpWithDerivatives(')+shaderSection(FRAG,'vec3 aces(','vec3 acesInput('));
+ }
  compilePrograms(deferValidation=false,preparePeople=false){pickR5Invalidate(this,'program-recompile');
   if(this.disposed||this.gl.isContextLost())throw Error('Scene loading was interrupted');
   this.releaseProgramStages();
   this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
+  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
   this.programError=null;this.programsReady=false;
   this.rangeDrawExtension=undefined;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
@@ -2414,13 +2418,14 @@ class Engine{
     const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
     this.treads=this.program(v,t.fragmentShader(FRAG));this.treadShadow=this.program(v,SHADOWF);
    }
+   if(preparePeople)this.compileCampusActors();
    if(preparePeople&&Y.Pedestrians46?.createShadowProgram)this.peopleShadow=Y.Pedestrians46.createShadowProgram(this);
    this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch};
   }catch(error){
    this.programError=error;
    for(const shader of this.shaderCache.values())this.gl.deleteShader(shader);
    this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
+  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
   }finally{this.shaderCache=null;this.programBatch=null;}
   // Submit compilation now, but allow texture and scene loading to overlap the
   // driver work. Startup must call finishPrograms before publishing readiness.
@@ -2552,7 +2557,7 @@ class Engine{
    for(const p of pending.programs)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
    this.programsReady=true;pickR5AfterFrame(this);
   }catch(error){this.programError=error;this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
+  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
   finally{this.releaseProgramStages();}
  }
  releaseProgramStages(){
@@ -2652,7 +2657,7 @@ class Engine{
   for(const key of ['probeTarget','pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
   for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving','springStone'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow'])if(this[key])g.deleteProgram(this[key].p);
+  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key])g.deleteProgram(this[key].p);
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
  }

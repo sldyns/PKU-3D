@@ -683,3 +683,11 @@ node_modules/
 !/app/tests/science-one-north-hedge.test.cjs
 !/app/src/xueyi-east-flowers.js
 !/app/tests/xueyi-east-flowers.test.cjs
+!/app/src/campus-actor-meshes.js
+!/app/src/campus-actor-renderer.js
+!/app/assets/campus-actors/
+!/app/assets/campus-actors/*.js
+!/app/tools/bake-campus-actors.py
+!/app/tests/campus-actor-renderer.test.cjs
+!/app/src/campus-actor-walk.js
+!/app/tools/bake-campus-walk.mjs

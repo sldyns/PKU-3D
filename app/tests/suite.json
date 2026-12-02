@@ -111,6 +111,7 @@
     "first-person.test.cjs",
     "first-person-ground-entry.test.cjs",
     "player-third-person.test.cjs",
+    "campus-actor-renderer.test.cjs",
     "wusi-matches340.test.cjs",
     "audit-entrance-renderers.test.cjs",
     "adjacent-draw46.test.cjs",

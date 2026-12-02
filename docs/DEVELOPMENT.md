@@ -154,6 +154,14 @@ Initial visibility preparation is CPU-only work split across idle callbacks. Its
 
 Early reflection preparation uses the same ordered CPU stream generator after every required water resource has been successfully published. Its snapshot includes both camera matrices, water level, reflection target and culling switches. A changed publication, resource identity or input discards the reflection plan without invalidating a still-valid main/shadow plan. The first actual render stops queued preparation, adopts only exact matches and releases retained CPU arrays; it remains the sole owner of GL uploads and submission.
 
+## Sharing models with PKU-GTA
+
+PKU-3D owns the campus scene. PKU-GTA imports a built snapshot, including the terrain, building and landmark meshes, roads, trees, instance placement, textures and walking surfaces. The game rebuilds its distant scenery from that snapshot. Its vehicles, flight controls and scenery outside the campus are game assets.
+
+PKU-GTA owns the character originals. PKU-3D's actor bake reads the same GLBs and level-of-detail indices from the game's `art/actors` directory. The generated data records the source commit and file hashes. Third-person walking uses the game protagonist and backpack. Ordinary pedestrians take their model and wardrobe from the same route ID as in the game. The campus renderer retargets the original walking clips onto eleven joint groups and grounds the feet on the local path. Geometry, diffuse textures and walking clips can be updated from these originals while each application retains its own lighting, movement controls and terrain contacts.
+
+After building PKU-3D, run `python3 scripts/campus.py sync /path/to/PKU-3D` and `python3 scripts/campus.py build` in the game checkout. From PKU-3D run `python3 scripts/verify_shared_campus.py /path/to/PKU-GTA` to compare the full imported file inventory, its lock, the game scenery indices and the character originals. Use `--json` for the complete list of differences.
+
 ## Release
 
 Keep `VERSION`, package metadata and displayed version information in sync. Build the scene when needed, then run `npm run assets:pack` and attach the archive to the matching GitHub release.

@@ -78,3 +78,39 @@ The two landscape fields in `app/data/west-gate-painted-scenes.json` and the cor
 - **Ginkgo beside the south huabiao.** The pierced railing and the visible lower fork of the tree adapt Jing Ge's 2018 photograph *北大的秋天*. PKU-3D isolated the stone and timber details, fitted the pierced stone bays to the terrain and shaped the visible junctions of two limbs. The adapted profiles and their corresponding geometry are distributed under CC BY-SA 4.0. [Photograph](https://commons.wikimedia.org/wiki/File:北大的秋天.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 The Weixiu Garden east-bank range uses the centre and dimensions of East Asian Buildings by Qian Shi, Jiajun Zhu, Zhengyu Liu, Haonan Guo, Mengxi Liu, Zihong Liu and Xiaoping Liu (CC BY 4.0), from Overture Maps release 2026-11-18.0 (ODbL 1.0), GERS `697abb7a-6758-4369-be56-0fcf08e520ca`. Its orientation follows OpenStreetMap contributors’ way `1150087265`. The roof and wall mesh is an original approximation. [Source dataset](https://doi.org/10.5281/zenodo.8174931) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Overture attribution](https://docs.overturemaps.org/attribution/) · [OpenStreetMap copyright](https://www.openstreetmap.org/copyright)
+
+## Campus pedestrians and sports participants
+
+The Ethan, Mei and Kenji meshes and their original diffuse textures come from the Microsoft Rocketbox Avatar Library. Avatar Studio converted the models to glTF. PKU-GTA prepared the visitor, classmate and athlete outfits, reduced-distance index streams and canvas daypack. PKU-3D retains the source near meshes, combines skeletal weights for its route and match animation, and packs the original diffuse texels into offline atlases. The daypack comes from the separate student asset. Its geometry, shoulder straps, fabric and hardware are included. [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) · [Avatar Studio source revision](https://github.com/memoriesrohit/avatar-studio/tree/2fd9ec82fbe1613d40ae38aadcca3f410725f740)
+
+The third-person student uses PKU-GTA’s Kenji-based player mesh, its fitted expression, the original jacket and trousers, and the original five-material daypack. PKU-GTA painted a likeness of Eddie Peng (彭于晏) with a generative image tool using an am730 interview still as reference, then remapped the face to the player’s UV coordinates. PKU-3D reuses the resulting face texture in its offline atlas. Credit for the reference still and the corresponding adapted imagery belongs to am730 under CC BY 3.0. [am730 interview](https://www.youtube.com/watch?v=HhA84TjBlEQ) · [Reference still and attribution](https://commons.wikimedia.org/wiki/File:Eddie_Peng_(%E5%BD%AD%E4%BA%8E%E6%99%8F)_in_October_2018.png) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+
+The following MIT notice covers the Rocketbox models, Avatar Studio conversions and original PKU-GTA character work. The am730 reference and its adaptation retain the attribution above.
+
+> MIT License
+>
+> Copyright (c) 2020 Microsoft
+>
+> Copyright (c) 2026 Rohit Biradar
+>
+> Copyright (c) 2026 PKU-GTA contributors
+>
+> Copyright (c) 2026 PKU-3D contributors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

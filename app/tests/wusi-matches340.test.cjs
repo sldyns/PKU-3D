@@ -4,10 +4,21 @@ const app=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
 const moduleFile=process.env.PKU_SPORTS_MODULE||path.join(app,'src/wusi-matches340.js');
 function setup(){
  const warnings=[];
- const ctx=vm.createContext({YY:{},matchMedia:()=>({matches:false}),console:{warn:(...v)=>warnings.push(v.map(String).join(' '))}});
- for(const file of ['math.js','geometry.js','data.js','footprints.js','architecture-adapter.js','pedestrians-v46.js'])vm.runInContext(fs.readFileSync(path.join(app,'src',file),'utf8'),ctx,{filename:file});
+ const ctx=vm.createContext({YY:{},atob,matchMedia:()=>({matches:false}),console:{warn:(...v)=>warnings.push(v.map(String).join(' '))}});
+ for(const file of ['math.js','geometry.js','data.js','footprints.js','architecture-adapter.js','campus-actor-walk.js','pedestrians-v46.js'])vm.runInContext(fs.readFileSync(path.join(app,'src',file),'utf8'),ctx,{filename:file});
  vm.runInContext(fs.readFileSync(moduleFile,'utf8'),ctx,{filename:'wusi-matches340.js'});
- return{Y:ctx.YY,warnings};
+ // The native skin renderer has separate GPU/asset tests. Observe its contract
+ // here while exercising real matches, court props and shared instance buffers.
+ const draws=[],skinDisposals=new Set(),createdSkins=new Set();
+ ctx.YY.CampusActorRenderer={create(){const skin={
+  draw(vp,eye,pass,actors,mask,version){
+   draws.push({pass,actors,mask,version});
+   const instances=actors.filter(p=>mask&(1<<p.ri)).length;
+   return {calls:1,shadowCalls:pass===0?1:0,triangles:instances,instances,uploads:0,uploadedBytes:0};
+  },
+  dispose(){assert(!skinDisposals.has(this),'Each skin renderer is released once');skinDisposals.add(this);}
+ };createdSkins.add(skin);return skin;}};
+ return{Y:ctx.YY,ctx,warnings,draws,skinDisposals,createdSkins};
 }
 const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 function engine(){
@@ -44,7 +55,7 @@ test('all seven seeded matches advance for two simulated minutes with finite bal
 });
 test('complete athlete meshes fit capacities; switches pause and hide matches; recovery reuses simulation',()=>{
  const{Y}=setup(),{e}=engine(),state={people:true},matches=new Y.WusiMatches340.Matches(e,{},state);Y.M.sphereVisible=()=>true;
- for(const name of ['add','segment']){const original=matches[name];matches[name]=function(key,...args){const mesh=this.meshes.get(key);assert(mesh.count<mesh.cap,'No body, ball or goal part may be silently truncated');return original.call(this,key,...args);};}
+ const add=matches.add;matches.add=function(key,...args){assert(this.meshes.get(key).count<this.meshes.get(key).cap,'Every ball and goal part must fit');return add.call(this,key,...args);};
  matches.setMotion(1,true);matches.prepare(identity,identity,state);assert.equal(matches.mask,127);assert(matches.games.every(g=>g.t>0&&g.t<=.160001));finiteUsed(matches);
  const paused=matches.games.map(g=>g.t);matches.setMotion(.1,false);matches.prepare(identity,identity,state);assert.deepEqual(matches.games.map(g=>g.t),paused);
  const builds=matches.metrics.poseBuilds;matches.setMotion(.1,true);matches.prepare(identity,identity,{...state,people:false});assert.equal(matches.mask,0);assert.equal(matches.metrics.poseBuilds,builds);assert.deepEqual(matches.games.map(g=>g.t),paused);
@@ -68,11 +79,13 @@ test('offscreen courts pause independently and a reflected court resumes from it
  matches.dispose();
 });
 test('current pedestrian API hosts matches and releases every owned buffer and VAO exactly once',()=>{
- const{Y,warnings}=setup(),q=engine(),state={people:true};Y.M.sphereVisible=()=>true;
+ const{Y,warnings,draws,skinDisposals,createdSkins}=setup(),q=engine(),state={people:true};Y.M.sphereVisible=()=>true;
  const walkers=Y.Pedestrians46.create(q.e,{},state);assert.equal(walkers.metrics.people,7);assert.equal(walkers.matches.metrics.people,87);assert.equal(warnings.length,0);
  walkers.setMotion(.02,true);walkers.prepare(identity,identity,state);finiteUsed(walkers.matches);walkers.matches.draw(identity,[300,50,600],0);walkers.matches.draw(identity,[300,50,600],3);
- assert.equal(q.buffers.size,18);assert(q.vaos.size>=6);assert(walkers.matches.metrics.uploadedBytes>0);assert.equal(walkers.matches.metrics.uploads,1,'Main/reflection reuse the same upload');
- walkers.dispose();walkers.dispose();assert.equal(q.deletedBuffers.size,q.buffers.size);assert.equal(q.deletedVaos.size,q.vaos.size);assert.equal(q.programDeletes.length,0,'Shared engine program remains owned by the engine');assert(walkers.matches.disposed);assert.equal(walkers.matches.meshes.size,0);
+ assert.equal(q.buffers.size,6,'Only the ball and goal use native prop buffers');assert(q.vaos.size>=2);
+ assert.deepEqual(draws.map(d=>d.pass),[0,3]);assert(draws.every(d=>d.mask===127&&d.actors===walkers.matches.actors));assert.equal(draws[0].version,draws[1].version);
+ assert.equal(skinDisposals.size,0);assert(walkers.matches.metrics.uploadedBytes>0);assert.equal(walkers.matches.metrics.uploads,1,'Main/reflection reuse the same upload');
+ walkers.dispose();walkers.dispose();assert.equal(q.deletedBuffers.size,q.buffers.size);assert.equal(q.deletedVaos.size,q.vaos.size);assert.equal(q.programDeletes.length,0,'Shared engine program remains owned by the engine');assert(walkers.matches.disposed);assert.equal(walkers.matches.meshes.size,0);assert.deepEqual(skinDisposals,createdSkins);
 });
 test('ball coordinates invert scaled leaning bodies and both holding palms meet the actual ball',()=>{
  const{Y}=setup(),{e}=engine(),matches=new Y.WusiMatches340.Matches(e,{},{});
@@ -105,4 +118,68 @@ test('owned held balls attach after movement and separation, including paused in
   }else if(g.F.sport==='volleyball'&&g.state==='pre'){assert(Math.abs(g.ball.h-1.05*p.scale-p.jumpH)<1e-9);checks++;}
  }
  assert(checks>50);
+});
+
+test('every active player and the referee supply live skin targets, match kit and court shadow planes',()=>{
+ const {Y,draws}=setup(),{e}=engine(),matches=new Y.WusiMatches340.Matches(e,{},{people:true});
+ Y.M.sphereVisible=()=>true;matches.setMotion(.1,true);matches.prepare(identity,identity);
+ matches.draw(identity,[300,50,600],0);
+ const actors=draws[0].actors;assert.equal(actors.length,87);assert.equal(new Set(actors).size,87);
+ assert.deepEqual(new Set(Array.from(actors,p=>p.model)),new Set(['athlete','classmate']));
+ assert.equal(actors.filter(p=>p.role==='REF'&&!p.number).length,1);
+ for(const p of actors){
+  const g=matches.games[p.ri];assert(g.people.includes(p));assert.strictEqual(p.clip,g.F.clip);assert.equal(p.plane,g.F.shadowY);
+  for(const key of ['shirt','shorts','socks','shoe','num'])assert.equal(p.kit[key].length,3);
+  for(const joint of ['hip','knee','foot','sh','el','hand'])for(const q of p[joint]){
+   assert([q.x,q.y,q.z].every(Number.isFinite));assert(Math.hypot(q.x-p.root.x,q.z-p.root.z)<1.5);
+  }
+ }
+ for(const mesh of matches.meshes.values())for(const [i,r] of mesh.ranges.entries()){
+  for(let n=r.start;n<r.start+r.count;n++)assert(Math.abs(mesh.data[n*28+26]-matches.games[i].F.shadowY)<1e-5);
+ }
+ // The reflected ball can be occluded even when a raised arm remains visible.
+ e.activeWaterMask={};e.reflectedActorVisible=()=>false;
+ matches.draw(identity,[300,50,600],3);assert.equal(draws.at(-1).mask,127);
+ matches.gameCrowd=true;matches.draw(identity,[300,50,600],0);
+ assert.equal(draws.length,2,'An external game skin provider receives targets without duplicate bodies');
+});
+
+test('skinned fingertips reach the ball surface and shoe soles meet the court at rest',()=>{
+ const {ctx,Y}=setup(),{e}=engine();
+ ctx.atob=atob;ctx.window=ctx;
+ for(const file of ['campus-actor-meshes.js','campus-actor-renderer.js']){
+  vm.runInContext(fs.readFileSync(path.join(app,'src',file),'utf8'),ctx,{filename:file});
+ }
+ const matches=new Y.WusiMatches340.Matches(e,{},{}),game=matches.games[1],player=game.team(game.off)[0];
+ const renderer=Y.CampusActorRenderer.create(e);let version=0;
+ function posedVertex(mesh,rows,i){
+  const result=[0,0,0],v=i*3;
+  for(let j=0;j<4;j++){
+   const weight=mesh.weights[i*4+j]/255;
+   if(!weight)continue;
+   const start=mesh.joints[i*4+j]*12;
+   for(let axis=0;axis<3;axis++){
+    const k=start+axis*4;result[axis]+=weight*(rows[k]*mesh.positions[v]+rows[k+1]*mesh.positions[v+1]+rows[k+2]*mesh.positions[v+2]+rows[k+3]);
+   }
+  }
+  return result;
+ }
+ for(const model of ['athlete','classmate'])for(const scale of [.9,1.1])for(const mode of ['hold','dribble']){
+  player.model=model;player.scale=scale;player.h=.73;player.speed=0;player.jumpH=0;player.act=null;game.ball.owner=player;
+  if(mode==='hold')game.hold(player,'hold');else{game.t=(2-player.role*.27)/2.05;game.dribble(player);}
+  matches.pose(player,game);
+  const {mesh,rows}=renderer.pose(player,++version),ball=game.F.toW(game.ball.u,game.ball.v),by=game.F.y+game.ball.h;
+  const gaps=[Infinity,Infinity],sole=[Infinity,Infinity];
+  for(let i=0;i<mesh.positions.length/3;i++){
+   const x=mesh.positions[i*3],y=mesh.positions[i*3+1],side=x<0?0:1;
+   const isHand=Math.abs(x)>Math.abs(mesh.bind[5+5*side].to[0])-.018;
+   if(y>.05&&!isHand)continue;
+   const world=posedVertex(mesh,rows,i);
+   if(isHand)gaps[side]=Math.min(gaps[side],Math.hypot(world[0]-ball[0],world[1]-by,world[2]-ball[1])-game.ball.r);
+   if(y<.05)sole[side]=Math.min(sole[side],world[1]-game.F.y);
+  }
+  for(const gap of mode==='hold'?gaps:[gaps[1]])assert(Math.abs(gap)<.008,model+' '+mode+' fingertip gap '+gap);
+  for(const y of sole)assert(Math.abs(y)<.001,model+' standing shoe sole '+y);
+ }
+ renderer.dispose();matches.dispose();
 });
