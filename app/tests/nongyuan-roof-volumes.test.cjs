@@ -43,7 +43,7 @@ test('the two photographed roof ridges are perpendicular and leave both service 
   assert.equal(roof.fit(key,result.data,result.spatial,result.geometry),null);
  }
  assert(Math.abs(Y.M.dot(edges[0],edges[1]))<.00001);
- for(const key of ['v37-nong-main-roof','v37-nong-south-wing-roof'])assert.equal(roof.handles(key),false);
+ assert.equal(roof.handles('v37-nong-main-roof'),false);
  const key='cyl8_1',original=apply(Y.NongyuanFocus,key,get(key)),revised=apply(roof,key,original);let moved=0;
  for(let i=0;i<original.data.length;i+=28){
   const before=original.data.subarray(i,i+28),after=revised.data.subarray(i,i+28);
@@ -65,16 +65,23 @@ test('the loading recess and upper opening keep the south wing, east tower and s
   }return false;
  }
  for(const p of [[0,2,49.7],[10.5,8.2,49.7]]){assert(occupied(phase1.data,...p));assert(!occupied(result.data,...p));}
- for(const p of [[0,6.2,49.7],[15,2,49.7],[10.5,8.2,45.1],[-6,3,42]])assert(occupied(result.data,...p));
+ for(const p of [[0,6.2,49.7],[15,2,49.7],[10.5,8.2,45.1],[-3.8,3,42]])assert(occupied(result.data,...p));
  assert(!occupied(result.data,-6,3,35),'the western counter stays open');
  assert.equal(roof.fit(key,result.data,result.spatial,result.geometry),null);
  const windows='v37-window-glass',before=apply(Y.NongyuanSouthPorch,windows,get(windows)),after=apply(roof,windows,before);
- assert.equal((before.data.length-after.data.length)/28,12);
+ assert.equal((before.data.length-after.data.length)/28,18);
+ for(const p of [[-6,3,42],[-6.85,3,47],[20,3,49],[15,6.5,50.1]])assert.equal(occupied(result.data,...p),p[0]===15);
+ const slab=apply(roof,'v37-nong-south-wing-roof',get('v37-nong-south-wing-roof'));
+ assert(!occupied(slab.data,3,12.08,24)&&!occupied(slab.data,-4,12.08,35));
+ assert(occupied(slab.data,10,12.08,35),'roof remains continuous outside the two dark panels');
+ for(const k of ['v37-nong-south-wing-roof','v37-nong-south-wing-parapet-x','v37-nong-south-wing-parapet-z']){
+  const b=apply(roof,k,get(k));assert.equal(roof.fit(k,b.data,b.spatial,b.geometry),null);
+ }
 });
 
-test('walk into the Nongyuan south loading recess, up the stairs and down the ramp',()=>{
+test('walk into the Nongyuan south loading recess, up the stairs and across the raised loading table',()=>{
  const Y=environment(),site=Y.NongyuanRoofVolumes,T=Y.CampusTerrain;
- const floor=[],wall=[],groups=[];
+ const floor=[],wall=[],paving=[],groups=[];
  const c=Math.cos(.0467),s=Math.sin(.0467);
  const [cx,cz]=Y.CAMPUS.features.find(f=>f.properties.pickId===133).properties.centre;
  const world=(x,z)=>[cx+c*x+s*z,cz-s*x+c*z];
@@ -84,7 +91,7 @@ test('walk into the Nongyuan south loading recess, up the stairs and down the ra
   assert.equal(meta[1],133);
   const row=Float32Array.from([...matrix,...Y.M.color(tone),1,...meta,0,0,1,1]);
   row[13]+=datum;groups.push(key);
-  collector.collect(key,()=>geometry,row,Y,(_id,t)=>floor.push(t),(_id,t)=>wall.push(t));
+  collector.collect(key,()=>geometry,row,Y,(_id,t)=>floor.push(t),(_id,t)=>wall.push(t),t=>paving.push(t));
  }});
  assert.ok(groups.includes('nongyuan133-loading-walls')&&floor.length&&wall.length);
  const bake=read('tools/bake-campus-relief.cjs');
@@ -92,7 +99,7 @@ test('walk into the Nongyuan south loading recess, up the stairs and down the ra
  function pack(triangles,obstacles){
   const mesh={points:[],vertices:new Map(),courts:new Map(),crossings:[],paving:[]};
   const ids=triangles.flatMap(tri=>tri.map(p=>packer.walkVertex(mesh,p)));
-  if(obstacles)mesh.paving=ids;else mesh.courts.set(133,ids);
+  if(obstacles)mesh.paving=ids;else{mesh.courts.set(133,ids);mesh.paving=paving.flatMap(tri=>tri.map(p=>packer.walkVertex(mesh,p)));}
   return packer.packWalkways(mesh);
  }
  T.registerDecks({...pack(floor,false),obstacles:{version:2,regions:[{owner:133,bounds:[171,538,215,563],mesh:pack(wall,true)}]}});
@@ -117,9 +124,16 @@ test('walk into the Nongyuan south loading recess, up the stairs and down the ra
  const pathA=[[.93,53.85],[.93,52.05],[.93,50.30],[.93,46.35]];
  const reached=follow(pathA);assert.ok(Math.abs(walker.supportHeight()-datum-.91)<.005);
  retrace(reached);assert.ok(walker.supportHeight()<datum+.31);
- const ramp=follow([[11.91,52.80],[11.91,50.10],[4.44,50.10],[3.4,49.9],[3.4,46.4]]);
- assert.ok(Math.abs(walker.supportHeight()-datum-.91)<.005);retrace(ramp);
- assert.ok(T.wallHits(...world(-1.24,49.34),datum+.7,datum+2.1,.12));
- assert.ok(T.wallHits(...world(.93,44.71),datum+1.12,datum+2.9,.12));
- assert.equal(floor.length,18);assert.ok(wall.length>100);
+ const dock=follow([[.1,56.85],[.1,52.05],[.1,49.72],[.1,48.28],[10.11,48.28],[10.11,51.22],[13.06,51.22]]);
+ assert.ok(Math.abs(walker.supportHeight()-datum-.91)<.005);retrace(dock);
+ assert.ok(T.wallHits(...world(-.20,49.05),datum+.7,datum+2.1,.12));
+ assert.ok(T.wallHits(...world(4.25,44.68),datum+1.12,datum+2.9,.12));
+ for(const x of [-5,1,7,12,20])for(const z of [53.3,55.3,56.8]){
+  const pt=world(x,z),floor=T.courtFloor(133,...pt,datum+1.2);
+  assert.ok(Number.isFinite(floor)&&floor>T.height(...pt),'paved approach above the terrain');
+ }
+ const table=world(12.5,51.4),top=T.courtFloor(133,...table,datum+1.22);
+ assert.ok(Math.abs(top-datum-.912)<.004);
+ assert(T.courtFloor(133,...table,datum+.4)<datum+.24,'open below the steel table');
+ assert.ok(paving.length&&wall.length>100);
 });

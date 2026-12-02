@@ -11,7 +11,7 @@ const barrierKeys=new Set([
  'v37-nong-north-solid-balustrade175','v37-nong-balcony-handrail','v37-nong-balcony-post'
 ]);
 // The finished tread mesh is shared by the drawing pass and terrain walker.
-const floors=new Set(['nongyuan133-loading-deck','nongyuan133-south-court-paving','nongyuan133-south-steps','v37-nong37-north-stair-tread',prefix+'escalator-landings',
+const floors=new Set(['nongyuan133-loading-paving','nongyuan133-loading-deck','nongyuan133-south-court-paving','nongyuan133-south-steps','v37-nong37-north-stair-tread',prefix+'escalator-landings',
  'v37-nong-north-balcony-landing','v37-nong-north-balcony']);
 function cafeColumn(row,Y){
  const center=Y.CAMPUS.features.find(f=>f.properties.pickId===owner).properties.centre;
@@ -34,10 +34,10 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
    // Include the actual inclined glass on both sides of the hip. The
    // horizontal ends of columns and rail caps supply no standing surface.
    const length=Math.hypot(...n);
-   if(standing){const slope=(key==='nongyuan133-south-court-paving'||key==='nongyuan133-loading-deck')?.95:.999;if(n[1]>slope*length){
+   if(standing){const apron=key==='nongyuan133-south-court-paving'||key==='nongyuan133-loading-paving';const slope=apron?.95:.999;if(n[1]>slope*length){
     floor(owner,tri);
     // The exposed apron continues beyond the building opening to the street.
-    if(key==='nongyuan133-south-court-paving')paving?.(tri);
+    if(apron)paving?.(tri);
    }}
    else if(Math.abs(n[1])<.8*length)wall(owner,tri);
   }

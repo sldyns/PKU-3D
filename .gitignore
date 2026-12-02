@@ -479,6 +479,7 @@ node_modules/
 !/app/src/wusi-field-entry.js
 !/app/tests/wusi-field-entry.test.cjs
 !/app/tests/rare-books-entry-walk.test.cjs
+!/app/tests/wusi-running-hall.test.cjs
 !/app/tests/wusi-west-entrance-walk.test.cjs
 !/app/tools/zhibeizi-gable-foot.cjs
 !/app/tests/zhibeizi-gable-foot.test.cjs

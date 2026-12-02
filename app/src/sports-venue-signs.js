@@ -121,7 +121,7 @@ function eastStand(engine){
  // of the strokes more closely and confirms that the gilded letters remain.
  // https://news.pku.edu.cn/info/7921/2938191.htm
  // https://news.pku.edu.cn/info/7871/890841.htm
- const r=Math.atan2(.989,19.677),u=19.455,v=55;
+ const r=Math.atan2(.989,19.677),u=19.72+(19.455-15.2)*(26.48-19.72)/(19.73-15.2),v=69;
  const x=182.329+u*Math.cos(r)+v*Math.sin(r),z=572.683-u*Math.sin(r)+v*Math.cos(r);
  const m=Y.M.transform([x,0,z],[1,1,1],r+Math.PI/2);
  const face=new Y.Geo.Geometry(),edge=new Y.Geo.Geometry();

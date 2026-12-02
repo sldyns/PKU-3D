@@ -594,7 +594,11 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 教育基金会的照片可辨理二西南退台、南面十一组坡窗。2013 年 9 月多向街景能区分理一西侧低入口和内院各段较高的坡顶。2017、2025、2026 年正射影像用于校准楼翼与露台的边界。英杰有独立题名和点选范围。各层高度与窗洞进深按影像拟合。[理科楼群](https://www.pkuef.org/info/1034/4382.htm) · [英杰交流中心](https://www.pkuef.org/info/1034/4378.htm)
 
-农园北侧的室外扶梯与西南凹院的步行梯分别通往二层。校方影片从北面拍到柱廊和斜梯，新闻网则记录了从南门主食窗口旁上楼的路线。西南院街景可见窗口前的石铺地、楼梯两侧的厚石壁和下段踏步的圆角。台阶宽度和圆角半径按照片拟合。[北大《治贝子园与农园》1 分 42 秒](https://www.youtube.com/watch?v=7FP6n9sLlXM&t=102s) · [农园二层早餐路线](https://news.pku.edu.cn/info/7921/2936301.htm) · [西南院街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200845331915L&heading=24&pitch=6)
+农园西南凹院正面是一层南门，侧边步梯从主食窗口旁上到二层西区。北门柱廊下另有室外扶梯。校方分别记录过一层南门内的服务点和二层早餐的上楼路线。门和侧梯的相对位置依据现场反馈与早期街景，门宽和梯长按比例拟合。[一层南门记录](https://news.pku.edu.cn/info/12261/3207661.htm)
+
+南翼装卸院的正面台阶、等高钢平台和退进的两端立面取自设计院照片及南院街景。屋面暗区的轮廓由航片拟合。[设计院农园实景](https://www.brdr.com.cn/html/xiangmuzhanshi/600.html)
+
+西南院街景可见窗口前的石铺地、楼梯两侧的厚石壁和下段踏步的圆角。台阶宽度和圆角半径按照片拟合。[北大《治贝子园与农园》1 分 42 秒](https://www.youtube.com/watch?v=7FP6n9sLlXM&t=102s) · [农园二层早餐路线](https://news.pku.edu.cn/info/7921/2936301.htm) · [西南院街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200845331915L&heading=24&pitch=6)
 
 从邱德拔北门主阶西侧看，折返坡在每个转弯处共用一块平台。石缘连续绕过转角，下面能辨认支墩，上方的扶手在转角折回。模型中的坡段位置对照地面照片与俯视影像，石缘厚度、梁下皮与方墩截面按照片比例拟合。[北大奥运场馆现场照片](https://news.pku.edu.cn/info/7921/3100741.htm)
 
@@ -602,7 +606,9 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 西北侧的街景还可辨折返坡前的窄绿带、低石缘和广场铺地上的 T 形导向砖。导向砖位置和可见长度按 2013 年画面拟合，翻修后的铺装细节仍缺近照。[西北侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200837556575L&heading=125&pitch=5)
 
-五四西北入口的砖路在外门后转向场内，农园侧街景中还能看到内侧门框及相接的网栏。翻修后的两个反向全景可辨小足球场间两道隔网，排球场两排之间另有一片横网。网高、门宽和开启角按画面拟合。门槛内侧的绿色场坪沿地势接向跑道外缘，门槛与跑道的既有高度约束两端，坪面的短坡由模型拟合。[农园侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=70&panoid=01002200001309200833549365L&heading=123&pitch=3) · [日间全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/417.jpg) · [反向全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/425.jpg)
+五四体育中心的室内跑廊位于首层。西看台从建筑东檐向田径场伸出，座席前沿与西直道间留有一条绿色场边通道。主席台下有通向田径场的门，两侧有上看台的外梯。棚顶和座席边线按航片定位，门窗与外梯进深按现场照片拟合。[北大体育教研部场馆介绍](https://pe.pku.edu.cn/ywz1/Venue/venue_profiles.htm) · [校方跑廊出口记录](https://www.pku.edu.cn/detail/2419.html) · [2024 年校运会](https://news.pku.edu.cn/info/7771/887251.htm) · [2026 年校运会](https://gh.pku.edu.cn/info/1017/22226.htm)
+
+五四西北入口的砖路在临街门后转向场内。两个街景机位能辨出内侧网栏的端柱和供人通过的开口，未能辨认内侧门扇。翻修后的两个反向全景可辨小足球场间两道隔网，排球场两排之间另有一片横网。网高、门宽和开启角按画面拟合。门槛内侧的绿色场坪沿地势接向跑道外缘，门槛与跑道的既有高度约束两端，坪面的短坡由模型拟合。[农园侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=70&panoid=01002200001309200833549365L&heading=123&pitch=3) · [日间全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/417.jpg) · [反向全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/425.jpg)
 
 英杰面向南广场的门厅，上层镜面玻璃承托馆名，下层三组玻璃门退在门头下面。一层会场图可定位由广场进入阳光厅的方向。英杰门厅、理一、理二与北侧连廊分别标注，门的进深和分格尺寸按照片估计。[校方正面照](https://news.pku.edu.cn/info/6251/790941.htm) · [首层会场图，第 124 页](https://www.usrnetwork.org/app/uploads/2021/10/USR_Summit_2016_brochure_web-2.pdf#page=124)
 

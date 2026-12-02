@@ -41,7 +41,7 @@ test('walk up the south stair into the returning second-floor gallery, and back 
  T.registerDecks({...pack(floor,false),obstacles:{version:2,regions:[{owner:133,bounds:[154,505,209,548],mesh:pack(wall,true)}]}});
  const campus={network:{nodes:[{},{}],edges:[{a:0,b:1,points:[[158,525],[158,534]],w:2}]},trees:[],fenceRuns:[]};
  const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
- function follow(points){
+ function follow(points,sample){
   const origin=world(...points[0]);
   assert.ok(walker.enterNearby(origin),'enter '+points[0]);
   assert.ok(Math.hypot(...origin.map((v,k)=>v-walker.position[k]))<.02,'exact start');
@@ -51,7 +51,7 @@ test('walk up the south stair into the returning second-floor gallery, and back 
    for(let i=1;i<=count;i++){
     const loc=a.map((v,j)=>v+(b[j]-v)*i/count),p=world(...loc),h=walker.supportHeight();
     assert.ok(walker.tryStep(p),'blocked at '+loc+' from '+a+' y='+h);
-    assert.ok(Math.abs(walker.supportHeight()-h)<.32);visited.push(p);
+    assert.ok(Math.abs(walker.supportHeight()-h)<.32);visited.push(p);sample?.(p,walker.supportHeight());
    }
   }
   return visited;
@@ -70,8 +70,29 @@ test('walk up the south stair into the returning second-floor gallery, and back 
    }
   }
  }
- const stairs=[[-20.25,32.8],[-20.25,28.25],[-20.25,16.86],[-19.54,16.86],[-8.82,16.86],[-8.82,26.40]];
- const travelled=follow(stairs);
+ // The ground-floor doorway is in the middle of the court. Walk through it
+ // at grade, between two collidable sidelights, and stop at the rear shell.
+ const doorway=-14.68;
+ const entry=follow([[doorway,28.25],[doorway,15.2]],(p,h)=>{
+  assert.ok(Math.abs(h-datum-.18)<.003,'level doorway');
+  assert.ok(Math.abs(T.courtFloor(133,...p,h+.04)-h)<.003,'drawn entrance floor');
+ });
+ retrace(entry);
+ assert.ok(T.wallHits(...world(-18.4,19.56),datum+.48,datum+1.85,.10));
+ assert.ok(T.wallHits(...world(-11.6,19.56),datum+.48,datum+1.85,.10));
+ assert.ok(T.wallHits(...world(doorway,13.54),datum+.48,datum+1.85,.10));
+ assert.equal(T.wallHits(...world(doorway,19.56),datum+.48,datum+1.85,.10),false);
+ const stairs=[[-14.68,29.67],[-8.45,29.67],[-8.45,19.14],[-14.68,19.14],[-14.68,16.8]];
+ const levels=new Set();
+ const travelled=follow(stairs,(p,h)=>{
+  const dx=p[0]-cx,dz=p[1]-cz,z=dx*s+dz*c,x=dx*c-dz*s;
+  if(Math.abs(x+8.45)>.1||z>=29.16||z<=19.70)return;
+  const level=Math.floor((29.16-z)/(9.46/30))+1;
+  const expected=datum+.18+level*(5.38-.18)/30;
+  assert.ok(Math.abs(T.courtFloor(133,...p,expected+.03)-expected)<.003,'drawn tread '+level);
+  assert.ok(Math.abs(h-expected)<.003,'feet on level '+level);levels.add(level);
+ });
+ assert.equal(levels.size,30);
  assert.ok(Math.abs(walker.supportHeight()-datum-5.38)<.003);
  function retrace(points){
   for(let i=points.length-2;i>=0;i--)assert.ok(walker.tryStep(points[i]),'descending at '+points[i]);
@@ -97,7 +118,7 @@ test('walk up the south stair into the returning second-floor gallery, and back 
  // Glazed panels stop visitors at the back of the counter, and the long
  // guard physically bounds the elevated gallery on the court-facing side.
  assert.ok(T.wallHits(...world(-3.98,35.58),datum+2.25,datum+3.55,.13));
- assert.ok(T.wallHits(...world(-9.42,26),datum+5.64,datum+6.8,.12));
+ assert.ok(T.wallHits(...world(-11.14,26),datum+5.64,datum+6.8,.12));
 });
 
 test('the fitted camera-facing openings cut only their owner and the old window transform is replay-safe',()=>{

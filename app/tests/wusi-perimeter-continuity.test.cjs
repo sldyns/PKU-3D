@@ -19,10 +19,10 @@ function walk(a,b){
 function cross(x,z,pass){
  const a=[x,z-1.8],c=[x,z+1.8];assert.equal(walk(a,c),pass,'south '+a);assert.equal(walk(c,a),pass,'north '+c);
 }
-test('Nongyuan inner wicket joins the service return to the basketball frontage and stays open on footway 553',()=>{
+test('Nongyuan inner approach opens beside the basketball fence end on footway 553',()=>{
  const cheek=runs.find(r=>r.source==='wusi-field-entry-enclosure'&&r.c[0]===230.3);
  assert(cheek&&runs.some(r=>r.source==='athletic-field-access-track-panel'&&r.a.every((q,k)=>q===cheek.c[k])));
- assert(runs.some(r=>r.source==='wusi-field-entry-open-leaf'&&r.a.every((q,k)=>q===cheek.a[k])));
+ assert(!runs.some(r=>r.source==='wusi-field-entry-open-leaf'&&r.a.every((q,k)=>q===cheek.a[k])));
  cross(226.08,542.78,true);cross(229.55,543.62,false);
  // Both outer wickets must continue to lead through their full mapped bends.
  for(const id of [553,554]){

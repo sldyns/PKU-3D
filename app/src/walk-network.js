@@ -376,7 +376,7 @@ function createWalker(D,campus,options={}){
  for(const ring of yannanCourt?.wallRings||[]){
   solids.push(footprintObstacle({type:'Polygon',coordinates:[ring]},'retaining wall'));
  }
- const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46,Y.TeachingCourtyard,Y.CentennialPorch,Y.ShaoyuanPortico,Y.LibraryEastEntry,Y.ScienceTwoSouthPorch,Y.NongyuanSouthPorch,Y.NongyuanRoofVolumes].map(q=>q?.walkArea||q?.groundCut).concat(Y.NongyuanSouthPorch?.counterArea||[],terrain?.buildingPorches||[]).filter(Boolean).map(c=>{
+ const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46,Y.TeachingCourtyard,Y.CentennialPorch,Y.ShaoyuanPortico,Y.LibraryEastEntry,Y.ScienceTwoSouthPorch,Y.NongyuanSouthPorch,Y.NongyuanRoofVolumes,Y.WusiRunningHall].map(q=>q?.walkArea||q?.groundCut).concat(Y.NongyuanSouthPorch?.counterArea||[],terrain?.buildingPorches||[]).filter(Boolean).map(c=>{
   const cut=footprintObstacle({type:'Polygon',coordinates:[c.excavationRing||c.ring]},'excavation');
   cut.owner=c.pickId;return cut;
  });

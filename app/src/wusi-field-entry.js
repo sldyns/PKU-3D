@@ -11,9 +11,9 @@
   ['plinth', ['#c4c2b6', 24]], ['frame', ['#46594f', 29]],
   ['mesh', ['#54695b', 29]], ['gate', ['#52665b', 29]],
   ['tennis-end', ['#49675c', 29]], ['service-gate', ['#424e46', 29]],
-  ['asphalt', ['#9a9f96', 15]], ['threshold', ['#b8917e', 30]], ['apron', ['#7c9d8b', 11]]
+  ['asphalt', ['#9a9f96', 15]], ['threshold', ['#b8917e', 30]], ['apron', ['#7c9d8b', 11]], ['service-paving',['#97958d',55]]
  ]);
- const southEnd = [211.716, 567.875], turn = [215.269, 564.966];
+ const southEnd = [211.716, 567.875], turn = [214.38, 564.966], trackNose = [214.22,561.384];
  const corner = [214.244, 542.936], returnEnd = [224.17, 542.302];
  // Meet the existing end post of the tall north basketball enclosure.
  const courtEnd = [228.46523529411766, 536.5491176470588];
@@ -35,23 +35,20 @@
   gate.south = offset(gate.centre, gate.along, gate.half);
  }
  const [main, side] = gates;
- // Looking southeast through the Nongyuan wicket in the 2013 panorama,
- // a second pair of leaves opens on the brick approach, between the
- // service-gate return and the long track/basketball fence (2023 PKU view).
- // Fit the clear width around the mapped turn in footway 553.
+ // In the two east-looking 2013 panoramas the long fence ends beside
+ // the brick corridor. The inner green uprights beside its end do not
+ // resolve a second pair of hinged leaves across the approach.
  const trackWest = [230.3, 538.018 + (230.3 - 321.93) * (535.375 - 538.018) / (363.795 - 321.93)];
- const span = Math.hypot(trackWest[0]-returnEnd[0],trackWest[1]-returnEnd[1]);
- const axis = trackWest.map((v,i)=>(v-returnEnd[i])/span);
- const inner = {along:axis,half:1.42,north:offset(returnEnd,axis,.62),south:offset(returnEnd,axis,3.46)};
- gates.push(inner);
+ const frontageLength=Math.hypot(trackWest[0]-returnEnd[0],trackWest[1]-returnEnd[1]);
+ const trackCheek=returnEnd.map((v,k)=>v+3.46*(trackWest[k]-v)/frontageLength);
  const northCheek = [223.78, 534.44], serviceWest = [218.66, 542.654];
  // In the east-looking street view, mesh first flanks the open wicket.
  // The wider barred leaves face the asphalt on the adjoining return.
  const service = [returnEnd, serviceWest];
  const screens = [
   [courtEnd, northCheek], [northCheek, main.north], [main.south, returnEnd], [serviceWest, corner],
-  [corner, side.north], [side.south, turn], [turn, southEnd],
-  [returnEnd,inner.north], [inner.south,trackWest]
+  [corner, side.north], [side.south, trackNose], [trackNose, turn], [turn, southEnd],
+  [trackCheek,trackWest]
  ];
  // Leaves fold into the grounds. Both mapped footways remain continuous.
  const leaves = gates.flatMap(gate => [gate.north, gate.south].map(p =>
@@ -84,7 +81,16 @@
  const curve = [[266.041,542.248],[262.156,542.537],[258.406,542.925],[255.101,543.492],
   [251.924,544.28],[248.875,545.435],[245.485,546.689],[242.274,548.322],[239.225,550.065],
   [236.406,551.841],[234.126,553.651],[231.948,555.617],[229.796,558.115],[228.088,560.613],
-  [224.979,560.791],[216.678,561.246],[215.10,561.335]];
+  [224.979,560.791],[216.678,561.246],[214.509,561.368]];
+ // The service court north of the stand meets the south edge of road 206.
+ // September 2013 views show square paving here. The January 2026 image
+ // retains the paved court, distinct from the green track surround.
+ const standWest=[182.329,572.683],standFront=[208.775616,571.353747];
+ const standMiddle=[210.773094,571.253351],standTrack=[215.035390,571.039120];
+ const streetSouth=x=>559.380+(x-171.418)*(557.3332-559.380)/(214.0564-171.418);
+ const serviceCourt=[[182,streetSouth(182)],[212.12,streetSouth(212.12)],[212.18,559.78],
+  side.south,trackNose,turn,southEnd,standFront,standWest];
+ const serviceKey=prefix+'service-paving';
  const courtSW=[228.848,543.627], courtNW=[228.848,537.807];
  const apronTip=[266.041,543.627+(535.375-543.627)*(266.041-228.848)/(363.795-228.848)];
  // The resurfaced strip joins the long south edge of the basketball courts
@@ -117,7 +123,8 @@
   return {v:Float32Array.from(g.v),detailWidth:0};
  }
  const apron = [[corner,returnEnd,courtSW,apronTip,
-  ...curve,side.south,sideInnerSouth,sideInnerNorth,side.north]];
+  ...curve,trackNose,side.south,sideInnerSouth,sideInnerNorth,side.north],
+  [trackNose,curve.at(-1),standTrack,standMiddle,standFront,southEnd,turn]];
  const caps = ring => Y.Footprints.capTriangles([[...ring, ring[0]]]);
  // The threshold rises 7 cm from the return to the court corner. Its east
  // end continues along the north court. Resolve the two-metre transition
@@ -156,7 +163,7 @@
   cutPolygons:[[[211.6,535.6],[229.2,535.6],[229.2,562.8],[211.6,562.8]]]};
  function shape(key, height = () => 0) {
   const g = new Y.Geo.Geometry(), part = key.slice(prefix.length);
-  const surface = {asphalt,threshold,apron}[part];
+  const surface = {asphalt,threshold,apron,'service-paving':[serviceCourt]}[part];
   if (surface) {
    for (const ring of surface) for (const tri of (part==='apron'?apronFaces(ring):caps(ring))) {
     const points = tri.map(p => {
@@ -293,8 +300,22 @@
  // Across the green surround the gate approach straddles a local rise.
  // Split on the campus TIN, then match the rigid red track at its edge.
  const apronKey = prefix + 'apron';
- function apronHeight(x,z,graded,objectHeight){
-  const p=[x,z],gap=Math.min(...curve.slice(1).map((c,i)=>Y.Footprints.distSegment(p,curve[i],c)));
+ function apronHeight(x,z,graded,objectHeight,height){
+  // Match the three rendered vertices on the stand apron’s north edge.
+  if(z>561.3&&x<=standTrack[0]+.001){
+   const stations=[standFront,standMiddle,standTrack];
+   const edgeZ=standFront[1]+(x-standFront[0])*(standTrack[1]-standFront[1])/(standTrack[0]-standFront[0]);
+   const edgeWeight=Math.max(0,1-Math.hypot(Math.max(0,standFront[0]-x,x-standTrack[0]),z-edgeZ)/3);
+   if(edgeWeight>0){
+    const edgeY=p=>Math.max(height(...p)+.025,objectHeight(138,...p)+.15+
+     (objectHeight(248,...p)-objectHeight(138,...p))*(p[0]-standFront[0])/(standTrack[0]-standFront[0]));
+    const j=x<standMiddle[0]?0:1,a=stations[j],b=stations[j+1];
+    const t=Math.max(0,Math.min(1,(x-a[0])/(b[0]-a[0])));
+    graded+=(edgeY(a)+(edgeY(b)-edgeY(a))*t-graded)*edgeWeight;
+   }
+  }
+
+  const p=[x,z],gap=Math.min(...curve.slice(1).map((c,i)=>Y.Footprints.distSegment(p,curve[i],c)),Y.Footprints.distSegment(p,curve.at(-1),standTrack));
   if(gap>=.65)return graded;
   const track=objectHeight(248,x,z)+.15;
   return track+(graded-track)*gap/.65;
@@ -302,7 +323,7 @@
  // The street turns over two changes of grade beside the gate. These
  // surfaces use the same TIN clipping as the native asphalt and footway so
  // a large planar triangle cannot disappear into the ground between corners.
- const usesTerrainFaces = key => key === prefix+'asphalt' || key === prefix+'threshold' || key === apronKey;
- Y.WusiFieldEntry = {align, shape, emit, courtApron, apronCut, streetCut, apronKey, apronHeight, usesTerrainFaces, handles: key =>
+ const usesTerrainFaces = key => key === prefix+'asphalt' || key === prefix+'threshold' || key === apronKey || key === serviceKey;
+ Y.WusiFieldEntry = {align, shape, emit, courtApron, apronCut, streetCut, apronKey, serviceKey, apronHeight, usesTerrainFaces, handles: key =>
   key.startsWith(prefix) && materials.has(key.slice(prefix.length))};
 })(YY);

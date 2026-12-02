@@ -53,6 +53,7 @@
     "wusi-field-entry.test.cjs",
     "wusi-perimeter-continuity.test.cjs",
     "rare-books-entry-walk.test.cjs",
+    "wusi-running-hall.test.cjs",
     "wusi-west-entrance-walk.test.cjs",
     "southeast-gate-shelters.test.cjs",
     "east-gate-arch-joins.test.cjs",

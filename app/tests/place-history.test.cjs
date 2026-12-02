@@ -413,6 +413,7 @@ test('landmark entrances reopen at their public approaches',async()=>{
   [7,'walk-here','south-forecourt','从南门前庭走近',[401.61554,-91.806],[401.014,-100.993],'south-forecourt'],
   [402,'walk-here','garden-gate','走到怀宁园门前',[-68.408,-340.752],[-68.796,-347.111],'garden-gate'],
   [184,'walk-here','south-forecourt','从南广场走近门厅',[328.6745,304.7934],[322.8494,288.6680],'south-forecourt'],
+  [138,'walk-here','running-hall','从跑道进跑廊',[219.932,639.880],[212.242,640.267],'running-hall'],
   [248,'walk-south','northwest-gate','从西北门进场',[220.300,537.900],[223.963,537.984],'nearby']
  ];
  for(const base of ['https://maps.example/campus','file:///campus/index.html']){

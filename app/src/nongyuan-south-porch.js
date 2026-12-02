@@ -1,6 +1,6 @@
 /* The west-facing staple-food counter and the south stair share a small court.
- * 2013 survey panoramas register the doors and gallery. PKU's 2016 account and
- * 2025 reopening photographs identify the indoor stair. Its run is photo-fitted. */
+ * The southwest panoramas register the ground doors and the returning gallery.
+ * The southern stair serves the upper western hall. Its dimensions are fitted. */
 (function(Y){
 'use strict';
 const M=Y.M,angle=.0467,c=Math.cos(angle),s=Math.sin(angle);
@@ -250,32 +250,69 @@ function emit(engine){
  // Inside the L, the shallow glass-roofed gallery returns round the corner.
  // The open portal is on the south face of the main hall, towards the counter.
  box(stone,-22.12,.025,13.48,-7.12,bottom,28.60);
- box(stone,-21.94,high-.20,19.48,-7.16,high,22.35);
- box(stone,-9.47,high-.2,22.35,-7.16,high,28.55);
- handrail([-21.83,high,22.30],[-9.51,high,22.30]);
- handrail([-9.42,high,22.40],[-9.42,high,28.47]);
+ const stairWest=-9.67,stairEast=-7.20,topZ=19.70,footZ=29.16;
+ // Give the stair its own opening in the gallery floor. The narrow side
+ // passage connects the gallery's two arms beside the flight.
+ box(stone,-21.94,high-.20,13.48,-7.16,high,topZ);
+ box(stone,-21.94,high-.20,topZ,stairWest,high,22.35);
+ box(stone,-11.18,high-.20,22.35,stairWest,high,28.55);
+ handrail([-21.83,high,22.30],[-11.18,high,22.30]);
+ handrail([-11.14,high,22.32],[-11.14,high,28.51]);
+ handrail([-11.14,high,28.51],[stairWest-.04,high,28.51]);
+ handrail([stairWest-.04,high,28.51],[stairWest-.04,high,topZ+.05]);
  box(white,-22.08,8.70,13.44,-7.15,8.9,19.65);
  // Metal roof runners and narrow translucent roof lights stay beside the old brick.
  const canopy=mesh('gallery-glass','#a1b6b5',44);
  box(canopy,-21.93,8.35,19.65,-7.16,8.40,22.42);
- box(canopy,-9.47,8.35,22.42,-7.16,8.40,28.55);
+ box(canopy,-11.18,8.35,22.42,-7.16,8.40,28.55);
  for(let x=-21.9;x<-7.19;x+=2.05)box(frames,x,8.28,19.54,x+.07,8.35,22.44);
- for(let zz=22.45;zz<28.55;zz+=1.86)box(frames,-9.47,8.28,zz,-7.16,8.35,zz+.07);
- // The 2025 indoor-stair photograph shows stone treads on a closed zigzag
- // stringer. The running direction behind the glazed court is a dimensional fit.
- const start=-19.50,end=-10.04,n=30,run=(end-start)/n,dh=(high-bottom)/n;
- for(let i=0;i<n;i++){
-  const a=start+i*run,h=bottom+(i+1)*dh;
-  box(stone,a,h-.205,15.65,a+run,h,18.08);
+ for(let zz=22.45;zz<28.55;zz+=1.86)box(frames,-11.18,8.28,zz,-7.16,8.35,zz+.07);
+ // Southwest road views show the glazed ground entrance beneath the
+ // cross-gallery. Keep the middle bay open from the yard to the threshold.
+ const face=19.54,doorLeft=-16.18,doorRight=-13.18,head=2.85;
+ const lintel=bottom+head;
+ for(const [lo,hi] of [[-21.96,-21.39],[-7.87,-7.22]]){
+  box(brick,lo,bottom,face-.30,hi,high-.20,face+.08);
  }
- for(const zz of [15.69,18.04]){
-  beam(white,[start,bottom-.04,zz],[end,high-.04,zz],.085);
-  handrail([start,bottom,zz],[end,high,zz]);
+ glazing(glass,'z',face,-21.39,doorLeft,bottom,lintel,3);
+ glazing(glass,'z',face,doorRight,-7.87,bottom,lintel,3);
+ glazing(glass,'z',face,-21.39,-7.87,lintel,high-.20,8);
+ // The open leaves sit behind the sidelights. A projecting head and the
+ // two metal pulls mark the unobstructed doorway beneath the transom.
+ for(const [a,b] of [[doorLeft-1.45,doorLeft],[doorRight,doorRight+1.45]]){
+  glazing(glass,'z',face-.14,a,b,bottom,lintel,1);
+  const x=b===doorLeft?b-.12:a+.12;
+  box(frames,x-.023,bottom+.76,face+.015,x+.023,bottom+1.27,face+.13);
  }
- box(stone,end,high-.20,15.65,-7.17,high,19.48);
- glazing(canopy,'z',19.54,-16.95,-7.25,bottom,4.86,5);
- glazing(glass,'z',13.51,-20.9,-8.25,high+.09,8.50,7);
+ box(frames,doorLeft-.07,lintel-.10,face-.03,doorRight+.07,lintel+.02,face+.15);
+ glazing(glass,'z',13.58,-20.9,-8.25,high+.09,8.50,7);
+ // Stop at the surveyed shell behind the short threshold at both levels.
+ box(brick,-22.10,bottom,13.46,-7.14,8.72,13.55);
  box(brick,-22.10,bottom,13.48,-21.98,8.72,19.58);
+ box(brick,-7.24,bottom,13.48,-7.13,8.72,19.58);
+ // A single exterior flight follows the projecting wing. Build its actual
+ // horizontal treads, upright risers and the underside of the concrete waist.
+ const count=30,depth=(footZ-topZ)/count,rise=(high-bottom)/count;
+ box(stone,stairWest,.025,footZ,stairEast,bottom,footZ+.83);
+ const waist=.22;
+ for(let i=0;i<count;i++){
+  const front=footZ-i*depth,back=footZ-(i+1)*depth,low=bottom+i*rise,top=low+rise;
+  const a=[stairWest,top,front],b=[stairEast,top,front],d=[stairWest,top,back],e=[stairEast,top,back];
+  stone.quad(a,b,e,d);
+  stone.quad([stairWest,low,front],[stairEast,low,front],b,a);
+  // Both flanks meet the inclined soffit with no visible gaps at nosings.
+  for(const x of [stairWest,stairEast]){
+   const side=[[x,low-waist,front],[x,top-waist,back],[x,top,back],[x,top,front]];
+   if(x===stairWest)side.reverse();
+   white.quad(...side);
+  }
+ }
+ const a=[stairWest,bottom-waist,footZ],b=[stairEast,bottom-waist,footZ];
+ const d=[stairWest,high-waist,topZ],e=[stairEast,high-waist,topZ];
+ white.quad(a,d,e,b);
+ for(const x of [stairWest+.075,stairEast-.075]){
+  handrail([x,bottom,footZ],[x,high,topZ]);
+ }
  // Deep recess of the east entrance, where the relocated glazed screen sits.
  box(stone,20.76,.04,-37.62,23.58,.60,-25.18);
 

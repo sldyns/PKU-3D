@@ -43,7 +43,17 @@ module.exports=function groundFootings(probe,porticoTread){
     const southeast=id===766&&material===29&&Math.abs(m[13]-h/2-.12)<.001&&(
      Math.abs(h-2.95)<.001&&Math.abs(width-.13)<.001&&Math.abs(depth-.13)<.001||
      Math.abs(h-1.06)<.001&&Math.abs(width-.21)<.001&&Math.abs(depth-1.10)<.001);
-    if(!frame&&!screen&&!southeast){
+    // These fixed parts sit on the gates' 12 cm construction datum. Keep
+    // the main shafts on their shoes, the rear booth on its slab, and the
+    // moving leaves and horizontal rails at their authored clearances.
+    const nearHeight=height=>Math.abs(h-height)<.001;
+    const south=id===760&&material===10&&(nearHeight(.32)||nearHeight(3.22));
+    const yanyuan=id===767&&(material===10&&nearHeight(.20)||
+     material===29&&(nearHeight(3.14)||nearHeight(2.46)||nearHeight(1.14)));
+    const northeast=id===1337&&material===29&&(
+     nearHeight(1.22)||nearHeight(.96)||nearHeight(.82)||nearHeight(2.28));
+    const gateFoot=(south||yanyuan||northeast)&&Math.abs(m[13]-h/2-.12)<.001;
+    if(!frame&&!screen&&!southeast&&!gateFoot){
      if(Math.abs(m[13]-h/2-.16)>.001)continue;
      if(id===0&&material===10){
       const baseHeight=plinthHeights.get(Math.round(depth*1000));

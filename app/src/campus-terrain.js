@@ -1235,6 +1235,9 @@ function warp(key,g){
  for(const site of [Y.ZhihuaEastCourt,Y.AcademicYardBoundaries,Y.WusiFieldEntry]){
   if(site?.handles(key)&&!site.usesTerrainFaces?.(key))return {v:new Float32Array(site.shape(key,height).v),detailWidth:0};
  }
+ if(key===Y.WusiRunningHall?.apronKey){
+  return {v:Float32Array.from(Y.WusiRunningHall.apron(objectHeight,height).v),detailWidth:0};
+ }
  if(Y.WusiTrackApron?.handles(key)){
   const mesh=Y.WusiTrackApron.surface(key,objectHeight);
   return {v:new Float32Array(mesh.v),detailWidth:0};
@@ -1344,7 +1347,7 @@ function warp(key,g){
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  const eastGateFloor=key==='site-walk-east-frontage-forecourt'&&Y.EastFrontagePaving;
  const eastWicket=key==='site-walk-east-field-wicket';
- const wusiApron=key===Y.WusiFieldEntry?.apronKey;
+ const wusiApron=key===Y.WusiFieldEntry?.apronKey||key===Y.WusiFieldEntry?.serviceKey;
  // Way 1100821748 crosses the western slope of the independently drawn pavilion
  // mound. Near its bend the underlying campus TIN drops below the mound datum.
  const pavilionPath=key==='footpaths-pond-ground-cut-6'||key==='route-1072'||key==='route-1073';
@@ -1411,7 +1414,7 @@ function warp(key,g){
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
   }
   let dx=t.dx,dz=t.dz,base=p[1]+t.dx*p[0]+t.dz*p[2]+t.constant;
-  if(wusiApron)base=Y.WusiFieldEntry.apronHeight(p[0],p[2],base,objectHeight);
+  if(wusiApron)base=Y.WusiFieldEntry.apronHeight(p[0],p[2],base,objectHeight,height);
   if(pavilionPath&&p[0]>-314&&p[0]<-303&&p[2]>-345&&p[2]<-325&&base<p[1]+moundDatum){
    // Preserve the original relief and its paving allowance. Match the mound
    // datum across the two-metre path and ease back to the TIN on both arms.
@@ -1476,6 +1479,8 @@ function warp(key,g){
  let v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
  // Remove the buried soil only under the end of the Yingjie path after TIN clipping.
  if(key==='campus-land-pond-ground-cut-2'&&Y.YingjieEntranceFront)v=excavate(v,Y.YingjieEntranceFront.footpathSoil());
+ // Keep both buried ground skins out of the west straight apron after TIN grading.
+ if(Y.WusiRunningHall&&/^(?:geographic-basemap|campus-land)/.test(key))v=excavate(v,Y.WusiRunningHall.apronCut);
  if(channelBank)channel.finishBank(v,height);
  const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
  if(key===Y.YingjieEntranceFront?.apronKey)return Y.YingjieEntranceFront.gradeApron(surface,height,objectHeight(184,0,0));

@@ -9,6 +9,7 @@
   Y.ResidenceNumberPlaques,
   Y.HeritageSigns,
   Y.SportsVenueSigns,
+  Y.WusiRunningHall,
   Y.ServiceBuildingSigns,
   Y.CourtyardBuildingSigns,
   Y.ResearchEntranceSigns,

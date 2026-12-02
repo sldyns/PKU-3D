@@ -141,3 +141,34 @@ test('both Resources checkpoint guide ends share the walk opening; neighbouring 
  }
  const other=Y.Geo.ribbon(edges[2].points,1.8,.32);assert.equal(Y.WalkNetwork.resourceRibbon(other),other);
 });
+
+test('fixed shoes at South Gate, Yanyuan Building Gate and the northeast checkpoint meet the paving across their footprints',()=>{
+ const fixed=new Map([[760,8],[767,13],[1337,10]]);
+ const boxes=[],builder=new Y.Builder({add(key,g,m,c,meta){
+  if(key==='box')boxes.push([...m,...Y.M.color(c),1,...meta,0,0,1,1]);
+ }});
+ for(const id of fixed.keys())Y.Gates33.render(builder,Y.CAMPUS.features.find(f=>f.properties.pickId===id));
+ const rows=Float32Array.from(boxes.flat()),original=rows.slice(),geometry=Y.Geo.box();
+ // Reproduce the crossing between the higher road and lower verge beneath
+ // the Yanyuan rear booth. The existing top plane must meet the superstructure.
+ const floor=x=>x<468?.086:-.015;
+ const fit=require('../tools/ground-footings.cjs')((x,z)=>({floor:floor(x,z)}));
+ fit.register('box',rows);const fits=fit.corrections(),indices=new Set();
+ const spatial=Y.Visibility.prepare(rows,geometry);
+ Y.CampusTerrain.fitFootings('box',rows,spatial,geometry,fits);
+ for(let n=0;n<fits.box.length;n+=3)indices.add(fits.box[n]);
+ const hits=new Map();
+ for(let i=0;i<rows.length;i+=28){
+  const id=rows[i+21];
+  if(!indices.has(i/28)){
+   assert.deepEqual(rows.subarray(i,i+28),original.subarray(i,i+28));continue;
+  }
+  hits.set(id,1+(hits.get(id)||0));
+  assert.ok(Math.abs(rows[i+13]+rows[i+5]/2-original[i+13]-original[i+5]/2)<1e-6);
+  for(const u of [-.5,0,.5])for(const v of [-.5,0,.5]){
+   const x=rows[i+12]+u*rows[i]+v*rows[i+8],z=rows[i+14]+u*rows[i+2]+v*rows[i+10];
+   assert.ok(rows[i+13]-rows[i+5]/2<=floor(x,z)-.0119);
+  }
+ }
+ assert.deepEqual(hits,fixed);assert.deepEqual(spatial,Y.Visibility.prepare(rows,geometry));
+});

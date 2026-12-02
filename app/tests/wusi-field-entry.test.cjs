@@ -62,7 +62,7 @@ test('the gate leaves follow the collision runs and all visible meshes follow th
  entry.emit({add(key, g, pose, colour, meta) {
   assert(entry.handles(key)); assert.equal(meta[1], key.endsWith('tennis-end') ? 287 : key.endsWith('asphalt') ? 0 : 248); records.set(key, g.v);
  }});
- assert.equal(records.size, 9);
+ assert.equal(records.size, 10);
  const slope = (x, z) => 6 + x*.004 - z*.002;
  for (const [key, flat] of records) {
   const graded = entry.shape(key, slope).v;
@@ -211,5 +211,39 @@ test('the northwest wicket reaches the green track surround above the native gro
  }
  for(const [x,z] of [[262.156,542.537],[239.225,550.065],[228.088,560.613]]){
   assert.ok(Math.abs(at('apron',Math.fround(x),Math.fround(z))-(T.objectHeight(248,x,z)+.15))<.001,'retain the rigid track edge '+[x,z]);
+ }
+});
+
+test('the north service court, green surround and track-side passage join at walking height',()=>{
+ vm.runInContext(read('campus-terrain'),ctx);vm.runInContext(read('wusi-running-hall'),ctx);
+ const T=Y.CampusTerrain,H=Y.WusiRunningHall;T.configure(require('../data/campus-relief.json'));
+ const surface=key=>T.warp(key,entry.shape(key)).v;
+ const stone=surface(entry.serviceKey),green=surface(entry.apronKey),track=T.objectHeight(248,215,565)+.15;
+ const stand=H.apron(T.objectHeight,T.height).v;
+ function top(v,x,z){
+  let best=-Infinity;
+  for(let i=0;i<v.length;i+=24){
+   const ax=v[i],az=v[i+2],bx=v[i+8]-ax,bz=v[i+10]-az,cx=v[i+16]-ax,cz=v[i+18]-az,det=bx*cz-bz*cx;
+   if(det>=-1e-9)continue;
+   const u=((x-ax)*cz-(z-az)*cx)/det,w=(bx*(z-az)-bz*(x-ax))/det;
+   if(Math.min(u,w,1-u-w)>=-.0005)best=Math.max(best,v[i+1]+u*(v[i+9]-v[i+1])+w*(v[i+17]-v[i+1]));
+  }
+  return best;
+ }
+ for(const [x,z] of [[184.5,565],[195,566],[205,569],[210,562]])assert(Number.isFinite(top(stone,x,z)));
+ for(let j=1;j<40;j++){
+  const [x,z]=H.world(26.48+j*(H.trackEdge(0)-26.48)/40,0);
+  assert.ok(Math.abs(top(stand,x,z)-top(green,x,z))<.003,'stand frontage '+[x,z,top(stand,x,z),top(green,x,z)]);
+  const p=[211.716+(208.775616-211.716)*j/40,567.875+(571.353747-567.875)*j/40];
+  assert.ok(Math.abs(top(stone,...p)-top(green,...p))<.003,'service court edge '+p);
+  const t=j/40,q=[214.509+(215.035390-214.509)*t,561.368+(571.039120-561.368)*t];
+  assert.ok(Math.abs(top(green,...q)-track)<.001,'track edge '+q);
+ }
+ const walls=entry.align([]).filter(r=>r.source==='wusi-field-entry-enclosure'&&r.a[1]>559&&r.c[1]>561);
+ assert(walls.length>=2);
+ for(const r of walls)for(let j=0;j<=10;j++){
+  const [x,z]=r.a.map((n,k)=>n+(r.c[k]-n)*j/10);
+  if(z<561.368)continue;
+  assert(x+.195<214.509+(z-561.368)*(222.374-214.509)/(705.868-561.368));
  }
 });
