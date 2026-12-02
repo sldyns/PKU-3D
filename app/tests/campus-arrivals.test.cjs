@@ -11,7 +11,7 @@ const campus={network},f=id=>data.features.find(f=>f.properties.pickId===id).pro
 const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
 const lawn=[165,166,167,168,169,170],north=[270,283,393,394,404],start=f(760).centre;
 
-test('each courtyard ends on its own lawn-side approach outside the threshold',()=>{
+test('without a walk access packet each courtyard falls back to its lawn-side gate approach',()=>{
  const nodes=network.nodes.length,edges=network.edges.length;
  for(const id of lawn){
   const route=Y.CampusArrivals.plan(campus,start,id),n=network.nodes[route.nodeIds.at(-1)];
@@ -30,6 +30,40 @@ test('each courtyard ends on its own lawn-side approach outside the threshold',(
   assert.equal(lastLeg.arrivalOverlay,route.arrivalOverlay);
  }
  assert.equal(network.nodes.length,nodes);assert.equal(network.edges.length,edges);
+});
+
+test('the installed graph reaches four outdoor halls and preserves two closed gate approaches',()=>{
+ const local=vm.createContext({YY:{CAMPUS:structuredClone(data)},atob,Float32Array});
+ for(const file of ['math','geometry','network','walk-route-search','water392-road316','walk-network','campus-arrivals']){
+  vm.runInContext(fs.readFileSync(path.join(src,file+'.js'),'utf8'),local);
+ }
+ const W=local.YY.WalkNetwork,A=local.YY.CampusArrivals,graph=W.walkingGraph(network);
+ for(const id of lawn){
+  const way='way/'+(1192032411+id-165),original=network.edges.find(e=>e.source===way),edge=graph.edges[original.id];
+  const outside=id===166||id===170,wall=original.points.at(-1),stop=edge.points.at(-1);
+  const packet={network,walkAccess:outside?[edge.id*4+3]:[]};
+  const route=A.plan(packet,original.points[0],id);
+  if(outside){
+   assert.equal(edge,original);assert.equal(route.arrivalKind,'gate');assert.equal(route.arrivalOverlay,9000+id);
+   assert(dist(route.points.at(-1),wall)>23);continue;
+  }
+  assert.equal(edge.id,original.id);assert.equal(graph.nodes[edge.b].links.length,1);
+  assert(Math.abs(dist(stop,wall)-5.4)<.00001);assert.deepEqual(Array.from(graph.nodes[edge.b].p),Array.from(stop));
+  assert.equal(route.arrivalKind,'courtyard');assert.equal(route.arrivalOverlay,undefined);
+  assert.deepEqual(Array.from(route.nodeIds),[edge.a,edge.b]);assert.equal(route.length,edge.length);
+  assert.deepEqual(Array.from(route.points.at(-1)),Array.from(stop));
+  const reverse=W.jingyuanPassage(way,original.points.slice().reverse());
+  assert.deepEqual(Array.from(reverse,p=>Array.from(p)),Array.from(edge.points).reverse().map(p=>Array.from(p)));
+  const legacy=A.plan({network,walkAccess:[edge.id*4+3]},original.points[0],id);
+  assert.equal(legacy.arrivalKind,'gate');
+  if(id===167){
+   assert(edge.points.length>2);assert(dist(edge.points[2],[-200.68454,232.97486])<.002);
+   const footway=local.YY.CAMPUS.features.find(f=>f.properties.id===way);
+   assert.equal(footway.geometry.coordinates.length,2);
+   assert.equal(footway.properties.modelPlan.coordinates.length,edge.points.length);
+   assert.deepEqual(Array.from(footway.properties.modelPlan.coordinates.at(-1)),Array.from(wall));
+  }else assert.equal(edge.points.length,2);
+ }
 });
 
 test('north-campus destinations use inside road nodes, leaving the outside greenway disconnected',()=>{

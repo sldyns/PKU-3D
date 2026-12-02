@@ -608,6 +608,8 @@ node_modules/
 !/app/tests/science-building-plaques.test.cjs
 !/app/tests/faculty-canteen-signs.test.cjs
 !/app/tests/jingyuan-library-signs.test.cjs
+!/app/tests/library-lane-arrivals.test.cjs
+!/app/tests/honghu-west-rail.test.cjs
 !/app/tests/shouren-centre-stone.test.cjs
 !/app/tests/garden-court-inscriptions.test.cjs
 !/app/tests/wanzhong-plaque.test.cjs

@@ -1335,7 +1335,9 @@ function planRoute(){
   const trackEntry=arrivalId===248&&bySource.get('way/1157605791')?.geometry.coordinates.at(-1);
   const classroomLanding=to.properties.classroomDoors?.[0]?.landingName;
   const yingjieDoor=arrivalId===184&&Y.YingjiePlazaRoute?.door;
-  const arrival=yingjieDoor&&Math.hypot(end[0]-yingjieDoor[0],end[1]-yingjieDoor[1])<.05?'终点在英杰交流中心南门的玻璃门前。':arrivalId===133&&route.nongyuanApproachStart!=null?'终点在农园一楼北门前。':arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
+  const atAncientBooks=arrivalId===224&&campus.network.edges[edgeIds.at(-1)]?.source==='way/1165051997';
+  const arrival=atAncientBooks?'终点在古籍馆南门的石台上。':yingjieDoor&&Math.hypot(end[0]-yingjieDoor[0],end[1]-yingjieDoor[1])<.05?'终点在英杰交流中心南门的玻璃门前。':arrivalId===133&&route.nongyuanApproachStart!=null?'终点在农园一楼北门前。':arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
+   route.arrivalKind==='courtyard'?'终点在院内步道尽头、正厅前。':
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${centreGap} 米。`:
@@ -1807,7 +1809,7 @@ function syncWalkUI(){
  const label=(id,text)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;};
  const hasRoute=Boolean(route&&!route.mapOnly&&route.length>0),done=hasRoute&&routeDistance>=route.length;
  $('walk-pause').hidden=!hasRoute;label('walk-pause',routePlaying?'暂停':done?'再走一遍':walkDetached?'回到路线':'继续步行');
- label('walk-mode',routePlaying?'沿路步行':hasRoute&&!walkDetached?(done?'已到附近道路':'已暂停'):'自由步行');
+ label('walk-mode',routePlaying?'沿路步行':hasRoute&&!walkDetached?(done?'已到路线终点':'已暂停'):'自由步行');
  const distance=$('walk-distance'),showDistance=hasRoute&&!walkDetached;
  if(distance.hidden===showDistance)distance.hidden=!showDistance;
  syncWalkProgress();

@@ -4,11 +4,14 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const entries = require('../tools/campus-front-steps.cjs');
 const app = process.env.PKU_APP_ROOT || path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(app,name),'utf8');
-const context = vm.createContext({YY:{Architecture30:{render:()=>({})}},performance,Float32Array,atob});
+const context = vm.createContext({YY:{},performance,Float32Array,atob});
 for (const name of ['data','math','geometry','visibility','models','footprints','network','architecture-adapter',
-                    'campus-terrain','walk-network','legacy/districts-v9','weili199-volume',
+                    'architecture-v30','landscape-v42','campus-terrain','walk-network','legacy/districts-v9','weili199-volume',
                     'jingyuan165-details','jingyuan166-gate159','jingyuan169-details','old-yard-signs','building144-v46']) {
   vm.runInContext(read('src/'+name+'.js'),context,{filename:name});
+  // The site detail builders wrap this entry point. The harness captures only
+  // those meshes, while the path uses the production landscape deformation.
+  if(name==='architecture-v30')context.YY.Architecture30.render=()=>({});
 }
 const viewer = read('src/app-v29.js');
 vm.runInContext(viewer.slice(0,viewer.indexOf('/* Time-based orbit transitions')),context);

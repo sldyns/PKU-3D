@@ -2468,6 +2468,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.YannanRoadside?.emit(engine);
  Y.MinghePond?.emit(engine);
  Y.QiuNorthPlaza?.emit(engine);
+ Y.HonghuWestRail?.emit(engine);
  Y.BeigongNorthRail?.emit(engine);
  Y.QiuNorthSteps?.emit(engine);
  Y.QiuWestRamp?.emit(engine);

@@ -326,3 +326,28 @@ test('Yannan 64 clears the southwest plinth and the south lawn branch reaches th
   }
  }
 });
+
+test('Red Lake west footway clears the office corner in both directions on the existing paving',
+ {skip:!fs.existsSync(prepared)||!fs.existsSync(scene)},()=>{
+ const {campus}=JSON.parse(fs.readFileSync(scene)),network=campus.network;
+ const before=JSON.stringify(network),edges=Y.WalkNetwork.walkingGraph(network).edges;
+ T.registerDecks(JSON.parse(fs.readFileSync(prepared)));
+ const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ const west=edges.filter(e=>Y.HonghuWestWalk.matches(e));
+ assert.equal(west.length,6);
+ const chain=west.flatMap((e,i)=>i?e.points.slice(1):e.points);
+ for(const route of [chain,[...chain].reverse()]){
+  walker.position=route[0];walker.supportPoint=null;
+  for(let i=1;i<route.length;i++){
+   const a=route[i-1],b=route[i],count=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.075);
+   for(let j=1;j<=count;j++){
+    const p=a.map((v,k)=>v+(b[k]-v)*j/count);
+    assert.notEqual(T.walkFloor(...p),null,'left finished paving at '+p);
+    assert(walker.tryStep(p),'blocked at '+p);
+   }
+  }
+ }
+ assert.equal(JSON.stringify(network),before);
+ assert.equal(walker.clear([-294.4,-385.2],.28),false,'office wall remains solid');
+ assert.equal(walker.clear([-289,-382],.28),false,'open water remains impassable');
+});

@@ -7,6 +7,34 @@ const gardenPassages=[
  [481,[-244.2,-393],[[-247.25,-392.05],[-246.25,-390.95],[-244.65,-390.9],[-243.65,-391.25],[-243.35,-391.75]]],
  [481,[-241.6,-359],[[-242.65,-358.9],[-243.2,-357.4]]]
 ];
+// Red Lake's west footway shares a narrow paved ledge with the projecting
+// east wing of the Archaeology building. Keep the survey for the map and fit
+// the pedestrian centre between the masonry corner and the waterside rail.
+const honghuWestWalk={
+ source:'way/595764197',guideWidth:.70,
+ matches(edge){
+  return edge.source===this.source&&edge.points.every(([x,z])=>x< -290&&z>=-403.49&&z<=-367.11);
+ },
+ passage(edge){
+  if(!this.matches(edge))return null;
+  const [a,b]=edge.points;
+  const corner=[-293.73,-385.50],lowZ=Math.min(a[1],b[1]),highZ=Math.max(a[1],b[1]);
+  // Take only the bend alongside the projecting wing and the next narrow
+  // stretch beside the inset wing. The ends remain on the surveyed path.
+  function centre(p){
+   if(Math.abs(p[1]+388.821)<.002)return [-298.57,p[1]];
+   if(Math.abs(p[1]+391.330)<.002)return [-298.66,p[1]];
+   return p;
+  }
+  let bends=[];
+  if(lowZ<corner[1]&&highZ>corner[1])bends=[[-293.52,-384.48],corner,[-293.88,-385.94]];
+  else if(lowZ< -395&&highZ> -395)bends=[[-298.50,-395],[-298.30,-398]];
+  const start=centre(a),end=centre(b);
+  if(start===a&&end===b&&!bends.length)return null;
+  return [start,...(a[1]>b[1]?bends:bends.reverse()),end];
+ }
+};
+Y.HonghuWestWalk=honghuWestWalk;
 // Read the actual lower ironwork from the frozen checkpoint builder. The same
 // gap locates the capsule, its shared route node and both coloured strip ends.
 let resourcePlan;
@@ -95,6 +123,24 @@ if(libraryFootway){
  const line=libraryPassage(libraryFootway.geometry.coordinates);
  if(line)libraryFootway.properties.modelPlan={type:'LineString',coordinates:line};
 }
+// Across the lane the ancient-books branch has a glazed revolving door;
+// the opposite way runs into the main library's north wing. The original
+// survey endpoints stay in the source. Street paving continues under the incline to the porch lip or
+// facade, while the visitor stops clear of the actual door leaves and wall.
+const libraryArrivals=new Map([
+ ['way/1165051997',{mapped:[-53.915,65.199],paving:[-53.85819,68.69390],stop:[-53.8620,68.46]}],
+ ['way/1165051998',{mapped:[-47.442,113.066],paving:[-47.68528,107.29912],stop:[-47.70001,106.95]}]
+]);
+const libraryArrivalWays=(Y.CAMPUS?.features||[]).filter(f=>libraryArrivals.has(f.properties.id));
+function libraryArrival(source,points,paving=false){
+ const site=libraryArrivals.get(source);
+ if(!site||points.length!==2)return null;
+ const index=points.findIndex(p=>Math.hypot(p[0]-site.mapped[0],p[1]-site.mapped[1])<.002);
+ if(index<0)return null;
+ const line=points.slice();
+ line[index]=paving?site.paving:site.stop;
+ return line;
+}
 // At No.64 the original two-metre ribbon overlaps the southwest plinth.
 // This display bend clears that corner and meets both original road nodes.
 const yannan64Way='way/1153752221',yannan53Way='way/1192032419',yannanLane='way/866277590';
@@ -155,8 +201,8 @@ function humanitiesPassage(source,points,pavement=false) {
  const path=[start,site.point(0,site.toe+1),pavement?toe:site.point(0,site.stop)];
  return reverse?path.reverse():path;
 }
-for(const way of humanitiesWays){
- const q=way.properties,line=humanitiesPassage(q.id,way.geometry.coordinates,true);
+for(const way of [...humanitiesWays,...libraryArrivalWays]){
+ const q=way.properties,line=libraryArrival(way.properties.id,way.geometry.coordinates,true)||humanitiesPassage(q.id,way.geometry.coordinates,true);
  if(!line)continue;
  q.modelPlan={type:'LineString',coordinates:line};
  const xs=line.map(p=>p[0]),zs=line.map(p=>p[1]);
@@ -200,7 +246,45 @@ if(gateWay&&westGateBuilding&&Y.ArchitectureAdapter){
   f.properties.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
  }
 }
+// The lawn spurs end on the mapped hall walls. At these four open gates the
+// walk can continue through the outdoor court, with standing room at its end.
+// At Three the 2017 east-gate photo shows the left leaf opening inward.
+const jingyuanCourts=new Map([
+ ['way/1192032411',{owner:165,west:true,width:1.4}],
+ ['way/1192032413',{owner:167,west:true,width:.40}],
+ ['way/1192032414',{owner:168,west:false,width:1.2}],
+ ['way/1192032415',{owner:169,west:false,width:1.4}]
+]);
+function jingyuanPassage(source,points,pavement=false){
+ const court=jingyuanCourts.get(source);
+ if(!court||points.length!==2)return null;
+ const [a,b]=points,reverse=court.west?a[0]<b[0]:a[0]>b[0];
+ const [road,wall]=reverse?[b,a]:[a,b];
+ const dx=wall[0]-road[0],dz=wall[1]-road[1],length=Math.hypot(dx,dz);
+ // Keep the hall entrance and its forecourt visible at portrait walking FOV.
+ const setback=5.4;
+ const stop=pavement?wall:[wall[0]-setback*dx/length,wall[1]-setback*dz/length];
+ const path=[road];
+ if(court.owner===167){
+  // Gate frame registered to the two standing red jambs. Approach the open
+  // half of the threshold, then turn around the inward-projecting leaf.
+  const angle=1.58390175,c=Math.cos(angle),s=Math.sin(angle);
+  const point=(u,d)=>[-200.44177+c*u+s*d,232.42163-s*u+c*d];
+  path.push(point(-.55,1.35),point(-.55,-.25),point(-.30,-1.45),
+   point(-.30,-2.30),[road[0]+dx*.29,road[1]+dz*.29]);
+ }
+ path.push(stop);
+ return reverse?path.reverse():path;
+}
+const jingyuanWays=(Y.CAMPUS?.features||[]).filter(f=>jingyuanCourts.has(f.properties.id));
+for(const way of jingyuanWays){
+ const q=way.properties,points=way.geometry.coordinates,coordinates=jingyuanPassage(q.id,points,true);
+ q.modelPlan={type:'LineString',coordinates};
+ const xs=coordinates.map(p=>p[0]),zs=coordinates.map(p=>p[1]);
+ q.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+}
 function fittedPassage(source,points){
+ if(jingyuanCourts.has(source))return jingyuanPassage(source,points);
  if(source===yannan64Way||source===yannan53Way||source===yannanLane)return yannanFrontPassage(source,points);
  if(source==='way/240825501'||source==='way/970687426'){
   return westGateLine(source,points);
@@ -210,11 +294,12 @@ function fittedPassage(source,points){
  if(westEntrance)return westEntrance;
  const westRestaurant=Y.ShaoyuanRestaurantApproach?.passage(source,points);
  if(westRestaurant)return westRestaurant;
+ if(libraryArrivals.has(source))return libraryArrival(source,points);
  if(source===libraryPathId)return libraryPassage(points);
  return points.length===2&&Y.QiuNorthPlaza?.westPassage?.(source,...points);
 }
 function fittedWays(){
- return [libraryFootway,...yannanFrontWays,...humanitiesWays,Y.FangWestEntrance?.way,Y.MengWestEntrance?.way,Y.ShaoyuanRestaurantApproach?.way,...(Y.QiuNorthPlaza?.westWays||[])].filter(f=>f?.properties.modelPlan);
+ return [libraryFootway,...libraryArrivalWays,...yannanFrontWays,...humanitiesWays,...jingyuanWays,Y.FangWestEntrance?.way,Y.MengWestEntrance?.way,Y.ShaoyuanRestaurantApproach?.way,...(Y.QiuNorthPlaza?.westWays||[])].filter(f=>f?.properties.modelPlan);
 }
 function footwayGuide(g){
  const v=g.v;
@@ -231,7 +316,7 @@ function footwayGuide(g){
    same(points[i],ends[1])&&same(b,ends[0]));
   if(!owns)continue;
   const line=fittedPassage(f.properties.id,ends);
-  if(line)return Y.Landscape42.warp(Y.Geo.ribbon(line,f.properties.id===yannan53Way?yannan53Porch.guideWidth:1.8,.32));
+  if(line)return Y.Landscape42.warp(Y.Geo.ribbon(line,f.properties.id===yannan53Way?yannan53Porch.guideWidth:jingyuanCourts.get(f.properties.id)?.width||1.8,.32));
  }
  return null;
 }
@@ -412,7 +497,7 @@ function walkingGraph(graph){
  }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=Y.LiMemorialWalk?.passage(edge)||Y.CentennialPorch?.passage?.(edge.source,edge.points)||fittedPassage(edge.source,edge.points)||Y.YiyuanEntrance?.passage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||Y.NewSunNorthCourt?.passage(edge.source,edge.points)||newSunSouthPassage(edge);if(!line)continue;
+  const line=honghuWestWalk.passage(edge)||Y.LiMemorialWalk?.passage(edge)||Y.CentennialPorch?.passage?.(edge.source,edge.points)||fittedPassage(edge.source,edge.points)||Y.YiyuanEntrance?.passage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||Y.NewSunNorthCourt?.passage(edge.source,edge.points)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
@@ -802,7 +887,7 @@ function createWalker(D,campus,options={}){
    }
   }else{
    const walkOffset=q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20;
-   const fittedPlan=gateWays.includes(f)||humanitiesDoors.has(q.id)||q.id===libraryPathId||yannanFrontWays.includes(f)||Y.QiuNorthPlaza?.westWays?.includes(f);
+   const fittedPlan=jingyuanCourts.has(q.id)||gateWays.includes(f)||humanitiesDoors.has(q.id)||libraryArrivals.has(q.id)||q.id===libraryPathId||yannanFrontWays.includes(f)||Y.QiuNorthPlaza?.westWays?.includes(f);
    const porch=Y.FangWestEntrance?.way===f?Y.FangWestEntrance:Y.MengWestEntrance?.way===f?Y.MengWestEntrance:null;
    const geometry=porch?{type:'LineString',coordinates:porch.paving}:fittedPlan&&q.modelPlan?q.modelPlan:f.geometry;
    const properties=(porch||fittedPlan)&&q.modelPlanBounds?{...q,bounds:q.modelPlanBounds,width:q.modelPlanWidth||q.width}:q;
@@ -1007,5 +1092,5 @@ function plan(campus,start,end){
  original.mapOnly=true;
  return original;
 }
-Y.WalkNetwork={yannan53Porch,humanitiesDoors,xueyiLandings,academicDoors,academicEdgeOwner,createWalker,plan,walkingGraph,resourceRibbon,beigongGuide,hallGuide,footwayGuide,fitPavedWays};
+Y.WalkNetwork={jingyuanCourts,jingyuanPassage,yannan53Porch,humanitiesDoors,xueyiLandings,academicDoors,academicEdgeOwner,createWalker,plan,walkingGraph,resourceRibbon,beigongGuide,hallGuide,footwayGuide,fitPavedWays};
 })(YY);

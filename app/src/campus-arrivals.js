@@ -1,5 +1,5 @@
-/* Public road arrivals on the campus side of the perimeter. The Jingyuan
-   spur lengths stop outside the gates on their existing OSM centre lines. */
+/* Public road arrivals on the campus side of the perimeter. Jingyuan visits
+   use the fitted courtyard footways wherever the baked gate leaves admit them. */
 (function(Y){'use strict';
 const sites=new Map([
  // Two court-facing porches share the courtyard junction. At No.19 both
@@ -83,7 +83,7 @@ function station(graph,id){
   along=approachPath.slice(1).reduce((d,p,i)=>d+Math.hypot(p[0]-approachPath[i][0],p[1]-approachPath[i][1]),0);
  }
  const overlay=along&&graph.edges.length<=9000+id?9000+id:null;
- const result={site,node:n,end,name,overlay,approachPath,along};group.set(id,result);return result;
+ const result={site,node:n,spur,end,name,overlay,approachPath,along};group.set(id,result);return result;
 }
 const humanitiesById=new Map(Array.from(Y.WalkNetwork?.humanitiesDoors?.values()||[],s=>[s.id,s]));
 function plan(campus,start,id){
@@ -94,6 +94,15 @@ function plan(campus,start,id){
   return route;
  }
  const a=station(campus?.network,id);if(!a)return null;
+ if(campus.walkAccess&&a.spur&&Y.WalkNetwork.jingyuanCourts?.has('way/'+a.site.spur)){
+  const graph=Y.WalkNetwork.walkingGraph(campus.network),node=a.spur.to;
+  const stop=graph.nodes[node].p,wall=campus.network.nodes[node].p;
+  const fitted=Math.hypot(stop[0]-wall[0],stop[1]-wall[1])>.001;
+  const route=fitted&&Y.WalkNetwork.plan(campus,start,stop);
+  if(route&&!route.mapOnly&&route.nodeIds.at(-1)===node){
+   route.arrivalKind='courtyard';route.arrivalRoad=a.name;return route;
+  }
+ }
  // The installed stair packet can take a visitor beyond the older courtyard
  // photo viewpoint, all the way to the landing in front of the closed door.
  const door=Y.WalkNetwork.academicDoors?.get(id);
