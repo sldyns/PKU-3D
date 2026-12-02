@@ -328,6 +328,7 @@
     "market-west-stair.test.cjs",
     "beigong-entrance-walk.test.cjs",
     "beigong-north-rail.test.cjs",
+    "honghu-office-front.test.cjs",
     "honghu-west-rail.test.cjs",
     "firstgym-entrance-walk.test.cjs",
     "changchun-exterior-steps.test.cjs",

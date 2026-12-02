@@ -609,6 +609,7 @@ node_modules/
 !/app/tests/faculty-canteen-signs.test.cjs
 !/app/tests/jingyuan-library-signs.test.cjs
 !/app/tests/library-lane-arrivals.test.cjs
+!/app/tests/honghu-office-front.test.cjs
 !/app/tests/honghu-west-rail.test.cjs
 !/app/tests/shouren-centre-stone.test.cjs
 !/app/tests/garden-court-inscriptions.test.cjs

@@ -2916,6 +2916,13 @@ class Engine{
   for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
   const g=this.gl;this.stats.triangles=0;this.meshResources=[];
   Y.SiteFabric?.registerGardenTrees?.(this.buckets.get('080-garden-trees-cyl7_0.58')?.instances);
+  if(Y.HonghuOfficeFront&&this.buckets.has('105-east-main-observed-box')){
+   for(const [key,rows] of Y.SiteFabric.honghuOfficeFrontRows(key=>this.buckets.get(key).instances)){
+    const bucket=this.buckets.get(key);
+    this.stats.instances+=(rows.length-bucket.instances.length)/28;
+    bucket.instances=rows;
+   }
+  }
   const sharedColumns=Y.RoofCourses?.sharedColumnKeys?.(this.buckets);
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);

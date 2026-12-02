@@ -51,6 +51,8 @@ def runtime_builder_data(file, source):
     if file == 'src/li-memorial-court.js':
         visitor, paving = source.split('(function liMemorialPaving(Y)')
         return visitor, ('LiMemorialCourt', '(function liMemorialPaving(Y)' + paving)
+    if file == 'src/honghu-office-front.js':
+        return '', ('HonghuOfficeFront', source)
     if file == 'src/boya-windows.js':
         return '', ('BoyaWindows', source)
     if file == 'src/wenshi-eave.js':

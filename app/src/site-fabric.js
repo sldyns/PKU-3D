@@ -2661,6 +2661,31 @@ function treesWithForms(trees){
    basis:'2019 年卫星树冠高度图支持该处冠幅方向；连续树带只拟合两侧可辨的一轴。'};
  });
 }
+// Collect the four observed facade streams in the same frame as scene-v29.
+// Their immutable native records all share the ordinary unit cube. Updating
+// instances alone preserves the roof meshes and every other elevation.
+function honghuOfficeFrontRows(readReturnWall){
+ const feature=Y.CAMPUS.features.find(f=>f.properties.id==='way/1009051998');
+ if(feature?.properties.pickId!==337)throw Error('Red Lake office feature mismatch');
+ const groups=new Map();
+ for(const face of ['main','transverse'])for(const detail of ['','-105-closed-red-leaves']){
+  groups.set('105-east-'+face+'-observed'+detail+'-box',[]);
+ }
+ function add(key,geometry,matrix,colour,meta,uv=[0,0,1,1]){
+  const rows=groups.get(key);
+  if(!rows||geometry!==builder.cache.box||meta[1]!==337)throw Error('Unexpected Red Lake facade part '+key);
+  const rgb=typeof colour==='string'?M.color(colour):colour;
+  rows.push(...matrix,...rgb.slice(0,3),1,...meta,...uv);
+ }
+ const builder=Object.assign(Object.create(Y.Builder.prototype),{
+  e:{add},cache:{},origin:[0,0,0],rotation:0,id:feature.properties.pickId,anim:0
+ });
+ Y.Landscape42.withElevation(builder,feature,()=>Y.HonghuOfficeFront.emit(builder,feature));
+ for(const [key,rows] of groups)if(!rows.length)throw Error('Missing Red Lake facade part '+key);
+ const {returnKey,fitReturnWall}=Y.HonghuOfficeFront;
+ groups.set(returnKey,fitReturnWall(readReturnWall(returnKey),feature));
+ return groups;
+}
 function compiledFallback(b,key){if(!data||!trimRule(key))return;const v=b.geometry.v,box=G.box().v;if(v.length!==box.length||!v.every((n,i)=>n===box[i]))return;
  const spec=bevelSpec(key,b.instances);if(spec)b.geometry={v:new Float32Array(bevelBox(spec).v)};}
 function walkNetwork(graph){
@@ -2682,7 +2707,7 @@ function alignYardBoundaries(runs){
  const aligned=Y.AthleticFieldAccess?.align(fields)??fields;
  return Y.ChangchunFootbridge?.alignBoundary(aligned)??aligned;
 }
-Y.SiteFabric={walkNetwork,alignYardBoundaries,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,straightTreadCut,stairStreetEnd:id=>stepRuns?.find(r=>r?.id===id)?.apron,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
+Y.SiteFabric={honghuOfficeFrontRows,walkNetwork,alignYardBoundaries,officeGinkgoRail,libraryCanopyKey,configure,paint,cubeKey,trimRule,bevelSpec,bevelBox,fitMuseum,registerGardenTrees,fitWestGateStones,emitWestGateFields,fitSharedBoxes,fitCourtyard,fitCrowns,filterTrees,filterPosts,emit,courtHeight,gradedSteps,straightTreadCut,stairStreetEnd:id=>stepRuns?.find(r=>r?.id===id)?.apron,treadHeight,treesWithForms,compiledFallback,frontageTrees,dormGinkgoRoots};
 })(YY);
 YY.SiteFabric.apply=function(base,patch){
  if(base.siteSource===patch.sourceHash)return base;
