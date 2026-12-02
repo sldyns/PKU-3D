@@ -92,6 +92,7 @@ node_modules/
 !/app/tools/dorm43-east-ramp.cjs
 !/app/tools/dining-south-walk.cjs
 !/app/tools/science-two-porch-guide.cjs
+!/app/tools/science-two-east-walk.cjs
 !/app/tools/audit-entrance-renderers.cjs
 !/app/tools/check-shadow-receiver.cjs
 !/app/tools/shared-pages208-layout.cjs
@@ -285,6 +286,10 @@ node_modules/
 !/app/tests/shaoyuan-east-portico.test.cjs
 !/app/tests/philosophy-plaque.test.cjs
 !/app/tests/science-two-porch-guide.test.cjs
+!/app/tests/science-two-east-walk.test.cjs
+!/app/tests/science-two-east-passage.test.cjs
+!/app/tests/science-two-east-inscription.test.cjs
+!/app/tests/science-two-east-forecourt.test.cjs
 !/app/tests/pavilion-north-rail.test.cjs
 !/app/tests/pavilion-north-terrace-walk.test.cjs
 !/app/tests/pavilion-south-entry.test.cjs

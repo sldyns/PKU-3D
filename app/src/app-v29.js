@@ -1305,6 +1305,7 @@ function gardenGateApproach(gate){
 const namedWalks={
  7:[{visit:'south-forecourt',label:'从南门前庭走近',target:[401.014,-100.993],offset:[.60154,9.187],pitch:.075}],
  15:[null,{visit:'northwest-porch',label:'走到西北门斗',target:[233.323,268.448],offset:[-7.988,.436],pitch:.16}],
+ 26:[null,{visit:'east-passage',label:'从东侧穿廊进院',target:[412.714,306.477],offset:[12.0,-.466],aim:[0,.38],pitch:.01}],
  40:[null,{visit:'west-ramp',label:'从折返坡脚上行',target:[412.947,441.889],offset:[-.203,-4.496],pitch:.065}],
  133:[null,null,{visit:'south-stairs',label:'从南门步梯上二楼',target:[172.2762,515.7600],offset:[-4.0711,15.7071],pitch:.078}],
  184:[{visit:'south-forecourt',label:'从南广场走近门厅',target:[322.8494,288.6680],offset:[5.8251,16.1254],pitch:.016}],

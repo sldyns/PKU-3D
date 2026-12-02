@@ -315,6 +315,13 @@ function createWalker(D,campus,options={}){
  // Same excavations that scene-v29.js cuts from its ground plates and ribbons.
  // They include elevated decks; Landscape42.elevation alone is not their floor.
  const terrain=Y.CampusTerrain,westJoint=westLakeBridgeJoint(D.features);
+ // A prepared entrance can also correct a mapped building envelope to its
+ // surveyed exterior plinth. Older packets retain their own solid footprint.
+ for(const entrance of terrain?.buildingPorches||[]){
+  if(!entrance.collisionGeometry)continue;
+  const index=solids.findIndex(f=>f.properties.pickId===entrance.pickId);
+  if(index>=0)solids[index]={...solids[index],geometry:entrance.collisionGeometry};
+ }
  const range=Y.WeixiuEastRange;
  if(range){
   const index=solids.indexOf(range.feature);

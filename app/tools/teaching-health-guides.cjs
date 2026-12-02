@@ -20,25 +20,30 @@ module.exports=function healthGuides(Y,graph,walkways,gradedRoute){
   }
   const lift=face=>face.tri.reduce((n,[x,y,z])=>n+y-Y.CampusTerrain.height(x,z),0);
   faces.sort((a,b)=>lift(b)-lift(a));
-  const out=[];
-  for(let i=0;i<xyz.length;i+=3){
-   const tri=xyz.slice(i,i+3),box=bounds(tri);
-   let free=[tri];
-   for(const face of faces){
-    if(!overlaps(face.box,box))continue;
-    const next=[];
-    for(const poly of free){
-     const {inside,outside}=partition(poly,face.tri);
-     if(inside)emit(out,inside,face.height);
-     next.push(...outside);
-    }
-    free=next;if(!free.length)break;
-   }
-   // Beyond the pavement lip, each verified arm continues on an existing
-   // mapped road. Its guide mesh already carries the normal 0.20 m lift.
-   for(const poly of free)emit(out,poly,p=>p[1]-.20);
-  }
-  guides[edge.id]=out;
+  guides[edge.id]=onFinishedPaving(xyz,faces);
  }
  return guides;
 };
+
+function onFinishedPaving(xyz,faces){
+ const out=[];
+ for(let i=0;i<xyz.length;i+=3){
+  const tri=xyz.slice(i,i+3),box=bounds(tri);
+  let free=[tri];
+  for(const face of faces){
+   if(!overlaps(face.box,box))continue;
+   const next=[];
+   for(const poly of free){
+    const {inside,outside}=partition(poly,face.tri);
+    if(inside)emit(out,inside,face.height);
+    next.push(...outside);
+   }
+   free=next;if(!free.length)break;
+  }
+  // Beyond the pavement lip, each verified arm continues on an existing
+  // mapped road. Its guide mesh already carries the normal 0.20 m lift.
+  for(const poly of free)emit(out,poly,p=>p[1]-.20);
+ }
+ return out;
+}
+module.exports.onFinishedPaving=onFinishedPaving;
