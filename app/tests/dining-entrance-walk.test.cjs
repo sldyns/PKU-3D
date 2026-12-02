@@ -96,3 +96,21 @@ test('Dining entrances use their actual exterior floor triangles up to the close
  const x=169.2974,z=449.8772,y=t.courtFloor(133,x,z);
  assert(t.wallHits(x-.22,z,y+.23,y+1.68,.22),'north portico column');
 });
+
+test('both Xueyi footways reach the top landing outside their closed doors',()=>{
+ const env=vm.createContext({YY:{},performance});
+ for(const name of ['network','walk-network'])vm.runInContext(read('src/'+name+'.js'),env);
+ const Y=env.YY;
+ const roads=[['way/1159305405',[-195.908,649.951],[-196.027,646.820]],['way/1159305412',[-154.504,636.216],[-158.894,636.416]]];
+ const graph=Y.Network.build(roads.map(([source,a,b])=>({source,points:[a,b],w:2})));
+ for(const name of ['data','math','geometry','water392-road316'])vm.runInContext(read('src/'+name+'.js'),env);
+ const fitted=Y.WalkNetwork.walkingGraph(graph);
+ for(const [source,street,door] of roads){
+  const edge=fitted.edges.find(e=>e.source===source),old=graph.edges.find(e=>e.source===source);
+  assert.deepEqual(Array.from(old.points.at(-1)),door);
+  const landing=edge.points.at(-1);
+  assert(Math.abs(Math.hypot(landing[0]-door[0],landing[1]-door[1])-.5)<.002);
+  assert.deepEqual(Array.from(fitted.nodes[edge.b].p),Array.from(landing));
+  assert.deepEqual(Array.from(edge.points[0]),street);
+ }
+});

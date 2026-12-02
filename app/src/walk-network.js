@@ -95,12 +95,47 @@ if(libraryFootway){
  const line=libraryPassage(libraryFootway.geometry.coordinates);
  if(line)libraryFootway.properties.modelPlan={type:'LineString',coordinates:line};
 }
+// The original paths end at footprint vertices. The photographed entries are
+// offset along their walls. The toe, threshold and transverse axis below are
+// registered to the placed stone courses. The short approach alignments are fitted.
+function humanitiesDoor(id,source,origin,out,toe,stop,back,half) {
+ const length=Math.hypot(...out),dx=out[0]/length,dz=out[1]/length;
+ const point=(u,d)=>[origin[0]+u*dz+d*dx,origin[1]-u*dx+d*dz];
+ return {id,source,toe,stop,back,half,point};
+}
+const humanitiesDoors=new Map([
+ humanitiesDoor(296,'way/1151417003',[154.13942,-459.87405],[-3.478228,.389778],3.02,-3.35,-4,3.5),
+ humanitiesDoor(308,'way/1151417004',[109.34214,-456.90756],[3.465010,-.493665],3.02,-3.35,-4,3.5),
+ humanitiesDoor(312,'way/1151417005',[138.19588,-366.93304],[.043234,.317066],.64,-.25,-.80,2.375),
+ humanitiesDoor(397,'way/1151417006',[124.42404,-350.57571],[.655695,-.075257],.33,-.90,-1.46,1.85)
+].map(s=>[s.source,s]));
+const humanitiesWays=(Y.CAMPUS?.features||[]).filter(f=>humanitiesDoors.has(f.properties.id));
+function humanitiesPassage(source,points,pavement=false) {
+ const site=humanitiesDoors.get(source);
+ if(!site||points.length!==2)return null;
+ const toe=site.point(0,site.toe),dist=p=>Math.hypot(p[0]-toe[0],p[1]-toe[1]);
+ const reverse=dist(points[0])<dist(points[1]),start=points[reverse?1:0];
+ // Run the final metre square to the nosings. The public way and its node
+ // stay in the survey archive; only the visitor path reaches the threshold.
+ const path=[start,site.point(0,site.toe+1),pavement?toe:site.point(0,site.stop)];
+ return reverse?path.reverse():path;
+}
+for(const way of humanitiesWays){
+ const q=way.properties,line=humanitiesPassage(q.id,way.geometry.coordinates,true);
+ if(!line)continue;
+ q.modelPlan={type:'LineString',coordinates:line};
+ const xs=line.map(p=>p[0]),zs=line.map(p=>p[1]);
+ q.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+}
 function fittedPassage(source,points){
+ if(humanitiesDoors.has(source))return humanitiesPassage(source,points);
+ const westRestaurant=Y.ShaoyuanRestaurantApproach?.passage(source,points);
+ if(westRestaurant)return westRestaurant;
  if(source===libraryPathId)return libraryPassage(points);
  return points.length===2&&Y.QiuNorthPlaza?.westPassage?.(source,...points);
 }
 function fittedWays(){
- return [libraryFootway,...(Y.QiuNorthPlaza?.westWays||[])].filter(f=>f?.properties.modelPlan);
+ return [libraryFootway,...humanitiesWays,Y.ShaoyuanRestaurantApproach?.way,...(Y.QiuNorthPlaza?.westWays||[])].filter(f=>f?.properties.modelPlan);
 }
 function footwayGuide(g){
  const v=g.v;
@@ -109,6 +144,13 @@ function footwayGuide(g){
   const [xmin,zmin,xmax,zmax]=f.properties.bounds;
   if(v[0]<xmin-1||v[0]>xmax+1||v[2]<zmin-1||v[2]>zmax+1)continue;
   const ends=[[0,40],[8,16]].map(([a,b])=>[(v[a]+v[b])/2,(v[a+2]+v[b+2])/2]);
+  // Several guide ribbons can start at one junction. The bounding box
+  // only narrows the search; both ends must identify this source segment.
+  const points=f.geometry.coordinates;
+  const same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.002;
+  const owns=points.slice(1).some((b,i)=>same(points[i],ends[0])&&same(b,ends[1])||
+   same(points[i],ends[1])&&same(b,ends[0]));
+  if(!owns)continue;
   const line=fittedPassage(f.properties.id,ends);
   if(line)return Y.Landscape42.warp(Y.Geo.ribbon(line,1.8,.32));
  }
@@ -122,7 +164,8 @@ function fitPavedWays(src){
  for(const f of fittedWays()){
   const {width,modelPlan,id}=f.properties,points=f.geometry.coordinates;
   const ribbon=line=>Float32Array.from(Y.Geo.ribbon(line,width,.12).v);
-  const original=ribbon(points),fitted=ribbon(modelPlan.coordinates);
+  const pavement=Y.ShaoyuanRestaurantApproach&&id===Y.ShaoyuanRestaurantApproach.source?Y.ShaoyuanRestaurantApproach.paving:modelPlan.coordinates;
+  const original=ribbon(points),fitted=ribbon(pavement);
   let offset=0;
   for(let j=1;j<points.length;j++){
    const count=fittedPassage(id,[points[j-1],points[j]])?.length||2;
@@ -242,6 +285,12 @@ function academicEndpoint(p,s){
  const offset=fork?2.18:s.stop;
  return [x+dx*offset/len,z+dz*offset/len];
 }
+// Both mapped Xueyi spurs end at a closed doorway. Their last half metre
+// is still on the rendered exterior landing. Leave space to stand and turn.
+const xueyiLandings=new Map([
+ ['way/1159305405',{wall:[-196.027,646.820],landing:[-196.008,647.320]}],
+ ['way/1159305412',{wall:[-158.894,636.416],landing:[-158.395,636.393]}]
+]);
 const walkingGraphs=new WeakMap();
 function walkingGraph(graph){
  const fitted=Y.Water392Road316;
@@ -268,6 +317,12 @@ function walkingGraph(graph){
   movedNodes.set(edge.b,westFirst?east:west);
  }
  for(const edge of graph.edges){
+  const dining=xueyiLandings.get(edge.source);
+  if(dining){
+   for(const [id,p] of [[edge.a,edge.points[0]],[edge.b,edge.points.at(-1)]]){
+    if(sameHallPoint(p,dining.wall))movedNodes.set(id,dining.landing);
+   }
+  }
   const s=academicDoors.get(academicEdgeOwner(edge.source));
   if(!s)continue;
   for(const [node,p] of [[edge.a,edge.points[0]],[edge.b,edge.points.at(-1)]]){
@@ -625,6 +680,7 @@ function createWalker(D,campus,options={}){
   const bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
   surfaces.push({properties:{bounds},geometry:{type:'Polygon',coordinates:[[...ring,ring[0]]]},walkOffset:.12});
  }
+ for(const ring of Y.HumanitiesCourt?.cutPolygons||[])addPavedFace(ring);
  for(const ring of Y.QiuNorthPlaza?.westApron||[])addPavedFace(ring);
  if(fitted&&terrain?.hasFittedPath?.(fitted.source.get(243))){
   // Float32 cap edges on the shared 215/216/243 node miss the logical
@@ -636,7 +692,8 @@ function createWalker(D,campus,options={}){
   const q=f.properties;
   if(Y.ChangchunFootbridge && q.id===Y.ChangchunFootbridge.source)continue;
   if(!['road','landscape','sport'].includes(q.kind)||q.supersededBy43||terrain?.hasFittedPath?.(q.id))continue;
-  let mesh=Y.XiaoyunPaths?.walkGeometry(f);
+  let mesh=Y.ShaoyuanRestaurantApproach&&q.id===Y.ShaoyuanRestaurantApproach.source?
+   Y.Geo.ribbon(Y.ShaoyuanRestaurantApproach.paving,q.width,.12):Y.XiaoyunPaths?.walkGeometry(f);
   if(q.pickId===482&&q.id==='way/1101010421'&&f.geometry.type==='LineString'){
    // Red Lake Road links two garden junctions. Its drawn bends join the
    // neighbouring ribbon edges directly; a round distance cap covers soil.
@@ -654,7 +711,7 @@ function createWalker(D,campus,options={}){
    }
   }else{
    const walkOffset=q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20;
-   const fittedPlan=q.id===libraryPathId||Y.QiuNorthPlaza?.westWays?.includes(f);
+   const fittedPlan=humanitiesDoors.has(q.id)||q.id===libraryPathId||Y.QiuNorthPlaza?.westWays?.includes(f);
    const geometry=fittedPlan&&q.modelPlan?q.modelPlan:f.geometry;
    const properties=fittedPlan&&q.modelPlanBounds?{...q,bounds:q.modelPlanBounds}:q;
    surfaces.push({properties,geometry,walkOffset});
@@ -768,9 +825,9 @@ function createWalker(D,campus,options={}){
   return next;
  };
  const cameraBlocked=(q,y)=>terrain?.wallHits(q[0],q[1],y-.10,y+.10,.14);
- const canStand=p=>{
+ const canStand=(p,feet)=>{
   if(!terrain?.hasWalkWalls(...p))return true;
-  const feet=surface(...p);return Number.isFinite(feet)&&!terrain.wallHits(p[0],p[1],feet+(Y.NewSunBridge?.inFlight(...p) ? .30 : .23),feet+1.68,.22);
+  feet??=surface(...p);return Number.isFinite(feet)&&!terrain.wallHits(p[0],p[1],feet+(Y.NewSunBridge?.inFlight(...p) ? .30 : .23),feet+1.68,.22);
  };
  walker=new Y.FirstPerson(walkingGraph(campus.network),{ground,surface,cameraGround,stepFloor,cameraBlocked,canStand,blocked:p=>!clear(p,.28)||!groundClear(p,.3),snapBlocked,clear,crosses,groundClear,entryRadius,...options});
  attachNongyuanEscalator(walker,D.features,terrain,options);
@@ -841,5 +898,5 @@ function plan(campus,start,end){
  original.mapOnly=true;
  return original;
 }
-Y.WalkNetwork={academicDoors,academicEdgeOwner,createWalker,plan,walkingGraph,resourceRibbon,beigongGuide,hallGuide,footwayGuide,fitPavedWays};
+Y.WalkNetwork={humanitiesDoors,xueyiLandings,academicDoors,academicEdgeOwner,createWalker,plan,walkingGraph,resourceRibbon,beigongGuide,hallGuide,footwayGuide,fitPavedWays};
 })(YY);

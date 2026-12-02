@@ -242,6 +242,14 @@ function historicalRoots(fits,manifest){
  return previous;
 }
 function historicalWalls(walls){
+ // These five doorways add building walls to the same packed obstacle stream.
+ // Verify their order before recovering the shoreline fixture's original indices.
+ const courtDoors=[117,296,308,312,397];
+ const doorRegions=walls.filter(w=>courtDoors.includes(w.owner));
+ if(doorRegions.length){
+  assert.deepEqual(doorRegions.map(w=>w.owner),courtDoors);
+  walls=walls.filter(w=>!courtDoors.includes(w.owner));
+ }
  assert.deepEqual(walls.filter(w=>isScienceLawn(w.owner)).map(w=>w.owner).sort(),scienceLawnIds.slice().sort());
  walls=walls.filter(w=>!isScienceLawn(w.owner));
  // The First Gym stair, Yingjie entrance and market stair insert three

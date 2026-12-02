@@ -599,11 +599,12 @@ function exposeWeixiuBed(vertices){
  return excavate(vertices,{bounds:pond.properties.bounds,cutPolygons});
 }
 const sportsEntryApron='043-road-entry-paving';
+const shaoyuanCourtApron='061-entrance-approach-paving';
 function isSurface(key){
  if(key===Y.LinhuCourt?.oldCourtKey)return true;
  if(key===Y.YingjieEntranceFront?.apronKey)return true;
  if(Y.JianEastGround?.handles(key))return true;
- if(key===sportsEntryApron)return true;
+ if(key===sportsEntryApron||key===shaoyuanCourtApron)return true;
  if(Y.LiushuiSouthGround?.handles(key))return true;
  if(Y.AcademicYardBoundaries?.handles(key)||Y.WusiFieldEntry?.handles(key))return true;
  if(key===westPlateKey||Y.ZhihuaEastCourt?.handles(key)||Y.JiayuanPlazaFocus?.handles(key))return true;
@@ -1285,6 +1286,7 @@ function warp(key,g){
  if(key==='footpaths-pond-ground-cut-6'){
   if(Y.WalkNetwork?.fitPavedWays)src=Y.WalkNetwork.fitPavedWays(src);
   src=fitFootwayOverlaps(src);
+  if(Y.HumanitiesCourt)src=Y.HumanitiesCourt.fit(src,excavate);
   if(Y.YingjieEntranceFront)src=Y.YingjieEntranceFront.fitFootpath(src,clipAgainst);
   if(Y.ChangchunFootbridge)src=Y.ChangchunFootbridge.removeSourceRibbon(src);
   if(Y.ScienceTeachingEastYard)src=Y.ScienceTeachingEastYard.trimFootway(src);
@@ -1536,6 +1538,27 @@ function copingHeight(beds,x,z,ax,az){
  }
  return null;
 }
+// The fitted No. 3 entrance keeps its level doorway and all three stone
+// treads. The courtyard path and the small apron now share a graded surface.
+function fitShaoyuanCourtSteps(rows){
+ // Locate the broad bottom slab, whose front edge is also the apron boundary.
+ let slab=-1;
+ for(let i=0;i<rows.length;i+=28){
+  if(rows[i+21]===193&&Math.abs(rows[i+5]-.14)<.001&&Math.abs(rows[i+13]-.07)<.001&&Math.hypot(rows[i],rows[i+2])>5.7){slab=i;break;}
+ }
+ if(slab<0)return false;
+ const x=rows[slab+12]+rows[slab+8]/2,z=rows[slab+14]+rows[slab+10]/2;
+ const acrossX=rows[slab]/2,acrossZ=rows[slab+2]/2;
+ const toe=Math.max(height(x-acrossX,z-acrossZ),height(x+acrossX,z+acrossZ))+.12-objectHeight(193,x,z);
+ const landing=.42,scale=(landing-toe)/landing;
+ for(let i=0;i<rows.length;i+=28){
+  const half=rows[i+5]/2,y=rows[i+13];
+  const top=toe+(y+half)*scale,bottom=i===slab?0:toe+(y-half)*scale;
+  rows[i+5]=top-bottom;
+  rows[i+13]=(top+bottom)/2;
+ }
+ return true;
+}
 function place(key,data,spatial,geom,changedMesh,fenceRuns){
  // The overpass is built in world coordinates against both graded ramp toes.
  if(key.startsWith('weiming-bridge-bank-')||key.startsWith('jingchun-bank-')||/^weiming-stone-(?:146|276|440)-(?:rail|masonry)$/.test(key)||Y.ChangchunFootbridge&&key.startsWith(Y.ChangchunFootbridge.prefix))return;
@@ -1578,6 +1601,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  // south path. The mapped building's terrain anchor is inside the courtyard.
  const huainingGate=key.startsWith('huaining79-')||key.startsWith('old-yard-402-');
  let gateDatum,statueDatum,altered=key==='island42-relief'&&!!islandGrade;
+ if(key==='061-entrance-061-entry-steps-box')altered=fitShaoyuanCourtSteps(data);
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
   if(Y.ChangchunFootbridge?.fitBoundaryRow(key,data,i))altered=true;
   if(data[i+21]===1116&&Y.LaoziWestGate){

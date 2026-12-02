@@ -13,6 +13,7 @@ const frontSurfaces = new Map([
   ['v30-foreign104-entry-restored-v16-west-flank-step', 104], ['v30-foreign104-entry-landing-box', 104],
   ['v37-nong-south-entry-step', 133],
   ['061-entrance-061-entry-steps-box', 193],
+  ['061-entrance-approach-paving', 193],
   ['entry83-872-hotwater-east-platform', 872]
 ]);
 // Each flight and its landing are separate named solids in the retained scene.
@@ -140,7 +141,7 @@ function collect(key, geometry, rows, Y, court, wall, paving) {
       if (rows[i + 20] !== 24 || Math.abs(m[13] - m[5] / 2 - base) > .002 || m[5] > .76) continue;
     }
     // Shaoyuan No. 3 has thin joint strips and nosings in the step batch.
-    if (owner === 193 && (rows[i + 20] !== 21 || Math.hypot(m[8], m[10]) < 2)) continue;
+    if (key === '061-entrance-061-entry-steps-box' && (rows[i + 20] !== 21 || Math.hypot(m[8], m[10]) < 2)) continue;
     for (let j = 0; j < v.length; j += 24) {
       const tri = [0, 8, 16].map(k => Y.M.apply(m, [v[j+k], v[j+k+1], v[j+k+2], 1]).slice(0, 3));
       const normal = Y.M.cross(Y.M.sub(tri[1], tri[0]), Y.M.sub(tri[2], tri[0]));

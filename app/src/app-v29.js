@@ -156,9 +156,13 @@ class FirstPerson {
  }
  follow(route,d,seconds=0){
   if(!route||route.length<=0)return false;
-  const p=Y.Network.sample(route.points,d);if(this.blocked(p.point))return false;
-  const moved=distance(this.position,p.point);
-  if((seconds>0||moved<=.18)&&moved>1e-8&&this.stepFloor){
+  const p=Y.Network.sample(route.points,d),moved=distance(this.position,p.point);
+  // A seek or explicit return to the selected overpass knows the storey.
+  // Timed playback and manual motion continue from the reached support.
+  if(!seconds&&route.browseBridgeSpans?.some(([a,b,kind])=>kind==='overpass'&&d>=a&&d<=b)){
+   if(!Y.ChangchunFootbridge.enterDeck(this,p.point,Y.CampusTerrain))return false;
+  }else if(this.blocked(p.point))return false;
+  else if((seconds>0||moved<=.18)&&moved>1e-8&&this.stepFloor){
    // A running guide makes the same swept steps as free walking. Preserve
    // the reached layer and leave position and feet together on rejection.
    const start=this.position,point=this.supportPoint,feet=this.supportY,n=Math.ceil(moved/.18);
@@ -1162,7 +1166,8 @@ const browseBridgeSources=new Set([
 ]);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
- if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source))return true;
+ if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)return true;
+ if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))return true;
  if(edge.healthWalk||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
  // Beyond the last public tread this way continues through the closed facade.
  if(edge.source==='way/1157605799')return !!Y.BridgeGuides?.has(id);
@@ -1186,7 +1191,8 @@ function browseBridgeSpans(graph,route,edgeIds){
   }
   if(browseBridgeEdge(graph,edgeIds[i])){
    const edge=graph.edges[edgeIds[i]],court=Y.TeachingCourtyard;
-   if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source))spans.push([start,station,'academic']);
+   if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)spans.push([start,station,'overpass']);
+   else if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))spans.push([start,station,'entrance']);
    else spans.push(edge.healthWalk?[start,station,'health']:Y.CijiGate?.visitorEdge(edge)?[start,station,'ciji']:court&&court.bridgeLeg(edge)>=0?[start,station,court.owner]:[start,station]);
   }
  }
@@ -1196,7 +1202,8 @@ function browseRouteFloor(route,d,[x,z]){
  const terrain=Y.CampusTerrain;
  const ground=(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
  const span=route.browseBridgeSpans?.find(([a,b])=>d>=a&&d<=b);
- if(span?.[2]==='ciji'||span?.[2]==='health'||span?.[2]==='academic')return (walker ||= makeWalker()).surface(x,z);
+ if(span?.[2]==='overpass')return terrain?.walkFloor(x,z,true)??ground;
+ if(span?.[2]==='ciji'||span?.[2]==='health'||span?.[2]==='entrance')return (walker ||= makeWalker()).surface(x,z);
  if(terrain?.walkFloor&&span){
   const floor=(span[2]&&terrain.courtFloor?.(span[2],x,z))??terrain.walkFloor(x,z);
   // A few exact endpoints belong to the centre of the ordinary paved road
@@ -1217,11 +1224,12 @@ function planRoute(){
  const teachingOrigin=from.properties.pickId===92&&Y.TeachingCourtyard?.entry;
  const weixiuStart=from.properties.pairedBridge&&from.properties.walkApproach?.p;
  const local=to.properties.localOrigin;
- const origin=local?.id===from.properties.pickId?local.p:from.properties.routeOrigin||weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
+ const xueyiSouth=Y.WalkNetwork?.xueyiLandings?.get('way/1159305405')?.landing;
+ const origin=local?.id===from.properties.pickId?local.p:from.properties.routeOrigin||from.properties.pickId===179&&xueyiSouth||weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
  const weixiuEnd=to.properties.pairedBridge&&to.properties.walkApproach?.p;
  // A routed visit ends on the public walking graph nearest the photographed approach.
  const dining=to.properties.diningCard&&to.properties.pickId!==17?diningApproaches[to.properties.pickId]:null;
- const target=to.properties.routeApproach||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
+ const target=to.properties.routeApproach||to.properties.pickId===179&&xueyiSouth||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
  route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):
   to.properties.classroomDoors&&to.properties.routeApproach&&Y.CampusArrivals?.planClassroom?

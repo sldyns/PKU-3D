@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p
 let buildLocalNetwork;
 const env=vm.createContext({YY:{Architecture30:{}},Float32Array,atob,performance});
 for(const name of ['data','math','geometry','models','footprints','network','water392-road316','walk-route-search','architecture-adapter','architecture-v30','landscape-v42',
- 'visibility','campus-terrain','academic-yard-boundaries','heren-east-entry','south-heren46','south22-visual46','south23-visual46','south24-visual46','walk-network','campus-arrivals']){
+ 'visibility','campus-terrain','academic-yard-boundaries','heren-east-entry','south-heren46','south22-visual46','south23-visual46','south24-visual46','humanities-court','walk-network','campus-arrivals']){
  vm.runInContext(read('src/'+name+'.js'),env,{filename:name});
  if(name==='network')buildLocalNetwork=env.YY.Network.build;
 }
@@ -99,4 +99,76 @@ test('the two east gates connect six graded flights to their closed doors, leavi
  walk(stonePath.slice().reverse());
  const closed=g.edges.find(e=>e.source==='way/1158387129'&&e.points.some(p=>Math.abs(p[1]-726.077)<.001));
  assert(closed);assert(!w.allowed([60.637,726.077]));
+});
+
+test('the four Humanities Court approaches reach the photographed exterior doors from their street junctions',()=>{
+ for(const number of ['087','091','095','120']){
+  vm.runInContext(read('src/building'+number+'-v46.js'),env);
+ }
+ const entrance=require('../tools/humanities-entrance-walk.cjs')(Y);
+ const floors=[],courts=new Map(),walls=[];
+ function add(key,geometry,matrix,color,props){
+  if(!/^(087|091|095|120)-(base|porch|stair|south|east-central)/.test(key))return;
+  const row=new Float32Array(28);row.set(matrix);row.set(props,20);
+  const refined=entrance.fitGeometry(key,()=>geometry,row);
+  entrance.fitRows(key,row);
+  row[13]+=T.objectHeight(row[21],row[12],row[14]);
+  entrance.collect(key,()=>refined||geometry,row,(id,tri)=>{
+   if(!courts.has(id))courts.set(id,[]);
+   courts.get(id).push(...tri.flat());
+  },(_id,tri)=>walls.push(...tri.flat()));
+ }
+ const ids=[296,308,312,397];
+ for(const id of ids){
+  const b=Object.assign(Object.create(Y.Builder.prototype),{e:{add},cache:{},origin:[0,0,0],rotation:0,id,anim:0,ctx:{save(){},restore(){},fillText(){},fillRect(){},clearRect(){}},lettering(){}});
+  Y.Architecture30.render(b,Y.CAMPUS.features.find(f=>f.properties.pickId===id));
+ }
+ floors.crossingEnd=0;floors.obstacles=walls;floors.courts=[];floors.buildingPorches=entrance.areas();
+ for(const [id,tri] of courts){
+  const first=floors.length/3;floors.push(...tri);floors.courts.push([id,first,floors.length/3]);
+ }
+ T.registerDecks(floors);
+ const roads=Y.CAMPUS.features.filter(f=>Y.WalkNetwork.humanitiesDoors.has(f.properties.id)||f.properties.id==='way/1151417002');
+ const network=buildLocalNetwork(roads.map(f=>({source:f.properties.id,w:f.properties.width,points:f.geometry.coordinates})));
+ const campus={network,walkAccess:[]},g=Y.WalkNetwork.walkingGraph(network),walker=Y.WalkNetwork.createWalker({...Y.CAMPUS,features:Y.CAMPUS.features.filter(f=>roads.includes(f)||ids.includes(f.properties.pickId))},campus);
+ for(const e of g.edges){
+  const s=Y.WalkNetwork.humanitiesDoors.get(e.source);if(!s)continue;
+  const goal=s.point(0,s.stop),route=Y.CampusArrivals.plan(campus,e.points[0],s.id);
+  assert.deepEqual(Array.from(route.points.at(-1)),Array.from(goal));
+  assert.equal(route.arrivalKind,'porch');assert(!route.mapOnly);
+  for(const points of [route.points,route.points.slice().reverse()]){
+   walker.position=points[0];walker.supportPoint=null;
+   assert(walker.allowed(points[0])&&walker.canStand(points[0]));
+   for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],count=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.045);
+    for(let j=1;j<=count;j++){
+     const last=walker.supportFloor(),p=a.map((v,k)=>v+(b[k]-v)*j/count);
+     assert(walker.tryStep(p),'blocked at '+s.id+' '+p);
+     assert(Math.abs(walker.supportFloor()-last)<.20);
+    }
+   }
+  }
+  const door=s.point(0,s.back+.01);
+  assert(!walker.allowed(door)||!walker.canStand(door),'closed door '+s.id);
+ }
+ assert(!walker.allowed([116.935,-474.983]),'unverified north wall of the History wing');
+ // Walk the broad stone field off the mapped two-metre centreline, then
+ // return along both registered edges. Only the stair flight rises above it.
+ const plaza=Y.HumanitiesCourt;
+ for(const u of [-3.2,2.05]){
+  let last;
+  for(let d=1.05;d<23;d+=.13){
+   const p=plaza.point(u,d);
+   if(!last){walker.position=p;walker.supportPoint=null;assert(walker.allowed(p)&&walker.canStand(p),'plaza start '+u);}
+   else assert(walker.tryStep(p),'plaza side '+u+' at '+d);
+   assert(Math.abs(walker.supportFloor()-T.height(...p)-.12)<.001);
+   last=p;
+  }
+ }
+ for(const [u,d] of [[4.77,7.25],[-6.8,21.45]]){
+  const p=plaza.point(u,d);
+  assert(walker.surface(...p)<T.height(...p)+.10,'lawn beyond the stone edging');
+ }
+ const centre=Y.WalkNetwork.humanitiesDoors.get('way/1151417005');
+ for(const u of [-2.53,2.53])assert(!walker.canStand(centre.point(u,.10))||!walker.allowed(centre.point(u,.10)),'inclined cheek');
 });

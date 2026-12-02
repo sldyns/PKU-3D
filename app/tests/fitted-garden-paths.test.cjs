@@ -266,3 +266,15 @@ test('the gym west aisle crosses the stone apron and clears the arena wall on th
   assert.ok(Math.abs(walker.surface(x,z)-T.ground(x,z)-.12)<.001);
  }
 });
+
+test('a guide sharing the junction of a fitted humanities spur retains its own direction',()=>{
+ const env=vm.createContext({YY:{},performance});
+ for(const name of ['data','math','geometry','walk-network'])vm.runInContext(read('src/'+name+'.js'),env);
+ const Y=env.YY;
+ Y.Landscape42={warp:g=>g};
+ const way=Y.CAMPUS.features.find(f=>f.properties.id==='way/1151417005');
+ const p=way.geometry.coordinates;
+ assert(Y.WalkNetwork.footwayGuide(Y.Geo.ribbon(p,1.8,.32)));
+ const side=[p[0],[137.961,-350.469]];
+ for(const line of [side,[...side].reverse()])assert.equal(Y.WalkNetwork.footwayGuide(Y.Geo.ribbon(line,1.8,.32)),null);
+});

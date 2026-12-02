@@ -64,11 +64,13 @@ function guides(Y,graph,walkways){
  const guides={};
  for(const edge of Y.WalkNetwork.walkingGraph(graph).edges){
   const terrace=Y.JiayuanNorthTerrace?.walkWays.has(edge.source);
-  if(!terrace&&edge.source!=='way/1192032389')continue;
+  const xueyi=Y.WalkNetwork.xueyiLandings?.has(edge.source);
+  if(!terrace&&!xueyi&&edge.source!=='way/1192032389')continue;
   const strip=Y.Geo.ribbon(edge.points,terrace ? .86 : 1.42,.32);
   const vertices=Y.CampusTerrain.warp('route-'+edge.id,strip).v,xyz=[];
   for(let i=0;i<vertices.length;i+=8)xyz.push([vertices[i],vertices[i+1],vertices[i+2]]);
-  const faces=pavingFaces(walkways,bounds(xyz));
+  const area=bounds(xyz),faces=pavingFaces(walkways,area);
+  if(xueyi&&walkways.courts.has(179))faces.push(...pavingFaces({points:walkways.points,paving:walkways.courts.get(179)},area));
   const lift=({tri})=>tri.reduce((total,[x,y,z])=>total+y-Y.CampusTerrain.height(x,z),0);
   faces.sort((a,b)=>lift(b)-lift(a));
   guides[edge.id]=onFinishedPaving(xyz,faces);

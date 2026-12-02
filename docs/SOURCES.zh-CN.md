@@ -63,6 +63,8 @@
 
 学一 2026 年南门现场照片可以区分三开间的浅色石饰、灰砖、横檐和门上红色双语字。学五的昼夜照片共同显示四开间、两块暖黄门楣、二层的四个红字和圆环栏杆。校方 2026 年仍记载学五东侧有草坪与喷水池。校方 2024 年的燕南路影像拍到从草坪望向食堂时的喷水。Esri 元数据标出当地两幅清晰影像分别摄于 2023 年 9 月 14 日和 2024 年 4 月 18 日。两幅均可辨认小矩形草坪和紧邻其东、距食堂东门约 43 米的灰色喷泉铺地，铺地约 7 × 9 米。模型表现停喷时的石面。两图南北配准相差约 2 米，喷口间距和构件大小按可辨图案拟合。[燕南路实拍](https://zwb.pku.edu.cn/images/content/2024-10/20241014143543411239.gif) · [2023 年影像](https://www.arcgis.com/home/item.html?id=27fb7e1ab34946d4b04aed6f32f8e184) · [2024 年影像](https://www.arcgis.com/home/item.html?id=43de8c81a70545798e34d8d4579010d0) · [学一南门四月照片](https://www.bjnews.com.cn/detail/1776310817019682.html) · [北京大学五月活动](https://news.pku.edu.cn/xwzh/8c1936db57634e29b37837a7722c8bfa.htm) · [学五白天](https://pkussi.wordpress.com/2018/04/13/pku-canteens-guide/) · [学五夜间](https://newsen.pku.edu.cn/news_events/news/campus/12819.html) · [学五东侧草坪](https://zwb.pku.edu.cn/zwdt/xwdt/98f1306c9def4218893ab0f5bdb7a4d5.htm)
 
+学一食堂南门和东门的步道均落在玻璃门前的室外石平台上。地图支路原本止于墙线，模型把停步点放在墙线前约半米，导览按实绘踏步的高度进入平台。南门拍照机位与停步位置各自保留。
+
 家园南广场照片能辨认八根廊柱的柱脚和二层栏板的分缝。农园翻新后的外景中，种植土、低矮植物和浅色石沿紧挨斜玻璃的底边。燕南改造前后的同页照片可区分新门头的中央拼板柱、门上横框与左上方的百叶。三处的板缝宽度、花池进深与百叶间距按影像比例估计。[家园南广场](https://xyfwzx.pku.edu.cn/gzdt/xwdt/74de14e0f328484b95513eac9860d08b.htm) · [2025 年农园外景](https://photo.pku.edu.cn/detail/232.html) · [燕南入口对照](https://newsen.pku.edu.cn/news_events/news/campus/13384.html)
 
 艺园东门近柱的石材嵌带绕过转角，金属挑棚边缘有两道折边。学五东侧大窗两旁可辨实墙板缝，学一南门的上下层窗有不同的竖向分格。松林吊牌后能辨出带靠背的长椅，椅长和拍摄日期尚不能确定。[艺园门廊照片](https://pkussi.wordpress.com/2018/04/13/pku-canteens-guide/) · [学五东立面](https://newsen.pku.edu.cn/news_events/news/campus/12819.html) · [学一南门方位](https://news.pku.edu.cn/xwzh/8c1936db57634e29b37837a7722c8bfa.htm) · [学一门窗近照](https://mposs.bjnews.com.cn/2026/04/16/3517763105495970012_c65ec0f9a694c710c27c1507f7302f1e.jpg) · [松林门前照片](https://www.dianping.com/photos/8522366867)
@@ -404,9 +406,11 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 两张 2025 年哲学系照片中，横匾宽约为前檐两柱中心间距的 37%。按模型柱距 6.50 米折算，匾宽约 2.4 米。悬挂高度结合现有檐梁拟合。[门前近照](https://www.phil.pku.edu.cn/tpxw/4130920116bf420b894f6e5e1262e736.htm) · [另一角度的院内照片](https://www.phil.pku.edu.cn/tpxw/0c8156b816c54f6588b05c9063644c8a.htm)
 
-### 中文系西侧院道
+### 人文学苑四处室外门前
 
-北京大学中文系位于李兆基人文学苑六号楼。地图中的西侧院道在楼体西边界上结束。模型沿这条院道步行，在地图端点前约 1.8 米停下，可回望西门廊。停步距离和门廊朝向用于场景浏览，均为模型拟合。[中文系地址](https://chinese.pku.edu.cn/yxgk/jgsz/index.htm) · [六号楼前校友活动照片](https://chinese.pku.edu.cn/xyzj/xygz/962f54bd0e684c8695542c61bfb45a56.htm) · [院道中心线](https://www.openstreetmap.org/way/1151417003) · [楼体轮廓](https://www.openstreetmap.org/way/939378519)
+中文系西门和历史学系东门的照片可辨院道、石阶、红柱和内退门扇。步行路线从原院道转到各自的门廊中线，经四级石阶和平台，在内门前收住。中文系院内原有的看楼机位继续用于看立面。历史系北翼还有一条步道抵墙，门位和可通行入口尚待核实。[中文系校友活动照片](https://chinese.pku.edu.cn/xyzj/xygz/962f54bd0e684c8695542c61bfb45a56.htm) · [历史系 2025 年来访照片](https://www.sfao.pku.edu.cn/xwgg/xwdt/1201904sfao1385022.html) · [历史系北翼步道](https://www.openstreetmap.org/way/1151417002)
+
+中部南向门厅的 2011 年正面照片可辨石阶、两侧斜面石帮和上部朱门。南广场西侧单层厅在教育基金会的全景照片中朝东，入口退在五开间立面中部。模型分别让人走到朱门外的平台与东向凹口的门槛前。门厅前方的长方石铺地在冬季卫星图上宽约八至九米，北接石阶，两侧分别接向哲学门和西侧单层厅的支路。地面照片显示两条浅色石缘与矩形铺石，树荫下的边界和南端收窄的位置按已有墙线与道路拟合。四处院道的末段转向、踏步进深、门前停步位置及建筑高程均为拟合。[中部门厅正面照片](https://commons.wikimedia.org/wiki/File:The_Lee_Shau_Kee_Humanities_Buildings_2.jpg) · [中文系院景相册](https://chinese.pku.edu.cn/xwgg/yxkj/gy/c543f3eca43542449744a5896d5e8c72.htm) · [教育基金会人文学苑全景](https://www.pkuef.org/info/1034/4309.htm)
 
 ### 静园、河仁苑与北部园路
 
@@ -507,6 +511,14 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 桥下南北向车行道接入两端已有的颐和园路铺装。桥南的过街标线与公开地图的过街节点和 2023 年街景对应，道宽和线宽按影像拟合。[北侧西半幅](https://www.openstreetmap.org/way/33455540) · [南侧西半幅](https://www.openstreetmap.org/way/164899661) · [东半幅](https://www.openstreetmap.org/way/237011443)
 
 勺海长廊位于更北的水塘岸边。北大园史记载，北头勺海亭与南头缨云亭之间由彩绘曲廊相连。2018 年基建工程部的六张修缮照片可见亭顶、彩画、台阶和池岸。[北大园史](https://news.pku.edu.cn/info/2991/272431.htm) · [基建工程部修缮照片](https://jjgcb.pku.edu.cn/gcjs/jgxmly/1059jjgcb159258.htm)
+
+### 勺园四号楼南门厅
+
+公寓服务中心的首层疏散图标出楼长室与门厅相邻，门向东开。2013 年 9 月 16 日从南侧道路向西北拍摄的连续街景，可用西端凸出的楼梯翼、门厅转角和东侧首层窗定位。临路的一面有深色金属窗框和连续三排玻璃，东向双扇门前有薄玻璃挑棚、四级台阶和沿主楼外墙伸向东的带扶手坡道。照片中自行车停在玻璃窗外的连续铺石上，临路一侧可见浅色路缘。模型依南路铺装北边线拟合这一段人行硬地，两端与路面接平。模型将台阶与门前平台的总高差拟合为 0.52 米，坡长和窗格尺寸按比例估计。2024 年 4 月和 2026 年 1 月的航片可辨南路和两旁楼顶，门厅受到遮挡。街景记录的是当时的外装，近年的同角度正面照仍待补充。[校方首层图](https://dorm.pku.edu.cn/images/2026-09/db52b1077a5340018ad4e29f567864ba.png) · [南面转角窗](https://mapsv0.bdimg.com/?qt=pr3d&quality=96&width=1024&height=768&fovy=58&panoid=01002200001309161452153475Q&heading=353.61&pitch=2) · [门厅与四级外阶](https://mapsv0.bdimg.com/?qt=pr3d&quality=96&width=1024&height=768&fovy=58&panoid=01002200001309161452137095Q&heading=310.34&pitch=2) · [坡道与相邻楼窗](https://mapsv0.bdimg.com/?qt=pr3d&quality=96&width=1024&height=768&fovy=58&panoid=01002200001309161452116665Q&heading=293.96&pitch=2) · [2024 年航片](https://www.arcgis.com/home/item.html?id=43de8c81a70545798e34d8d4579010d0) · [2026 年航片](https://www.arcgis.com/home/item.html?id=83b1b21c156f4c62a6dc0d90b088879c)
+
+勺园内院北翼门前的石阶和玻璃门外平台依据校方近照，铺面外缘沿院内支路接坡。当地地图对一、三号楼的标注有分歧，模型沿用三号楼标记。门槛至院内道路采用模型相对高程，两处均缺合格的星载地面回波。[校方门廊照片](https://shaoyuan.pku.edu.cn/sylb/115sy2022525650.htm) · [院内铺面](https://english.pku.edu.cn/news_events/news/campus/10212.html)
+
+邻近的勺园五号楼、五甲楼于 2026 年 7 月和 6 月分别完成宿舍改造验收。五乙楼食堂维修改造于同年 10 月公布中标结果，竣工后的门窗、室外高差和廊桥外观仍待现场影像核实。[五号楼与五甲楼竣工交付](https://jjgcb.pku.edu.cn/gcdt/a2028f5edae04662b7eaa0ef0c9c0bf1.htm) · [勺园食堂改造中标公示](https://zwb.pku.edu.cn/zbtb/zbgs/7149778bd435459199cead962f647164.htm)
 
 ### 勺海南池西南石岸
 

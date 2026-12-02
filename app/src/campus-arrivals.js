@@ -85,7 +85,14 @@ function station(graph,id){
  const overlay=along&&graph.edges.length<=9000+id?9000+id:null;
  const result={site,node:n,end,name,overlay,approachPath,along};group.set(id,result);return result;
 }
+const humanitiesById=new Map(Array.from(Y.WalkNetwork?.humanitiesDoors?.values()||[],s=>[s.id,s]));
 function plan(campus,start,id){
+ const hall=humanitiesById.get(id);
+ if(hall&&campus?.network&&(campus.walkAccess||!sites.has(id))){
+  const stop=hall.point(0,hall.stop),route=Y.WalkNetwork.plan(campus,start,stop);
+  if(route){route.arrivalKind='porch';route.arrivalRoad='人文学苑院道';}
+  return route;
+ }
  const a=station(campus?.network,id);if(!a)return null;
  // The installed stair packet can take a visitor beyond the older courtyard
  // photo viewpoint, all the way to the landing in front of the closed door.
@@ -258,5 +265,5 @@ function emit(engine,graph,shaoyuanPaving){
   engine.add('route-'+a.overlay,ribbon,Y.M.identity(),'#3a9a7d',[17,950000+a.overlay,0,0]);
  }
 }
-Y.CampusArrivals={has:id=>sites.has(id),kind:id=>sites.get(id)?.kind,plan,planClassroom,approach,emit};
+Y.CampusArrivals={has:id=>sites.has(id)||humanitiesById.has(id),kind:id=>sites.get(id)?.kind||(humanitiesById.has(id)?'porch':undefined),plan,planClassroom,approach,emit};
 })(YY);

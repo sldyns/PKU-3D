@@ -11,7 +11,7 @@ test('residential, dining and classroom entrance solids carry the walker up and 
 }, () => {
   const context = vm.createContext({YY: {}, performance, Float32Array, atob});
   for (const name of ['data', 'math', 'geometry', 'models', 'footprints', 'network', 'architecture-adapter',
-                      'architecture-v30', 'building025-v46', 'landscape-v42', 'campus-terrain', 'walk-network']) {
+                      'architecture-v30', 'building025-v46', 'building061-v46', 'landscape-v42', 'visibility', 'campus-terrain', 'walk-network']) {
     vm.runInContext(read('src/' + name + '.js'), context);
   }
   const viewer = read('src/app-v29.js');
@@ -35,6 +35,13 @@ test('residential, dining and classroom entrance solids carry the walker up and 
     return new Float32Array(raw.buffer, raw.byteOffset + ref.offset, ref.length).slice();
   }
   const cube = Y.Geo.box(), paving = [], court = [];
+  const apronKey = '061-entrance-approach-paving';
+  const apronBucket = source.buckets.find(b => b.key === apronKey);
+  const apron = terrain.warp(apronKey, {v: rows(source.meshes[apronBucket.mesh].buffer)});
+  const apronRows = rows(apronBucket.data);
+  terrain.place(apronKey, apronRows, rows(apronBucket.spatial), apron, true);
+  entries.collect(apronKey, () => apron, apronRows, Y, () => {}, () => {}, tri => paving.push(...tri.flat()));
+  const approach = Y.Building061.entranceApproach(Y.CAMPUS.features.find(f => f.properties.pickId === 665));
   const floors = [
     '025-separate-narrow-stair-box', '020-entrance-41-box', '020-entrance-42-box', '020-entrance-42-020-entrance-42-north-steps-box',
     'v37-nong-south-entry-step', 'science3-entry8-apron', 'science3-entry8-step', 'science3-entry8-landing',
@@ -57,6 +64,16 @@ test('residential, dining and classroom entrance solids carry the walker up and 
   support.courts = [[104, paving.length / 3, support.length / 3]];
   support.buildingPorches = entries.areas();
   terrain.registerDecks(support);
+  // Compare the actual graded walk surface across the full diagonal join.
+  for (let i = 0; i <= 32; i++) {
+    const q = approach.edge[0].map((v, j) => {
+      const seam = v + (approach.edge[1][j] - v) * i / 32;
+      const centre = (approach.front[0][j] + approach.front[1][j]) / 2;
+      return seam + (centre - seam) * .002;
+    });
+    const pavement = terrain.walkFloor(...q);
+    assert.ok(Number.isFinite(pavement) && Math.abs(pavement - terrain.height(...q) - .12) < .001);
+  }
   const campus = {network: {nodes: [{}, {}], edges: [{a: 0, b: 1, points: [[167,442],[168,442]], w: 2}]}, trees: [], fenceRuns: []};
   const walker = Y.WalkNetwork.createWalker(Y.CAMPUS, campus);
   const dorm44 = Y.Building025.world;
@@ -67,7 +84,7 @@ test('residential, dining and classroom entrance solids carry the walker up and 
     // The four stone treads under the low canopy face east, beside the northeast cafe.
     [133, [210.798,465.007], [207.698,465.148], [.15,.30,.45,.60]],
     [8, [413.4,172.225], [409.35,172.41], [.12,.24,.36]],
-    [193, [-348.17,147.7], [-348.336,144.61], [.14,.28,.42]],
+    [193, [-348.17,147.7], [-348.336,144.61], [.280,.350,.42]],
     [104, [-355.63,-180.6], [-355.722,-185.6], [.20,.41,.62,.83,1.04], true]
   ]) {
     const datum = terrain.objectHeight(owner, ...start);

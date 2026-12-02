@@ -25,6 +25,17 @@ function alignment(){
  plan={foot,stations,s};return plan;
 }
 function near(x,z){return x>=-501&&x<=-415&&z>=200&&z<=273;}
+// Only a route on this mapped way can start on the upper storey. A fresh
+// free walk at the same X/Z keeps its ordinary street-level support.
+function enterDeck(walker,point,terrain){
+ const floor=terrain?.walkFloor(...point,true);
+ if(!Number.isFinite(floor))return false;
+ const previous=walker.position,support=walker.supportPoint,height=walker.supportY;
+ walker.position=walker.supportPoint=point;walker.supportY=floor;
+ if(walker.allowed(point)&&walker.canStand(point,floor))return true;
+ walker.position=previous;walker.supportPoint=support;walker.supportY=height;
+ return false;
+}
 function range(terrain){
  const {stations,s}=alignment(),w=stations[0],e=stations.at(-1);
  const toe=p=>terrain.ground(p.x,p.z)+.12;
@@ -235,5 +246,5 @@ function collectWalls(g,rows,add){
   }
  }
 }
-Y.ChangchunFootbridge={source,prefix,deckKey,near,emit,guides,splitLevels,removeSourceRibbon,alignBoundary,fitBoundaryRow,isSolid,collectWalls,approachStreet};
+Y.ChangchunFootbridge={source,prefix,deckKey,near,enterDeck,emit,guides,splitLevels,removeSourceRibbon,alignBoundary,fitBoundaryRow,isSolid,collectWalls,approachStreet};
 })(YY);
