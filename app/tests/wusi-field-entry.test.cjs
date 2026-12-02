@@ -159,3 +159,57 @@ test('the shared north apron joins both pitch datums and presents an upper walki
  }
  assert.ok(crossedGate && Math.abs(lastX-363.795)<.0001);
 });
+
+test('the northwest wicket reaches the green track surround above the native ground in both directions',()=>{
+ vm.runInContext(read('campus-terrain'),ctx);
+ const T=Y.CampusTerrain;T.configure(require('../data/campus-relief.json'));
+ const floors=[],tops={};
+ for(const name of ['asphalt','threshold','apron']){
+  const key='wusi-field-entry-'+name,v=T.warp(key,entry.shape(key)).v;
+  const tris=tops[name]=[];
+  for(let i=0;i<v.length;i+=24){
+   const t=[0,8,16].map(k=>Array.from(v.subarray(i+k,i+k+3)));
+   const [a,b,c]=t,n=Y.M.cross(Y.M.sub(b,a),Y.M.sub(c,a));
+   assert.ok(n[1]>0,'the walk surface is the upward face');
+   tris.push(t);floors.push(...t.flat());
+  }
+ }
+ T.registerDecks(floors);
+ function at(part,x,z){
+  for(const [a,b,c] of tops[part]){
+   const bx=b[0]-a[0],bz=b[2]-a[2],cx=c[0]-a[0],cz=c[2]-a[2],det=bx*cz-bz*cx;
+   const u=((x-a[0])*cz-(z-a[2])*cx)/det,v=(bx*(z-a[2])-bz*(x-a[0]))/det;
+   if(u>=-1e-5&&v>=-1e-5&&u+v<=1.00001)return a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]);
+  }
+ }
+ const line=byId(553).geometry.coordinates,world={network:Y.Network.build([{points:line,w:2}]),fenceRuns:entry.align([])};
+ for(const dx of [-.65,0,.65]){
+  const w=Y.WalkNetwork.createWalker(campus,world);
+  const path=[...line.slice(0,2),...line.slice(2).map(p=>[p[0]+dx,p[1]])];
+  assert.ok(w.enterNearby(path[0]));
+  for(const route of [path,path.slice().reverse()]){
+   let previousGreen=null;
+   for(let k=1;k<route.length;k++){
+    const a=route[k-1],b=route[k],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.025);
+    for(let j=1;j<=n;j++){
+     const p=a.map((v,i)=>v+(b[i]-v)*j/n);
+     assert.ok(w.tryStep(p),'mapped turn at '+p);
+     const top=at('apron',...p);
+     if(top==null){previousGreen=null;continue;}
+     if(previousGreen!==null)assert.ok(Math.abs(top-previousGreen)<.003,'abrupt change within the green approach at '+p);
+     previousGreen=top;
+     assert.ok(top>T.height(...p)+.02,'green apron is buried at '+p);
+     assert.ok(Math.abs(w.supportFloor()-top)<.001,'feet should be on the green finish at '+p);
+    }
+   }
+  }
+ }
+ // Independently triangulated brick and green polygons share this entire edge.
+ for(let i=1;i<50;i++){
+  const x=224.17+(228.848-224.17)*i/50,z=542.302+(543.627-542.302)*i/50;
+  assert.ok(Math.abs(at('threshold',x,z)-at('apron',x,z))<.001,'brick seam at '+[x,z]);
+ }
+ for(const [x,z] of [[262.156,542.537],[239.225,550.065],[228.088,560.613]]){
+  assert.ok(Math.abs(at('apron',Math.fround(x),Math.fround(z))-(T.objectHeight(248,x,z)+.15))<.001,'retain the rigid track edge '+[x,z]);
+ }
+});

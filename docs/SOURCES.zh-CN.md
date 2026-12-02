@@ -600,9 +600,11 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 西北侧的街景还可辨折返坡前的窄绿带、低石缘和广场铺地上的 T 形导向砖。导向砖位置和可见长度按 2013 年画面拟合，翻修后的铺装细节仍缺近照。[西北侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200837556575L&heading=125&pitch=5)
 
-五四西北入口的砖路在外门后转向场内，农园侧街景中还能看到内侧门框及相接的网栏。翻修后的两个反向全景可辨小足球场间两道隔网，排球场两排之间另有一片横网。网高、门宽和开启角按画面拟合。[农园侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=70&panoid=01002200001309200833549365L&heading=123&pitch=3) · [日间全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/417.jpg) · [反向全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/425.jpg)
+五四西北入口的砖路在外门后转向场内，农园侧街景中还能看到内侧门框及相接的网栏。翻修后的两个反向全景可辨小足球场间两道隔网，排球场两排之间另有一片横网。网高、门宽和开启角按画面拟合。门槛内侧的绿色场坪沿地势接向跑道外缘，门槛与跑道的既有高度约束两端，坪面的短坡由模型拟合。[农园侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=70&panoid=01002200001309200833549365L&heading=123&pitch=3) · [日间全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/417.jpg) · [反向全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/425.jpg)
 
 英杰面向南广场的门厅，上层镜面玻璃承托馆名，下层三组玻璃门退在门头下面。一层会场图可定位由广场进入阳光厅的方向。英杰门厅、理一、理二与北侧连廊分别标注，门的进深和分格尺寸按照片估计。[校方正面照](https://news.pku.edu.cn/info/6251/790941.htm) · [首层会场图，第 124 页](https://www.usrnetwork.org/app/uploads/2021/10/USR_Summit_2016_brochure_web-2.pdf#page=124)
+
+英杰南门前庭外沿依照校方照片中连续的铺地布置，随横向地势接到广场。接入广场的步道末段缓降到同一片石铺，门厅前四级踏步和上方平台沿用原有标高。局部坡度按模型地形拟合。[北京大学教育基金会照片](https://www.pkuef.org/info/1034/4378.htm)
 
 理一西立面北段另有一座双层平檐的小门斗。两个方向的街景可辨门前石阶、大方柱和门廊阴影，踏步数与柱距按影像拟合。理二屋顶的圆顶为教学天文台，天文学系记录了在此使用 40 厘米望远镜的教学活动。屋顶合影可见圆顶的活动罩、环檐和下部窗列。基座位置对照多期俯视影像，圆顶半径、高度及罩的朝向为拟合值。[理一西立面](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=75&panoid=01002200001309200831505985L&heading=67.85&pitch=23.96) · [天文系圆顶记录](https://vega.bac.pku.edu.cn/info/1056/1284.htm) · [2024 年望远镜教学](https://vega.bac.pku.edu.cn/info/1056/2265.htm) · [李柯伽课件中的屋顶合影，第 2 页](https://www2.yukawa.kyoto-u.ac.jp/~frb2021/slides/Lee_YITP21.pdf#page=2)
 

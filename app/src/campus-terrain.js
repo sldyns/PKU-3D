@@ -599,6 +599,7 @@ function exposeWeixiuBed(vertices){
 }
 const sportsEntryApron='043-road-entry-paving';
 function isSurface(key){
+ if(key===Y.YingjieEntranceFront?.apronKey)return true;
  if(Y.JianEastGround?.handles(key))return true;
  if(key===sportsEntryApron)return true;
  if(Y.AcademicYardBoundaries?.handles(key)||Y.WusiFieldEntry?.handles(key))return true;
@@ -1268,6 +1269,7 @@ function warp(key,g){
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
  if(key==='footpaths-pond-ground-cut-6'){
   src=fitFootwayOverlaps(src);
+  if(Y.YingjieEntranceFront)src=Y.YingjieEntranceFront.fitFootpath(src,clipAgainst);
   if(Y.ChangchunFootbridge)src=Y.ChangchunFootbridge.removeSourceRibbon(src);
   for(const cut of Y.TeachingHealthWalk?.courtCuts||[])src=excavate(src,cut);
  }
@@ -1337,6 +1339,7 @@ function warp(key,g){
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  const eastGateFloor=key==='site-walk-east-frontage-forecourt'&&Y.EastFrontagePaving;
  const eastWicket=key==='site-walk-east-field-wicket';
+ const wusiApron=key===Y.WusiFieldEntry?.apronKey;
  // Way 1100821748 crosses the western slope of the independently drawn pavilion
  // mound. Near its bend the underlying campus TIN drops below the mound datum.
  const pavilionPath=key==='footpaths-pond-ground-cut-6'||key==='route-1072'||key==='route-1073';
@@ -1399,6 +1402,7 @@ function warp(key,g){
    out.push(p[0],p[1]+pad+blend*(t.dx*p[0]+t.dz*p[2]+t.constant-pad),p[2],0,1,0,p[6],p[7]);return;
   }
   let dx=t.dx,dz=t.dz,base=p[1]+t.dx*p[0]+t.dz*p[2]+t.constant;
+  if(wusiApron)base=Y.WusiFieldEntry.apronHeight(p[0],p[2],base,objectHeight);
   if(pavilionPath&&p[0]>-314&&p[0]<-303&&p[2]>-345&&p[2]<-325&&base<p[1]+moundDatum){
    // Preserve the original relief and its paving allowance. Match the mound
    // datum across the two-metre path and ease back to the TIN on both arms.
@@ -1427,7 +1431,7 @@ function warp(key,g){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   if(Math.abs(uy*vz-uz*vy)+Math.abs(uz*vx-ux*vz)+Math.abs(ux*vy-uy*vx)<1e-9)return;
   const start=out.length;write(a,t);write(b,t);write(c,t);
-  if(westSportsApron||eastWicket||eastGateFloor||gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
+  if(wusiApron||westSportsApron||eastWicket||eastGateFloor||gradedBank||linhu||museumPath||key==='site-walk-museum-plaza'||key==='site-walk-teaching-court'){
    const xyz=j=>out.slice(start+j,start+j+3),ab=Y.M.sub(xyz(8),xyz(0)),ac=Y.M.sub(xyz(16),xyz(0)),n=Y.M.norm(Y.M.cross(ab,ac));
    for(const j of [3,11,19])for(let k=0;k<3;k++)out[start+j+k]=n[k];
   }
@@ -1460,9 +1464,12 @@ function warp(key,g){
   }});
  }
  if(!out.length)throw Error('No terrain support for '+key);
- const v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
+ let v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
+ // Remove the buried soil only under the end of the Yingjie path after TIN clipping.
+ if(key==='campus-land-pond-ground-cut-2'&&Y.YingjieEntranceFront)v=excavate(v,Y.YingjieEntranceFront.footpathSoil());
  if(channelBank)channel.finishBank(v,height);
  const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
+ if(key===Y.YingjieEntranceFront?.apronKey)return Y.YingjieEntranceFront.gradeApron(surface,height,objectHeight(184,0,0));
  if(key===Y.ZhihuaWestPaving?.key)return Y.ZhihuaWestPaving.grade(surface,height,objectHeight(187,130,382));
  const lakeCrossing=Y.WaterCrossingContact?.fit(key,surface,height);
  if(lakeCrossing)return lakeCrossing;

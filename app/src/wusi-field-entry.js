@@ -119,6 +119,37 @@
  const apron = [[corner,returnEnd,courtSW,apronTip,
   ...curve,side.south,sideInnerSouth,sideInnerNorth,side.north]];
  const caps = ring => Y.Footprints.capTriangles([[...ring, ring[0]]]);
+ // The threshold rises 7 cm from the return to the court corner. Its east
+ // end continues along the north court. Resolve the two-metre transition
+ // to the level apron with shared planar faces on the local terrain.
+ const westWeight=p=>(p[0]-returnEnd[0])/(courtSW[0]-returnEnd[0]);
+ const northWeight=p=>{
+  const edge=courtSW[1]+(p[0]-courtSW[0])*(apronTip[1]-courtSW[1])/(apronTip[0]-courtSW[0]);
+  return 1-(p[1]-edge)/2;
+ };
+ function apronFaces(ring){
+  let faces=caps(ring);
+  // The lesser of the two linear weights, clamped to [0,1], is affine on
+  // every resulting polygon, including either side of the court corner.
+  for(const cut of [westWeight,p=>westWeight(p)-1,northWeight,p=>northWeight(p)-1,p=>westWeight(p)-northWeight(p)]){
+   const next=[];
+   for(const poly of faces){
+    const values=poly.map(cut);
+    if(Math.min(...values)>=-1e-9||Math.max(...values)<=1e-9){next.push(poly);continue;}
+    const left=[],right=[];
+    for(let i=0;i<poly.length;i++){
+     const j=(i+1)%poly.length,a=poly[i],b=poly[j],u=values[i],v=values[j];
+     if(u>=-1e-9)left.push(a);if(u<=1e-9)right.push(a);
+     if((u>1e-9&&v< -1e-9)||(u< -1e-9&&v>1e-9)){
+      const p=a.map((n,k)=>n+(b[k]-n)*u/(u-v));left.push(p);right.push(p);
+     }
+    }
+    next.push(left,right);
+   }
+   faces=next;
+  }
+  return faces.flatMap(p=>p.slice(2).map((c,i)=>[p[0],p[i+1],c]));
+ }
  const streetCut = {bounds:[211.9,535.7,228.9,559.9],
   cutPolygons:[...asphalt,...threshold].flatMap(ring=>caps(ring).map(t=>t.reverse()))};
  const apronCut = {bounds:[211.6,535.6,229.2,562.8],
@@ -127,19 +158,14 @@
   const g = new Y.Geo.Geometry(), part = key.slice(prefix.length);
   const surface = {asphalt,threshold,apron}[part];
   if (surface) {
-   for (const ring of surface) for (const tri of caps(ring)) {
+   for (const ring of surface) for (const tri of (part==='apron'?apronFaces(ring):caps(ring))) {
     const points = tri.map(p => {
      const [x,z]=p, bed=height(x,z);
      let y=bed+.12;
-     if(part!=='asphalt'){
+     if(part==='threshold'){
       const court=Math.min(Y.Footprints.distSegment(p,courtSW,courtNW),Y.Footprints.distSegment(p,courtSW,apronTip));
       y+=.07*Math.max(0,1-court/.70);
-     }
-     if(part==='apron' && Y.CampusTerrain?.ready && height===Y.CampusTerrain.height){
-      const gap=Math.min(...curve.slice(1).map((c,i)=>Y.Footprints.distSegment(p,curve[i],c)));
-      const weight=Math.max(0,1-gap/.65);
-      y+=(Y.CampusTerrain.objectHeight(248,x,z)+.15-y)*weight;
-     }
+     }else if(part==='apron')y+=.07*Math.max(0,Math.min(1,westWeight(p),northWeight(p)));
      return [x,y,z];
     });
     g.tri(...points,tri);
@@ -264,10 +290,19 @@
    engine.add(key, shape(key), Y.M.identity(), colour, [material, part === 'tennis-end' ? 287 : part === 'asphalt' ? 0 : 248, 0, 0]);
   }
  }
+ // Across the green surround the gate approach straddles a local rise.
+ // Split on the campus TIN, then match the rigid red track at its edge.
+ const apronKey = prefix + 'apron';
+ function apronHeight(x,z,graded,objectHeight){
+  const p=[x,z],gap=Math.min(...curve.slice(1).map((c,i)=>Y.Footprints.distSegment(p,curve[i],c)));
+  if(gap>=.65)return graded;
+  const track=objectHeight(248,x,z)+.15;
+  return track+(graded-track)*gap/.65;
+ }
  // The street turns over two changes of grade beside the gate. These
  // surfaces use the same TIN clipping as the native asphalt and footway so
  // a large planar triangle cannot disappear into the ground between corners.
- const usesTerrainFaces = key => key === prefix+'asphalt' || key === prefix+'threshold';
- Y.WusiFieldEntry = {align, shape, emit, courtApron, apronCut, streetCut, usesTerrainFaces, handles: key =>
+ const usesTerrainFaces = key => key === prefix+'asphalt' || key === prefix+'threshold' || key === apronKey;
+ Y.WusiFieldEntry = {align, shape, emit, courtApron, apronCut, streetCut, apronKey, apronHeight, usesTerrainFaces, handles: key =>
   key.startsWith(prefix) && materials.has(key.slice(prefix.length))};
 })(YY);

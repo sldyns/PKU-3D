@@ -37,6 +37,81 @@ function fit(key,data,spatial,geometry){
  rows.forEach((row,i)=>out.set(row,i*28));
  return {geometry,data:out,spatial:Y.Visibility.prepare(out,geometry),count:rows.length};
 }
+// The foundation photograph shows continuous paving across the south
+// forecourt. The top of the inner slab is rigid. At the opposite edge,
+// the grade changes across all 47 m and mapped footpath 755 is raised.
+const apronKey='yingjie-front-apron';
+function local(x,z){
+ const dx=x-frame[12],dz=z-frame[14];
+ return [dx*frame[0]+dz*frame[2],dx*frame[8]+dz*frame[10]];
+}
+const world=(x,y,z)=>[frame[12]+frame[0]*x+frame[8]*z,y,frame[14]+frame[2]*x+frame[10]*z];
+function approachApron(){
+ const g=new Y.Geo.Geometry(),h=.315,ground=.02;
+ g.quad(world(-apronHalf,h,apronEnd),world(-apronHalf,ground,southEdge),
+  world(apronHalf,ground,southEdge),world(apronHalf,h,apronEnd));
+ for(const x of [-apronHalf,apronHalf]){
+  const side=[world(x,-.09,apronEnd),world(x,-.09,southEdge),world(x,ground,southEdge),world(x,h,apronEnd)];
+  if(x>0)side.reverse();g.quad(...side);
+ }
+ return g;
+}
+// Lower the original 2 m footpath in its own mesh. Its final level section
+// meets both soil and stone. No raised kerb continues into the plaza.
+const levelEnd=17.25,taperEnd=21.25;
+const road=()=>Y.CAMPUS.features.find(f=>f.properties.pickId===755);
+function footpathSoil(){
+ const f=road(),[[x0,z0],[x1,z1]]=f.geometry.coordinates.map(p=>local(...p));
+ const slope=(x1-x0)/(z1-z0),half=f.properties.width*Math.hypot(1,slope)/2;
+ function edge(z,side){const [x,,v]=world(x0+slope*(z-z0)+side*half,0,z);return [x,v];}
+ const ring=[edge(southEdge,-1),edge(southEdge,1),edge(taperEnd,1),edge(taperEnd,-1)];
+ return {bounds:[0,1].map(k=>Math.min(...ring.map(p=>p[k]))).concat([0,1].map(k=>Math.max(...ring.map(p=>p[k])))),cutPolygons:[ring]};
+}
+function fitFootpath(src,clip){
+ const f=road(),native=Float32Array.from(Y.Geo.ribbon(f.geometry.coordinates,f.properties.width,.12).v);
+ const boundaries=[southEdge,levelEnd,taperEnd].map(z=>[-apronHalf,apronHalf].map(x=>{
+  const [u,,v]=world(x,0,z);return [u,v];
+ }));
+ const chunks=[];let from=0;
+ for(let i=0;i<src.length;i+=24){
+  if(src[i]!==native[0])continue;
+  if(![0,24].some(j=>[0,2,8,10,16,18].every(k=>src[i+k]===native[j+k])))continue;
+  const tri=[0,8,16].map(k=>Array.from(src.subarray(i+k,i+k+8))),edited=[];
+  for(let j=0;j<boundaries.length;j++){
+   let part=clip(tri,...boundaries[j]);
+   if(j+1<boundaries.length&&part.length)part=clip(part,boundaries[j+1][1],boundaries[j+1][0]);
+   for(let n=2;n<part.length;n++){
+    const points=[part[0],part[n-1],part[n]].map(p=>{
+     const r=p.slice(),t=Math.max(0,Math.min(1,(local(p[0],p[2])[1]-levelEnd)/(taperEnd-levelEnd)));
+     r[1]=.02+.10*t;return r;
+    });
+    const xyz=points.map(p=>p.slice(0,3)),normal=Y.M.norm(Y.M.cross(Y.M.sub(xyz[1],xyz[0]),Y.M.sub(xyz[2],xyz[0])));
+    for(const p of points){p.splice(3,3,...normal);edited.push(...p);}
+   }
+  }
+  chunks.push(src.subarray(from,i),edited);from=i+24;
+ }
+ if(!from)return src;
+ chunks.push(src.subarray(from));const out=new Float32Array(chunks.reduce((n,c)=>n+c.length,0));
+ let offset=0;for(const c of chunks){out.set(c,offset);offset+=c.length;}
+ return out;
+}
+// Terrain.warp has already split the world-space strip along the ground TIN.
+// Retain its outer edge and meet the anchored original forecourt at the top.
+function gradeApron(surface,height,anchor){
+ const v=surface.v;
+ for(let i=0;i<v.length;i+=24){
+  for(const j of [i,i+8,i+16]){
+   const x=v[j],z=v[j+2],along=local(x,z)[1];
+   const weight=Math.min(1,Math.max(0,(southEdge-along)/(southEdge-apronEnd)));
+   v[j+1]+=weight*(anchor-height(x,z));
+  }
+  const a=v.subarray(i,i+3),b=v.subarray(i+8,i+11),c=v.subarray(i+16,i+19);
+  const n=Y.M.norm(Y.M.cross(Y.M.sub(b,a),Y.M.sub(c,a)));
+  for(const j of [i,i+8,i+16])v.set(n,j+3);
+ }
+ return surface;
+}
 function emit(engine){
  const geom=()=>new Y.Geo.Geometry(),glass=geom(),doors=geom(),joints=geom(),rails=geom(),trim=geom(),reveal=geom();
  const face=(g,l,r,b,t,z)=>g.quad([l,b,z],[r,b,z],[r,t,z],[l,t,z]);
@@ -69,18 +144,10 @@ function emit(engine){
  for(let i=0;i<3;i++){
   const x=left+(i+.5)*(right-left)/3;face(trim,x-.10,x+.10,railTop-.033,railTop+.025,door+.057);
  }
- // The public map includes part of the open plaza in the building outline.
- // Join the native stone apron to the surrounding grade outside that outline.
- const join=geom(),inside=.315,outside=.12;
- join.quad([-apronHalf,inside,apronEnd],[-apronHalf,outside,southEdge],[apronHalf,outside,southEdge],[apronHalf,inside,apronEnd]);
- for(const x of [-apronHalf,apronHalf]){
-  const wall=[[x,-.09,apronEnd],[x,-.09,southEdge],[x,outside,southEdge],[x,inside,apronEnd]];
-  if(x>0)wall.reverse();join.quad(...wall);
- }
- join.quad([-apronHalf,-.09,southEdge],[apronHalf,-.09,southEdge],[apronHalf,outside,southEdge],[-apronHalf,outside,southEdge]);
- for(const [key,g,c,mat] of [['apron',join,'#c8cabe',7],['mirror',glass,'#39606d',28],['doors',doors,'#49636a',28],['joints',joints,'#334549',29],['frames',rails,'#465256',29],['trim',trim,'#bcc5c3',29],['recess',reveal,'#a0a29a',24]]){
+ engine.add(apronKey,approachApron(),Y.M.identity(),'#c8cabe',[7,owner,0,0]);
+ for(const [key,g,c,mat] of [['mirror',glass,'#39606d',28],['doors',doors,'#49636a',28],['joints',joints,'#334549',29],['frames',rails,'#465256',29],['trim',trim,'#bcc5c3',29],['recess',reveal,'#a0a29a',24]]){
   engine.add('yingjie-front-'+key,g,frame,c,[mat,owner,0,0]);
  }
 }
-Y.YingjieEntranceFront={handles,fit,emit,walkArea};
+Y.YingjieEntranceFront={handles,fit,emit,walkArea,apronKey,gradeApron,fitFootpath,footpathSoil};
 })(YY);

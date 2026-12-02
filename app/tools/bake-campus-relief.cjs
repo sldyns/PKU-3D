@@ -426,6 +426,8 @@ fittedPaths.set(281,'way/876428133');fittedPaths.set(297,'way/970687415');
 fittedPaths.set(330,'way/1009051991');
 // The mapped footway overlaps the low end of the ancient books library ramp.
 fittedPaths.set(688,'way/1165051997');
+// The last metres of the Yingjie approach taper flush with the forecourt.
+fittedPaths.set(755,'way/1192032426');
 const fittedPathSources=Array.from(fittedPaths.values());
 const fittedPathBoxes=[];
 for(const [id,source] of fittedPaths){

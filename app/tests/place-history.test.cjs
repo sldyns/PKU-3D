@@ -404,12 +404,13 @@ test('the Stone Boat can be picked inside its hull and the lake beside it',()=>{
  assert.equal(c.planPlaceAt([x+12,z],.1)?.properties.pickId,252);
 });
 
-test('the gym ramp, dining stairs, science porch and track wicket reopen on their public approaches',async()=>{
+test('landmark entrances reopen at their public approaches',async()=>{
  const {features}=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/campus.json'),'utf8'));
  const visits=[
   [40,'walk-stone','west-ramp','从折返坡脚上行',[412.744,437.393],[412.947,441.889],'north'],
   [15,'walk-stone','northwest-porch','走到西北门斗',[225.335,268.884],[233.323,268.448],'west-porch'],
   [133,'walk-south','south-stairs','从南门步梯上二楼',[168.2051,531.4671],[172.2762,515.7600],'entrance'],
+  [184,'walk-here','south-forecourt','从南广场走近门厅',[328.6745,304.7934],[322.8494,288.6680],'south-forecourt'],
   [248,'walk-south','northwest-gate','从西北门进场',[220.300,537.900],[223.963,537.984],'nearby']
  ];
  for(const base of ['https://maps.example/campus','file:///campus/index.html']){
