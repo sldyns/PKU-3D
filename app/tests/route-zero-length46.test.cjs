@@ -250,3 +250,14 @@ test('Weixiu east-bank arrival card gives the distance from the road end to the 
  const metres=Math.hypot(stop[0]-p.centre[0],stop[1]-p.centre[1]);assert.ok(metres>14.89&&metres<14.91);
  assert.match(h.elements['route-status'].textContent,/约 144 米，终点在东岸园路北端，距长屋中心约 15 米。/);
 });
+
+test('browsing an academic courtyard spur follows its last stone tread',()=>{
+ const h=setup(),points=[[0,0],[3,0],[5,0]];
+ const graph={nodes:points.map(p=>({p})),edges:[{source:'way/ordinary'},{source:'way/1153752223'}]};
+ const route={points,nodeIds:[0,1,2]};
+ route.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,route,[0,1]);
+ h.ctx.walker={surface:(x,z)=>x===5&&z===0?5.24:4.96};
+ assert.equal(h.ctx.browseRouteFloor(route,2,[2,0]),0);
+ assert.equal(h.ctx.browseRouteFloor(route,4,[4,0]),4.96);
+ assert.equal(h.ctx.browseRouteFloor(route,5,[5,0]),5.24);
+});

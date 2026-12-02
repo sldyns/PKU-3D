@@ -1253,7 +1253,7 @@ function warp(key,g){
  if(key.startsWith('route-')){
   const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
   if(Y.XiaoyunPaths)g=Y.XiaoyunPaths.guide(key,g);
-  g=Y.WalkNetwork?.hallGuide?.(g)||Y.WalkNetwork?.beigongGuide?.(g)||g;
+  g=Y.WalkNetwork?.footwayGuide?.(g)||Y.WalkNetwork?.hallGuide?.(g)||Y.WalkNetwork?.beigongGuide?.(g)||g;
   if(Y.WalkNetwork?.resourceRibbon)g=Y.WalkNetwork.resourceRibbon(g);
  }
  const willow=Y.CijiWillowBank?.fit(key,Y.CampusTerrain);if(willow)return willow;
@@ -1283,6 +1283,7 @@ function warp(key,g){
  }
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
  if(key==='footpaths-pond-ground-cut-6'){
+  if(Y.WalkNetwork?.fitPavedWays)src=Y.WalkNetwork.fitPavedWays(src);
   src=fitFootwayOverlaps(src);
   if(Y.YingjieEntranceFront)src=Y.YingjieEntranceFront.fitFootpath(src,clipAgainst);
   if(Y.ChangchunFootbridge)src=Y.ChangchunFootbridge.removeSourceRibbon(src);

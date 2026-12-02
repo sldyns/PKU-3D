@@ -14,9 +14,81 @@ const openings=[
  {low:4.38,high:6.48,half:.86},
  {low:7.58,high:9.48,half:.86}
 ];
-const handles=key=>key===wallKey;
+// Building 21 inventory, west gallery. Below the separate glazed fanlight,
+// each leaf has one light over a pair of recessed painted timber panels.
+// The stone jambs return into the masonry opening on either side.
+function westGalleryDoor21(box){
+ const x=0,lo=.48,hi=3.22,half=1.125,jamb=.13,frame=.085;
+ const jambEdge=half-jamb,leafHalf=jambEdge-frame,wood='#963e32',recess='#84392f';
+ for(const side of [-1,1]){
+  box(x+side*(half-jamb/2),(lo+hi)/2,-.075,jamb,hi-lo,.31,'#b2b3a9',24);
+  box(x+side*(jambEdge-frame/2),(lo+hi)/2,-.15,frame,hi-lo,.105,wood,6);
+ }
+ const head=hi-frame,transom=2.62,panelTop=1.45;
+ box(x,hi-frame/2,-.15,jambEdge*2,frame,.105,wood,6);
+ box(x,(head+transom)/2,-.214,leafHalf*2,head-transom,.025,'#675b42',28);
+ box(x,transom,-.145,leafHalf*2,.13,.12,wood,6);
+ box(x,(lo+transom)/2,-.15,.085,transom-lo,.115,wood,6);
+ for(const side of [-1,1]){
+  const cx=x+side*leafHalf/2;
+  box(cx,(panelTop+transom)/2,-.214,leafHalf,transom-panelTop,.025,'#5e5949',28);
+  box(cx,(lo+panelTop)/2,-.185,leafHalf,panelTop-lo,.055,recess,6);
+  for(const edge of [-1,1])
+   box(cx+edge*(leafHalf-.075)/2,(lo+panelTop)/2,-.137,.075,panelTop-lo,.07,wood,6);
+  for(const [y,rail] of [[lo+.05,.1],[lo+.58,.085]])
+   box(cx,y,-.137,leafHalf-.15,rail,.07,wood,6);
+  box(cx,panelTop,-.144,leafHalf,.11,.12,wood,6);
+ }
+}
+function westGallerySteps21(box){
+ const x=0;
+ // Relative to No.21, the gallery paving is at +.20 m (the gallery is
+ // anchored to No.20). Three shallow rises terminate at the door sill.
+ const floor=.20,sill=.48,edges=[1.51,1.20,.89,-.22];
+ for(let i=0;i<3;i++){
+  // Let the finished landing cover the top face of the wall plinth below
+  // the recessed leaves. They otherwise share a plane inside the reveal.
+  const top=floor+(sill-floor)*(i+1)/3+(i===2?.001:0),front=edges[i],rear=edges[i+1]-.001;
+  box(x,(top+floor)/2,(front+rear)/2,2.67,top-floor,front-rear,'#b5b5a6',24);
+ }
+}
+
+
+const westOpening='heren-21-end0-openings-box',westStair='heren-21-end0-end-entry-box';
+const westA=[57.178,624.858],westB=[57.878,636.860];
+const westAngle=-Math.atan2(westB[1]-westA[1],westB[0]-westA[0]);
+const westWidth=Math.hypot(westB[0]-westA[0],westB[1]-westA[1]);
+function fitWest(key,rows,geometry){
+ const door=key===westOpening,near=(a,b)=>Math.abs(a-b)<.0001;
+ // Check the obsolete full glass leaf (or original low tread) first. Once
+ // it has been replaced, applying the same fit again leaves the rows alone.
+ const legacy=(i)=>rows[i+21]===9&&(door?
+  rows[i+20]===5&&near(rows[i+5],2.74)&&near(rows[i+13],1.85):
+  near(rows[i+5],.16)&&near(rows[i+13],.07));
+ let start=0;
+ while(start<rows.length&&!legacy(start))start+=28;
+ if(start===rows.length)return null;
+ const data=Array.from(rows.subarray(0,start)),template=rows.subarray(start,start+28);
+ const cos=Math.cos(westAngle),sin=Math.sin(westAngle);
+ function box(x,y,z,w,h,d,colour,material){
+  const u=x+westWidth/2;
+  const world=[westA[0]+u*cos+z*sin,y,westA[1]-u*sin+z*cos];
+  data.push(...M.transform(world,[w,h,d],westAngle),...M.color(colour),template[19],
+   material,...template.subarray(21));
+ }
+ if(door)westGalleryDoor21(box);else westGallerySteps21(box);
+ for(let i=start;i<rows.length;i+=28){
+  const affected=rows[i+21]===9&&Math.hypot(rows[i+12]-57.528,rows[i+14]-630.859)<1.65&&
+   (door?rows[i+13]<=3.2201:near(rows[i+5],.16)&&rows[i+13]<.36);
+  if(!affected)data.push(...rows.subarray(i,i+28));
+ }
+ const result=new Float32Array(data);
+ return {data:result,spatial:Y.Visibility.prepare(result,geometry),geometry,count:result.length/28};
+}
+const handles=key=>key===wallKey||key===westOpening||key===westStair;
 function fit(key,rows,spatial,geometry){
- if(!handles(key))return null;
+ if(key===westOpening||key===westStair)return fitWest(key,rows,geometry);
+ if(key!==wallKey)return null;
  const output=[];
  let changed=false;
  for(let i=0;i<rows.length;i+=28){

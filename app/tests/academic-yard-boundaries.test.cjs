@@ -132,3 +132,39 @@ test('historic courtyard lettering faces the street on the single photographed g
  assert.ok(!yard.isWalkSurface(key)&&!yard.isWall(key));
  assert.ok(!batches.has('academic-yard-heren-inscription'));
 });
+test('west gallery stepping stones retain grass joints and the two stands clear the path',()=>{
+ const setts=batches.get('academic-yard-heren-setts').mesh.v;
+ const tops={v:[]};
+ for(let i=0;i<setts.length;i+=24){
+  if(setts[i]<54&&setts[i+2]>628&&setts[i+4]>.99)tops.v.push(...setts.slice(i,i+24));
+ }
+ assert.equal(tops.v.length,12*2*24);
+ const grass=batches.get('academic-yard-heren-grass').mesh;
+ for(let i=0;i<12;i++){
+  const centre=idx=>[0,8,16,40].reduce((p,k)=>[p[0]+tops.v[idx*48+k]/4,p[1]+tops.v[idx*48+k+2]/4],[0,0]);
+  const p=centre(i);assert.ok(contains(grass,...p));assert.ok(contains(tops,...p));
+  if(i<11){
+   const q=centre(i+1),joint=p.map((n,j)=>(n+q[j])/2);
+   assert.ok(contains(grass,...joint));assert.ok(!contains(tops,...joint));
+  }
+ }
+ for(const f of ['data','footprints','teaching-courtyard','campus-terrain']){
+  vm.runInContext(fs.readFileSync(path.join(src,f+'.js'),'utf8'),ctx,{filename:f});
+ }
+ const t=ctx.YY.CampusTerrain,plants=[],model=ctx.YY.TeachingCourtModel.bambooGeometry();
+ t.configure(JSON.parse(fs.readFileSync(path.join(src,'../data/campus-relief.json'))));
+ yard.emit({add(key,g,m,colour,props){
+  if(!key.startsWith('heren-west-gallery-'))return;
+  const row=new Float32Array(28);row.set(m);row.set(props,20);
+  t.place(key,row,new Float32Array(5),g);
+  plants.push([key,g,row]);
+ }});
+ assert.equal(plants.length,46);
+ for(let i=0;i<plants.length;i+=2){
+  const [,culms,row]=plants[i],[,leaves,paired]=plants[i+1],x=row[12],z=row[14];
+  assert.strictEqual(culms,model.wood);assert.strictEqual(leaves,model.leaf);
+  assert.deepEqual(row.subarray(0,16),paired.subarray(0,16));
+  assert.ok(contains(grass,x,z));assert.ok(!contains(tops,x,z));
+  assert.ok(Math.abs(row[13]-t.height(x,z)-.05)<1e-5);
+ }
+});

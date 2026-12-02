@@ -416,7 +416,7 @@ Nikolai Madlener 于 2023 年 9 月发布的校园实拍中，4 分 40 秒起从
 
 2025 年静园四院艺术周的庭内照片可见乔木枝冠横过对面厅檐，西门照片透过敞开的门扇可见相同的高处遮挡，厅门下部和铺道仍然露出。门与正厅之间、院道以北的 5 × 5 米范围内，2019 年 10 月 1 日 CHMv2 的 25 个原始像元估计冠高 5 至 8 米，中位数 7 米。模型在这侧草地拟合一株落叶阔叶树，树心距铺道北缘约 1.64 米。树种、株数、根位及枝条伸展均为拟合，南侧缺少同等冠高依据。[燕京学堂四院艺术周](https://yenching.pku.edu.cn/info/1039/5301.htm) · [西门实拍](https://yenchingacademy.pku.edu.cn/info/1040/4633.htm) · [Meta/WRI 冠高栅格](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/1321001032.tif)
 
-河仁苑 19、21 号楼的两条既有支路，从同一院内路口分别通向两座楼的门廊。游览线沿各自支路止于廊前。朗润园 12 号楼、科维理所、两座温室与思善苑的模型游览线停在各自附近的校内道路，保留末点到地点中心的距离。科维理所的访客指引将入口方向定位在 12、13 号公寓之间，思善苑的到访说明可核对校内曲径方向。[河仁苑北向支路](https://www.openstreetmap.org/way/1153752222) · [南向支路](https://www.openstreetmap.org/way/1153752223) · [科维理所访客指引](https://kiaa.pku.edu.cn/Visitor_Info/Location.htm) · [思善苑到访说明](https://cswrc.pku.edu.cn/zxdt/skgzslyczxl/50253cswrc563001.htm)
+19—21 号楼和 22—24 号楼各自由东侧院门进入。院内支路接到六座楼的室外踏步，游览线依次登上模型中的石阶，止于门槛前。踏步高程取自门廊模型，尚缺现场测量。朗润园 12 号楼、科维理所、两座温室与思善苑的模型游览线停在各自附近的校内道路，保留末点到地点中心的距离。科维理所的访客指引将入口方向定位在 12、13 号公寓之间，思善苑的到访说明可核对校内曲径方向。[河仁苑北向支路](https://www.openstreetmap.org/way/1153752222) · [南向支路](https://www.openstreetmap.org/way/1153752223) · [科维理所访客指引](https://kiaa.pku.edu.cn/Visitor_Info/Location.htm) · [思善苑到访说明](https://cswrc.pku.edu.cn/zxdt/skgzslyczxl/50253cswrc563001.htm)
 
 镜春园南路靠近校景亭的一段，北侧接林地，南侧为停车铺面。2025 年 4 月 23 日和 2026 年 1 月 11 日影像均能辨认这个界面。模型在北侧连接原路面和林下地表，连续 25 米，两端各用 2 米过渡，土肩宽度 0.85 米为估计值。朗润园西桥外水道两次过境的开阔水面回波太少，尚不能从回波单独确定水位或河床深度。[2025 年影像档案](https://www.arcgis.com/home/item.html?id=925025d364fa4e49958f4f1dd2362beb) · [2026 年影像档案](https://www.arcgis.com/home/item.html?id=83b1b21c156f4c62a6dc0d90b088879c) · [NASA ATL03](https://nsidc.org/data/atl03/versions/7)
 
@@ -560,6 +560,10 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 北大竣工记录将 19–21 楼和 22–24 楼分别列为北、南两个三合院。两组院门都朝东。院内朝街拍的 2013 年街景可见两侧各有石端柱和砖花墙。图则所刊的 19 号楼山墙照片与五四路上向西拍的街景能按门廊、树池和路缘对齐，实物位于东端。山墙正中有红框门窗、门罩和踏步。22–24 楼门口的十字砖花、浅色端柱和楼号牌以市规自委案例册照片为据。院地按竣工照片区分沥青、铺石和绿地。北院西路的反向街景记录了抬高的种植带和低石砌护边。挡墙内一株阔叶树代表街景与 2019 年冠高数据都能辨认的树冠。具体墙长、树池位置及踏步尺寸属于拟合。[北大竣工记录](https://jjgcb.pku.edu.cn/sylm/zbyd/1059jjgcb128653.htm) · [19 号楼图则照片](https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbf7d5de43d8a1bb8332.jpg) · [五四路西向街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=72&panoid=01002200001309161424268475Q&heading=270&pitch=-2) · [市规自委图册第 40 页](https://ghzrzyw.beijing.gov.cn/zhengwuxinxi/tzgg/sj/202207/P020220905553447226470.pdf#page=40)
 
+图书馆北配楼的步道沿北墙转向一教，校方活动地图标出面向一教的东北门。北沿两处折点依模型墙基向外拟合，避免铺装侵入转角。树影遮住了部分路缘，偏移量仍是估计值。[北大活动地点图，第 13 页](https://www.bio.pku.edu.cn/Uploads/file/20211028/20211028161007_20648.pdf#page=13)
+
+21 号楼的图则照片可见西山墙红门和通往 20 号楼的连廊。草地上一列浅色汀步转向门前的柱间，石板之间留有草缝，两侧生有疏竹。西门凹入石门框，门扇下方为红木实板，上部镶玻璃，顶部另设横亮子。门前浅石阶接连廊地面。模型依照片复原可见的一段，石板尺寸、门扇比例和每株竹的位置为拟合值。[21 号楼连廊原图](https://static.bjd.com.cn/dams-res/mps/image/202504/22/6806fbfbd5de43d8a1bb8341.jpg)
+
 五四田径场西北角，农园一侧的两条步道各穿过一个地图标记的门，其中一处与折返的西墙共点。北大赛事报道记录了从北门出发、经农园东侧回场的路线。小门、相邻的宽竖栅门与砖铺门槛参照 2013 年现场街景，后来的赛事照片可辨北侧场边的浅色矮基和深色分段围挡。现用门扇五金、门洞精确净宽及日常开闭状态有待近期近照核实。[农园侧门前街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=72&panoid=01002200001309200833549365L&heading=90&pitch=-4) · [北大赛事报道](https://news.pku.edu.cn/info/7871/890911.htm) · [北侧入口](https://www.openstreetmap.org/node/10765492924) · [西侧小门](https://www.openstreetmap.org/node/10765492928) · [围墙线位](https://www.openstreetmap.org/way/1157605796)
 
 ### 校门建筑与沿街围墙
@@ -625,6 +629,8 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 南翼装卸院的正面台阶、等高钢平台和退进的两端立面取自设计院照片及南院街景。屋面暗区的轮廓由航片拟合。[设计院农园实景](https://www.brdr.com.cn/html/xiangmuzhanshi/600.html)
 
 西南院街景可见窗口前的石铺地、楼梯两侧的厚石壁和下段踏步的圆角。台阶宽度和圆角半径按照片拟合。[北大《治贝子园与农园》1 分 42 秒](https://www.youtube.com/watch?v=7FP6n9sLlXM&t=102s) · [农园二层早餐路线](https://news.pku.edu.cn/info/7921/2936301.htm) · [西南院街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200845331915L&heading=24&pitch=6)
+
+体育馆西侧步道在北端接入广场。2013 年两个街景站位可见浅色铺装，以及靠西停放的伸缩门和岗亭。2017、2020、2023 年的俯视影像均可辨认浅色铺装向南收窄的位置。模型按影像拟合北端铺面和南端折点；树影下的路缘位置仍有误差。历史岗亭仅用于辨认通行方向。[北口向南实景](https://mapsv0.bdimg.com/?qt=pr3d&quality=100&width=1024&height=768&fovy=70&panoid=01002200001309200837571085L&heading=185&pitch=4) · [西侧步道](https://www.openstreetmap.org/way/1149802303)
 
 从邱德拔北门主阶西侧看，折返坡在每个转弯处共用一块平台。石缘连续绕过转角，下面能辨认支墩，上方的扶手在转角折回。模型中的坡段位置对照地面照片与俯视影像，石缘厚度、梁下皮与方墩截面按照片比例拟合。[北大奥运场馆现场照片](https://news.pku.edu.cn/info/7921/3100741.htm)
 

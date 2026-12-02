@@ -1162,6 +1162,7 @@ const browseBridgeSources=new Set([
 ]);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
+ if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source))return true;
  if(edge.healthWalk||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
  // Beyond the last public tread this way continues through the closed facade.
  if(edge.source==='way/1157605799')return !!Y.BridgeGuides?.has(id);
@@ -1185,7 +1186,8 @@ function browseBridgeSpans(graph,route,edgeIds){
   }
   if(browseBridgeEdge(graph,edgeIds[i])){
    const edge=graph.edges[edgeIds[i]],court=Y.TeachingCourtyard;
-   spans.push(edge.healthWalk?[start,station,'health']:Y.CijiGate?.visitorEdge(edge)?[start,station,'ciji']:court&&court.bridgeLeg(edge)>=0?[start,station,court.owner]:[start,station]);
+   if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source))spans.push([start,station,'academic']);
+   else spans.push(edge.healthWalk?[start,station,'health']:Y.CijiGate?.visitorEdge(edge)?[start,station,'ciji']:court&&court.bridgeLeg(edge)>=0?[start,station,court.owner]:[start,station]);
   }
  }
  return spans;
@@ -1194,7 +1196,7 @@ function browseRouteFloor(route,d,[x,z]){
  const terrain=Y.CampusTerrain;
  const ground=(Y.Landscape42?.elevation(x,z)||0)+(terrain?.height(x,z)||0);
  const span=route.browseBridgeSpans?.find(([a,b])=>d>=a&&d<=b);
- if(span?.[2]==='ciji'||span?.[2]==='health')return (walker ||= makeWalker()).surface(x,z);
+ if(span?.[2]==='ciji'||span?.[2]==='health'||span?.[2]==='academic')return (walker ||= makeWalker()).surface(x,z);
  if(terrain?.walkFloor&&span){
   const floor=(span[2]&&terrain.courtFloor?.(span[2],x,z))??terrain.walkFloor(x,z);
   // A few exact endpoints belong to the centre of the ordinary paved road

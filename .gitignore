@@ -81,6 +81,7 @@ node_modules/
 !/app/tools/teaching-two-west-walk.cjs
 !/app/tools/teaching-entrances-walk.cjs
 !/app/tools/teaching-west-walk.cjs
+!/app/tools/academic-yard-walk.cjs
 !/app/tools/geology-teaching-walk.cjs
 !/app/tools/shaoyuan-restaurant-walk.cjs
 !/app/tools/campus-front-steps.cjs
@@ -495,6 +496,7 @@ node_modules/
 !/app/tests/heren-east-entry.test.cjs
 !/app/src/academic-yard-boundaries.js
 !/app/tests/academic-yard-boundaries.test.cjs
+!/app/tests/academic-yard-walk.test.cjs
 !/app/src/wusi-field-entry.js
 !/app/tests/wusi-field-entry.test.cjs
 !/app/tests/rare-books-entry-walk.test.cjs

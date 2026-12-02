@@ -111,8 +111,47 @@ function westMargin(g,height){
   stations.push(row);
  }
  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-  if(j>=5&&j<28&&i>=5)continue;
+  // At the southwest gallery the grass reaches the outer column line.
+  // Continue this same lattice under the last slabs and the bamboo roots.
+  const vergeColumns=j>=24&&j<28?6:5;
+  if(j>=5&&j<28&&i>=vergeColumns)continue;
   g.quad(stations[j][i],stations[j+1][i],stations[j+1][i+1],stations[j][i+1]);
+ }
+}
+// The Building 21 inventory photo looks east across this lawn: No.20's
+// south gable is on the left and No.21's west door is ahead. The bend and
+// the grass joints are visible; the far end beyond the photo is unknown.
+function gallerySteppingStones(g,height){
+ const count=12;
+ const centre=t=>[46.45+6.64*t,634.15*(1-t)**3+3*631.62*(1-t)**2*t+
+  3*630.16*(1-t)*t*t+630.98*t**3];
+ for(let i=0;i<count;i++){
+  const a=centre((i+.075)/count),b=centre((i+.925)/count);
+  const length=distance(a,b),nx=-(b[1]-a[1])/length,nz=(b[0]-a[0])/length;
+  const corner=(p,w)=>[p[0]+nx*w,p[1]+nz*w];
+  const ring=[corner(a,-.44),corner(b,-.44),corner(b,.44),corner(a,.44)];
+  surface(g,ring,.12,height);
+  for(let j=0;j<4;j++){
+   const p=ring[j],q=ring[(j+1)%4],base=x=>[x[0],height(...x)+.038,x[1]],
+    top=x=>[x[0],height(...x)+.12,x[1]];
+   g.quad(base(p),top(p),top(q),base(q));
+  }
+ }
+}
+function galleryBamboo(engine){
+ const plant=Y.TeachingCourtModel?.bambooGeometry();
+ if(!plant)return;
+ // Sparse canes flank the view through the last open bay of the gallery.
+ // Their roots and heights are fits; both stands use the shared bamboo mesh.
+ const random=Y.M.rng(21630);
+ for(const [cx,cz,width,length,count] of [[51.7,626.25,1.4,4.3,11],[51.4,634.65,1.8,2.5,12]]){
+  for(let i=0;i<count;i++){
+   const x=cx+(random()-.5)*width,z=cz+(random()-.5)*length;
+   const spread=.86+.43*random(),scale=(2.25+2.02*random())/2.5;
+   const row=Y.M.transform([x,.05,z],[spread,scale,spread],random()*Math.PI*2);
+   engine.add('heren-west-gallery-culms',plant.wood,row,'#7d855a',[24,0,0,0]);
+   engine.add('heren-west-gallery-leaves',plant.leaf,row,'#688250',[38,0,0,0]);
+  }
  }
 }
 // Break the small-block apron around the planted squares instead of painting
@@ -318,7 +357,10 @@ function shape(key,height=()=>0){
    retaining(g,part,height);gableAprons(g,part,height);
   }
  }else if(part==='fieldstone'||part==='darkstone')retaining(g,part,height);
- else if(part==='setts')gableAprons(g,part,height);
+ else if(part==='setts'){
+  gableAprons(g,part,height);
+  gallerySteppingStones(g,height);
+ }
  else ground(g,court,part,height);
  return g;
 }
@@ -327,6 +369,7 @@ function emit(engine,height){
   const [colour,material]=materials[part];
   engine.add(key,shape(key,height),Y.M.identity(),colour,[material,0,0,0]);
  }
+ galleryBamboo(engine);
 }
 Y.AcademicYardBoundaries={shape,emit,align,barriers,treeRoots,handles:key=>sites.has(key),
  isWalkSurface:key=>['grass','asphalt','paving','soil','setts'].includes(sites.get(key)?.part),

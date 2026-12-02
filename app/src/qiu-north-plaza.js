@@ -30,6 +30,14 @@ function section(v0,v1,left0,right0,left1,right1){
 for(let i=1;i<rows.length;i++){
  const [a,l,r]=rows[i-1],[b,m,n]=rows[i];section(a,b,l,r,m,n);
 }
+// West of the switchback, the 2023 aerial resolves a stone apron between
+// the historic garden and the planting margin. Its southern edge is visible
+// where the pale flags meet the darker service passage.
+const westStart=cutPolygons.length;
+section(0,3.3,-19.0,-11.75,-19.0,-12.2);
+section(3.3,10.0,-19.0,-12.2,-19.0,-13.6);
+section(10.0,12.3,-19.0,-13.6,-19.0,-12.0);
+const westApron=cutPolygons.slice(westStart);
 section(0,7.6,width,49.1,width,50.2);
 section(7.6,16.0,width,50.2,width,50.6);
 
@@ -340,5 +348,31 @@ function fitWheels(rows,geometry){
  });
  return {geometry:mesh,data,count:wheels.length,spatial:Y.Visibility.prepare(data,mesh)};
 }
-Y.QiuNorthPlaza={emit,approach,bounds,cutPolygons,canopyWall,wheelKey,fitWheels};
+// The two September 2013 views from the north show the booth on the west
+// side of the open aisle. Follow the flags east of it, then turn between
+// the garden and the arena. The south forks are display fits to the wall.
+const servicePath='way/1149802303',gardenPath='way/1159153754';
+const westWays=Y.CAMPUS.features.filter(f=>f.properties.id===servicePath||f.properties.id===gardenPath);
+const north=[394.215,437.82],fork=[396.966,513.09],turn=[397.256,521.151];
+const aisle=[[399.3,442.8],[399.0,448.2],[393.8,469.0]];
+const same=(a,b)=>Math.abs(a[0]-b[0])<.001&&Math.abs(a[1]-b[1])<.001;
+function westPassage(id,a,b){
+ if(id!==servicePath&&id!==gardenPath)return null;
+ const fit=p=>same(p,fork)?[395.95,513.09]:same(p,turn)?[396.65,521.151]:p;
+ const start=fit(a),end=fit(b);
+ if(same(a,north)&&same(b,fork))return [a,...aisle,end];
+ if(same(a,fork)&&same(b,north))return [start,...aisle.slice().reverse(),b];
+ return start!==a||end!==b?[start,end]:null;
+}
+for(const f of westWays){
+ const src=f.geometry.coordinates,line=[src[0]];
+ for(let i=1;i<src.length;i++){
+  const segment=westPassage(f.properties.id,src[i-1],src[i]);
+  line.push(...(segment?segment.slice(1):[src[i]]));
+ }
+ f.properties.modelPlan={type:'LineString',coordinates:line};
+ const xs=line.map(p=>p[0]),zs=line.map(p=>p[1]);
+ f.properties.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
+}
+Y.QiuNorthPlaza={emit,approach,bounds,cutPolygons,canopyWall,wheelKey,fitWheels,westWays,westPassage,westApron};
 })(YY);

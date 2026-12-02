@@ -87,6 +87,15 @@ function station(graph,id){
 }
 function plan(campus,start,id){
  const a=station(campus?.network,id);if(!a)return null;
+ // The installed stair packet can take a visitor beyond the older courtyard
+ // photo viewpoint, all the way to the landing in front of the closed door.
+ const door=Y.WalkNetwork.academicDoors?.get(id);
+ if(door&&campus.walkAccess){
+  const route=Y.WalkNetwork.plan(campus,start,door.door),end=route?.points.at(-1);
+  if(end&&!route.mapOnly&&Math.abs(Math.hypot(end[0]-door.door[0],end[1]-door.door[1])-door.stop)<.001){
+   route.arrivalKind=a.site.kind;route.arrivalRoad=a.name;return route;
+  }
+ }
  const route=Y.WalkNetwork.plan(campus,start,a.node.p);
  if(!route||!route.length||route.mapOnly)return route;
  // A changed access mask can make the ordinary planner select a different

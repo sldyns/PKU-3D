@@ -86,10 +86,10 @@ function fitWindow(row,i){
 function frame(u,y,v,sx=1,sy=1,sz=1){
  const p=world(u,v);return new Float32Array([U[0]*sx,0,U[1]*sx,0,0,sy,0,0,V[0]*sz,0,V[1]*sz,0,p[0],y,p[1],1]);
 }
-// The April 2018 completion view registers this narrow strip between the stair
-// and the garden paving. Individual culms and growth stages are a stand fit.
-function emitUpperBamboo(engine,bedWest,bedEast,bedStart,bedEnd,soilY){
- const {M,Geo:G}=Y,wood=new G.Geometry(),leaf=new G.Geometry();
+let bamboo;
+function bambooGeometry(){
+ if(bamboo)return bamboo;
+ const G=Y.Geo,wood=new G.Geometry(),leaf=new G.Geometry();
  wood.plantSeasons=leaf.plantSeasons=15;
  const stem=h=>[.075*(h/2.5)**2,h,.055*Math.sin(h*1.3)*(h/2.5)];
  function ring(p,r,n){return Array.from({length:n},(_,i)=>{
@@ -127,6 +127,12 @@ function emitUpperBamboo(engine,bedWest,bedEast,bedStart,bedEnd,soilY){
    leaf.tri(a,r,l);leaf.tri(l,r,tip);
   }
  }
+ return bamboo={wood,leaf};
+}
+// The April 2018 completion view registers this narrow strip between the stair
+// and the garden paving. Individual culms and growth stages are a stand fit.
+function emitUpperBamboo(engine,bedWest,bedEast,bedStart,bedEnd,soilY){
+ const {M}=Y,{wood,leaf}=bambooGeometry();
  const random=M.rng(920421),counts=[9,7,8,6,7,8,6,8,10];
  const along=[.70,1.81,3.06,4.23,5.42,6.87,8.12,9.45,10.76];
  const offset=[.02,-.11,.08,-.07,.07,-.06,.13,-.10,.07];
@@ -372,5 +378,5 @@ function emit(engine){
  engine.add('teaching-court-bed-soil-upper',soil,M.identity(),'#615c45',[0,owner,0,0]);
  engine.add('teaching-court-upper-lawn',grass,M.identity(),'#889566',[0,owner,0,0]);
 }
-Y.TeachingCourtModel={sections,fitWall,fitWindow,emit};
+Y.TeachingCourtModel={sections,fitWall,fitWindow,emit,bambooGeometry};
 })(YY);

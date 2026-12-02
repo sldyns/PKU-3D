@@ -69,3 +69,52 @@ test('the rigid stone stair has four contiguous walking tops and meets the reces
   assert(Y.CampusTerrain.walkFloor(x,z)>=levels[i]-.00001);
  }
 });
+test('Building 21 west gallery door has recessed opaque panels and a continuous stone sill',()=>{
+ const parts=[],groups=new Map();
+ const engine={add(key,g,m,tone,meta){
+  if(!['heren-21-end0-openings-box','heren-21-end0-end-entry-box'].includes(key))return;
+  const group=groups.get(key)||[];group.push(...row(m,tone,meta));groups.set(key,group);
+ }};
+ const builder=Object.assign(Object.create(Y.Builder.prototype),{e:engine,cache:{},origin:[0,0,0],rotation:0,id:9,anim:0,lettering:null});
+ Y.SouthHeren46.render(builder,Y.CAMPUS.features.find(f=>f.properties.pickId===9));
+ for(const [key,values] of groups){
+  const data=new Float32Array(values),g=Y.Geo.box(),fit=entry.fit(key,data,Y.Visibility.prepare(data,g),g);
+  assert.equal(entry.fit(key,fit.data,fit.spatial,g),null);
+  if(key.endsWith('openings-box')){
+   assert.equal(fit.count,46);
+   assert.deepEqual(fit.data.subarray(22*28),data.subarray(10*28),'upper windows retain every field and their order');
+  }else{
+   assert.equal(fit.count,4);assert.deepEqual(fit.data.subarray(0,28),data.subarray(0,28),'original hood');
+  }
+  for(let i=0;i<fit.data.length;i+=28)parts.push({key,m:fit.data.subarray(i,i+16),material:fit.data[i+20]});
+ }
+ const [a,,,b]=Y.SouthHeren46.spec['relation/12815350'].corners,width=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ const ux=(b[0]-a[0])/width,uz=(b[1]-a[1])/width;
+ const glass=parts.filter(p=>p.key.endsWith('openings-box')&&p.m[13]<3.22&&[5,28].includes(p.material));
+ assert.equal(glass.length,3);
+ assert.ok(glass.every(p=>p.m[13]-p.m[5]/2>=1.45-.0001));
+ function facing(u,y){
+  return parts.filter(({key,m})=>{
+   const cx=(m[12]-a[0])*ux+(m[14]-a[1])*uz-width/2;
+   return key.endsWith('openings-box')&&Math.abs(cx-u)<Math.hypot(m[0],m[2])/2&&Math.abs(m[13]-y)<m[5]/2;
+  }).map(p=>p.material);
+ }
+ for(const u of [-.47,.47]){
+  assert.deepEqual(facing(u,.75),[6]);assert.deepEqual(facing(u,1.29),[6]);
+  assert.deepEqual(facing(u,2.03),[28]);assert.deepEqual(facing(u,2.95),[28]);
+ }
+ const t=Y.CampusTerrain;t.configure(JSON.parse(fs.readFileSync(path.join(__dirname,'../data/campus-relief.json'))));
+ const base=t.objectHeight(9,57.528,630.859),floor=t.objectHeight(13,53.1,630.86)+.14;
+ const steps=parts.filter(p=>p.key.endsWith('end-entry-box')&&p.m[13]<.49);
+ assert.equal(steps.length,3);
+ let previousY=floor,previousRear;
+ for(const {m} of steps){
+  const y=base+m[13]+m[5]/2;
+  assert.ok(y-previousY>.09&&y-previousY<.096);
+  const centre=-(m[12]-(a[0]+b[0])/2)*uz+(m[14]-(a[1]+b[1])/2)*ux;
+  const depth=Math.hypot(m[8],m[10]);
+  if(previousRear!==undefined)assert.ok(Math.abs(centre+depth/2-previousRear)<.002);
+  previousY=y;previousRear=centre-depth/2;
+ }
+ assert.ok(previousRear<-.21);assert.ok(Math.abs(previousY-base-.48)<.002);
+});

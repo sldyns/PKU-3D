@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const scope=vm.createContext({YY:{},atob,Float32Array});
-for(const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','campus-terrain','network','water392-road316','south-studentcenter46','road748-join','road745-159','road511-join','road717-join','pond-terrain-profile','water244-details','honghu242-details','walk-route-search','walk-network']){
+for(const file of ['data','math','geometry','models','footprints','architecture-v30','landscape-v42','campus-terrain','network','water392-road316','south-studentcenter46','road748-join','road745-159','road511-join','road717-join','pond-terrain-profile','water244-details','honghu242-details','qiu-north-plaza','walk-route-search','walk-network']){
  vm.runInContext(read('src/'+file+'.js'),scope,{filename:file});
 }
 const visitor=read('src/app-v29.js');
@@ -202,5 +202,67 @@ test('Centennial Hall plaza map, guide and feet pass the same stone planter on t
   assert.ok(hit,'the old straight route must still stop at the planter');
   const feet=walker.surface(...hit);
   assert.ok(T.wallHits(...hit,feet+.23,feet+1.68,.22),'the original stone rim remains solid');
+ }
+});
+
+test('the north library footway, its two connections and their route strips clear the annex plinth',{skip:!fs.existsSync(scene)},()=>{
+ const f=Y.CAMPUS.features.find(f=>f.properties.id==='way/1099363912'),p=f.properties;
+ const points=f.geometry.coordinates,{campus}=JSON.parse(fs.readFileSync(scene));
+ const fitted=Y.WalkNetwork.walkingGraph(campus.network),walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ const ribbon=line=>Float32Array.from(Y.Geo.ribbon(line,p.width,.12).v);
+ assert.deepEqual(Y.WalkNetwork.fitPavedWays(ribbon(points)),ribbon(p.modelPlan.coordinates));
+ assert.equal(walker.allowed([57.135,88.301]),false);
+ let connections=0;
+ for(const edge of campus.network.edges.filter(e=>e.source===p.id)){
+  const guide=Y.WalkNetwork.footwayGuide(Y.Geo.ribbon(edge.points,1.8,.32));
+  if(!guide)continue;
+  connections++;
+  const line=fitted.edges[edge.id].points;
+  for(const [a,b,i] of [[0,40,0],[8,16,1]]){
+   assert.ok(Math.hypot((guide.v[a]+guide.v[b])/2-line[i][0],(guide.v[a+2]+guide.v[b+2])/2-line[i][1])<.0001);
+  }
+  for(const [a,b] of [line,[...line].reverse()]){
+   walker.position=a;walker.supportPoint=null;
+   const steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.10);
+   for(let j=1;j<=steps;j++)assert.ok(walker.tryStep([a[0]+(b[0]-a[0])*j/steps,a[1]+(b[1]-a[1])*j/steps]));
+  }
+ }
+ assert.equal(connections,3);
+});
+
+test('the gym west aisle crosses the stone apron and clears the arena wall on the way to both southern forks',
+ {skip:!fs.existsSync(scene)},()=>{
+ const {campus}=JSON.parse(fs.readFileSync(scene)),graph=Y.WalkNetwork.walkingGraph(campus.network);
+ const walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ for(const f of Y.QiuNorthPlaza.westWays){
+  const ribbon=line=>Float32Array.from(Y.Geo.ribbon(line,f.properties.width,.12).v);
+  assert.deepEqual(Y.WalkNetwork.fitPavedWays(ribbon(f.geometry.coordinates)),ribbon(f.properties.modelPlan.coordinates));
+ }
+ function reaches(points){
+  walker.position=points[0];walker.supportPoint=null;
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.06);
+   for(let j=1;j<=steps;j++)if(!walker.tryStep([a[0]+(b[0]-a[0])*j/steps,a[1]+(b[1]-a[1])*j/steps]))return false;
+  }
+  return true;
+ }
+ const edges=campus.network.edges.filter(e=>Y.QiuNorthPlaza.westPassage(e.source,...e.points));
+ assert.equal(edges.length,4);
+ for(const edge of edges){
+  const line=graph.edges[edge.id].points;
+  assert.ok(reaches(line)&&reaches(line.slice().reverse()));
+  const guide=Y.WalkNetwork.footwayGuide(Y.Geo.ribbon(edge.points,1.8,.32)).v;
+  assert.equal(guide.length,(line.length-1)*48);
+  for(let i=0;i<line.length-1;i++){
+   const k=i*48;
+   assert.ok(Math.hypot((guide[k+8]+guide[k+16])/2-line[i+1][0],(guide[k+10]+guide[k+18])/2-line[i+1][1])<.0001);
+  }
+ }
+ const before=edges.find(e=>e.points.some(p=>p[0]===394.215));
+ assert.equal(reaches(before.points),false);
+ assert.equal(walker.allowed([395.702,470.853]),false);
+ for(const ring of Y.QiuNorthPlaza.westApron){
+  const x=ring.reduce((s,p)=>s+p[0],0)/4,z=ring.reduce((s,p)=>s+p[1],0)/4;
+  assert.ok(Math.abs(walker.surface(x,z)-T.ground(x,z)-.12)<.001);
  }
 });

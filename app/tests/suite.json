@@ -49,6 +49,7 @@
     "academic-wing-inscriptions.test.cjs",
     "langrun-office-couplets.test.cjs",
     "academic-yard-boundaries.test.cjs",
+    "academic-yard-walk.test.cjs",
     "heren-east-entry.test.cjs",
     "wusi-field-entry.test.cjs",
     "wusi-perimeter-continuity.test.cjs",

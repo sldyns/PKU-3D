@@ -76,6 +76,82 @@ function beigongGuide(geometry){
  }
  return moved?Y.Landscape42.warp(Y.Geo.ribbon(ends,1.8,.32)):null;
 }
+// The public footway turns along the library's north annex. Its mapped
+// northeast bend puts the south edge of the paving through the stone plinth.
+// Fit the two turns outside the wall visible in the winter aerial. Individual
+// kerbs are in shade, so these small offsets are display estimates.
+const libraryPathId='way/1099363912';
+const libraryFootway=Y.CAMPUS?.features?.find(f=>f.properties.id===libraryPathId);
+function libraryBend(p){
+ if(Math.abs(p[0]-61.875)<.001&&Math.abs(p[1]-88.050)<.001)return [61.875,86.50];
+ if(Math.abs(p[0]-31.172)<.001&&Math.abs(p[1]-89.716)<.001)return [31.172,88.916];
+ return p;
+}
+function libraryPassage(points){
+ const line=points.map(libraryBend);
+ return line.some((p,i)=>p!==points[i])?line:null;
+}
+if(libraryFootway){
+ const line=libraryPassage(libraryFootway.geometry.coordinates);
+ if(line)libraryFootway.properties.modelPlan={type:'LineString',coordinates:line};
+}
+function fittedPassage(source,points){
+ if(source===libraryPathId)return libraryPassage(points);
+ return points.length===2&&Y.QiuNorthPlaza?.westPassage?.(source,...points);
+}
+function fittedWays(){
+ return [libraryFootway,...(Y.QiuNorthPlaza?.westWays||[])].filter(f=>f?.properties.modelPlan);
+}
+function footwayGuide(g){
+ const v=g.v;
+ if(v.length!==48)return null;
+ for(const f of fittedWays()){
+  const [xmin,zmin,xmax,zmax]=f.properties.bounds;
+  if(v[0]<xmin-1||v[0]>xmax+1||v[2]<zmin-1||v[2]>zmax+1)continue;
+  const ends=[[0,40],[8,16]].map(([a,b])=>[(v[a]+v[b])/2,(v[a+2]+v[b+2])/2]);
+  const line=fittedPassage(f.properties.id,ends);
+  if(line)return Y.Landscape42.warp(Y.Geo.ribbon(line,1.8,.32));
+ }
+ return null;
+}
+// Match both triangles of each original segment before replacing it. Building
+// a ribbon for the whole way keeps neighbouring mitres identical, including
+// when a single route edge gains bends beside the arena booth.
+function fitPavedWays(src){
+ const starts=new Map();
+ for(const f of fittedWays()){
+  const {width,modelPlan,id}=f.properties,points=f.geometry.coordinates;
+  const ribbon=line=>Float32Array.from(Y.Geo.ribbon(line,width,.12).v);
+  const original=ribbon(points),fitted=ribbon(modelPlan.coordinates);
+  let offset=0;
+  for(let j=1;j<points.length;j++){
+   const count=fittedPassage(id,[points[j-1],points[j]])?.length||2;
+   const old=original.subarray((j-1)*48,j*48),end=offset+(count-1)*48;
+   const next=fitted.subarray(offset,end);offset=end;
+   if(next.length===48&&old.every((n,i)=>n===next[i]))continue;
+   if(!starts.has(old[0]))starts.set(old[0],[]);
+   starts.get(old[0]).push({old,next});
+  }
+ }
+ const parts=[];let from=0;
+ for(let i=0;i<src.length;i+=24){
+  const match=starts.get(src[i])?.find(({old})=>old.every((n,k)=>k%8>2||n===src[i+k]));
+  if(!match)continue;
+  const replacement=new Float32Array(match.next.length);
+  for(let j=0;j<replacement.length;j+=48){
+   replacement.set(src.subarray(i,i+48),j);
+   for(let k=j;k<j+48;k+=8){
+    replacement[k]=match.next[k];replacement[k+2]=match.next[k+2];
+   }
+  }
+  parts.push(src.subarray(from,i),replacement);from=i+48;i+=24;
+ }
+ if(!parts.length)return src;
+ parts.push(src.subarray(from));
+ const result=new Float32Array(parts.reduce((n,p)=>n+p.length,0));
+ let offset=0;for(const part of parts){result.set(part,offset);offset+=part.length;}
+ return result;
+}
 // The west entrance to Centennial Hall plaza crosses from a narrow footway
 // onto the existing flagstones. Guide pedestrians along the open side of
 // the stone planter; its walls and the surveyed OSM line remain independent.
@@ -143,6 +219,29 @@ function huangEastPassage(edge){
  if(same(points[0],303.158,180.031))return [steps.approachTurn,...Array.from(path).reverse(),points.at(-1)];
  return null;
 }
+// A mapped footway ends on the wall line. Finish on the last stone surface
+// with room for a standing visitor, leaving the closed door in front of them.
+const herenCourt=[81.971318467,598.854808781],southCourt=[87.812,699.684];
+const academicDoors=new Map([
+ [10,{door:[81.202,574.209],court:herenCourt,stop:.70,road:'way/1153752222'}],
+ [13,{door:[61.495,600.508],court:herenCourt,stop:.70,road:'way/1153752224'}],
+ [9,{door:[82.748,623.7365],court:herenCourt,stop:.70,road:'way/1153752223'}],
+ [11,{door:[86.992,680.541],court:southCourt,stop:.83,road:'way/1160812188'}],
+ [14,{door:[66.649,700.483],court:southCourt,stop:.70,road:'way/1160812187'}],
+ [12,{door:[89.665,725.71],court:southCourt,stop:.83,road:'way/1160812189'}]
+]);
+const academicRoads=new Map(Array.from(academicDoors,([id,s])=>[s.road,id]));
+academicRoads.set('way/1160812190',12);
+function academicEdgeOwner(source){return academicRoads.get(source);}
+function academicEndpoint(p,s){
+ const fork=s===academicDoors.get(12)&&sameHallPoint(p,[89.563,724.3]);
+ if(!fork&&!sameHallPoint(p,s.door))return null;
+ const [x,z]=s.door,dx=s.court[0]-x,dz=s.court[1]-z,len=Math.hypot(dx,dz);
+ // No.24's side lane joins on the pavement just in front of its lowest
+ // nosing. The last short edge ascends all three steps on the north axis.
+ const offset=fork?2.18:s.stop;
+ return [x+dx*offset/len,z+dz*offset/len];
+}
 const walkingGraphs=new WeakMap();
 function walkingGraph(graph){
  const fitted=Y.Water392Road316;
@@ -168,9 +267,17 @@ function walkingGraph(graph){
   movedNodes.set(edge.a,westFirst?west:east);
   movedNodes.set(edge.b,westFirst?east:west);
  }
+ for(const edge of graph.edges){
+  const s=academicDoors.get(academicEdgeOwner(edge.source));
+  if(!s)continue;
+  for(const [node,p] of [[edge.a,edge.points[0]],[edge.b,edge.points.at(-1)]]){
+   const q=academicEndpoint(p,s);
+   if(q)movedNodes.set(node,q);
+  }
+ }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
+  const line=fittedPassage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
@@ -518,6 +625,7 @@ function createWalker(D,campus,options={}){
   const bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
   surfaces.push({properties:{bounds},geometry:{type:'Polygon',coordinates:[[...ring,ring[0]]]},walkOffset:.12});
  }
+ for(const ring of Y.QiuNorthPlaza?.westApron||[])addPavedFace(ring);
  if(fitted&&terrain?.hasFittedPath?.(fitted.source.get(243))){
   // Float32 cap edges on the shared 215/216/243 node miss the logical
   // waypoint by a micrometre. Cover one coordinate ULP when stopping on it.
@@ -546,7 +654,10 @@ function createWalker(D,campus,options={}){
    }
   }else{
    const walkOffset=q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20;
-   surfaces.push({properties:q,geometry:f.geometry,walkOffset});
+   const fittedPlan=q.id===libraryPathId||Y.QiuNorthPlaza?.westWays?.includes(f);
+   const geometry=fittedPlan&&q.modelPlan?q.modelPlan:f.geometry;
+   const properties=fittedPlan&&q.modelPlanBounds?{...q,bounds:q.modelPlanBounds}:q;
+   surfaces.push({properties,geometry,walkOffset});
   }
  }
  const surfaceQuery=spatial(surfaces,f=>{const q=f.properties,b=q.bounds,w=q.kind==='road'?(q.width||3)/2:0;return[b[0]-w,b[1]-w,b[2]+w,b[3]+w];});
@@ -730,5 +841,5 @@ function plan(campus,start,end){
  original.mapOnly=true;
  return original;
 }
-Y.WalkNetwork={createWalker,plan,walkingGraph,resourceRibbon,beigongGuide,hallGuide};
+Y.WalkNetwork={academicDoors,academicEdgeOwner,createWalker,plan,walkingGraph,resourceRibbon,beigongGuide,hallGuide,footwayGuide,fitPavedWays};
 })(YY);
