@@ -207,7 +207,7 @@ function deckTop(key){
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
-const fittedPathTrunks=new Set([800251,813515,813588,814000,839260,839262,839264,850085,850113,850123,850546,850547]);
+const fittedPathTrunks=new Set([800251,813515,813588,814000,839260,839262,839264,839273,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.CampusTerrain.westGate=surfaceMesh?.westGate;
@@ -607,6 +607,7 @@ function exposeWeixiuBed(vertices){
 const sportsEntryApron='043-road-entry-paving';
 const shaoyuanCourtApron='061-entrance-approach-paving';
 function isSurface(key){
+ if(Y.YingjiePlazaGround?.handles(key))return true;
  if(key===Y.LinhuCourt?.oldCourtKey)return true;
  if(key===Y.YingjieEntranceFront?.apronKey||key===Y.NongyuanNorthArrival?.pavingKey)return true;
  if(Y.JianEastGround?.handles(key))return true;
@@ -1503,6 +1504,11 @@ function warp(key,g){
  let v=key.startsWith('ground-plate-0-top')?exposeWeixiuBed(new Float32Array(out)):new Float32Array(out);
  // Remove the buried soil only under the end of the Yingjie path after TIN clipping.
  if(key==='campus-land-pond-ground-cut-2'&&Y.YingjieEntranceFront)v=excavate(v,Y.YingjieEntranceFront.footpathSoil());
+ if(Y.YingjiePlazaGround)v=Y.YingjiePlazaGround.trim(key,v,excavate);
+ // The fitted Science One steps meet a level stone apron. On the high side
+ // of the cross-slope all three old ground skins protruded through the slabs.
+ if(Y.ScienceOneForecourt&&(key==='campus-land-pond-ground-cut-2'||key==='mapped-green-pond-ground-cut-4'||key==='geographic-basemap-pond-ground-cut-1'))
+  v=excavate(v,Y.ScienceOneForecourt.cut);
  // Keep both buried ground skins out of the west straight apron after TIN grading.
  if(Y.WusiRunningHall&&/^(?:geographic-basemap|campus-land)/.test(key))v=excavate(v,Y.WusiRunningHall.apronCut);
  if(channelBank)channel.finishBank(v,height);

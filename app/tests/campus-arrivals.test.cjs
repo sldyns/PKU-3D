@@ -24,7 +24,10 @@ test('each courtyard ends on its own lawn-side approach outside the threshold',(
   const calculated=route.points.slice(1).reduce((l,p,i)=>l+dist(route.points[i],p),0);assert(Math.abs(route.length-calculated)<1e-6);
   assert(!Y.Network.routeEdges(network,route).includes(spur.id),'the indoor remainder must stay unhighlighted');
   assert.equal(route.arrivalOverlay,dist(end,n.p)>.01?9000+id:undefined);
-  const zero=Y.CampusArrivals.plan(campus,n.p,id);assert.equal(zero.length,0);assert.equal(zero.arrivalOverlay,undefined);
+  const lastLeg=Y.CampusArrivals.plan(campus,n.p,id);
+  assert.ok(Math.abs(lastLeg.length-dist(n.p,end))<1e-8);
+  assert.deepEqual(Array.from(lastLeg.points.at(-1)),Array.from(end));
+  assert.equal(lastLeg.arrivalOverlay,route.arrivalOverlay);
  }
  assert.equal(network.nodes.length,nodes);assert.equal(network.edges.length,edges);
 });
@@ -75,6 +78,8 @@ test('Science Two uses the south path from Southeast Gate Street and stops outsi
  const wing=Y.SCIENCE_LINK35.geometry.coordinates.find(poly=>poly[0].some(p=>dist(p,b)<.001));
  assert(wing);assert.equal(pathLine.properties.tags.highway,'path');assert.equal(pathLine.geometry.coordinates.length,2);
  const route=Y.CampusArrivals.plan(campus,start,26),last=route.points.at(-1),pose=Y.CampusArrivals.approach(campus,26);
+ const spurOnly=Y.CampusArrivals.plan(campus,a,26);assert.equal(spurOnly.length,39);
+ assert.equal(spurOnly.arrivalOverlay,9026);assert.deepEqual(Array.from(spurOnly.points.at(-1)),Array.from(last));
  assert.equal(route.arrivalRoad,'东南门内大街');assert.equal(route.arrivalKind,'porch');assert.equal(route.arrivalOverlay,9026);
  assert.ok(dist(a,route.points.at(-2))<.001);assert.ok(Math.abs(dist(a,last)-39)<.001);
  assert.ok(dist(last,b)>3.43&&dist(last,b)<3.45);assert.ok(Math.abs(dist(a,last)+dist(last,b)-dist(a,b))<.001);

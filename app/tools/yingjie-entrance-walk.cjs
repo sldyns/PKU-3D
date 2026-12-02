@@ -4,7 +4,7 @@
 const floorKeys=new Set(['v19-forecourt','v19-entry-step','yingjie-front-recess','yingjie-front-apron']);
 const wallKeys=new Set(['yingjie-front-doors','yingjie-front-recess','v19-entrance-pier','v19-planter-edge','v19-low-hedge']);
 function collect(key,geometry,rows,Y,court,wall,paving){
- const floor=floorKeys.has(key),barrier=wallKeys.has(key);
+ const floor=floorKeys.has(key)||Y.YingjiePlazaGround?.handles(key),barrier=wallKeys.has(key);
  if(!floor&&!barrier)return;
  const v=geometry().v;
  for(let i=0;i<rows.length;i+=28){

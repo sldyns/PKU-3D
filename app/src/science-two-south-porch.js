@@ -79,12 +79,18 @@ function emit(engine){
    stair.quad([r,base,a],[l,base,a],[l,h,a],[r,h,a]);
   }
  }
+ // The inner landing has a separate native instance frame. Recess a thin
+ // stone joint beneath both top faces so their rounded edges meet underfoot.
+ stair.quad([-3.83,upper-.001,-.001],[-3.83,upper-.001,.001],
+            [3.83,upper-.001,.001],[3.83,upper-.001,-.001]);
  add(stairs,stair,matrix,'#aaa69d',10);
  const pavers=new G.Geometry(),brick=new G.Geometry();
  // The approach meets the old road at precisely its original top (+.12);
  // the adjacent yard follows the inherited ground (+.02). The short graded
  // section ends before the public route endpoint near z=2.82.
- const zs=[toe,toe+.22,1.65,join,outer];
+ // The rigid stair and terrain-warped bricks round in different frames.
+ // Bed the strip 1 mm under the riser to keep every point of the joint supported.
+ const zs=[toe-.001,toe+.22,1.65,join,outer];
  for(let j=0;j<zs.length-1;j++){
   const row=(z,col)=>{
    const [l,r]=roadEdges(z),at=[-half,l,r,half][col],weight=Math.min(1,Math.max(0,(z-(toe+.22))/(join-(toe+.22))));

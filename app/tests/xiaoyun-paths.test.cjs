@@ -24,7 +24,23 @@ const edges=[[401,149,381,400],[402,150,382,383],[412,151,1630,392],[413,151,392
  [421,156,382,400],[422,156,400,401],[442,160,382,1630],[1838,160,1630,417]];
 const changed=new Set(edges.map(row=>row[0])),by=new Map(campus.features.map(f=>[f.properties.pickId,f]));
 test('the archived graph replays exactly and only seven established edges and one new continuation change',()=>{
- assert.equal(hash(old),'ed9d8fc95603fb4681e7b4853f82b88356912c821db04f44fad94b6a6addf89e');
+ // The west forecourt approach predates Xiaoyun. Replay its two archived
+ // intermediate stations for the historical digest, then compare Xiaoyun
+ // against the live upstream graph below, including the revised approach.
+ const replay=plain(old),approach=replay.edges[1831];
+ assert.equal(approach.source,'survey/teaching-health-walk');
+ const historicalBends=[[228.65596843815862,313.43894422355527],[225.75813467938667,313.5583255973777]];
+ assert.equal(approach.points.length,4);
+ historicalBends.forEach((p,i)=>close(approach.points[i+1],p,.008));
+ assert(Math.abs(approach.length-length(approach.points))<1e-8);
+ approach.points.splice(1,2,...historicalBends);
+ for(const id of [approach.a,approach.b]){
+  const link=replay.nodes[id].links.find(l=>l.edge===approach.id);
+  assert(Math.abs(link.cost-approach.length-1e-7)<1e-12);
+  link.cost=length(approach.points)+1e-7;
+ }
+ approach.length=length(approach.points);
+ assert.equal(hash(replay),'ed9d8fc95603fb4681e7b4853f82b88356912c821db04f44fad94b6a6addf89e');
  assert.deepEqual([old.nodes.length,old.edges.length,graph.nodes.length,graph.edges.length],[1630,1838,1631,1839]);
  assert.deepEqual(plain(old.nodes[382].links.map(l=>l.edge).sort((a,b)=>a-b)),[401,402,412,421,442]);
  for(const [i,e] of old.edges.entries()){

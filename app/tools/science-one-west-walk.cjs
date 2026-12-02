@@ -1,20 +1,20 @@
 'use strict';
-// The fitted west porch consists of three cuboid treads, a front landing and
+// The fitted west porch consists of five cuboid treads, a front landing and
 // an inset floor. Only their exterior portion, up to the glazing, is visited.
 const prefix='s15-west-';
 function part(key,owner){
  if(owner!==15||!key.startsWith(prefix))return null;
  const name=key.slice(prefix.length);
- if(/^(?:step-[012]|landing|recess-floor)$/.test(name))return 'solid';
+ if(/^(?:step-[0-4]|landing|recess-floor)$/.test(name))return 'solid';
  if(/^(?:pier-|stone-jamb-|side-glass-|side-frame-|central-jamb-|door-upright-|reveal-)/.test(name)||name==='central-glass')return 'wall';
  return null;
 }
 function record(parts,key,m){
- if(!['s15-west-step-2','s15-west-landing','s15-west-recess-floor','s15-west-central-glass'].includes(key))return;
+ if(!['s15-west-step-4','s15-west-step-2','s15-west-landing','s15-west-recess-floor','s15-west-central-glass'].includes(key))return;
  parts[key.slice(prefix.length)]=Array.from(m);
 }
 function area(parts){
- const bottom=parts['step-2'],landing=parts.landing,recess=parts['recess-floor'],glass=parts['central-glass'];
+ const bottom=parts['step-4']||parts['step-2'],landing=parts.landing,recess=parts['recess-floor'],glass=parts['central-glass'];
  if(!bottom||!landing||!recess||!glass)return null;
  // All four sources share their local cross-porch and outward axes. Sample
  // the depth of each actual front face with the width of its supporting slab.

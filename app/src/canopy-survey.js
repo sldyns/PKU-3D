@@ -138,6 +138,7 @@ function buildFallback(engine,build){
  for(const site of [Y.SacklerSundial,Y.AlumniSpring,Y.QianlongStele,Y.KaiyuanXiezhi,Y.WeixiuEastRange])if(site)campus.registry.set(site.feature.properties.pickId,site.feature);
  const trees=Y.SiteFabric?Y.SiteFabric.treesWithForms(plan.trees):plan.trees;
  if(Y.SiteFabric&&Y.ScienceTwoLawnTrees)trees.push(...Y.ScienceTwoLawnTrees.records());
+ if(Y.SiteFabric&&Y.YingjiePlazaTrees)trees.push(...Y.YingjiePlazaTrees.records());
  Y.CanopyBranches?.configure(trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
  engine.canopyPlan={...plan,fenceRuns:campus.fenceRuns};
  try{upload.call(engine);}finally{delete engine.canopyPlan;}

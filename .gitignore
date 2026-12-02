@@ -623,6 +623,12 @@ node_modules/
 !/app/tests/academic-wing-inscriptions.test.cjs
 !/app/tests/langrun-office-couplets.test.cjs
 !/app/src/yingjie-entrance-front.js
+!/app/src/yingjie-plaza-route.js
+!/app/src/yingjie-plaza-ground.js
+!/app/src/yingjie-plaza-trees.js
+!/app/tests/yingjie-plaza-trees.test.cjs
+!/app/tests/yingjie-plaza-route.test.cjs
+!/app/tests/yingjie-plaza-ground.test.cjs
 !/app/tests/yingjie-entrance-front.test.cjs
 !/app/tests/wusi-perimeter-continuity.test.cjs
 !/app/tools/yingjie-entrance-walk.cjs

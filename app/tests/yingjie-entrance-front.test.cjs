@@ -56,6 +56,34 @@ test('only the central bay of the native entrance body is recessed and its neigh
  assert(door.v[2]<glass.v[2]-.5);assert(door.v[1]<glass.v[1]);assert(door.v[5]>.99);
  assert([...components.values()].every(p=>p.v.every(Number.isFinite)));
 });
+test('the south slope has twelve paired skylights, alternating brackets and clear seams',()=>{
+ const stations=(n,start,step)=>Array.from({length:n},(_,i)=>start+step*i);
+ const pitch=47/11,centres=stations(12,-23.5,pitch);
+ function southRows(key){
+  const group=scene.out.filter(o=>o.k===key),geometry={v:group[0].v};
+  const rows=group.map(o=>{const r=new Float32Array(28);r.set(o.m);r.set(o.p,20);return r;});
+  const extra=new Float32Array(rows.at(-1));extra[21]=26;rows.push(extra);
+  const stream=new Float32Array(rows.length*28);rows.forEach((r,i)=>stream.set(r,28*i));
+  const fit=model.fit(key,stream,null,geometry),after=[];
+  for(let i=0;i<fit.data.length;i+=28)after.push(fit.data.subarray(i,i+28));
+  const coords=r=>{const dx=r[12]-frame[12],dz=r[14]-frame[14];
+   return [frame[0]*dx+frame[2]*dz,frame[8]*dx+frame[10]*dz];};
+  const matches=r=>r[21]===184&&coords(r)[1]>-2&&(key!=='cyl8_1'||[2.27,2.34].some(p=>Math.abs(r[23]-p)<.001));
+  assert.deepEqual(after.filter(r=>!matches(r)),rows.filter(r=>!matches(r)));
+  assert.equal(fit.geometry,geometry);assert.equal(fit.spatial.length,fit.count*5);
+  return after.filter(matches).map(r=>({x:coords(r)[0],part:r[23]}));
+ }
+ function closeStations(xs,expected){
+  xs.sort((a,b)=>a-b);assert.equal(xs.length,expected.length);
+  expected.forEach((x,i)=>assert(Math.abs(xs[i]-x)<.001));
+ }
+ closeStations(southRows('v19-slope-glass').map(p=>p.x),centres);
+ closeStations(southRows('v19-soffit-support').map(p=>p.x),stations(23,-23.5,pitch/2));
+ const rods=southRows('cyl8_1');
+ closeStations(rods.filter(r=>Math.abs(r.part-2.27)<.001).map(p=>p.x),stations(11,-23.5+pitch/2,pitch));
+ const frames=rods.filter(r=>Math.abs(r.part-2.34)<.001);
+ for(const x of centres)assert.equal(frames.filter(p=>Math.abs(p.x-x)<pitch/2).length,5);
+});
 test('three approaches cross the open forecourt, use four tread heights, stop at the glazing and return',()=>{
  for(const x of [-6.11,0,6.11]){
   const w=walker();w.position=point(x,17);w.supportPoint=null;

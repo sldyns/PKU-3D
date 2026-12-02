@@ -11,9 +11,51 @@ const apronHalf=23.5,apronEnd=13.548,southEdge=16,door=-.47;
 const walkRing=[[-apronHalf,southEdge],[apronHalf,southEdge],[apronHalf,-.099],[halfWidth,-.099],
  [halfWidth,door],[-halfWidth,door],[-halfWidth,-.099],[-apronHalf,-.099],[-apronHalf,southEdge]];
 const walkArea={pickId:owner,ring:walkRing.map(([x,z])=>[frame[12]+frame[0]*x+frame[8]*z,frame[14]+frame[2]*x+frame[10]*z])};
-const body='v19-entrance-body',handles=key=>key===body||key==='v19-lobby-glass'||key==='v19-lobby-mullion';
+const body='v19-entrance-body',roofGlass='v19-slope-glass',support='v19-soffit-support',beam='cyl8_1';
+const isRoof=key=>key===roofGlass||key===support||key===beam;
+const handles=key=>key===body||key==='v19-lobby-glass'||key==='v19-lobby-mullion'||isRoof(key);
+// The OEC's 2025 Beijing Forum plaza photograph shows twelve paired lights
+// across the south slope. Between each pair of window axes is another soffit
+// bracket. The existing twelve bracket stations register the end windows.
+function fitSouthRoof(key,data,geometry){
+ const pitch=47/11,parts=[];
+ let from=0,length=data.length;
+ for(let i=0;i<data.length;i+=28){
+  if(data[i+21]!==owner)continue;
+  const part=data[i+23],seam=key===beam&&Math.abs(part-2.27)<.001;
+  if(key===beam&&!seam&&Math.abs(part-2.34)>.001)continue;
+  const [x,z]=local(data[i+12],data[i+14]);
+  // The south slope ends 0.67 m behind the entrance datum. Rear glazing,
+  // eaves and frames are a separate row over twelve metres behind it.
+  if(z < -2)continue;
+  parts.push(data.subarray(from,i));
+  const row=data.subarray(i,i+28);
+  function shift(distance){
+   const moved=new Float32Array(row);
+   moved[12]+=frame[0]*distance;moved[14]+=frame[2]*distance;
+   parts.push(moved);
+  }
+  if(key===support){
+   parts.push(row);
+   if(x<23.5-pitch/2){shift(pitch/2);length+=28;}
+  }else if(seam){
+   if(x<23.5-pitch/2)shift(pitch/2);else length-=28;
+  }else{
+   shift(-pitch/2);
+   // Glass uses its centre, while each frame rod starts at a pane edge.
+   if(x>23.5-pitch){shift(pitch/2);length+=28;}
+  }
+  from=i+28;
+ }
+ if(!from)return null;
+ parts.push(data.subarray(from));
+ const fitted=new Float32Array(length);
+ let offset=0;for(const part of parts){fitted.set(part,offset);offset+=part.length;}
+ return {geometry,data:fitted,spatial:Y.Visibility.prepare(fitted,geometry),count:length/28};
+}
 function fit(key,data,spatial,geometry){
  if(!handles(key))return null;
+ if(isRoof(key))return fitSouthRoof(key,data,geometry);
  const rows=[];let changed=false;
  for(let i=0;i<data.length;i+=28){
   const row=data.subarray(i,i+28);

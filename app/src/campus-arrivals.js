@@ -104,7 +104,10 @@ function plan(campus,start,id){
   }
  }
  const route=Y.WalkNetwork.plan(campus,start,a.node.p);
- if(!route||!route.length||route.mapOnly)return route;
+ if(!route||route.mapOnly)return route;
+ // A visitor already at the exact junction still has the exterior spur ahead.
+ // A remote origin snapped onto that node does not establish a walkable approach.
+ if(!route.length&&Math.hypot(start[0]-a.node.p[0],start[1]-a.node.p[1])>.02)return route;
  // A changed access mask can make the ordinary planner select a different
  // endpoint. Never append a partial footway from that substituted location.
  if(route.nodeIds[route.nodeIds.length-1]!==a.node.id)return route;

@@ -146,7 +146,8 @@ function fitCrowns(key,rows,spatial,geometry){
  const survey=fitSurveyCrowns(key,rows,spatial,geometry);
  const fitted=Y.ZhaiCourtyardTrees?.fit(key,survey?.data||rows,survey?.spatial||spatial,geometry)||survey;
  const west=Y.WestPathBroadleaf?.fit(key,fitted?.data||rows,fitted?.spatial||spatial)||fitted;
- return Y.ScienceTwoLawnTrees?.fit(key,west?.data||rows,west?.spatial||spatial,geometry)||west;
+ const lawn=Y.ScienceTwoLawnTrees?.fit(key,west?.data||rows,west?.spatial||spatial,geometry)||west;
+ return Y.YingjiePlazaTrees?.fit(key,lawn?.data||rows,lawn?.spatial||spatial,geometry)||lawn;
 }
 function fitSurveyCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
@@ -2464,6 +2465,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.QiuNorthSteps?.emit(engine);
  Y.QiuWestRamp?.emit(engine);
  Y.QiuPlazaRoutes?.emit(engine,network);
+ Y.YingjiePlazaRoute?.emit(engine,network);
+ Y.YingjiePlazaGround?.emit(engine);
  Y.XiaoyunPaths?.emit(engine,network);
  Y.WestShoreFootpath?.emit(engine);
  if(Y.CampusTerrain?.ready)Y.WestShoreLitter?.emit(engine);
@@ -2648,11 +2651,12 @@ function walkNetwork(graph){
  const health=Y.TeachingHealthWalk?.extend(base)??base;
  const graphWithPaths=Y.XiaoyunPaths?.extend(health)??health;
  const bridge=Y.ChangchunFootbridge;
- if(!bridge)return graphWithPaths;
+
  // The link between Teaching Building 1 and the eastern building is mapped
  // on layer 1. Its OSM nodes are distinct from the street below. The public
  // evidence does not resolve a walkable upper floor or a ground entrance.
- return bridge.splitLevels(bridge.splitLevels(graphWithPaths),bridge.teachingLink,true);
+ const levels=bridge?bridge.splitLevels(bridge.splitLevels(graphWithPaths),bridge.teachingLink,true):graphWithPaths;
+ return Y.YingjiePlazaRoute?.extend(levels)??levels;
 }
 function alignYardBoundaries(runs){
  const yards=Y.AcademicYardBoundaries?.align(runs)??runs;
@@ -2673,6 +2677,7 @@ YY.SiteFabric.apply=function(base,patch){
  if(landmarks.some(id=>registry?.includes(id)))throw Error('Site landmark conflicts with a prepared campus picking identifier');
  const trees=YY.SiteFabric.treesWithForms(base.campus.trees);
  if(patch.scienceTwoLawn)trees.push(...YY.ScienceTwoLawnTrees.records());
+ if(patch.yingjiePlazaTrees)trees.push(...YY.YingjiePlazaTrees.records());
  for(const [i,delta] of patch.updates){if(buckets[i].key!==delta.key)throw Error('Site detail bucket mismatch');buckets[i]={...buckets[i],...delta};}
  return {...base,siteHeightFits:patch.heightFits,siteColours:patch.siteColours,siteSource:patch.sourceHash,sourceHash:patch.sourceHash,meshes:base.meshes.concat(patch.meshes),chunks:base.chunks.concat(patch.chunks),buckets:buckets.concat(patch.buckets),
   stats:patch.stats,packedStats:{...base.packedStats,compressedBytes:base.packedStats.compressedBytes+patch.chunks.reduce((n,c)=>n+c.bytes,0)},

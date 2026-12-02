@@ -1226,7 +1226,7 @@ function browseBridgeSpans(graph,route,edgeIds){
    else if(court&&court.bridgeLeg(edge)>=0)spans.push([start,station,court.owner]);
    // The science forecourt and bell terrace have one walkable level. At a
    // clipped riser edge, sample the same side of the seam as the walker.
-   else if((edge.source==='way/993418137'||edge.source==='way/993418138'||edge.source==='way/240825571'||edge.source==='way/1157605791')&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
+   else if((edge.source==='way/993418137'||edge.source==='way/993418138'||edge.source==='way/240825571'||edge.source==='way/1157605791'||edge.source===Y.YingjiePlazaRoute?.entrance)&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
    else if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(edgeIds[i]))spans.push([start,station,'guide',edgeIds[i]]);
    else if(edge.source==='way/1100821748'||shoreFloorBridges.has(bridgeAtShoreApproach.get(edge.source)))spans.push([start,station,'shore']);
    else spans.push([start,station]);
@@ -1320,7 +1320,8 @@ function planRoute(){
   const road=from.properties.pairedBridge===to.properties.pickId?'沿桥面与岛上园路':crossesPlaza?'沿道路与广场铺面':'沿公开道路';
   const trackEntry=arrivalId===248&&bySource.get('way/1157605791')?.geometry.coordinates.at(-1);
   const classroomLanding=to.properties.classroomDoors?.[0]?.landingName;
-  const arrival=arrivalId===133&&route.nongyuanApproachStart!=null?'终点在农园一楼北门前。':arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
+  const yingjieDoor=arrivalId===184&&Y.YingjiePlazaRoute?.door;
+  const arrival=yingjieDoor&&Math.hypot(end[0]-yingjieDoor[0],end[1]-yingjieDoor[1])<.05?'终点在英杰交流中心南门的玻璃门前。':arrivalId===133&&route.nongyuanApproachStart!=null?'终点在农园一楼北门前。':arrivalId===125&&route.arrivalKind==='porch'?'终点在东门廊南侧坡脚。':arrivalId===106&&route.arrivalKind==='porch'?'终点在博物馆南阶前的石铺地。':route.arrivalKind==='garden'?'终点在竹径尽头、石盆旁的阶前。':route.arrivalKind==='porch'?'终点在门廊前。':
    route.arrivalKind==='gate'?'终点在院门外。':
    route.arrivalKind==='junction'?`终点在${route.arrivalRoad}通往院门的路口。`:
    route.arrivalKind==='road'?`终点在${route.arrivalRoad}，距地点中心约 ${centreGap} 米。`:

@@ -74,6 +74,7 @@
   Y.ScienceTwoEastForecourt,
   Y.YingjieEntranceFront,
   Y.ScienceTwoObservatory,
+  Y.ScienceOneForecourt?.stairFlight,
   Y.ScienceOneWestFront,
   Y.AthleticFieldAccess,
   Y.BeigongWestStairs,

@@ -129,7 +129,26 @@ function previousFittedRows(key,data,spatial,changes){
 const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
 const scienceLawnIds=[839260,839264,839262];
 const isScienceLawn=id=>scienceLawnIds.includes(id);
-function historicalTrees(trees,stage){
+const yingjieId=839273;
+const hasYingjiePlaza=manifest=>manifest.buckets.some(b=>b.key==='yingjie-plaza-flags');
+// Before removing the grass triangles under the Science One stair, the
+// second root tip of its west-verge tree needed no correction.
+function hasScienceApronCut(manifest){
+ if(!hasYingjiePlaza(manifest))return false;
+ const grass=manifest.buckets.find(b=>b.key==='mapped-green-pond-ground-cut-4');
+ return manifest.meshes[grass.mesh].hash!=='ae5d9258232b943cc3df5837b87c2a8642c16c579bb3c31e8d6d301f26e84cf1';
+}
+const yingjieNativeRows={
+ 'tree46-broad-5-wood':'04befbf78ada60ae8ea78d94be5e9d53358a6b887ca7d742efbeb101279709d2',
+ 'tree46-broad-5-shade':'6be09bf7c10e6788a86af02232d19b23059b6ba218b16185840e391e44af5816',
+ 'tree46-broad-5-light':'010ff289d19c0532874e0ee9f73dc6f02bf2b70790a087e236823711a12687be'
+};
+function historicalTrees(trees,stage,yingjie=false){
+ if(yingjie){
+  assert.equal(trees.at(-1).id,yingjieId);
+  assert.equal(hash(trees.at(-1)),'e0f3b57de0f4b2d6af8748c23c2ad3fa75400059b36802aa17eefa7c636d334f');
+  trees=trees.slice(0,-1);
+ }
  if(stage==='relief'){
   assert.deepEqual(trees.slice(-3).map(t=>t.id),scienceLawnIds);
   trees=trees.slice(0,-3);
@@ -178,6 +197,15 @@ function historicalTrees(trees,stage){
  return previous;
 }
 function historicalRoots(fits,manifest){
+ if(hasScienceApronCut(manifest)){
+  const i=fits.findIndex(r=>r[0]===800771);
+  assert.deepEqual(fits[i],[800771,0,-24,-32,0,0]);
+  fits=fits.slice();fits[i]=[800771,0,0,-32,0,0];
+ }
+ if(hasYingjiePlaza(manifest)){
+  assert.deepEqual(fits.filter(r=>r[0]===yingjieId),[[yingjieId,0,0,-14,0,0]]);
+  fits=fits.filter(r=>r[0]!==yingjieId);
+ }
  assert.deepEqual(fits.filter(r=>isScienceLawn(r[0])).map(r=>r[0]).sort(),scienceLawnIds.slice().sort());
  fits=fits.filter(r=>!isScienceLawn(r[0]));
  fits=fits.map(fit=>{
@@ -241,7 +269,12 @@ function historicalRoots(fits,manifest){
  assert.equal(updates.size,0);
  return previous;
 }
-function historicalWalls(walls){
+function historicalWalls(walls,yingjie){
+ if(yingjie){
+  const trunk=walls.filter(r=>r.owner===yingjieId);
+  assert.deepEqual(trunk.map(hash),['6ba413ee7133e0f5211941393669bcb01c575459e520d1ec2f7a380e436d4856']);
+  walls=walls.filter(r=>r.owner!==yingjieId);
+ }
  // These five doorways add building walls to the same packed obstacle stream.
  // Verify their order before recovering the shoreline fixture's original indices.
  const courtDoors=[117,296,308,312,397];
@@ -315,9 +348,9 @@ test('six registered Weixiu crown groups retain their evidence, unknown species 
 });
 test('every fitted crown has a native lower-wood obstacle and terrain root contact after the relief bake',
  {skip:!fs.existsSync(path.join(scene,'relief-walkways.json'))},()=>{
- const walls=historicalWalls(read(path.join(scene,'relief-walkways.json')).obstacles.regions);
- const manifest=read(path.join(scene,'relief-effective.json'));
- const trees=historicalTrees(manifest.campus.trees,'relief');
+ const manifest=read(path.join(scene,'relief-effective.json')),yingjie=hasYingjiePlaza(manifest);
+ const walls=historicalWalls(read(path.join(scene,'relief-walkways.json')).obstacles.regions,yingjie);
+ const trees=historicalTrees(manifest.campus.trees,'relief',yingjie);
  const fits=historicalRoots(read(path.join(scene,'relief-tree-roots.json')).roots,manifest);
  const allPrior=trees.slice(0,1445),allPriorIds=new Set(allPrior.map(tree=>tree.id));
  assert.equal(hash(allPrior),'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
@@ -443,9 +476,9 @@ function verifyOfficeRows(manifest,bytes,stage){
   const deck=manifest.buckets.find(b=>b.key==='alumnibridge1131-deck');
   const fittedArches=deck&&manifest.meshes[deck.mesh].hash==='be72787840faac01257e1ee8618695b3e6b0ebd0f1899d9dbf49ddb26bf15031';
   const scienceFacade=manifest.buckets.some(b=>b.key==='science2-east-elevation-base');
-  const outsideScience=sha();
+  const yingjie=hasYingjiePlaza(manifest),outsideScience=sha(),outsideYingjie=sha();
   const expected=[
-   scienceFacade?'16464d0b13bd52b67a7f03716475dea9a2a938de32e66705ae31bcfc1850e94b':fittedArches?'f1dd2a0bc163d48c783fb598a85823ab0ced7612d62f3911d571fe6bdadee004':'2d814f0398e949954c75e0970dbf5f1f50804b9e673ee2709d02e3fed81e04e9',
+   yingjie?'c279ef7fc6102e9486695f815b4efcbab36446474f3874f62b8af8b8bf0baf0b':scienceFacade?'16464d0b13bd52b67a7f03716475dea9a2a938de32e66705ae31bcfc1850e94b':fittedArches?'f1dd2a0bc163d48c783fb598a85823ab0ced7612d62f3911d571fe6bdadee004':'2d814f0398e949954c75e0970dbf5f1f50804b9e673ee2709d02e3fed81e04e9',
    'b969736ab3e35572cc72a2e6cc397c4943fbe11cabe4a37946af881d7f6be344',
    'a32145c175d4aaabd8cc93b35905dc1d82fbf269e1294463d984a6375301d996',
    '2fd75d68499ad46d80bd02469d583877e7a22d2f83b485d6604b1bad7c12d25a'
@@ -457,6 +490,12 @@ function verifyOfficeRows(manifest,bytes,stage){
    for(let i=0;i<bucket.count;i++){
     const row=data.subarray(i*112,(i+1)*112),sphere=spatial.subarray(i*20,(i+1)*20);
     stream.update(row).update(sphere);
+    // The four extra rows and re-spaced roof members all belong to
+    // the Yingjie facade. Sign every other cylinder against the frozen pack.
+    if(yingjie&&key==='cyl8_1'){
+     if(row.readFloatLE(84)===184)continue;
+     outsideYingjie.update(row).update(sphere);
+    }
     if(key==='cyl8_1'&&row.readFloatLE(84)!==26)outsideScience.update(row).update(sphere);
     if(key!=='cyl8_1'||roofs.has(row.readFloatLE(84)))continue;
     if(fittedArches&&row.readFloatLE(84)===1131&&Math.abs(row.readFloatLE(92)-.54)<.001){
@@ -468,8 +507,9 @@ function verifyOfficeRows(manifest,bytes,stage){
    assert.equal(stream.digest('hex'),expected[k],key);
   }
   // Only the 310 Science Two roof-member rows move with the east steps.
-  if(scienceFacade)assert.equal(outsideScience.digest('hex'),'0a3113f487bf98f142d25c18ea962759ccf6cc1468e8195b017b97a3067c08ff');
-  assert.equal(unrelated.digest('hex'),fittedArches?'7f24fbd2f78c674c07753b769bff5a92f73ba6b104be8ac1e9c334b12b6a0a5d':'71210bd46ab7d10cd446417fe79432a082c82428ca623ecd35aff81016cc1656');
+  if(yingjie)assert.equal(outsideYingjie.digest('hex'),'5e23fdd8b28786a369676be3d0c0c01ab93c92eb47a3a7ece54a7e2373475358');
+  if(scienceFacade)assert.equal(outsideScience.digest('hex'),yingjie?'2587ea1efdc5dcc7b0dc2ca18fe548bc463d032bf23a557b4cae017e134610d5':'0a3113f487bf98f142d25c18ea962759ccf6cc1468e8195b017b97a3067c08ff');
+  assert.equal(unrelated.digest('hex'),yingjie?'e68bffd3f15036b5f60de66c40b73fb6defe945ab2fcf741f90d90d7841ecead':fittedArches?'7f24fbd2f78c674c07753b769bff5a92f73ba6b104be8ac1e9c334b12b6a0a5d':'71210bd46ab7d10cd446417fe79432a082c82428ca623ecd35aff81016cc1656');
   return;
  }
  for(const [k,key] of keys.entries()){
@@ -571,9 +611,9 @@ for(const [stage,previousHash] of [
  test(stage+' retains the original instance and visibility bytes in all 78 tree buckets',
   {skip:!fs.existsSync(file)},()=>{
    const manifest=read(file),chunks=new Map();
-   const newer=hasNortheastTrees(manifest),southern=hasFrontageTrees(manifest);
-   assert.equal(manifest.campus.trees.length,(hasDining?1455:1454)+(southern?2:0)+(newer?9:0)+(stage==='relief'?scienceLawnIds.length:0));
-   const priorTrees=historicalTrees(manifest.campus.trees,stage);
+   const newer=hasNortheastTrees(manifest),southern=hasFrontageTrees(manifest),yingjie=hasYingjiePlaza(manifest);
+   assert.equal(manifest.campus.trees.length,(hasDining?1455:1454)+(southern?2:0)+(newer?9:0)+(stage==='relief'?scienceLawnIds.length:0)+(yingjie?1:0));
+   const priorTrees=historicalTrees(manifest.campus.trees,stage,yingjie);
    assert.equal(hash(priorTrees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
    function bytes(ref){
@@ -587,6 +627,7 @@ for(const [stage,previousHash] of [
        for(let i=lane;i<raw.length;i+=meta.shuffle)raw[i]=input[cursor++];
       }
      }
+     assert.equal(raw.length,meta.rawBytes);assert.equal(digest(raw),meta.sha256);
      chunks.set(ref.chunk,raw);
     }
     return chunks.get(ref.chunk).subarray(ref.offset,ref.offset+4*ref.length);
@@ -635,6 +676,15 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    if(bucket.key==='tree46-spreading-5-wood'&&hasScienceApronCut(manifest)){
+     previousFittedRows(bucket.key,data,spatial,[[33,800771,'f0b36929337e58fab4bb5a4fceb101e5997910247210c346572c3ad48c1c221c',[[25,0]]]]);
+    }
+    if(yingjie&&yingjieNativeRows[bucket.key]){
+     const tail=data.subarray(-112),sphere=spatial.subarray(-20);
+     assert.equal(tail.readFloatLE(84),yingjieId);
+     assert.equal(digest(Buffer.concat([tail,sphere])),yingjieNativeRows[bucket.key]);
+     count--;data=data.subarray(0,count*112);spatial=spatial.subarray(0,count*20);
+    }
     if(stage==='relief'&&bucket.key==='tree46-upright-0-wood'&&manifest.buckets.some(b=>b.key==='yannan53-shrub-stems')){
      // No. 53's two painted boles change only the bark finish. Verify the
      // shipped row identities and finish, then compare the old stream intact.
