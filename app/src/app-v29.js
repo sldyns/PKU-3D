@@ -340,6 +340,16 @@ for(const [id,name] of stoneCrossings){
  p.aliases=[...p.aliases||[],id===527?'朗润园南桥':'朗润园西侧石桥'];
  p.summary=id===527?'从断桥残雪石坊穿过，两级石阶接上微拱的桥面。':'四座石墩托起五孔石梁，桥两端的栏板雕成卷云形。';
 }
+for(const [source,name,aliases,summary] of [
+ ['way/272351545','奈何桥',['未名湖西岸石桥'],'钟亭下的小溪从石梁下穿过。两侧的矮石栏在桥头卷起。'],
+ ['way/873446767','二分桥',['临湖轩石桥'],'临湖轩东北的石拱桥分隔两片水面。桥面平缓，两侧栏板开孔。'],
+ ['way/1098805618','湖东桥',['糊涂桥','罗锅桥'],'第一体育馆旁的石桥在跨中隆起，两岸的石路顺坡接上桥面。']
+]){
+ const p=bySource.get(source)?.properties;
+ if(!p)continue;
+ p.label=name;p.landmarkCrossing=true;p.category='园林';p.summary=summary;
+ p.aliases=[...new Set([...(p.aliases||[]),...aliases])];
+}
 const southeastBridge=bySource.get('way/1101010410')?.properties;
 if(southeastBridge){
  southeastBridge.label='朗润园东南桥';southeastBridge.landmarkCrossing=true;southeastBridge.category='园林';
@@ -1290,9 +1300,12 @@ function gardenGateApproach(gate){
  const p=gate.fromEnd?line.at(-1):line[0],look=gate.fromEnd?line.at(-2):line[1];
  return {p:[...p],yaw:Math.atan2(look[0]-p[0],p[1]-look[1]),pitch:.045};
 }
-// Each named walk starts on a public approach. Reuse the surveyed plinth
-// centres so the cameras follow the two different sculptures in the forecourt.
-const sculptureVisits={
+// Card slots share one pose with the corresponding URL. Offsets are measured
+// from the target on the horizontal campus plane.
+const namedWalks={
+ 15:[null,{visit:'northwest-porch',label:'走到西北门斗',target:[233.323,268.448],offset:[-7.988,.436],pitch:.16}],
+ 40:[null,{visit:'west-ramp',label:'从折返坡脚上行',target:[412.947,441.889],offset:[-.203,-4.496],pitch:.065}],
+ 248:[null,null,{visit:'northwest-gate',label:'从西北门进场',target:[223.963,537.984],offset:[-3.663,-.084],pitch:.02}],
  54:[null,null,
   {visit:'north-lion-cub',label:'看北狮爪下的幼狮',target:[-466.760,-148.210],offset:[-3.070,1.610],pitch:-.144},
   {visit:'south-lion-ball',label:'看南狮爪下的绣球',target:[-466.610,-136.320],offset:[-3.070,-1.610],pitch:-.145}
@@ -1307,7 +1320,7 @@ const sculptureVisits={
  1111:[null,{visit:'portrait',label:'近看铜像与题字',offset:[-4.19,.59],pitch:.115}],
  1112:[null,{visit:'manuscript',label:'近看手中的书页',target:[-354.05,60.06],offset:[-.40,2.89],pitch:.2265}]
 };
-function sculptureApproach(id,view){
+function namedWalkApproach(id,view){
  let look=view.target||by.get(id).properties.centre;
  if(id===105){
   const {north,south}=Y.OfficeQilinFinish.centres;
@@ -1430,7 +1443,7 @@ function syncLandmarkWalks(id){
   side.hidden=false;side.textContent='去成府园食堂';
   side.setAttribute('aria-label','从校医院北侧院路走近成府园食堂门口');
  }
- for(const [slot,view] of (sculptureVisits[id]||[]).entries()){
+ for(const [slot,view] of (namedWalks[id]||[]).entries()){
   if(!view)continue;
   const button=[primary,stone,side,fourth][slot];
   button.hidden=false;button.textContent=view.label;button.setAttribute('aria-label',view.label);
@@ -1730,8 +1743,8 @@ const placeWalkButtons={
  1121:['lane','bridge'],741:['bridge'],298:['bridge'],1131:['bridge']
 };
 function placeWalkButton(id,slot){
- const sculpture=sculptureVisits[id]?.[slot];
- if(sculpture)return sculpture.visit;
+ const named=namedWalks[id]?.[slot];
+ if(named)return named.visit;
  const door=by.get(id)?.properties.classroomDoors?.[slot];
  if(door)return door.visit;
  if(id===Y.AlumniSpring?.feature.properties.pickId&&slot===1)return 'basin';
@@ -1743,8 +1756,8 @@ function openPlaceWalk(id,visit){
  if(!visit)return false;
  let approach;
  if(visit==='free')return enterFirstPerson(null,null,visit,id);
- const sculpture=sculptureVisits[id]?.find(view=>view?.visit===visit);
- if(sculpture)return enterFirstPerson(null,sculptureApproach(id,sculpture),visit,id);
+ const named=namedWalks[id]?.find(view=>view?.visit===visit);
+ if(named)return enterFirstPerson(null,namedWalkApproach(id,named),visit,id);
  if(id===195&&visit==='bridge'){
   const world=Y.StudentCenterSouth46.world,v=Y.NewSunBridge.centre;
   const p=world([65.8,v]),q=world([41.25,v]);

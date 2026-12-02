@@ -201,6 +201,7 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // Navigable tops use the very same world triangles as the visible deck. Road
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){
+ if(key.startsWith('weiming-bridge-bank-')&&key.endsWith('-dry'))return true;
  if(key===Y.ChangchunFootbridge?.deckKey)return true;
  if(/^alumnibridge1131-(?:deck|slope-(?:-1|1))$/.test(key))return true;
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
@@ -1463,6 +1464,8 @@ function warp(key,g){
  if(channelBank)channel.finishBank(v,height);
  const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
  if(key===Y.ZhihuaWestPaving?.key)return Y.ZhihuaWestPaving.grade(surface,height,objectHeight(187,130,382));
+ const lakeCrossing=Y.WaterCrossingContact?.fit(key,surface,height);
+ if(lakeCrossing)return lakeCrossing;
  if(key.startsWith('site-walk-union-north-bank-'))return Y.UnionNorthCourt.grade(key,surface,height);
  const station=Y.SouthGateFrontagePaving?.grade(key,surface,objectHeight);
  const finished=station||Y.YannanHallCourt?.cutGround(key,surface)||surface;
@@ -1501,7 +1504,7 @@ function copingHeight(beds,x,z,ax,az){
 }
 function place(key,data,spatial,geom,changedMesh,fenceRuns){
  // The overpass is built in world coordinates against both graded ramp toes.
- if(Y.ChangchunFootbridge&&key.startsWith(Y.ChangchunFootbridge.prefix))return;
+ if(key.startsWith('weiming-bridge-bank-')||key.startsWith('jingchun-bank-')||/^weiming-stone-(?:146|276|440)-(?:rail|masonry)$/.test(key)||Y.ChangchunFootbridge&&key.startsWith(Y.ChangchunFootbridge.prefix))return;
  if(!limits)return;
  if(changedMesh){
   if(key===westPlateKey)data[13]+=objectHeight(999999,data[12],data[14]);

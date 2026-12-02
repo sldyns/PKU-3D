@@ -403,3 +403,35 @@ test('the Stone Boat can be picked inside its hull and the lake beside it',()=>{
  for(const offset of [-5,0,5])assert.equal(c.planPlaceAt([x,z+offset],.1)?.properties.pickId,143);
  assert.equal(c.planPlaceAt([x+12,z],.1)?.properties.pickId,252);
 });
+
+test('the gym ramp, north science porch and northwest wicket reopen on their public approaches',async()=>{
+ const {features}=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/campus.json'),'utf8'));
+ const visits=[
+  [40,'walk-stone','west-ramp','从折返坡脚上行',[412.744,437.393],[412.947,441.889],'north'],
+  [15,'walk-stone','northwest-porch','走到西北门斗',[225.335,268.884],[233.323,268.448],'west-porch'],
+  [248,'walk-south','northwest-gate','从西北门进场',[220.300,537.900],[223.963,537.984],'nearby']
+ ];
+ for(const base of ['https://maps.example/campus','file:///campus/index.html']){
+  const h=session(base,features);
+  for(const [id,key,token,label,start,target,legacy] of visits){
+   h.c.select(id);await settle();
+   const button=h.el(key);
+   assert.equal(button.hidden,false);assert.equal(button.textContent,label);assert.equal(button['aria-label'],label);
+   assert.equal(h.el('walk-south').hidden,id!==248);assert.equal(h.el('walk-north-tablet').hidden,true);
+   if(id===248)assert.equal(h.el('walk-stone').textContent,'从跑道看旗台');
+   button.onclick();await settle();
+   const pose=h.c.walk.pose;
+   assert.ok(Math.hypot(pose.p[0]-start[0],pose.p[1]-start[1])<.0001);
+   assert.ok(Math.abs(pose.yaw-Math.atan2(target[0]-start[0],start[1]-target[1]))<.0001);
+   const reopened=session(h.entries.at(-1),features);
+   assert.equal(reopened.params().get('walk'),token);assert.equal(reopened.c.walk.id,id);
+   assert.deepEqual([...reopened.c.walk.pose.p],[...pose.p]);
+   h.go(-1);await settle();assert.equal(h.c.selected,id);assert.equal(h.c.state.firstPerson,false);
+   h.go(1);await settle();assert.equal(h.c.walk.walk,token);
+   h.c.exitFirstPerson();await settle();h.el('walk-here').onclick();await settle();
+   assert.equal(h.params().get('walk'),legacy);
+   if(id===248){h.c.exitFirstPerson();await settle();h.el('walk-stone').onclick();await settle();assert.equal(h.params().get('walk'),'flag-platform');}
+   h.c.exitFirstPerson();await settle();
+  }
+ }
+});

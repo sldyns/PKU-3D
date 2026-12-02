@@ -32,3 +32,10 @@ test('each gilt inscription stays within its own board from the first to tenth c
   assert.ok(occupied.every(Boolean));
  }
 });
+test('the office door and transom use facade glass and stay outside the water pass',()=>{
+ const glazing=get('glazing');
+ assert.equal(glazing.length,1);
+ assert.equal(glazing[0].props[0],5);
+ assert.equal(glazing[0].g.v.length/24,10); // four door lights and the transom
+ assert.ok(pieces.every(p=>p.props[0]!==4));
+});

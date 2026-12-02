@@ -2461,6 +2461,12 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.XiaoyunPaths?.emit(engine,network);
  Y.WestShoreFootpath?.emit(engine);
  if(Y.CampusTerrain?.ready)Y.WestShoreLitter?.emit(engine);
+ const bankTerrain=engine.terrain||Y.CampusTerrain;
+ if(bankTerrain?.ready){
+  Y.JingchunPondBank?.emit(engine,bankTerrain);
+  Y.WeimingBridgeBanks?.emit(engine,bankTerrain.height);
+  Y.WeimingStoneCrossings?.emit(engine,bankTerrain.height);
+ }
  Y.SecondTennisBoundary?.emit(engine,fences);
  Y.StanfordNorthRoomPlates?.emit(engine);
  Y.WestPathBroadleaf?.emit(engine,trees);
@@ -2583,6 +2589,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.YannanSouthPaving?.emit(engine);
  Y.UnionNorthCourt?.emit(engine);
  Y.UnionNorthFront?.emit(engine);
+ Y.JingchunLotus?.emit(engine);
  Y.UnionEastEntry?.emit(engine);
  Y.UnionEastPlaques?.emit(engine);
  Y.Yannan51WestGable?.emit(engine);

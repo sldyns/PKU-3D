@@ -275,7 +275,7 @@ function emit(engine){
   }
  }
  for(const [name,g,color,material] of [
-  ['door',door,'#84342b',6],['panels',panels,'#963c30',6],['lattice',bars,'#7f332b',6],['glazing',glass,'#403831',4],
+  ['door',door,'#84342b',6],['panels',panels,'#963c30',6],['lattice',bars,'#7f332b',6],['glazing',glass,'#403831',5],
   ['boards',wood,'#271e23',6],['calligraphy',gilt,'#dabb80',29],['pins',pegs,'#bcad83',9]
  ])engine.add('langrun354-office-'+name,g,mount,color,[material,354,0,0]);
 }

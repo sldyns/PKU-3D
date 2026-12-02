@@ -598,6 +598,17 @@ node_modules/
 !/app/tests/union-north-court.test.cjs
 !/app/src/union-north-front.js
 !/app/tests/union-north-front.test.cjs
+!/app/src/water-crossing-contact.js
+!/app/src/weiming-bridge-banks.js
+!/app/tests/weiming-bridge-banks.test.cjs
+!/app/src/weiming-stone-crossings.js
+!/app/tests/weiming-stone-crossings.test.cjs
+!/app/src/jingchun-pond-bank.js
+!/app/src/jingchun-lotus.js
+!/app/tests/alumni-bank-contact.test.cjs
+!/app/tests/water-crossing-contact.test.cjs
+!/app/tests/jingchun-lotus.test.cjs
+!/app/tools/alumni-bank-contact.cjs
 !/app/src/union-east-entry.js
 !/app/tests/union-east-entry.test.cjs
 !/app/src/union-east-plaques.js

@@ -239,7 +239,9 @@ function westLakeBridgeJoint(features){
 function jointFloor(j,terrain,x,z,ceiling){
  const dx=x-j.x,dz=z-j.z,normal=dx*j.nx+dz*j.nz,tangent=dz*j.nx-dx*j.nz;
  if(Math.abs(normal)>j.probe/2||Math.abs(tangent)>=j.half-j.probe)return null;
- if(terrain.walkFloor(x,z,true,ceiling)!=null)return null;
+ // A dry bank can also sit under the slit. Compare the two adjacent caps
+ // even when the center ray hits that lower surface. The caller keeps the
+ // higher reachable layer; both probes still obey the visitor's ceiling.
  const a=terrain.walkFloor(x-j.nx*j.probe,z-j.nz*j.probe,true,ceiling);
  if(a==null)return null;
  const b=terrain.walkFloor(x+j.nx*j.probe,z+j.nz*j.probe,true,ceiling);
@@ -331,6 +333,7 @@ function createWalker(D,campus,options={}){
  for(const geometry of Y.YannanFlowerSteles?.retainingFootprints||[])solids.push(footprintObstacle(geometry,'wall'));
  if(Y.LaoziWestGate)solids.push(footprintObstacle(Y.LaoziWestGate.footprint,'monument'));
  const wallWidths={rubble:.42,masonry:.40,'tiled-wall':.36,screen:.09};
+ for(const rail of Y.WeimingStoneCrossings?.footprints()||[])solids.push(footprintObstacle(rail.geometry,'open fence'));
  const qiuGate=Y.QiuPlazaRoutes?.gateFootprint();
  if(qiuGate)solids.push(footprintObstacle(qiuGate,'open fence'));
  const checkpoint=D.features.some(f=>f.properties.id===Y.Perimeter335?.gateId)&&resourceScreen();

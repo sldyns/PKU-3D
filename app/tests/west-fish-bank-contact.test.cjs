@@ -119,13 +119,9 @@ test('both sides of every added shoreline edge straddle the modeled water surfac
   }
  }
 });
-test('the baked lake retains every ordered parent corner and its reflection bounds',t=>{
- const dir=path.join(app,'assets/runtime-v46/scene'),source=path.join(dir,'manifest.json'),fitted=path.join(dir,'site-effective.json');
- if(!fs.existsSync(source)||!fs.existsSync(fitted))return t.skip('prepared scene assets unavailable');
- const crypto=require('node:crypto'),zlib=require('node:zlib'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
- function lake(file){
-  const scene=JSON.parse(fs.readFileSync(file)),bucket=scene.buckets.find(b=>b.key==='water-252'),mesh=scene.meshes[bucket.mesh];
-  const cache=new Map();
+const crypto=require('node:crypto'),zlib=require('node:zlib'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+function bakedSurface(file){
+ const dir=path.dirname(file),scene=JSON.parse(fs.readFileSync(file)),cache=new Map();
   function bytes(ref){
    const chunk=scene.chunks[ref.chunk];let data=cache.get(ref.chunk);
    if(!data){
@@ -136,7 +132,10 @@ test('the baked lake retains every ordered parent corner and its reflection boun
    }
    return data.subarray(ref.offset,ref.offset+ref.length*4);
   }
-  assert.equal(mesh.vertexCount%3,0,'incomplete water triangles');
+ return key=>{
+  const bucket=scene.buckets.find(b=>b.key===key);assert(bucket,key);
+  const mesh=scene.meshes[bucket.mesh];
+  assert.equal(mesh.vertexCount%3,0,'incomplete triangles');
   const unique=bytes(mesh.buffer);let stream=unique;
   if(mesh.indices){
    const idx=bytes(mesh.indices),wide=mesh.indexType==='uint32';stream=Buffer.alloc(mesh.vertexCount*32);
@@ -144,9 +143,14 @@ test('the baked lake retains every ordered parent corner and its reflection boun
     const n=wide?idx.readUInt32LE(i*4):idx.readUInt16LE(i*2);unique.copy(stream,i*32,n*32,(n+1)*32);
    }
   }
-  assert.equal(sha(stream),mesh.hash);return {mesh,stream};
- }
- const old=lake(source),next=lake(fitted);
+  assert.equal(sha(stream),mesh.hash);return {mesh,stream,rows:bytes(bucket.data)};
+ };
+}
+
+test('the baked lake retains every ordered parent corner and its reflection bounds',t=>{
+ const dir=path.join(app,'assets/runtime-v46/scene'),source=path.join(dir,'manifest.json'),fitted=path.join(dir,'site-effective.json');
+ if(!fs.existsSync(source)||!fs.existsSync(fitted))return t.skip('prepared scene assets unavailable');
+ const old=bakedSurface(source)('water-252'),next=bakedSurface(fitted)('water-252');
  assert(old.mesh.indices,'the losslessly indexed parent is part of this regression');
  assert(next.mesh.vertexCount>old.mesh.vertexCount);
  assert.equal(sha(next.stream.subarray(0,old.stream.length)),old.mesh.hash);
@@ -171,24 +175,54 @@ test('the west bridge cap carries feet across its rounded fan seam without raisi
   const walking=Y.WalkNetwork.createWalker(Y.CAMPUS,{network});
   assert(walking.enter(p));assert(Math.hypot(walking.position[0]-p[0],walking.position[1]-p[1])<.000001);return walking;
  }
+ const load=bakedSurface(path.join(app,'assets/runtime-v46/scene/relief-effective.json'));
+ function rendered(key){
+  const {stream,rows}=load(key);
+  // These site surfaces have one instance, with vertices in campus X/Z.
+  assert.equal(rows.length,28*4);
+  const matrix=Array.from({length:16},(_,i)=>rows.readFloatLE(i*4));
+  const world=new Float32Array(stream.length/4);
+  for(let i=0;i<world.length;i+=8){
+   const p=Y.M.apply(matrix,[stream.readFloatLE(i*4),stream.readFloatLE((i+1)*4),stream.readFloatLE((i+2)*4),1]);
+   world.set(p.slice(0,3),i);
+  }
+  return (x,z)=>topAt(world,x,z);
+ }
+ const caps=['weiming310-deck-146','weiming310-joint-146-1','weiming310-approach-147-0'].map(rendered);
+ const bank=rendered('weiming-bridge-bank-146-earth-dry'),lake=rendered('water-252');
+ const capTop=(x,z)=>Math.max(...caps.map(cap=>cap(x,z)??-Infinity));
  const w=bridgeWalker(join);
  for(const [x,z] of [join,[-196.28700956,-156.00360200],[-196.09004220,-155.89694694]]){
-  const sides=[-1,1].map(k=>T.walkFloor(x+unit[0]*k*.00006,z+unit[1]*k*.00006,true));
+  const sides=[-1,1].map(k=>{
+   const px=x+unit[0]*k*.00006,pz=z+unit[1]*k*.00006;
+   return capTop(px,pz);
+  });
   assert(sides.every(Number.isFinite));const top=(sides[0]+sides[1])/2;
   assert(Math.abs(w.surface(x,z)-top)<.00001);
-  assert(w.surface(x,z,top-.01)<top-.25,'the lower layer must stay accessible under the ceiling');
+  const lower=bank(x,z);assert(Number.isFinite(lower)&&lower<top-.01);
+  assert(Math.abs(w.surface(x,z,top-.01)-lower)<.00001,'the ceiling selects the dry bank under the cap');
  }
- const water=point(3,1.2);
+ const dry=point(3,1.2),dryTop=bank(...dry);
+ assert(Number.isFinite(dryTop)&&dryTop>lake(...dry));
+ assert(w.allowed(dry));assert(Math.abs(w.surface(...dry)-dryTop)<.00001);
+ const water=point(3,3.5);
+ assert(Number.isFinite(lake(...water)));assert.equal(bank(...water),null);
  assert.equal(T.walkFloor(...water,true),null);
  assert.equal(w.allowed(water),false);
  for(const destination of [bridge[0],approach[1]]){
   const length=Math.hypot(destination[0]-join[0],destination[1]-join[1]);
   const pts=Array.from({length:17},(_,i)=>join.map((v,k)=>v+(destination[k]-v)*i*.16/length));
   for(const route of [pts,pts.slice().reverse()]){
-   const moving=bridgeWalker(route[0]);let prev=moving.supportHeight();
+   const moving=bridgeWalker(route[0]);
    for(const p of route.slice(1)){
-    assert(moving.tryStep(p));assert(Math.abs(moving.supportHeight()-prev)<.04);
-    prev=moving.supportHeight();
+    const previous=moving.position.slice(),oldHeight=moving.supportHeight();
+    assert(moving.tryStep(p));
+    const h=moving.supportHeight(),atJoin=Math.hypot(p[0]-join[0],p[1]-join[1])<.000001;
+    const top=atJoin?capTop(p[0]+unit[0]*.00006,p[1]+unit[1]*.00006):capTop(...p);
+    assert(Number.isFinite(top)&&Math.abs(h-top)<.00001,'feet follow the rendered ramp and cap');
+    // Limit the discontinuity on either side of the fan. Farther down
+    // the new landward grade, compare the exact drawn surface at each step.
+    if(atJoin||Math.hypot(previous[0]-join[0],previous[1]-join[1])<.000001)assert(Math.abs(h-oldHeight)<.04);
    }
   }
  }

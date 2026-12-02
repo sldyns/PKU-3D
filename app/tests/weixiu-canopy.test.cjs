@@ -408,8 +408,13 @@ function verifyOfficeRows(manifest,bytes,stage){
   // The three rebuilt roofs shared cyl8_1 with these trees. Removing roof
   // members shifts all following indices. Sign the physical streams in order
   // and compare every unrelated row and sphere to the pre-rebuild stream.
+  // The outer stone rings on the rebuilt Alumni Bridge descend with their
+  // side vaults. They share the tree cylinder stream. Sign the entire new
+  // stream and independently check every other byte against the prior export.
+  const deck=manifest.buckets.find(b=>b.key==='alumnibridge1131-deck');
+  const fittedArches=deck&&manifest.meshes[deck.mesh].hash==='be72787840faac01257e1ee8618695b3e6b0ebd0f1899d9dbf49ddb26bf15031';
   const expected=[
-   '2d814f0398e949954c75e0970dbf5f1f50804b9e673ee2709d02e3fed81e04e9',
+   fittedArches?'f1dd2a0bc163d48c783fb598a85823ab0ced7612d62f3911d571fe6bdadee004':'2d814f0398e949954c75e0970dbf5f1f50804b9e673ee2709d02e3fed81e04e9',
    'b969736ab3e35572cc72a2e6cc397c4943fbe11cabe4a37946af881d7f6be344',
    'a32145c175d4aaabd8cc93b35905dc1d82fbf269e1294463d984a6375301d996',
    '2fd75d68499ad46d80bd02469d583877e7a22d2f83b485d6604b1bad7c12d25a'
@@ -421,11 +426,16 @@ function verifyOfficeRows(manifest,bytes,stage){
    for(let i=0;i<bucket.count;i++){
     const row=data.subarray(i*112,(i+1)*112),sphere=spatial.subarray(i*20,(i+1)*20);
     stream.update(row).update(sphere);
-    if(key==='cyl8_1'&&!roofs.has(row.readFloatLE(84)))unrelated.update(row).update(sphere);
+    if(key!=='cyl8_1'||roofs.has(row.readFloatLE(84)))continue;
+    if(fittedArches&&row.readFloatLE(84)===1131&&Math.abs(row.readFloatLE(92)-.54)<.001){
+     const matrix=Buffer.from(row),bounds=Buffer.from(sphere);
+     matrix.writeFloatLE(0,52);bounds.writeFloatLE(0,4);
+     unrelated.update(matrix).update(bounds);
+    }else unrelated.update(row).update(sphere);
    }
    assert.equal(stream.digest('hex'),expected[k],key);
   }
-  assert.equal(unrelated.digest('hex'),'71210bd46ab7d10cd446417fe79432a082c82428ca623ecd35aff81016cc1656');
+  assert.equal(unrelated.digest('hex'),fittedArches?'7f24fbd2f78c674c07753b769bff5a92f73ba6b104be8ac1e9c334b12b6a0a5d':'71210bd46ab7d10cd446417fe79432a082c82428ca623ecd35aff81016cc1656');
   return;
  }
  for(const [k,key] of keys.entries()){
