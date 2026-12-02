@@ -2481,6 +2481,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.DiningWestFacades?.emit(engine);
  Y.DiningHallFrontages?.emit(engine);
  Y.PublicBuildingDetails?.emit(engine);
+ Y.OldYardSigns?.emitApproach(engine);
  Y.CampusPerimeterFinishes?.emitCourses(engine,fences);
  Y.ScienceOneForecourt?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);

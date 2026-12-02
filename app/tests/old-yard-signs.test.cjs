@@ -79,7 +79,7 @@ test('the detached Huaining courtyard gate seats its stone and signs on the path
  const building=T.objectHeight(402,...toe);
  const room=place('math42-wall-402',Y.Geo.box(),Y.M.transform([-80,4,-362],[1,2,1]),24,402);
  assert(Math.abs(room[13]-4-building)<.0001 && datum-building>.1,'original courtyard building retains its own anchor');
- assert.equal(paving.length,4*9);
+ assert.equal(paving.length,8*9);
  paving.crossingEnd=0;paving.obstacles=walls;T.registerDecks(paving);
  const w=Y.WalkNetwork.createWalker(Y.CAMPUS,{network:{nodes:[],edges:[]},trees:[],fenceRuns:[]});
  for(const lateral of [-.48,0,.48]){
@@ -96,4 +96,51 @@ test('the detached Huaining courtyard gate seats its stone and signs on the path
  for(const [u,d] of [[.84,.41],[-.84,.41],[1.70,.067],[-5,.24],[5,.24],[-5,-.24],[5,-.24]]){
   const q=at(u,d);assert(T.wallHits(...q,datum+.164+.23,datum+.164+1.68,.22),'solid gate obstacle '+u);
  }
+});
+
+test('Huaining south approach uses jointed stone between the gate and the native lane edge',()=>{
+ const Y=ctx.YY,meshes=new Map(),angle=Math.atan2(2.04,25.49),c=Math.cos(angle),s=Math.sin(angle);
+ Y.OldYardSigns.emitApproach({add(key,g,m,colour,params){
+  assert.equal(params[1],402);
+  assert.deepEqual([...m].map(n=>n||0),[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+  meshes.set(key,g.v);
+ }});
+ assert.equal(meshes.size,4);
+ const parts=[...meshes].map(([k,v])=>[k,v]);
+ const point=(x,z)=>[-68.95+c*x+s*z,-347.53-s*x+c*z];
+ function cover(x,z){
+  const [px,pz]=point(x,z);let y=-Infinity,key;
+  for(const [name,v] of parts)for(let i=0;i<v.length;i+=24){
+   const dx=v[i+8]-v[i],dz=v[i+10]-v[i+2],ex=v[i+16]-v[i],ez=v[i+18]-v[i+2],det=dx*ez-dz*ex;
+   if(det>=-1e-9)continue;
+   const u=((px-v[i])*ez-(pz-v[i+2])*ex)/det,w=(dx*(pz-v[i+2])-dz*(px-v[i]))/det;
+   if(u<0||w<0||u+w>1)continue;
+   const h=v[i+1]+u*(v[i+9]-v[i+1])+w*(v[i+17]-v[i+1]);
+   if(h>y){y=h;key=name;}
+  }
+  return {y,key};
+ }
+ const stone=cover(0,2.25),joint=cover(0,2.13);
+ assert(stone.key && !stone.key.endsWith('bed'));
+ assert(joint.key.endsWith('bed') && stone.y-joint.y>.005 && stone.y-joint.y<.007);
+ for(const x of [-2.13,2.13])assert.equal(cover(x,5).key,undefined,'planting outside the original width');
+ for(const x of [-2,0,2]){
+  const p=point(x,0),end=(-332.70685-.36992*(p[0]+72)-p[1])/(c+.36992*s);
+  assert(cover(x,end-.015).y>.110,'paving meets the elevated lane');
+  assert.equal(cover(x,end+.015).key,undefined,'the lane keeps its original surface');
+ }
+});
+
+test('both stair edging stones share a mesh and lie on opposite sides of the gate',()=>{
+ const stones=[];
+ ctx.YY.OldYardSigns.emit({add(key,g,m){
+  if(key==='huaining79-step-edging')stones.push({g,m});
+ }});
+ assert.equal(stones.length,2);
+ assert.equal(stones[0].g,stones[1].g);
+ const gate=result.get('huaining79-steps').m;
+ const yaw=Math.atan2(2.04,25.49);
+ const x=({m})=>(m[12]-gate[12])*Math.cos(yaw)-(m[14]-gate[14])*Math.sin(yaw);
+ assert.ok(Math.abs(x(stones[0])+1.91)<.0001);
+ assert.ok(Math.abs(x(stones[1])-1.91)<.0001);
 });

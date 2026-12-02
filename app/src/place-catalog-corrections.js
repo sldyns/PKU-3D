@@ -59,13 +59,27 @@
  }
  const westLabel = '承泽园西侧院落';
  const wrongWestNames = new Set(['绣花楼', '繡花樓', 'Xiuhua Building']);
- const sourceIds = new Map([['relation/13059307',15], ['relation/14962080',25], ['relation/14962081',26], ['way/444991873',184], ['relation/14320159',22], ['way/240825557',92], ['way/1122569396',989]]);
+ const entrances = new Map([
+  [7, {summary:'刘水楼南面是灰石立面和玻璃砖窗带。从沥青前庭穿过两条种植带之间的石铺通道，可以走到门廊。',reference:{title:'北京大学环境科学与工程学院 · 南门演练现场',url:'https://cese.pku.edu.cn/xwzx/12hjkxygcxy170902.htm'}}],
+  [154, {summary:'临湖轩院内的卵石路绕过石盆，两侧种竹。沿小径登阶可到红门前的廊下。',reference:{title:'北京大学国际合作部 · 临湖轩院内',url:'https://www.oir.pku.edu.cn/dfiles/16033/tpl/pku/public/img/aboutus-ppt2.jpg'}}],
+  [402, {summary:'镜春园79号南门的横匾题着「怀宁园」，门旁有79号门牌。石铺路接到门前浅阶，门槛在两扇朱门前。',scope:'南门、门匾和外侧石阶有数学中心的正面照片可对照。院内楼房的层数、窗列和完整院界仍缺少现场尺寸。',reference:{title:'北京国际数学研究中心 · 怀宁园南门',url:'https://bicmr.pku.edu.cn/upload/article/201712/20/1513750062644792.jpg'}}]
+ ]);
+ const sourceIds = new Map([['relation/11975584',7], ['way/272353675',154], ['way/1075644757',402], ['relation/13059307',15], ['relation/14962080',25], ['relation/14962081',26], ['way/444991873',184], ['relation/14320159',22], ['way/240825557',92], ['way/1122569396',989]]);
  function pick(row, key) {
   if (typeof row.id === 'string' && row.id.includes('/')) return sourceIds.get(row.id);
   return Number(row.pickId ?? row.id ?? key);
  }
  function correctPlace(row, key) {
   const id = pick(row, key);
+  const entry = entrances.get(id);
+  if (entry) {
+   row.summary = entry.summary;
+   row.architecture = {...row.architecture, summary:entry.summary};
+   if (entry.scope) row.scopeNote = row.architecture.limits = entry.scope;
+   if (id === 402) row.aliases = [...new Set([...(row.aliases || []), '怀宁园'])];
+   addReferences(row, [entry.reference]);
+   return;
+  }
   switch (id) {
    case 15:
    case 26: {
@@ -125,6 +139,12 @@
  }
  for (const feature of Y.CAMPUS.features) correctPlace(feature.properties);
  for (const row of Y.ARCHIVE.rows) {
+  const entry = entrances.get(pick(row));
+  if (entry) {
+   row.description = row.summary = entry.summary;
+   if (entry.scope) row.limits = entry.scope;
+   continue;
+  }
   switch (pick(row)) {
    case 25:
    case 184: {

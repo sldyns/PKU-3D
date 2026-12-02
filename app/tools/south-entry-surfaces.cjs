@@ -14,13 +14,14 @@ const parts = new Map([
   ['401-steps-box', 401], ['401-court-wall-box', 401], ['401-jamb-box', 401],
   ['401-door-frame-box', 401], ['401-closed-leaves-box', 401],
   ['huaining79-steps', 402], ['huaining79-threshold', 402], ['huaining79-gate-leaf', 402],
-  ['huaining79-jamb', 402], ['huaining79-stone', 402],
+  ['huaining79-jamb', 402], ['huaining79-stone', 402], ['huaining79-step-edging', 402],
   ['huaining79-west-masonry', 402], ['huaining79-east-masonry', 402]
 ]);
 const porches = new Map();
 
 function role(key, m, base) {
   const material = m[20], height = m[5];
+  if (key === 'huaining79-step-edging') return 'incline';
   if (key === '071-stairs-box' || key === 'huaining79-steps' || key === 'huaining79-threshold') return 'paving';
   if (key === '071-portico-box' && material === 21) return 'porch';
   if (key === '079-entrance-door-box' && material === 10) return 'paving';
@@ -52,7 +53,7 @@ function collect(key, geometry, rows, Y, court, wall, paving) {
       const tri = [0,8,16].map(k => Y.M.apply(m, [v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
       const normal = Y.M.cross(Y.M.sub(tri[1],tri[0]), Y.M.sub(tri[2],tri[0]));
       const length = Math.hypot(...normal);
-      if (kind !== 'wall' && normal[1] > .999*length) {
+      if (kind !== 'wall' && normal[1] > (kind === 'incline' ? .96 : .999)*length) {
         if (kind === 'porch') court(owner, tri);
         paving(tri);
       } else if (Math.abs(normal[1]) < .01*length) {

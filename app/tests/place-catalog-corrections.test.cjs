@@ -11,7 +11,7 @@ const y = ctx.YY, source = JSON.parse(read('data/campus.json')), archive = JSON.
 const props = (rows, id) => rows.find(f => f.properties.pickId === id).properties;
 const row = (rows, id) => rows.find(r => r.pickId === id);
 const raw = JSON.stringify(y.CAMPUS.rawFeatures);
-const otherFeatures = () => JSON.stringify(y.CAMPUS.features.filter(f => ![15,22,25,26,92,184,989].includes(f.properties.pickId)));
+const otherFeatures = () => JSON.stringify(y.CAMPUS.features.filter(f => ![7,15,22,25,26,92,154,184,402,989].includes(f.properties.pickId)));
 const unaffected = otherFeatures();
 const geometries = y.CAMPUS.features.map(f => f.geometry);
 const originalPackage = JSON.stringify(y.SCENE_PACKAGE46.campus);
@@ -150,4 +150,16 @@ test('the connector label is on its horizontal wing and the centre opens on its 
  assert.ok(venue.publicReferences.some(ref=>ref.url.endsWith('#page=124')));
  assert.match(viewer,/\[x,z\]=p\.labelPoint\|\|p\.centre/);
  assert.match(viewer,/anchor=p\.labelPoint\|\|p\.centre,\[x,z\]=anchor/);
+});
+
+test('documented entrances are described separately from unsurveyed interiors',()=>{
+ for(const [id,text] of [[7,'沥青前庭'],[154,'绕过石盆'],[402,'怀宁园']]){
+  const place=props(y.CAMPUS.features,id);
+  assert.ok(place.architecture.summary.includes(text));
+  assert.equal(place.architecture.summary,row(y.ARCHIVE.rows,id).description);
+  assert.ok(place.references[0].url.startsWith('https://'));
+ }
+ const gate=props(y.CAMPUS.features,402);
+ assert.ok(gate.aliases.includes('怀宁园'));
+ assert.ok(gate.scopeNote.includes('院内楼房'));
 });
