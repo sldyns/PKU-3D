@@ -25,7 +25,7 @@ module.exports=function healthGuides(Y,graph,walkways,gradedRoute){
  return guides;
 };
 
-function onFinishedPaving(xyz,faces){
+function onFinishedPaving(xyz,faces,emitSurface=emit){
  const out=[];
  for(let i=0;i<xyz.length;i+=3){
   const tri=xyz.slice(i,i+3),box=bounds(tri);
@@ -35,7 +35,7 @@ function onFinishedPaving(xyz,faces){
    const next=[];
    for(const poly of free){
     const {inside,outside}=partition(poly,face.tri);
-    if(inside)emit(out,inside,face.height);
+    if(inside)emitSurface(out,inside,face.height);
     next.push(...outside);
    }
    free=next;if(!free.length)break;

@@ -114,3 +114,27 @@ test('both Xueyi footways reach the top landing outside their closed doors',()=>
   assert.deepEqual(Array.from(edge.points[0]),street);
  }
 });
+
+test('Songlin keeps the exposed sloping path where it crosses the level forecourt',()=>{
+ const {songlinGuide}=require('../tools/dining-entrance-walk.cjs');
+ // The grade rises from 0 to 2 m. A 1 m courtyard crosses that plane halfway.
+ const source='way/1101754973';
+ const edges=[{id:1,source},{id:2,source},{id:3,source:'other'}];
+ const raw=id=>{
+  const x=id===1?10:0;
+  return [[x,.20,0],[x,.20,2],[x+2,2.20,0]].flatMap(p=>[...p,0,0,0,0,0]);
+ };
+ const walkways={points:[0,1,0,0,1,2,2,1,0],courts:new Map([[180,[0,1,2]]])};
+ const guides=songlinGuide({edges},walkways,raw);
+ assert.deepEqual(Object.keys(guides),['2']);
+ const xyz=guides[2];let area=0,crossings=0;
+ for(let i=0;i<xyz.length;i+=9){
+  const [a,b,c]=[0,3,6].map(k=>xyz.slice(i+k,i+k+3));
+  const x=(a[0]+b[0]+c[0])/3;
+  assert(Math.abs((a[1]+b[1]+c[1])/3-Math.max(1,x))<1e-6);
+  area+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]))/2;
+  crossings+=[a,b,c].filter(p=>Math.abs(p[0]-1)<1e-6&&Math.abs(p[1]-1)<1e-6).length;
+ }
+ assert(Math.abs(area-2)<1e-6,'same highlight footprint');
+ assert(crossings>=2,'level stone and sloping path meet on their true intersection');
+});

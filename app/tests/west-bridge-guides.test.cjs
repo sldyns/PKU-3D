@@ -40,6 +40,7 @@ test('the three prepared route strips cover their slabs from both banks at a 20 
   for(const side of [-.84,0,.84])for(let i=0;i<50;i++){
    const t=length*(i+.5)/50,x=a[0]+t*dx-side*dz,z=a[1]+t*dz+side*dx;
    const floor=T.walkFloor(x,z,true);assert.notEqual(floor,null);
+   assert(Math.abs(G.floor(id,x,z)-floor)<.00002,'browse floor lost its own deck');
    let height=-Infinity;
    for(let j=0;j<mesh.length;j+=24){
     const px=mesh[j],pz=mesh[j+2],ux=mesh[j+8]-px,uz=mesh[j+10]-pz,vx=mesh[j+16]-px,vz=mesh[j+18]-pz;
@@ -50,4 +51,6 @@ test('the three prepared route strips cover their slabs from both banks at a 20 
    assert(Math.abs(height-floor-.20)<.00002,'guide lost the stone top at '+[id,t,side]);
   }
  }
+ T.registerDecks(null);
+ assert.equal(G.floor(42,0,0),null);
 });

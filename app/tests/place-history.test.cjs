@@ -284,7 +284,11 @@ test('the public classroom directory resolves all seven buildings and their door
    assert.ok(d.label&&d.visit);
    assert.ok(Math.hypot(d.p[0]-d.look[0],d.p[1]-d.look[1])>1);
   }
-  if(id!==92)assert.deepEqual(p.routeApproach,doors[0].p);
+  if(id===183){
+   assert.deepEqual(Array.from(doors[0].p),[216.80,183.61]);
+   assert.deepEqual(Array.from(p.routeApproach),[232.811,183.529]);
+   assert.deepEqual(p.routeOrigin,p.routeApproach);
+  }else if(id!==92)assert.deepEqual(p.routeApproach,doors[0].p);
  }
 });
 test('the dining filter includes the hospital canteen and distinguishes Shaoyuan dining venues',()=>{

@@ -38,3 +38,34 @@ test('Wenshi and the Science Teaching Building both climb their drawn west fligh
   assert(distance(walker.position,start)<.19);
  }
 });
+
+test('the west door route climbs all eleven stone levels while the adjoining footway stays outside its guide',()=>{
+ const west=require(path.join(root,'tools/teaching-west-walk.cjs')),start=[223.186,184.062],end=[232.811,183.529];
+ const walkways={points:[],paving:[],courts:new Map([[183,[]]])};
+ const edge={id:1412,source:'way/1159305374',points:[start,end]};
+ const localVM=vm.createContext({YY:{},Float32Array,atob});
+ for(const name of ['math','geometry','bridge-guides','campus-terrain'])
+  vm.runInContext(read('src/'+name+'.js'),localVM);
+ const scene=localVM.YY;
+ scene.CampusTerrain.configure(JSON.parse(read('data/campus-relief.json')));
+ const geo=scene.Geo.box(),rows=[];
+ // Published west flight dimensions. Each nosing laps the lower tread.
+ const axis=-Math.atan2(8.128,.368),c=Math.cos(axis),s=Math.sin(axis);
+ const origin=[232.781,182.885],point=(u,v)=>[origin[0]+u*c+v*s,origin[1]-u*s+v*c];
+ function stone(v,depth,y){
+  const [x,z]=point(0,v),m=new Float32Array(28);m.set(scene.M.transform([x,y/2,z],[12.6,y,depth],axis));m[21]=183;rows.push(...m);
+ }
+ for(let i=0;i<11;i++)stone(5.11-.33*i,.34,3.25+(i+1)*1.38/11);
+ stone(.70,2,4.63);
+ west.collect('s183-stair',()=>geo,Float32Array.from(rows),scene,(_id,tri)=>{
+  for(const p of tri){walkways.courts.get(183).push(walkways.points.length/3);walkways.points.push(...p);}
+ },()=>{});
+ const next=west.guides(scene,{edges:[edge,{...edge,id:1411,source:'way/1159305373'}]},walkways);
+ assert.deepEqual(Object.keys(next),['1412']);
+ scene.CampusTerrain.registerDecks({version:2,tiles:[],courtIds:[],tileSize:32,bridgeGuides:next});
+ for(const u of [-.12,.61,1.28])for(let i=0;i<11;i++){
+  const p=point(u,5.11-.33*i);
+  assert(Math.abs(scene.BridgeGuides.floor(1412,...p)-(3.25+(i+1)*1.38/11))<1e-5);
+ }
+ assert(Math.abs(scene.BridgeGuides.floor(1412,...end)-4.63)<1e-5);
+});

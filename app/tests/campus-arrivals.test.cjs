@@ -272,3 +272,20 @@ test('the Zhibeizi precinct surrounds its surviving courtyard and stops on the w
   }
  }
 });
+
+test('the East Gate route reaches the Huang west landing over its complete mapped stair',()=>{
+ const app=fs.readFileSync(path.join(src,'app-v29.js'),'utf8'),records=new Map([764,183].map(id=>[id,structuredClone(by.get(id))]));
+ const ui={'route-from':{value:'764'},'route-to':{value:'183'},'route-progress':{},'route-play':{},'route-status':{}};
+ const browser=vm.createContext({Y,by:records,campus:{network,walkAccess:[]},route:null,routePlaying:false,routeDistance:0,state:{},
+  point:f=>f.properties.centre,$:id=>ui[id],drawPlan(){}});
+ vm.runInContext(app.slice(app.indexOf('const classroomBuildings='),app.indexOf('// Retain the original footprints')),browser);
+ vm.runInContext(app.slice(app.indexOf('const browseBridgeSources='),app.indexOf('function moveAlong(')),browser);
+ browser.planRoute();
+ const route=browser.route,edge=network.edges.find(e=>e.source==='way/1159305374');
+ assert(!route.mapOnly);assert.equal(ui['route-play'].disabled,false);
+ assert.deepEqual(Array.from(route.points.at(-1)),[232.811,183.529]);
+ assert.deepEqual(Array.from(route.nodeIds.slice(-2)),[edge.a,edge.b]);
+ assert(browser.state.routeEdges.has(edge.id));
+ assert.match(ui['route-status'].textContent,/终点在理教西门石阶上方的平台/);
+ assert.equal(route.arrivalOverlay,undefined);
+});

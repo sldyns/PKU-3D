@@ -191,6 +191,20 @@ test('bent approach distance and a partial final walk stay on their own levels',
  assert.equal(h.ctx.browseRouteFloor(route,12.1,[8.1,0]),0);
 });
 
+test('a fitted entrance uses its own paving when a street passes above it',()=>{
+ const h=setup(),points=[[0,0],[5,0],[10,0]];
+ const graph={nodes:points.map(p=>({p})),edges:[{source:'street'},{source:'sunken-entry'}]};
+ h.Y.BridgeGuides={has:id=>id===1,floor:(id,x,z)=>id===1&&z===0&&x<=9?-2:null};
+ h.Y.CampusTerrain={height:()=>1,walkFloor:()=>8};
+ for(const ids of [[0,1,2],[2,1,0]]){
+  const r={points:ids.map(i=>points[i]),nodeIds:ids};
+  r.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,r,ids[0]===0?[0,1]:[1,0]);
+  for(const [x,height] of [[2,1],[7,-2],[9.5,1]]){
+   assert.equal(h.ctx.browseRouteFloor(r,ids[0]===0?x:10-x,[x,0]),height);
+  }
+ }
+});
+
 test('only the island walk section sharing a node with the short bridge uses its reached floor',()=>{
  const h=setup(),graph=h.Y.Network.build([
   {points:[[0,0],[5,0]],source:'way/1098805615'},
@@ -204,6 +218,43 @@ test('only the island walk section sharing a node with the short bridge uses its
   for(const [x,ground] of [[1,1.5],[5.01,1.5],[10.99,1.5],[11.01,0],[22,0]]){
    assert.equal(h.ctx.browseRouteFloor(r,reverse?23-x:x,[x,0]),ground);
   }
+ }
+});
+
+test('Hudong Bridge playback follows both stone approaches down to their dry road endpoints',()=>{
+ const h=setup(),graph=h.Y.Network.build([
+  {points:[[0,0],[6,0],[12,0]],source:'way/1098805619'},
+  {points:[[12,0],[26,0]],source:'way/1098805618'},
+  {points:[[26,0],[32,0],[38,0]],source:'way/1098805620'}
+ ]);
+ h.Y.CampusTerrain={height:()=>0,walkFloor:x=>x===6||x===32?null:1.35};
+ for(const reverse of [false,true]){
+  const ends=reverse?[[38,0],[0,0]]:[[0,0],[38,0]];
+  const route=h.Y.Network.route(graph,...ends),ids=h.Y.Network.pathEdges(graph,route.nodeIds);
+  route.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,route,ids);
+  for(const [x,y] of [[3,0],[6,.12],[9,1.35],[17,1.35],[29,1.35],[32,.12],[36,0]]){
+   assert.equal(h.ctx.browseRouteFloor(route,reverse?38-x:x,[x,0]),y);
+  }
+ }
+});
+
+test('both Jingji Bridge approaches follow the stone and leave inland continuations on the bank',()=>{
+ const h=setup(),graph=h.Y.Network.build([
+  {points:[[0,0],[4,0],[8,0]],source:'way/1151417000'},
+  {points:[[8,0],[28,0]],source:'way/1151416998'},
+  {points:[[28,0],[33,0],[39,0]],source:'way/1151417001'}
+ ]);
+ h.Y.CampusTerrain={height:()=>0,walkFloor:(x,z)=>x===28&&z===.86?null:1.3+x/100};
+ h.ctx.walker={surface:()=>.38};
+ for(const reverse of [false,true]){
+  const ends=reverse?[[39,0],[0,0]]:[[0,0],[39,0]];
+  const route=h.Y.Network.route(graph,...ends);
+  const ids=h.Y.Network.pathEdges(graph,route.nodeIds);
+  route.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,route,ids);
+  for(const x of [1,4.01,7.99,14,28.01,32.99,38]){
+   assert.equal(h.ctx.browseRouteFloor(route,reverse?39-x:x,[x,0]),x>=4&&x<=33?1.3+x/100:0);
+  }
+  assert.equal(h.ctx.browseRouteFloor(route,reverse?11:28,[28,.86]),.38);
  }
 });
 
@@ -260,4 +311,17 @@ test('browsing an academic courtyard spur follows its last stone tread',()=>{
  assert.equal(h.ctx.browseRouteFloor(route,2,[2,0]),0);
  assert.equal(h.ctx.browseRouteFloor(route,4,[4,0]),4.96);
  assert.equal(h.ctx.browseRouteFloor(route,5,[5,0]),5.24);
+});
+
+test('Songlin visits and departures use the last spur node on the public east landing',()=>{
+ const h=setup(),door=[20,0],photoPoint=[10,0],id=180;
+ h.by.set(id,{properties:{pickId:id,centre:photoPoint,diningCard:{}}});
+ h.ctx.bySource=new Map([['way/1101754973',{geometry:{coordinates:[photoPoint,door]}}]]);
+ h.ctx.diningApproaches={[id]:{p:photoPoint}};
+ h.plan(id);
+ assert.deepEqual(Array.from(h.ctx.route.points.at(-1)),door);
+ assert.match(h.elements['route-status'].textContent,/松林餐厅东门前的台阶平台/);
+ h.elements['route-from'].value=String(id);h.plan(1);
+ assert.deepEqual(Array.from(h.ctx.route.points[0]),door);
+ assert.deepEqual(h.ctx.diningApproaches[id].p,photoPoint);
 });

@@ -56,7 +56,7 @@ function areas(){
   .map(([side,d])=>point(eastGallery,side*eastGallery.half,d));
  return registered.concat([...finishedDoorLandings.values()],{pickId:181,ring});
 }
-const land='campus-land-pond-ground-cut-2';
+const land='campus-land-pond-ground-cut-2',songlinPath='footpaths-pond-ground-cut-6';
 // Back edge and axes of the stone slab in the fitted east223 gallery. Its
 // four recessed ground-floor doors face the public way beyond the footprint.
 const eastGallery={centre:[-163.843613,548.732406],out:[.999593973,-.028493671],half:26.55,depth:8.35};
@@ -148,7 +148,8 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
  if(key===tongRamp||key===tongSteps||key===tongPorch){
   tongyuanPaving(key,geometry,rows,Y,paving);return;
  }
- const owner=floors.get(key)||walls.get(key);
+ const publicPath=key===songlinPath;
+ const owner=publicPath?180:floors.get(key)||walls.get(key);
  if(key!==land&&!owner)return;
  const v=geometry().v;
  for(const site of sites){
@@ -158,13 +159,13 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
   const top=Math.min(...corners.map(p=>p[1]))-.35,bottom=Math.max(...corners.map(p=>p[1]))+.35;
   const ground=Y.CampusTerrain.objectHeight(site.id,...site.centre),isWall=walls.has(key);
   for(let i=0;i<rows.length;i+=28){
-   if(owner&&rows[i+21]!==owner)continue;
+   if(owner&&!publicPath&&rows[i+21]!==owner)continue;
    if(key==='054-front-glazing-box'&&rows[i+20]!==5)continue;
    const m=rows.subarray(i,i+16);
    const stairSide=key==='054-entry-steps-box'&&Math.abs(Math.hypot(m[0],m[2])-3.597)>.01;
    for(let j=0;j<v.length;j+=24){
     // The prepared campus-land mesh stores positions in world space.
-    if(key===land&&(Math.max(v[j],v[j+8],v[j+16])<left||Math.min(v[j],v[j+8],v[j+16])>right||
+    if((key===land||publicPath)&&(Math.max(v[j],v[j+8],v[j+16])<left||Math.min(v[j],v[j+8],v[j+16])>right||
        Math.max(v[j+2],v[j+10],v[j+18])<top||Math.min(v[j+2],v[j+10],v[j+18])>bottom))continue;
     const tri=[0,8,16].map(k=>Y.M.apply(m,[v[j+k],v[j+k+1],v[j+k+2],1]).slice(0,3));
     if(tri.every(p=>p[0]<left)||tri.every(p=>p[0]>right)||tri.every(p=>p[2]<top)||tri.every(p=>p[2]>bottom))continue;
@@ -192,4 +193,30 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
   }
  }
 }
-module.exports={collect,areas};
+// On this spur the graded footway is visible through the outer forecourt.
+function songlinGuide(graph,walkways,gradedRoute){
+ const {bounds,pavingFaces,clip:clipByPlane,emit}=require('./red-lake-guides.cjs').surfaceGeometry;
+ const {onFinishedPaving}=require('./teaching-health-guides.cjs');
+ const guides={};
+ for(const edge of graph.edges){
+  if(edge.source!=='way/1101754973')continue;
+  const raw=gradedRoute(edge.id),xyz=[];
+  for(let i=0;i<raw.length;i+=8)xyz.push([raw[i],raw[i+1],raw[i+2]]);
+  const tops=walkways.courts.get(180);
+  if(!tops?.length)throw Error('Missing Songlin east entrance floor');
+  const faces=pavingFaces({points:walkways.points,paving:tops},bounds(xyz))
+   .filter(f=>f.tri.every(p=>Math.abs(p[1]-f.tri[0][1])<1e-6));
+  if(!faces.length)continue;
+  // The forecourt stone and the staircase have level tops. Take the highest
+  // of those tops and the original footway, including where the planes meet.
+  faces.sort((a,b)=>b.tri[0][1]-a.tri[0][1]);
+  const pathHeight=p=>p[1]-.20;
+  guides[edge.id]=onFinishedPaving(xyz,faces,(out,poly,height)=>{
+   const delta=p=>height(p)-pathHeight(p);
+   emit(out,clipByPlane(poly,delta),height);
+   if(poly.some(p=>delta(p)<0))emit(out,clipByPlane(poly,p=>-delta(p)),pathHeight);
+  });
+ }
+ return guides;
+}
+module.exports={collect,areas,songlinGuide};

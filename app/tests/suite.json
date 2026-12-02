@@ -278,6 +278,7 @@
     "first-person.test.cjs",
     "panel-layout-transition.test.cjs",
     "studentcenter195-side-stairs.test.cjs",
+    "new-sun-south-guides.test.cjs",
     "scene-codec.test.cjs",
     "scene-stream.test.cjs",
     "geometry-pages.test.cjs",

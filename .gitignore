@@ -86,6 +86,7 @@ node_modules/
 !/app/tools/meng-west-entrance.cjs
 !/app/tools/porch-approach-guide.cjs
 !/app/tools/new-sun-stair-guide.cjs
+!/app/tools/new-sun-south-guides.cjs
 !/app/src/humanities-court.js
 !/app/tools/humanities-entrance-walk.cjs
 !/app/tools/geology-teaching-walk.cjs
@@ -319,6 +320,7 @@ node_modules/
 !/app/tests/honghu-road-edge.test.cjs
 !/app/tools/qiu-stair-guides.cjs
 !/app/tests/qiu-stair-guides.test.cjs
+!/app/tests/new-sun-south-guides.test.cjs
 !/app/tests/zhibeizi-west-frontage.test.cjs
 !/app/src/zhibeizi-wall-fields.js
 !/app/src/zhibeizi-west-frontage.js

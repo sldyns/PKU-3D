@@ -1,6 +1,6 @@
 /* Prepared route strips use the same compact triangle format as the walking floors. */
 (function(Y){'use strict';
-let guides={},decode;
+let guides={},decode,sample;
 function fit(key){
  const id=/^route-(\d+)(?:-|$)/.exec(key),points=id&&guides[id[1]];
  if(!points)return null;
@@ -12,5 +12,9 @@ function fit(key){
  }
  return {v:new Float32Array(g.v)};
 }
-Y.BridgeGuides={fit,has:id=>Object.hasOwn(guides,id),install:(next,unpack)=>{guides=next||{};decode=unpack;}};
+// The packet stores the support plane. Only the drawn highlight is lifted.
+function floor(id,x,z){return guides[id]&&sample?sample(guides[id],x,z):null;}
+Y.BridgeGuides={fit,floor,has:id=>Object.hasOwn(guides,id),install:(next,unpack,query)=>{
+ guides=next||{};decode=unpack;sample=query;
+}};
 })(YY);

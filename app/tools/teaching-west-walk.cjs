@@ -1,4 +1,6 @@
 'use strict';
+const {bounds,pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
+const {onFinishedPaving}=require('./teaching-health-guides.cjs');
 const theta=Math.atan2(3.497,66.282),cx=Math.cos(theta),sx=Math.sin(theta);
 const history={x:114.689+1.65*cx+9.82*sx,z:114.665-1.65*sx+9.82*cx,r:theta-Math.PI/2};
 const science={x:232.781,z:182.885,r:-Math.atan2(8.128,.368)};
@@ -61,4 +63,22 @@ function collect(key,geometry,rows,Y,floor,wall){
   }
  }
 }
-module.exports={collect,areas};
+// The mapped west stair crosses the existing forecourt paving, then climbs
+// eleven drawn stone levels. Split the native strip at each tread nose.
+function guides(Y,graph,walkways){
+ const result={};
+ for(const edge of graph.edges){
+  if(edge.source!=='way/1159305374')continue;
+  const [a,b]=edge.points,dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  // The published centreline uses doubles; keep the endpoint inside its
+  // rounded Float32 cap even when the path meets the stair at a slight angle.
+  const cap=.00005/length,path=[[a[0]-dx*cap,a[1]-dz*cap],[b[0]+dx*cap,b[1]+dz*cap]];
+  const v=Y.CampusTerrain.warp('route-'+edge.id,Y.Geo.ribbon(path,1.8,.32)).v,xyz=[];
+  for(let i=0;i<v.length;i+=8)xyz.push([v[i],v[i+1],v[i+2]]);
+  const area=bounds(xyz),steps=pavingFaces({points:walkways.points,paving:walkways.courts.get(183)},area);
+  steps.sort((a,b)=>b.tri[0][1]-a.tri[0][1]);
+  result[edge.id]=onFinishedPaving(xyz,[...steps,...pavingFaces(walkways,area)]);
+ }
+ return result;
+}
+module.exports={collect,areas,guides};

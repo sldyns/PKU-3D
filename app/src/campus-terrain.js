@@ -212,7 +212,12 @@ let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.CampusTerrain.westGate=surfaceMesh?.westGate;
  Y.CampusTerrain.openXiaojingPavilion=surfaceMesh?.openXiaojingPavilion===true;
- Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
+ const guideMeshes=new WeakMap();
+ Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways,(source,x,z)=>{
+  let mesh=guideMeshes.get(source);
+  if(!mesh){mesh=indexWalkways(source);guideMeshes.set(source,mesh);}
+  return floorInRange(mesh,x,z,0,mesh.indices.length,Infinity);
+ });
  Y.CampusTerrain.buildingPorches=surfaceMesh?.buildingPorches||surfaceMesh?.langrunPorches||[];
  fittedPathSources=new Set(surfaceMesh?.fittedPathSources||[]);
  sculptedGround=(surfaceMesh?.sculpted||[]).map(source=>({...source,data:null}));

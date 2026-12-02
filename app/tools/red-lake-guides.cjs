@@ -175,4 +175,4 @@ function compile(Y,graph,walkways,readGuide){
  return guides;
 }
 module.exports=compile;
-module.exports.surfaceGeometry={bounds,overlaps,partition,emit,pavingFaces,corridor};
+module.exports.surfaceGeometry={bounds,overlaps,partition,clip,emit,pavingFaces,corridor};
