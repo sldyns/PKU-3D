@@ -1198,8 +1198,15 @@ const bridgeAtShoreApproach=new Map([
 ]);
 // These three public garden lanes have a single finished paving surface.
 const yannanGardenLanes=new Set(['way/866277590','way/866277591','way/1153098575']);
+function langrunNorthApproach(edge){
+ const bridge=Y.LangrunNorthFootbridge;
+ if(!bridge||(edge.source!=='way/595764205'&&edge.source!=='way/1568420010'))return false;
+ // The west approach bends across two graph edges before reaching the deck.
+ return edge.points.some(([x,z])=>bridge.ends.some(([u,v])=>Math.hypot(x-u,z-v)<=bridge.approachLength));
+}
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
+ if(langrunNorthApproach(edge))return true;
  if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(id))return true;
  if(edge.source===Y.NewSunNorthCourt?.stairWay||edge.source==='way/1100821748')return true;
  if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)return true;
@@ -1237,7 +1244,7 @@ function browseBridgeSpans(graph,route,edgeIds){
    else if(court&&court.bridgeLeg(edge)>=0)spans.push([start,station,court.owner]);
    else if((singleLevelEntranceWays.has(edge.source)||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||edge.source===Y.YingjiePlazaRoute?.entrance)&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
    else if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(edgeIds[i]))spans.push([start,station,'guide',edgeIds[i]]);
-   else if(edge.source==='way/1100821748'||shoreFloorBridges.has(bridgeAtShoreApproach.get(edge.source)))spans.push([start,station,'shore']);
+   else if(langrunNorthApproach(edge)||edge.source==='way/1100821748'||shoreFloorBridges.has(bridgeAtShoreApproach.get(edge.source)))spans.push([start,station,'shore']);
    else spans.push([start,station]);
   }
  }

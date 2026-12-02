@@ -178,6 +178,29 @@ test('route scrubbing tracks only the verified bridge span in either direction',
  layer=null;h.move();assert.equal(h.orbit.target[1],2.62);
  delete h.Y.CampusTerrain.walkFloor;h.move();assert.equal(h.orbit.target[1],2.5);
 });
+test('Langrun north approach preview follows the graded banks on both sides of the footbridge',()=>{
+ const h=setup(),points=[[-15,0],[-6,0],[-2,2],[0,0],[8,0],[22,0],[32,0]];
+ h.Y.LangrunNorthFootbridge={ends:[points[3],points[4]],approachLength:6.5};
+ const edges=points.slice(1).map((end,i)=>({
+  points:[points[i],end],source:i<3?'way/595764205':i===3?'way/1568420011':'way/1568420010'
+ }));
+ const graph={nodes:points.map(p=>({p})),edges};
+ h.Y.CampusTerrain={ready:true,height:()=>0};
+ h.ctx.walker={surface:(x,z,ceiling)=>ceiling===undefined ? .76 : .12};
+ for(const reverse of [false,true]){
+  const ids=points.map((_,i)=>i),order=edges.map((_,i)=>i);
+  if(reverse){ids.reverse();order.reverse();}
+  const route={nodeIds:ids,points:ids.map(i=>points[i])};
+  route.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,route,order);
+  let distance=0;
+  for(const i of order){
+   const [a,b]=edges[i].points,mid=a.map((n,k)=>(n+b[k])/2);
+   const len=Math.hypot(a[0]-b[0],a[1]-b[1]);
+   if(i!==3)assert.equal(h.ctx.browseRouteFloor(route,distance+len/2,mid),i===5 ? .12 : .76);
+   distance+=len;
+  }
+ }
+});
 test('bent approach distance and a partial final walk stay on their own levels',()=>{
  const h=setup(),points=[[0,0],[3,4],[6,0],[8,0],[9,0]];
  const graph={nodes:[{p:points[0]},{p:points[2]},{p:points[3]}],
