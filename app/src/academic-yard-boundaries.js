@@ -23,6 +23,25 @@ const courts=[
    [[66.0,740.3],[114.0,737.6],[114.5,746.6],[66.5,747.6]]
   ]}
 ];
+// The two east approaches meet the west edge of Wusi Road (way 33455720).
+// These local ribbon corners and directions come from the baked carriageway.
+// Keep the independent north/south gradients of the south road bend.
+const streetEdges={
+ heren:{west:[112.67537,596.08392,.054974,.054974],east:[118.16708,595.78204,.054973,.054973]},
+ south:{west:[118.63123,698.57654,.061815,.061713],east:[124.12077,698.23749,.061816,.061716]}
+};
+function streetX(edge,z){return edge[0]+(z-edge[1])*edge[z<edge[1]?2:3];}
+// The mapped two-metre footways end on the road centreline. Trim the
+// hidden ends through the carriageway, preserving the paths on its far side.
+const streetCuts=courts.map(court=>{
+ const {west,east}=streetEdges[court.name],north=court.east[1]-4.5,south=court.east[1]+4.5;
+ const left=Math.min(streetX(west,north),streetX(west,south))-1.2;
+ const top=streetX(east,north),bottom=streetX(east,south);
+ // Split at the actual east ribbon corner to keep both polygons convex.
+ const cutPolygons=[[north,east[1]],[east[1],south]].map(([a,b])=>
+  [[left,a],[streetX(east,a),a],[streetX(east,b),b],[left,b]]);
+ return {bounds:[left,north,Math.max(top,bottom),south],cutPolygons};
+});
 const materials={
  grass:['#859063',0],asphalt:['#646667',15],paving:['#c0bbaa',55],soil:['#766d58',0],
  brick:['#777871',30],stone:['#aaa79b',24],plaque:['#d5c7a6',29],inscription:['#52493a',29],
@@ -199,7 +218,21 @@ function ground(g,court,part,height){
  }
  const beds=court.trees.map(local),r=.73;
  function patch(x1,z1,x2,z2,y){
-  surface(g,[world(x1,z1),world(x2,z1),world(x2,z2),world(x1,z2)],y,height);
+  if(x2!==east){surface(g,[world(x1,z1),world(x2,z1),world(x2,z2),world(x1,z2)],y,height);return;}
+  // The court axis is oblique to the road. Its final two metres taper to
+  // the measured road edge and the native asphalt datum (terrain + .12).
+  const inner=Math.max(x1,east-2),a=world(inner,z1),d=world(inner,z2);
+  if(x1<inner)surface(g,[world(x1,z1),a,d,world(x1,z2)],y,height);
+  const rim=streetEdges[court.name].west;
+  const axis=world(inner+1,z1).map((v,k)=>v-a[k]);
+  function streetPoint(start){
+   const slope=rim[start[1]<rim[1]?2:3],run=(streetX(rim,start[1])-start[0])/(axis[0]-axis[1]*slope);
+   const z=start[1]+run*axis[1];
+   return [streetX(rim,z),z];
+  }
+  const b=streetPoint(a),c=streetPoint(d);
+  const depth=z=>streetX(rim,z)-(a[0]+(d[0]-a[0])*(z-a[1])/(d[1]-a[1]));
+  surface(g,[a,b,c,d],(x,z)=>.12+(y-.12)*Math.min(1,Math.max(0,(streetX(rim,z)-x)/depth(z))),height);
  }
  function tile(x1,z1,x2,z2,y){
   const cuts=beds.filter(([x,z])=>x+r>x1&&x-r<x2&&z+r>z1&&z-r<z2);
@@ -286,7 +319,17 @@ function wall(g,court,part,height,run,plaque){
  }
  const depth=.145,bottom=north?.62:.69,top=north?1.72:1.74;
  if(part==='stone'){
-  block(0,len,top,run.height,-.202,.202);
+  if(!north&&plaque){
+   // Beijing's historic-building casebook, p.40: two projecting courses on
+   // the street face above the bronze plate. The photograph spans about
+   // 1.6 m of wall from the pier; the unseen return keeps the plain cap.
+   const start=len-2.00,end=len-.43,inside=.202;
+   block(0,start,top,run.height,-.202,inside);
+   block(start,end,top,top+.025,-depth,inside);
+   block(start,end,top+.025,top+.069,-.184,inside);
+   block(start,end,top+.069,top+.083,-.155,inside);
+   block(start,end,top+.083,run.height,-.202,inside);
+  }else block(0,len,top,run.height,-.202,.202);
   {
    // Both east entries have a matched pair of stepped stone jambs.
    for(let i=0;i<5;i++){
@@ -371,7 +414,7 @@ function emit(engine,height){
  }
  galleryBamboo(engine);
 }
-Y.AcademicYardBoundaries={shape,emit,align,barriers,treeRoots,handles:key=>sites.has(key),
+Y.AcademicYardBoundaries={shape,emit,align,barriers,treeRoots,streetCuts,handles:key=>sites.has(key),
  isWalkSurface:key=>['grass','asphalt','paving','soil','setts'].includes(sites.get(key)?.part),
  isWall:key=>['brick','stone','fieldstone','darkstone','plaque'].includes(sites.get(key)?.part)};
 })(YY);

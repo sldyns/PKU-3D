@@ -1315,6 +1315,9 @@ function warp(key,g){
  if((key==='footpaths-pond-ground-cut-6'||key==='roads-pond-ground-cut-5')&&Y.EastFrontagePaving){
   for(const court of Y.EastFrontagePaving.cuts)src=excavate(src,court);
  }
+ if(key==='footpaths-pond-ground-cut-6'){
+  for(const cut of Y.AcademicYardBoundaries?.streetCuts||[])src=excavate(src,cut);
+ }
  if(key==='footpaths-pond-ground-cut-6'&&Y.WusiFieldEntry?.apronCut)src=excavate(src,Y.WusiFieldEntry.apronCut);
  if((key==='footpaths-pond-ground-cut-6'||key==='roads-pond-ground-cut-5')&&Y.WestSouthStreetApproaches){
   for(const cut of Y.WestSouthStreetApproaches.cuts(key))src=excavate(src,cut);

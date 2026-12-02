@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const ctx=vm.createContext({YY:{}}),src=path.join(__dirname,'../src');
-for(const name of ['math','geometry','academic-yard-plaque','academic-yard-boundaries']){
+for(const name of ['math','geometry','academic-yard-plaque','academic-yard-boundaries','campus-terrain']){
  vm.runInContext(fs.readFileSync(path.join(src,name+'.js'),'utf8'),ctx,{filename:name});
 }
 const {AcademicYardBoundaries:yard}=ctx.YY,batches=new Map();
@@ -167,4 +167,74 @@ test('west gallery stepping stones retain grass joints and the two stands clear 
   assert.ok(contains(grass,x,z));assert.ok(!contains(tops,x,z));
   assert.ok(Math.abs(row[13]-t.height(x,z)-.05)<1e-5);
  }
+});
+
+test('the entire width of both east entries meets the Wusi Road asphalt at its own grade',()=>{
+ const data=require('../data/campus.json'),road=data.features.find(f=>f.properties.pickId===31);
+ const roadway=ctx.YY.Geo.ribbon(road.geometry.coordinates,road.properties.width,.12);
+ function top(mesh,x,z){
+  let best=-Infinity;
+  for(let i=0;i<mesh.v.length;i+=24){
+   const v=mesh.v,ax=v[i],az=v[i+2],bx=v[i+8]-ax,bz=v[i+10]-az,cx=v[i+16]-ax,cz=v[i+18]-az;
+   const det=bx*cz-bz*cx;if(Math.abs(det)<1e-10)continue;
+   const u=((x-ax)*cz-(z-az)*cx)/det,w=((z-az)*bx-(x-ax)*bz)/det;
+   if(Math.min(u,w,1-u-w)>=-1e-8)best=Math.max(best,v[i+1]+u*(v[i+9]-v[i+1])+w*(v[i+17]-v[i+1]));
+  }
+  return best;
+ }
+ for(const [name,x0,z0] of [['heren',115.42122,595.933],['south',121.376,698.407]]){
+  const asphalt=batches.get('academic-yard-'+name+'-asphalt').mesh,paving=batches.get('academic-yard-'+name+'-paving').mesh;
+  for(let k=-36;k<=36;k++){
+   const z=z0+k*.1;let west=x0-4,east=x0;
+   for(let i=0;i<25;i++){
+    const x=(west+east)/2;
+    if(Number.isFinite(top(roadway,x,z)))east=x;else west=x;
+   }
+   const approach=x=>Math.max(top(asphalt,x,z),top(paving,x,z));
+   assert.ok(Math.abs(approach(west-.001)-.12)<.00015,name+' road seam '+z);
+   assert.equal(approach(east+.001),-Infinity,name+' clear carriageway '+z);
+  }
+ }
+});
+
+test('footways meeting the two east gates give way to the Wusi Road surface',()=>{
+ const data=require('../data/campus.json'),T=ctx.YY.CampusTerrain;
+ for(const id of [548,661,731]){
+  const f=data.features.find(feature=>feature.properties.pickId===id),coords=f.geometry.coordinates;
+  const v=ctx.YY.Geo.ribbon(coords,f.properties.width,.12).v;
+  let cut=Float32Array.from(v);
+  for(const rim of yard.streetCuts)cut=T.cutFootprint(cut,rim);
+  const x=coords[0][0],z=coords[0][1],towards=id===731?1:-1;
+  for(const d of [.1,.8,1.9,2.6])assert.equal(contains({v:cut},x+towards*d,z),false,'road overlap '+id);
+  assert.ok(contains({v:cut},x+towards*5,z), 'retained footway '+id);
+ }
+});
+
+test('the photographed street face above the south bronze plate has two coping courses',()=>{
+ // Intersect a horizontal ray with the actual stone faces approaching from
+ // the street. The frontmost face is the projection measured from wall axis.
+ function face(mesh,run,fromPier,y){
+  const dx=run.c[0]-run.a[0],dz=run.c[1]-run.a[1],length=Math.hypot(dx,dz);
+  const s=length-fromPier,v=mesh.v;let front=Infinity;
+  for(let i=0;i<v.length;i+=24){
+   const tri=[0,8,16].map(k=>{
+    const x=v[i+k]-run.a[0],z=v[i+k+2]-run.a[1];
+    return [(x*dx+z*dz)/length,v[i+k+1],(z*dx-x*dz)/length];
+   });
+   const [a,b,c]=tri,bs=b[0]-a[0],by=b[1]-a[1],cs=c[0]-a[0],cy=c[1]-a[1],det=bs*cy-by*cs;
+   if(Math.abs(det)<1e-9)continue;
+   const u=((s-a[0])*cy-(y-a[1])*cs)/det,w=(bs*(y-a[1])-by*(s-a[0]))/det;
+   if(Math.min(u,w,1-u-w)>=-1e-8)front=Math.min(front,a[2]+u*(b[2]-a[2])+w*(c[2]-a[2]));
+  }
+  return Math.round(front*1000);
+ }
+ const mesh=batches.get('academic-yard-south-stone').mesh,wall=yard.barriers[2];
+ const levels=[1.751,1.788,1.816,1.851],profile=(m,r,d)=>levels.map(y=>face(m,r,d,y));
+ for(const d of [.47,1.14,1.96])assert.deepEqual(profile(mesh,wall,d),[-145,-184,-155,-202]);
+ assert.deepEqual(profile(mesh,wall,2.04),[-202,-202,-202,-202]);
+ assert.deepEqual(profile(mesh,yard.barriers[3],1.14),[-202,-202,-202,-202]);
+ for(const r of yard.barriers.slice(0,2))assert.deepEqual(profile(batches.get('academic-yard-heren-stone').mesh,r,1.14),[-202,-202,-202,-202]);
+ assert.ok(profile(mesh,wall,.16).every(n=>n< -202),'gate pier projects beyond both lips');
+ assert.equal(face(mesh,wall,1.14,1.90),Infinity,'cap height preserved');
+ assert.equal(face(mesh,wall,-.5,1.80),Infinity,'open gate beyond jamb');
 });
