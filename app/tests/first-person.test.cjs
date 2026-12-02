@@ -46,6 +46,21 @@ test('small paving height changes settle while feet stay grounded; large changes
  now=500;near(walk.camera().eye[1],1.88,.001);y=3;near(walk.camera().eye[1],4.68);
  reduced=true;y=3.12;near(walk.camera().eye[1],4.80);
 });
+test('both walking cameras ease a sequence of reached risers while the feet take the full step',()=>{
+ for(const direction of [-1,1]){
+  let now=0,level=2;
+  const {walk}=setup(undefined,{clock:()=>now,stepFloor:()=>level,surface:()=>level,canStand:()=>true});
+  let filtered=level;near(walk.floorHeight(),filtered);
+  for(let i=1;i<=4;i++){
+   now+=16;level+=direction*.285;
+   assert(walk.tryStep([0,-i*.1]));near(walk.supportFloor(),level);
+   filtered+=(level-filtered)*(-Math.expm1(-.016/.07));
+   near(walk.camera().eye[1],filtered+1.68);near(walk.thirdCamera().target[1],filtered+1.35);
+  }
+  // An explicit change of level still places the camera on the new floor.
+  now+=16;level+=2;assert(walk.enterFloor([1,0],level));near(walk.floorHeight(),level);
+ }
+});
 test('follow distance reaches the requested value without twelve-centimetre quantization',()=>{
  const {walk}=setup();for(const d of [2,2.035,4.5,7.999,8]){walk.thirdDistance=d;near(boom(walk.thirdCamera()),d);}
 });

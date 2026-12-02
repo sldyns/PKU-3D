@@ -280,9 +280,10 @@ test('Qiu north stair camera follows only the registered public part of the flig
  for(const edge of h.network.edges)edge.source='way/1157605799';
  const fitted=h.network.edges[1].id;
  h.Y.BridgeGuides={has:id=>id===fitted};
- h.Y.CampusTerrain={height:()=>1,walkFloor:()=>9.93};
+ h.Y.CampusTerrain={height:()=>1,walkFloor:()=>9.77};
+ h.ctx.walker={surface:()=>9.93};
  h.plan(3);
- assert.deepEqual(Array.from(h.ctx.route.browseBridgeSpans,span=>Array.from(span)),[[10,20]]);
+ assert.deepEqual(Array.from(h.ctx.route.browseBridgeSpans,span=>Array.from(span)),[[10,20,'entrance']]);
  for(const [distance,expected] of [[5,2],[15,10.93]]){
   h.ctx.routeDistance=distance;h.move();assert.equal(h.orbit.target[1],expected);
  }
@@ -336,6 +337,7 @@ test('Erfen and Naihe shore approaches stop using the raised foot surface at the
    const route=h.Y.Network.route(graph,...ends),ids=h.Y.Network.pathEdges(graph,route.nodeIds);
    route.browseBridgeSpans=h.ctx.browseBridgeSpans(graph,route,ids);
    for(const [x,y] of [[3,0],[9,.82],[15,.74]])assert.equal(h.ctx.browseRouteFloor(route,reverse?18-x:x,[x,0]),y);
+   if(bridge==='way/272351545')assert.equal(h.ctx.browseRouteFloor(route,reverse?0:18,[18,0]),.82);
   }
  }
 });

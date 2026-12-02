@@ -841,7 +841,12 @@ function createWalker(D,campus,options={}){
       z<Math.min(pairs[a+1],pairs[b+1],pairs[c+1],pairs[d+1])||z>Math.max(pairs[a+1],pairs[b+1],pairs[c+1],pairs[d+1]))continue;
    if(inside(a,b,c)||inside(a,c,d))return true;
   }
-  return false;
+  // At joined road ends, both independently rounded caps can miss their
+  // shared double-precision node. Keep the logical tip on the pavement;
+  // the rest of each finite shoulder still follows the actual triangles.
+  const pad=Math.max(1,Math.abs(x),Math.abs(z))*2**-23;
+  const atTip=tip=>Math.abs(x-tip[0])<=pad&&Math.abs(z-tip[1])<=pad;
+  return points.length>=2&&(atTip(points[0])||atTip(points[points.length-1]));
  }
  const surface=(x,z,ceiling=Infinity)=>{
   if(Y.LangrunNorthFootbridge?.onDeck(x,z)){

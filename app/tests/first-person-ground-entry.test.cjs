@@ -225,3 +225,14 @@ test('a visitor follows the drawn shoulder at curved roads and their square ends
  }
  assert(hits>500&&soil>500);
 });
+
+test('the Langrun southeast bridge road joint keeps its paved height at the rounded ribbon cap',()=>{
+ const approach=Y.CAMPUS.features.find(f=>f.properties.id==='way/33457271');
+ const [tip,next]=approach.geometry.coordinates;
+ const {walk}=setup([{points:approach.geometry.coordinates,w:approach.properties.width}],[approach]);
+ const len=Math.hypot(next[0]-tip[0],next[1]-tip[1]);
+ const point=metres=>tip.map((v,i)=>v+metres*(next[i]-v)/len);
+ const offset=p=>walk.surface(...p)-walk.ground(...p);
+ for(const d of [0,.0002,.001])assert(Math.abs(offset(point(d))-.12)<1e-6);
+ assert(offset(point(-.01))<.10);
+});

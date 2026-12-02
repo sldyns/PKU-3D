@@ -189,13 +189,17 @@ class FirstPerson {
   if(Math.hypot(...v)>.001){const yaw=Math.atan2(v[0],-v[1]),delta=Math.atan2(Math.sin(yaw-this.yaw),Math.cos(yaw-this.yaw));this.yaw+=delta*(seconds?1-Math.exp(-7*seconds):1);}
   this.travel+=moved;this.moving ||= moved>.001;return true;
  }
- resetCamera(){this.cameraLength=null;this.cameraTime=null;this.cameraFloor=null;this.floorTime=null;}
+ resetCamera(){this.cameraLength=null;this.cameraTime=null;this.cameraFloor=null;this.lastSupportHeight=null;this.floorTime=null;}
  floorHeight(){
   const goal=this.supportHeight(),now=this.clock?.(),dt=this.floorTime===null||!Number.isFinite(now)?0:clamp((now-this.floorTime)/1000,0,.25);
-  if(this.cameraFloor===null||!this.clock||this.immediate()||Math.abs(goal-this.cameraFloor)>.25)this.cameraFloor=goal;
+  // Compare successive physical supports on a swept step. Measuring against
+  // the lagging eye can make consecutive legal risers look like a storey jump.
+  const stepped=this.supportPoint===this.position&&this.lastSupportHeight!==null;
+  const jump=stepped?Math.abs(goal-this.lastSupportHeight)>.320001:Math.abs(goal-this.cameraFloor)>.25;
+  if(this.cameraFloor===null||!this.clock||this.immediate()||jump)this.cameraFloor=goal;
   else this.cameraFloor+=(goal-this.cameraFloor)*(-Math.expm1(-dt/.07));
   if(Math.abs(goal-this.cameraFloor)<.0001)this.cameraFloor=goal;
-  this.floorTime=Number.isFinite(now)?now:null;return this.cameraFloor;
+  this.lastSupportHeight=goal;this.floorTime=Number.isFinite(now)?now:null;return this.cameraFloor;
  }
  camera(){const p=this.position,y=this.floorHeight()+1.68,c=Math.cos(this.pitch);return{eye:[p[0],y,p[1]],target:[p[0]+Math.sin(this.yaw)*c*12,y+Math.sin(this.pitch)*12,p[1]-Math.cos(this.yaw)*c*12],fov:1.05,offsetX:0,offsetY:0};}
  thirdCamera(){
@@ -1178,6 +1182,12 @@ const browseBridgeSources=new Set([
  'way/1098805614','way/1098805615','way/1098805618','way/1101010410',
  'way/1151416998','way/1169804432','way/1192032404','way/1192032405','way/1192032408'
 ]);
+// Each of these outdoor approaches has one public walking level. The guide
+// ribbon is clipped independently and its edge can round onto another tread.
+const singleLevelEntranceWays=new Set([
+ 'way/993418137','way/993418138','way/240825571','way/1157605791','way/1157605799',
+ 'way/1159607772','way/1159607773','way/1159607775','way/1159607776'
+]);
 const jingjiApproaches=new Set(['way/1151417000','way/1151417001']);
 const shoreFloorBridges=new Set(['way/873446767','way/272351545']);
 const bridgeAtShoreApproach=new Map([
@@ -1219,14 +1229,13 @@ function browseBridgeSpans(graph,route,edgeIds){
    const edge=graph.edges[edgeIds[i]],court=Y.TeachingCourtyard;
    if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)spans.push([start,station,'overpass']);
    else if(edge.source===Y.NewSunNorthCourt?.stairWay||Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))spans.push([start,station,'entrance']);
+   else if(edge.source==='way/272351545')spans.push([start,station,'west-bank-bridge']);
    else if(jingjiApproaches.has(edge.source)||edge.source==='way/1151416998')spans.push([start,station,'jingji']);
    else if(yannanGardenLanes.has(edge.source))spans.push([start,station,'entrance']);
    else if(edge.healthWalk)spans.push([start,station,'health']);
    else if(Y.CijiGate?.visitorEdge(edge))spans.push([start,station,'ciji']);
    else if(court&&court.bridgeLeg(edge)>=0)spans.push([start,station,court.owner]);
-   // The science forecourt and bell terrace have one walkable level. At a
-   // clipped riser edge, sample the same side of the seam as the walker.
-   else if((edge.source==='way/993418137'||edge.source==='way/993418138'||edge.source==='way/240825571'||edge.source==='way/1157605791'||edge.source===Y.YingjiePlazaRoute?.entrance)&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
+   else if((singleLevelEntranceWays.has(edge.source)||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||edge.source===Y.YingjiePlazaRoute?.entrance)&&Y.BridgeGuides?.has(edgeIds[i]))spans.push([start,station,'entrance']);
    else if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(edgeIds[i]))spans.push([start,station,'guide',edgeIds[i]]);
    else if(edge.source==='way/1100821748'||shoreFloorBridges.has(bridgeAtShoreApproach.get(edge.source)))spans.push([start,station,'shore']);
    else spans.push([start,station]);
@@ -1258,6 +1267,11 @@ function browseRouteFloor(route,d,[x,z]){
   return ground;
  }
  if(span?.[2]==='overpass')return terrain?.walkFloor(x,z,true)??ground;
+ if(span?.[2]==='west-bank-bridge'){
+  // At the shared cap use the same fitted joint as the walker's feet.
+  if(Math.min(Math.abs(d-span[0]),Math.abs(d-span[1]))<=1e-8)return (walker ||= makeWalker()).surface(x,z);
+  return terrain?.walkFloor(x,z)??ground+.12;
+ }
  // The rounded outer corner at the south arch falls just outside the deck
  // on one side. Use the same shore paving as a visitor's feet at that point.
  if(span?.[2]==='jingji')return terrain?.walkFloor(x,z)??(walker ||= makeWalker()).surface(x,z);
