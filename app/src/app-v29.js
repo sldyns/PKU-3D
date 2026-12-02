@@ -657,7 +657,7 @@ function registerYannanPlan(){
 }
 registerYannanPlan();
 for(const f of D.features){
- const g=Y.XiaoyunPaths?.plan(f);if(!g)continue;
+ const g=Y.XiaoyunPaths?.plan(f)||Y.LangrunNorthPath?.plan(f);if(!g)continue;
  const xs=g.coordinates.map(p=>p[0]),zs=g.coordinates.map(p=>p[1]);
  f.properties.modelPlan=g;
  f.properties.modelPlanBounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];

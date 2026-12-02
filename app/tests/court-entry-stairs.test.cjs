@@ -5,8 +5,9 @@ const entries = require('../tools/campus-front-steps.cjs');
 const app = process.env.PKU_APP_ROOT || path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(app,name),'utf8');
 const context = vm.createContext({YY:{Architecture30:{render:()=>({})}},performance,Float32Array,atob});
-for (const name of ['data','math','geometry','models','footprints','network','architecture-adapter',
-                    'campus-terrain','walk-network','weili199-volume','jingyuan166-gate159','building144-v46']) {
+for (const name of ['data','math','geometry','visibility','models','footprints','network','architecture-adapter',
+                    'campus-terrain','walk-network','legacy/districts-v9','weili199-volume',
+                    'jingyuan165-details','jingyuan166-gate159','jingyuan169-details','old-yard-signs','building144-v46']) {
   vm.runInContext(read('src/'+name+'.js'),context,{filename:name});
 }
 const viewer = read('src/app-v29.js');
@@ -18,17 +19,19 @@ const buckets = new Map();
 const engine = {add(key,geometry,matrix,color,properties) {
   const row = new Float32Array(28);
   row.set(matrix); row.set(properties,20);
-  row[13] += T.objectHeight(properties[1],row[12],row[14]);
+  if (properties[1]===165) T.place(key,row,Y.Visibility.prepare(row,geometry),geometry,false,[]);
+  else row[13] += T.objectHeight(properties[1],row[12],row[14]);
   if (!buckets.has(key)) buckets.set(key,{geometry,rows:[]});
   buckets.get(key).rows.push(...row);
 }};
 const builder = Object.assign(Object.create(Y.Builder.prototype),{
-  e:engine,cache:{},origin:[0,0,0],rotation:0,anim:0,v9Lattice(){},lettering(){}
+  e:engine,cache:{},origin:[0,0,0],rotation:0,anim:0,solidAreas:[],mapBuildings:[],v9Lattice(){},lettering(){}
 });
-for (const owner of [199,166,869]) {
+for (const owner of [199,165,166,169,869]) {
   const feature = Y.CAMPUS.features.find(f=>f.properties.pickId===owner);
   Y.Architecture30.render(builder,feature,()=>{});
 }
+Y.OldYardSigns.emitFifthSteps(engine);
 for (const [key,{geometry,rows}] of buckets) {
   entries.collectCourtyardEntries(key,()=>geometry,Float32Array.from(rows),Y,(_,t)=>court.push(...t.flat()),(owner,t)=>{
     if (!walls.has(owner)) walls.set(owner,[]);
@@ -90,6 +93,67 @@ test('Jingyuan Two admits its outside flight and its two-triangle inside ramp in
   assert.equal(stones.get('jingyuan166-gate159-court-walk').length,2);
   start(two(2.35,.8)); assert(!walk(two(2.35,-.8)),'flanking masonry is solid');
 });
+test('the open gates of Jingyuan One and Five admit passage between their solid piers',()=>{
+  const one=Y.Jingyuan165Details.frame();
+  // Recover the finished centre from the two 4.08 m brick piers.
+  const boxes=buckets.get('jingyuan165-gate-box').rows,piers=[];
+  for(let i=0;i<boxes.length;i+=28)if(Math.abs(boxes[i+5]-4.08)<.001)piers.push([boxes[i+12],boxes[i+14]]);
+  assert.equal(piers.length,2);
+  one.centre=piers[0].map((v,k)=>(v+piers[1][k])/2);
+  const [a,b]=Y.CAMPUS.features.find(f=>f.properties.pickId===744).geometry.coordinates;
+  const pathZ=a[1]+(b[1]-a[1])*(one.centre[0]-a[0])/(b[0]-a[0]);
+  assert(Math.abs(one.centre[1]-pathZ)<.001,'the mapped approach passes through the middle of the gate');
+  const rawCentre=Y.Jingyuan165Details.frame().centre;
+  Y.OldYardSigns.emit({add(key,g,m,colour,params) {
+    if(key==='old-yard-169-court-plate'){
+      const {centre,r}=Y.Jingyuan169Details.frame(),x=m[12]-centre[0],z=m[14]-centre[1];
+      assert(Math.abs(x*Math.cos(r)-z*Math.sin(r)-1.63)<.00003);
+      assert(Math.abs(x*Math.sin(r)+z*Math.cos(r)-Math.hypot(m[8],m[10])/2-.46)<.00003);
+    }
+    if(params[1]!==165) return;
+    const row=new Float32Array(28); row.set(m); row.set(params,20);
+    const bounds=Y.Visibility.prepare(row,g);
+    T.place(key,row,bounds,g,false,[]);
+    // Boards and individual ink layers share their pier's displacement.
+    // The department sign is on the main hall at the far end of the path.
+    const hall=key.startsWith('old-yard-165-department-');
+    for(const [index,axis] of [[12,0],[14,1]]) {
+      const delta=hall?0:one.centre[axis]-rawCentre[axis];
+      assert(Math.abs(row[index]-m[index]-delta)<.00003,key);
+    }
+    assert.deepEqual(bounds,Y.Visibility.prepare(row,g),key+' visibility');
+  }});
+  for (const [id,layout,pier] of [[165,one,1.51],[169,Y.Jingyuan169Details.frame(),1.63]]) {
+    const point=frame(layout.centre,layout.r), datum=T.objectHeight(id,...layout.centre);
+    for (const u of [-.62,0,.62]) {
+      start(point(u,1.4));
+      assert(walk(point(u,0)));
+      if(id===169) assert(Math.abs(walker.supportFloor()-datum-.628)<.001);
+      assert(walk(point(u,-1.4)));
+      assert(walk(point(u,1.4)));
+    }
+    for (const u of [-pier,pier,...(id===169?[-7,-4,4,7]:[])]) {
+      for(const side of [-1,1]) {
+        start(point(u,side*2.3));
+        assert(!walk(point(u,-side*2.3)),'pier or flanking brick wall at '+u);
+      }
+    }
+  }
+  assert(!stones.has('jingyuan169-gate-box'));
+  const five=frame(Y.Jingyuan169Details.frame().centre,Y.Jingyuan169Details.frame().r);
+  const datum=T.objectHeight(169,...five(0,0));
+  for(const x of [-.64,0,.64]){
+    const route=[[1.65,null],[1.10,.256],[.62,.45],[.045,.628],[-.28,.45],[-.54,.45],[-2.34,null],[-2.55,null]];
+    for(const way of [route,route.slice().reverse()]){
+      start(five(x,way[0][0]));
+      for(const [z,top] of way.slice(1)){
+        assert(walk(five(x,z)));
+        if(top!=null)assert(Math.abs(walker.supportFloor()-datum-top)<.001);
+      }
+    }
+  }
+  assert(!stones.has('jingyuan165-gate-box'));
+});
 test('only the Weili apron removes the green finish inside its rotated footprint',()=>{
   const src=new Y.Geo.Geometry();
   const point=(x,z)=>{const q=weili(x,z);return [q[0],.035,q[1]];};
@@ -104,4 +168,23 @@ test('only the Weili apron removes the green finish inside its rotated footprint
   };
   for(const x of [-1.699,0,1.699])for(const z of [2.301,2.9,3.499]) assert(!onDraw(weili(x,z)));
   for(const [x,z] of [[-1.701,2.9],[1.701,2.9],[0,2.299],[0,3.501]]) assert(onDraw(weili(x,z)));
+});
+test('the fifth courtyard route selects the same stair and sill planes as the feet',()=>{
+  const road=Y.CAMPUS.features.find(f=>f.properties.pickId===748);
+  const edge={id:1657,source:road.properties.id,points:road.geometry.coordinates};
+  const route=Y.Geo.ribbon(edge.points,1.8,.32);
+  const graph={edges:[edge]},walkways={points:paving,paving:Array.from({length:paving.courts[0][1]},(_,i)=>i)};
+  const xyz=entries.fifthGateGuide(graph,walkways,()=>T.warp('route-1657',route).v)[edge.id];
+  const gate=Y.Jingyuan169Details.frame(),point=frame(gate.centre,gate.r),base=T.objectHeight(169,...gate.centre);
+  for(const u of [-.65,0,.65])for(const [z,top] of [[1.10,.256],[.61,.45],[.047,.628],[-.32,.45],[-1.5,null]]){
+    const q=point(u,z),hits=[];
+    for(let i=0;i<xyz.length;i+=9){
+      const [a,b,c]=[0,3,6].map(k=>xyz.slice(i+k,i+k+3));
+      const dx=q[0]-a[0],dz=q[1]-a[2],v=Y.M.sub(b,a),w=Y.M.sub(c,a),det=v[0]*w[2]-v[2]*w[0];
+      const s=(dx*w[2]-dz*w[0])/det,t=(v[0]*dz-v[2]*dx)/det;
+      if(s>=-1e-5&&t>=-1e-5&&s+t<=1+1e-5)hits.push(a[1]+s*v[1]+t*w[1]);
+    }
+    assert(hits.length&&hits.every(h=>Math.abs(h-T.walkFloor(...q))<.0001));
+    if(top!==null)assert(Math.abs(hits[0]-base-top)<.0001);
+  }
 });

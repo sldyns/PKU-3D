@@ -31,7 +31,10 @@ const xiaoyunTree={id:800251,point:[-222.85250606302066,-87.20793806450409]};
 // The July 2024 Boya Tower scan shows uninterrupted flagstone at this
 // generated root. The neighbouring eastern crown screens the planting edge.
 const boyaApronTree={id:800309,point:[147.9,-91.2]};
-const fittedPlantings=new Map([...teachingWestRoots,...dormGinkgoRoots,...(Y.AcademicYardBoundaries?.treeRoots||[]),[xiaoyunTree.id,xiaoyunTree.point],[boyaApronTree.id,boyaApronTree.point]]);
+// OSM's October 2026 channel and footbridge intersected three representative
+// roots in the former canopy fit. Nearby dry positions retain their crowns.
+const langrunBankRoots=new Map([[800486,[-128.50,-576.50]],[800556,[-132.50,-556.00]],[800589,[-144.00,-561.50]]]);
+const fittedPlantings=new Map([...langrunBankRoots,...teachingWestRoots,...dormGinkgoRoots,...(Y.AcademicYardBoundaries?.treeRoots||[]),[xiaoyunTree.id,xiaoyunTree.point],[boyaApronTree.id,boyaApronTree.point]]);
 // Crown-height samples on the east verge of Wusi Road, opposite New Sun.
 const frontageTrees=new Set(Y.WusiCrowns?.eastern.keys()||[]);
 // The 2018 south-wall close-up shows a charcoal coping course and muted
@@ -2472,6 +2475,8 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  if(Y.CampusTerrain?.ready)Y.WestShoreLitter?.emit(engine);
  const bankTerrain=engine.terrain||Y.CampusTerrain;
  if(bankTerrain?.ready){
+  Y.LangrunNorthPath?.emit(engine,bankTerrain);
+  Y.LangrunNorthFootbridge?.emit(engine,bankTerrain);
   Y.JingchunPondBank?.emit(engine,bankTerrain);
   Y.WeimingBridgeBanks?.emit(engine,bankTerrain.height);
   Y.WeimingStoneCrossings?.emit(engine,bankTerrain.height);
@@ -2493,6 +2498,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.JiayuanNorthPlanting?.emit(engine);
  Y.PublicBuildingDetails?.emit(engine);
  Y.OldYardSigns?.emitApproach(engine);
+ Y.OldYardSigns?.emitFifthSteps(engine);
  Y.CampusPerimeterFinishes?.emitCourses(engine,fences);
  Y.ScienceOneForecourt?.emit(engine);
  Y.ScienceTwoSouthPorch?.emit(engine);
@@ -2616,6 +2622,9 @@ function treesWithForms(trees){
    basis:'2019 年冠高栅格和 2022 年冬、2025 年春的影像支持小云路西支旁的树冠。树根按冠域和步道边缘拟合，树高沿用 13 米估计，树种未经现场确认。'};
   if(t.id===boyaApronTree.id)return {...t,point:boyaApronTree.point.slice(),
    basis:'2024 年 7 月博雅塔航测可辨石板铺地及其东缘的树冠。根位拟合在铺地外的冠下，树高沿用卫星冠高估计，树种未经现场确认。'};
+  const bankRoot=langrunBankRoots.get(t.id);
+  if(bankRoot)return {...t,point:bankRoot.slice(),
+   basis:'朗润园西岸沿用冠高图估算的树高与冠幅。单株根位按 2026 年 10 月的水线、桥头和步道拟合于干岸，未经现场测量。'};
   const yardRoot=Y.AcademicYardBoundaries?.treeRoots?.get(t.id);
   if(yardRoot)return {...t,point:yardRoot.slice(),
    basis:'院落实景和冠高数据支持此处种植带。单株根位按铺地与冠层拟合，树高、冠幅和树形沿用既有估计。'};
@@ -2656,7 +2665,8 @@ function walkNetwork(graph){
  // on layer 1. Its OSM nodes are distinct from the street below. The public
  // evidence does not resolve a walkable upper floor or a ground entrance.
  const levels=bridge?bridge.splitLevels(bridge.splitLevels(graphWithPaths),bridge.teachingLink,true):graphWithPaths;
- return Y.YingjiePlazaRoute?.extend(levels)??levels;
+ const north=Y.LangrunNorthPath?.extend(levels)??levels;
+ return Y.YingjiePlazaRoute?.extend(north)??north;
 }
 function alignYardBoundaries(runs){
  const yards=Y.AcademicYardBoundaries?.align(runs)??runs;

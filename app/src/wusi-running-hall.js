@@ -9,6 +9,10 @@
  const local=(x,z)=>[(x-ox)*c-(z-oz)*s,(x-ox)*s+(z-oz)*c];
  const door=[67.40,70.60,0,2.54],northBay=[1.8,4.2,0,2.45],northWindows=[];
  const southTerrace=82.5,upperDoor=[92.85,96.15,4.41,7.25],mainEnd=98.283;
+ // The 2024 and spring 2026 front views show the gold title on a blue-grey
+ // podium, with people walking between its base and the lower field rail.
+ // Fit the fascia immediately behind the retained front tread.
+ const podiumFace=25.21,podiumNorth=55.5,podiumTop=4.96,frontTread=3.05;
  const terraceColor=[131/255,147/255,166/255];
  // The east-most opening is narrow. Three broader groups repeat westward.
  for(const [mid,w] of [[17.9,1.0],[12.25,1.65],[8.35,1.65],[4.55,1.65]]){
@@ -80,11 +84,16 @@
    if(key==='043-east-seating-box'){
     const v=local(row[12],row[14])[1],length=Math.hypot(row[8],row[10]);
     if(length<2){
-     if(v<southTerrace&&!stairTrips.some(({landing})=>Math.abs(v-landing)<.96))out.push(...row);
+     if(v+length/2<podiumNorth&&!stairTrips.some(({landing})=>Math.abs(v-landing)<.96))out.push(...row);
     }else{
      // The October 2026 field-level photograph shows continuous blue-grey
      // tiers from the south side of the central canopy to the end wall.
-     for(const [start,end] of [[0,southTerrace],[southTerrace,131.8]]){
+     // Over the portal the upper passage and lower tunnel share their
+     // plan. Give the tread there its own reachable level in the court.
+     const sections=Math.abs(row[13]+row[5]/2-frontTread)<.002?
+      [[0,door[0]],[door[0],door[1]],[door[1],southTerrace],[southTerrace,131.8]]:
+      [[0,southTerrace],[southTerrace,131.8]];
+     for(const [start,end] of sections){
       const part=row.slice(),delta=(start+end)/2-v;
       part[12]+=s*delta;part[14]+=c*delta;
       part[8]*=(end-start)/length;part[10]*=(end-start)/length;
@@ -96,6 +105,20 @@
    }
    if(key==='043-east-central-terrace-box'||key==='043-terrace-front-wall-box'){
     row[12]+=14*s;row[14]+=14*c;
+    if(key==='043-terrace-front-wall-box'){
+     // A closed podium replaces the hanging fascia and the thin slab above
+     // it. Its top shares the old deck elevation and its toe meets row one.
+     const width=podiumFace-roof,[x,z]=world((podiumFace+roof)/2,69);
+     row[0]=width*c;row[2]=-width*s;row[5]=podiumTop-frontTread;
+     row[12]=x;row[13]=(podiumTop+frontTread)/2;row[14]=z;
+     row.set(terraceColor,16);
+    }else{
+     if(Math.abs(row[5]-.24)<.001)continue; // old deck, now the top of the podium
+     if(Math.abs(row[5]-.18)>.001){ // leave the photographed canopy outline intact
+      const setback=.84;
+      row[12]-=setback*c;row[14]+=setback*s;
+     }
+    }
    }
    if(key==='043-north-end-box'||key==='043-east-upper-box'||key==='043-east-under-stands-box'){
     for(const part of openPanel(row,key==='043-north-end-box',key==='043-east-under-stands-box'))out.push(...part);
@@ -125,10 +148,12 @@
  const walkArea={pickId:owner,ring:entranceRing.map(([x,z])=>world(x,z))};
  const prefix='wusi-hall-',apronKey='site-walk-wusi-stand-apron';
  function courtPart(key,row,i=0){
+  if(key==='043-terrace-front-wall-box')return 'solid';
   if(key==='043-east-seating-box'){
    // The five long riser slabs support a walker at successive levels. Their
    // tops need a reachability ceiling over the ground-floor tunnel.
-   if(row[i+5]>.33&&row[i+5]<.35&&Math.hypot(row[i+8],row[i+10])>2)return 'apron';
+   const length=Math.hypot(row[i+8],row[i+10]);
+   if(row[i+5]>.33&&row[i+5]<.35&&length>2)return Math.abs(length-(door[1]-door[0]))<.002?'deck':'apron';
    return row[i+5]>.4?'wall':null;
   }
   if(key===prefix+'running-floor')return 'deck';
@@ -172,17 +197,17 @@
    const g=mesh(k),m=M.transform([x,y,z],[w,h,d],0),v=G.box().v;
    for(let i=0;i<v.length;i+=24)g.tri(...[0,8,16].map(j=>M.apply(m,[...v.slice(i+j,i+j+3),1]).slice(0,3)));
   }
-  function wallU(x,a,b){box('walls',x,1.55,(a+b)/2,.14,3.1,b-a);}
-  function wallV(v,l,r){box('walls',(l+r)/2,1.55,v,r-l,3.1,.14);}
+  function wallU(x,a,b,h=3.1){box('walls',x,h/2,(a+b)/2,.14,h,b-a);}
+  function wallV(v,l,r,h=3.1){box('walls',(l+r)/2,h/2,v,r-l,h,.14);}
   horizontal('running-floor',9.22,19.77,1.55,115.45,.15);
   horizontal('running-floor',19.77,front+.025,door[0],door[1],.15);
   horizontal('lining',9.22,19.77,1.55,115.45,3.13,false);
   horizontal('lining',19.77,front,door[0],door[1],2.66,false);
   wallU(9.25,1.55,115.45);wallU(19.68,1.55,door[0]);wallU(19.68,door[1],115.45);
   wallV(1.63,9.25,19.68);wallV(115.36,9.25,19.68);
-  for(const v of [door[0]-.075,door[1]+.075])wallV(v,19.68,front);
+  for(const v of [door[0]-.075,door[1]+.075])wallV(v,19.68,front,frontTread-.34);
   // Windows and grilles are closed where the first-floor facade is present.
-  for(const [a,b] of [[0,door[0]],[door[1],131.8]])wallU(front-.34,a,b);
+  for(const [a,b] of [[0,door[0]],[door[1],131.8]])wallU(front-.34,a,b,frontTread-.34);
   wallV(.07,roof,front);wallV(131.73,roof,front);
   // A tall dark rectangular bay at the northern end is visible in the aerial
   // film. Its current accessibility is undocumented; keep the leaves closed.
@@ -222,10 +247,12 @@
    }
   }
   aisle(mid,'south-aisle');
-  const guardStart=stairTrips[1].landing+.70,guardEnd=131.73,guardU=front-.19;
-  for(const h of [.48,.90])box('stair-guards',guardU,3.05+h,(guardStart+guardEnd)/2,.045,.045,guardEnd-guardStart);
-  const bays=Math.ceil((guardEnd-guardStart)/2.1);
-  for(let i=0;i<=bays;i++)box('stair-guards',guardU,3.50,guardStart+(guardEnd-guardStart)*i/bays,.05,.90,.05);
+  const guardU=front-.19;
+  for(const [guardStart,guardEnd] of [[stairTrips[0].landing+.70,stairTrips[1].landing-.70],[stairTrips[1].landing+.70,131.73]]){
+   for(const h of [.48,.90])box('stair-guards',guardU,3.05+h,(guardStart+guardEnd)/2,.045,.045,guardEnd-guardStart);
+   const bays=Math.ceil((guardEnd-guardStart)/2.1);
+   for(let i=0;i<=bays;i++)box('stair-guards',guardU,3.50,guardStart+(guardEnd-guardStart)*i/bays,.05,.90,.05);
+  }
   // Opposed external flights run along the facade beside the central door.
   for(const {dir,toe,landing} of stairTrips){
    const w=1.28,depth=.32,steps=18,rise=(3.05-.15)/steps;
@@ -253,5 +280,5 @@
   for(const [key,g] of groups)engine.add(prefix+key,g,m,style[key][0],[style[key][1],owner,0,0]);
   engine.add(apronKey,apron(()=>0),M.identity(),'#819285',[11,owner,0,0]);
  }
- Y.WusiRunningHall={fit,handles:key=>keys.has(key),emit,courtPart,walkArea,apronKey,apronCut,apron,world,local,trackEdge};
+ Y.WusiRunningHall={fit,handles:key=>keys.has(key),emit,courtPart,walkArea,apronKey,apronCut,apron,world,local,trackEdge,podiumFace};
 })(YY);

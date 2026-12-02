@@ -202,12 +202,12 @@ function ground(x,z){return height(x,z)+(Y.Landscape42?.elevation(x,z)||0);}
 // joins share their exact terrain grade; tapered sides and coping do not admit a walker.
 function deckTop(key){
  if(key.startsWith('weiming-bridge-bank-')&&key.endsWith('-dry'))return true;
- if(key===Y.ChangchunFootbridge?.deckKey)return true;
+ if(key===Y.LangrunNorthFootbridge?.deckKey||key===Y.ChangchunFootbridge?.deckKey)return true;
  if(/^alumnibridge1131-(?:deck|slope-(?:-1|1))$/.test(key))return true;
  if(key==='water280-flat-bridge-top'||key===Y.KangqiaoChannel?.deckKey)return true;
  return /^(?:weiming310-(?:deck|joint|approach)-(?!shell)|water3-bridge309-(?:top|joint)-|water358-crossing-top|site-walk-science3-(?:border|inset)$|047-(?:deck|approach|joints)$)/.test(key);}
 // These canopy-model stems or buttresses intersect the two pond-side paving ribbons.
-const fittedPathTrunks=new Set([800251,813515,813588,814000,839260,839262,839264,839273,850085,850113,850123,850546,850547]);
+const fittedPathTrunks=new Set([800251,800486,800556,800589,813515,813588,814000,839260,839262,839264,839273,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
  Y.CampusTerrain.westGate=surfaceMesh?.westGate;
@@ -607,6 +607,7 @@ function exposeWeixiuBed(vertices){
 const sportsEntryApron='043-road-entry-paving';
 const shaoyuanCourtApron='061-entrance-approach-paving';
 function isSurface(key){
+ if(key==='water-3'&&Y.LangrunWestBank)return true;
  if(Y.YingjiePlazaGround?.handles(key))return true;
  if(key===Y.LinhuCourt?.oldCourtKey)return true;
  if(key===Y.YingjieEntranceFront?.apronKey||key===Y.NongyuanNorthArrival?.pavingKey)return true;
@@ -1243,6 +1244,7 @@ function fitFootwayOverlaps(src){
 }
 function warp(key,g){
  if(!limits||!isSurface(key))return null;
+ if(key==='water-3'&&Y.LangrunWestBank)return Y.LangrunWestBank.sheet();
  if(key===Y.NongyuanNorthArrival?.pavingKey)return Y.NongyuanNorthArrival.paving(Y.CampusTerrain);
  if(key===Y.LinhuCourt?.oldCourtKey)return Y.LinhuCourt.basinStones(warp,clipAgainst);
  if(key==='sports36-apron'&&Y.WusiFieldEntry)return Y.WusiFieldEntry.courtApron(height,objectHeight);
@@ -1259,7 +1261,9 @@ function warp(key,g){
   return {v:new Float32Array(mesh.v),detailWidth:0};
  }
  if(key===westPlateKey)return westPlateMesh();
+ if(key===Y.LangrunNorthPath?.key)return g;
  if(key.startsWith('route-')){
+  const bankGuide=Y.LangrunNorthPath?.guide(key,Y.CampusTerrain);if(bankGuide)return bankGuide;
   const north=Y.NongyuanNorthArrival?.guide(key,Y.CampusTerrain);if(north)return north;
   const guide=Y.BridgeGuides?.fit(key);if(guide)return guide;
   if(Y.XiaoyunPaths)g=Y.XiaoyunPaths.guide(key,g);
@@ -1294,6 +1298,7 @@ function warp(key,g){
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
  if(Y.YiyuanEntrance&&(key===Y.YiyuanEntrance.roadKey||key===Y.YiyuanEntrance.stoneKey))src=Y.YiyuanEntrance.paving(key,src);
  if(key==='footpaths-pond-ground-cut-6'){
+  if(Y.LangrunNorthPath)src=Y.LangrunNorthPath.removeOriginal(src);
   if(Y.WalkNetwork?.fitPavedWays)src=Y.WalkNetwork.fitPavedWays(src);
   src=fitFootwayOverlaps(src);
   if(Y.HumanitiesCourt)src=Y.HumanitiesCourt.fit(src,excavate);
@@ -1367,7 +1372,10 @@ function warp(key,g){
   return {v,detailWidth:g.detailWidth||0};
  }
  const linhuGuide=key==='route-9154',linhu=key.startsWith('site-walk-linhu-')||linhuGuide,route=key.startsWith('route-');
- if(key==='water-edge')src=closeWeimingBankReturns(src);
+ if(key==='water-edge'){
+  if(Y.LangrunWestBank)src=Y.LangrunWestBank.trim(src);
+  src=closeWeimingBankReturns(src);
+ }
  const bankMargin=key==='water-edge'&&Y.LangrunCrossings?.bankMargin;
  const soil=/^(?:ground-plate-0-top|geographic-basemap|campus-land|mapped-green|lawn-)/.test(key);
  const eastGateFloor=key==='site-walk-east-frontage-forecourt'&&Y.EastFrontagePaving;
@@ -1511,6 +1519,7 @@ function warp(key,g){
   v=excavate(v,Y.ScienceOneForecourt.cut);
  // Keep both buried ground skins out of the west straight apron after TIN grading.
  if(Y.WusiRunningHall&&/^(?:geographic-basemap|campus-land)/.test(key))v=excavate(v,Y.WusiRunningHall.apronCut);
+ if(key==='water-edge'&&Y.LangrunWestBank)v=Y.LangrunWestBank.join([v,Y.LangrunWestBank.surfaces(Y.CampusTerrain)]);
  if(channelBank)channel.finishBank(v,height);
  const surface={v:key==='footpaths-pond-ground-cut-6'?fitXiaopingBank(v):v,detailWidth:g.detailWidth||0};
  if(key===Y.YingjieEntranceFront?.apronKey)return Y.YingjieEntranceFront.gradeApron(surface,height,objectHeight(184,0,0));
@@ -1580,6 +1589,7 @@ function fitShaoyuanCourtSteps(rows){
 }
 function place(key,data,spatial,geom,changedMesh,fenceRuns){
  // The overpass is built in world coordinates against both graded ramp toes.
+ if(key.startsWith('langrun-north-footbridge-')||key===Y.LangrunNorthPath?.key)return;
  if(key.startsWith('weiming-bridge-bank-')||key.startsWith('jingchun-bank-')||/^weiming-stone-(?:146|276|440)-(?:rail|masonry)$/.test(key)||Y.ChangchunFootbridge&&key.startsWith(Y.ChangchunFootbridge.prefix))return;
  if(!limits)return;
  if(changedMesh){
@@ -1620,6 +1630,14 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  // south path. The mapped building's terrain anchor is inside the courtyard.
  const huainingGate=key.startsWith('huaining79-')||key.startsWith('old-yard-402-');
  let gateDatum,statueDatum,altered=key==='island42-relief'&&!!islandGrade;
+ // The archived No. 1 gate sits midway between its two wing ends. The
+ // centreline of way/1192032411 intersects that same line at
+ // (-201.890704,127.258409), previously inside the northern stone jamb.
+ if(key.startsWith('jingyuan165-gate-')||/^old-yard-165-(?:court|institute)-/.test(key)){
+  for(let i=0;i<data.length;i+=28)if(data[i+21]===165){
+   data[i+12]-=.026203646;data[i+14]-=1.230591186;altered=true;
+  }
+ }
  if(key==='061-entrance-061-entry-steps-box')altered=fitShaoyuanCourtSteps(data);
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
   if(Y.ChangchunFootbridge?.fitBoundaryRow(key,data,i))altered=true;

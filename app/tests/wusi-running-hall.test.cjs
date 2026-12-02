@@ -30,12 +30,15 @@ function collect(k,g,m,kind){
    if(!isApron)pt[1]+=datum;return pt;});
   const normal=Y.M.cross(Y.M.sub(p[1],p[0]),Y.M.sub(p[2],p[0]));
   const up=normal[1]/Math.hypot(...normal);
-  if(kind==='wall'&&Math.abs(up)<.55)walls.push(...p.flat());
-  else if(up>.75)(kind==='deck'?court:floors).push(...p.flat());
+  if(kind==='wall'||kind==='solid')walls.push(...p.flat());
+  if(kind!=='wall'&&up>.75){
+   (kind==='deck'?court:floors).push(...p.flat());
+   if(kind==='solid')court.push(...p.flat());
+  }
  }
 }
 for(const [key,{fit,g}] of byKey){
- if(key!=='043-east-seating-box')continue;
+ if(key!=='043-east-seating-box'&&key!=='043-terrace-front-wall-box')continue;
  for(let i=0;i<fit.data.length;i+=28)collect(key,g,fit.data.subarray(i,i+16),H.courtPart(key,fit.data,i));
 }
 H.emit({add(k,g,m){collect(k,g,m,H.courtPart(k));}});
@@ -109,4 +112,26 @@ test('the south stand has continuous blue-grey tiers and a stepped aisle to its 
  assert.ok(walk([...route,[26.70,94.5]]),'rail protects the front edge');
  for(const v of [93.2,94.5,95.8])for(const y of [4.6,5.8,7.1])assert.equal(covers('043-east-upper-box',19.67,y,v),false);
  assert.ok(covers('043-east-upper-box',19.67,5.7,96.66),'solid wall between the door and south return');
+});
+
+
+test('a visitor can use the entire lower podium passage between the two external stair landings',()=>{
+ const wall='043-terrace-front-wall-box',u=25.75;
+ for(const v of [56,68,69,70,82]){
+  for(const h of [3.06,3.70,4.94])assert.ok(covers(wall,H.podiumFace-.02,h,v));
+  assert.equal(covers(wall,H.podiumFace+.02,3.70,v),false);
+ }
+ const route=[[28,61.15],[27.18,61.15],[27.18,54.32],[u,54.32],
+  [u,83.68],[27.18,83.68],[27.18,76.85],[28,76.85]];
+ for(const line of [route,route.slice().reverse()]){
+  assert.equal(walk(line,([x,v],h)=>{
+   if(x===u&&v>54.32&&v<83.68)assert.ok(Math.abs(h-datum-3.05)<.002,'front tread at '+[x,v,h-datum]);
+  }),null);
+ }
+ for(const v of [56,69,82]){
+  const p=H.world(24,v);
+  assert.ok(Math.abs(T.walkFloor(...p)-datum-4.96)<.002);
+  assert.ok(Math.abs(T.courtFloor(138,...p)-datum-4.96)<.002);
+ }
+ for(const side of [24.8,26.7])assert.ok(walk([...route.slice(0,4),[u,64],[side,64]]),'the podium and lower railing protect both sides');
 });

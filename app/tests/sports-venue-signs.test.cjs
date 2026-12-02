@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const ctx=vm.createContext({YY:{},Float32Array});
-for(const name of ['math','geometry','footprints','visibility','sports-venue-signs']){
+for(const name of ['math','geometry','footprints','visibility','wusi-running-hall','sports-venue-signs']){
  vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../src',name+'.js'),'utf8'),ctx,{filename:name});
 }
 const Y=ctx.YY,S=Y.SportsVenueSigns;
@@ -48,7 +48,8 @@ test('the bilingual north title and nine east terrace glyphs face outwards on th
    assert(set(id,'supports').g.v.some((value,i)=>i%8===2&&value<0));
   }else{
    assert(m[8]>.998&&m[2]<-.998);assert.equal(set(id,'face').meta[0],37);
-   assert(points.every(([,y,z])=>y>4.14&&y<4.96&&z===.035));
+   assert(points.every(([,y,z])=>y>3.90&&y<4.68&&z===.035));
+   assert(Math.abs(Y.WusiRunningHall.local(m[12],m[14])[0]-Y.WusiRunningHall.podiumFace-.015)<.001);
    const groups=new Set(points.map(([x])=>Math.round(x/2.97)));
    assert.deepEqual([...groups].sort((a,b)=>a-b),[-4,-3,-2,-1,0,1,2,3,4]);
    assert(points.every(([x])=>Math.abs(x/2.97-Math.round(x/2.97))<.16));

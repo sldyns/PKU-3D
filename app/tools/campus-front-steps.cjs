@@ -161,20 +161,34 @@ function collect(key, geometry, rows, Y, court, wall, paving) {
 const courtFloors = new Map([
   ['weili199-paved-apron',199], ['weili199-step',199], ['weili199-landing',199], ['weili199-door-threshold',199],
   ['jingyuan166-gate159-step-0',166], ['jingyuan166-gate159-step-1',166], ['jingyuan166-gate159-step-2',166],
-  ['jingyuan166-gate159-landing',166], ['jingyuan166-gate159-court-walk',166], ['144-61a-north-steps',869]
+  ['jingyuan166-gate159-landing',166], ['jingyuan166-gate159-court-walk',166], ['144-61a-north-steps',869],
+  ...['outer-tread','landing','red-sill','inner-paving'].map(k=>['jingyuan-five-'+k,169])
 ]);
 const courtBarriers = new Map([
   ...['door-leaf','door-panel','door-jamb','door-meeting-stile','door-stile','door-rail'].map(k => ['weili199-'+k,199]),
   ...['leaf','lower-rail','jamb','collar','pier','pier-foot','wall','wall-cap','fence','fence-head'].map(k => ['jingyuan166-gate159-'+k,166]),
-  ['144-61a-north-entry',869], ['144-61a-entry-divider',869]
+  ['144-61a-north-entry',869], ['144-61a-entry-divider',869], ['jingyuan-five-stone-pillows',169]
 ]);
+// These two open gateways lie across the gap in their U-shaped building
+// footprints. Their dedicated box batches also contain overhead roof trim.
+const openGates = new Map([['jingyuan165-gate-box',165], ['jingyuan169-gate-box',169]]);
 function collectCourtyardEntries(key, geometry, rows, Y, court, wall, paving) {
-  const floor = courtFloors.get(key), owner = floor || courtBarriers.get(key);
+  const surface = courtFloors.get(key), gate = openGates.get(key);
+  const owner = surface || courtBarriers.get(key) || gate;
   if (!owner) return;
   const v = geometry().v;
   for (let i = 0; i < rows.length; i += 28) {
     if (rows[i+21] !== owner) continue;
     const m = rows.subarray(i,i+16);
+    const floor = surface;
+    if (gate) {
+      const base = Y.CampusTerrain.objectHeight(owner,m[12],m[14]);
+      // Both pier assemblies start on the building datum. The brick runs
+      // flanking No. 5 sit on 21 cm footings, with 1 cm of overlap.
+      if (m[13] - m[5]/2 > base + .201) continue;
+      // The former 13 cm sill is enclosed by the new entrance platform.
+      if (owner === 169 && rows[i+20] === 10 && Math.abs(m[5]-.13) < .001) continue;
+    }
     for (let j = 0; j < v.length; j += 24) {
       const tri = [0,8,16].map(k => {
         const x = v[j+k], z = v[j+k+2];
@@ -200,4 +214,17 @@ function collectCourtyardEntries(key, geometry, rows, Y, court, wall, paving) {
     }
   }
 }
-module.exports = { collect, areas, correctedIncline, collectCourtyardEntries };
+function fifthGateGuide(graph,walkways,gradedRoute) {
+  const edge=graph.edges.find(e=>e.source==='way/1192032415');
+  if(!edge) return {};
+  const {pavingFaces}=require('./red-lake-guides.cjs').surfaceGeometry;
+  const {onFinishedPaving}=require('./teaching-health-guides.cjs');
+  // The west entrance is on the straight approach. Limit the support lookup
+  // to the gate's step, sill and inner paving, preserving the rest of the road.
+  const faces=pavingFaces(walkways,[-127.4,177.1,-123.3,180.7]);
+  faces.sort((a,b)=>Math.max(...b.tri.map(p=>p[1]))-Math.max(...a.tri.map(p=>p[1])));
+  const mesh=gradedRoute(edge.id),xyz=[];
+  for(let i=0;i<mesh.length;i+=8)xyz.push([mesh[i],mesh[i+1],mesh[i+2]]);
+  return {[edge.id]:onFinishedPaving(xyz,faces)};
+}
+module.exports = { collect, areas, correctedIncline, collectCourtyardEntries, fifthGateGuide };

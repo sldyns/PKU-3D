@@ -26,8 +26,8 @@ function emit(engine){
   const g=mesh(key);
   for(let i=0;i<cube.length;i+=8)g.vertex([x+w*cube[i],y+h*cube[i+1],z+d*cube[i+2]],cube.slice(i+3,i+6),cube.slice(i+6,i+8));
  }
- function paving(corners,y){
-  const g=mesh('paving');
+ function paving(corners,y,key='paving'){
+  const g=mesh(key);
   const p=corners.map(([u,v])=>[u,y,v]),uv=p.map(([u,,v])=>[u,v]);
   g.tri(p[0],p[1],p[2],[uv[0],uv[1],uv[2]]);g.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]]);
  }
@@ -44,35 +44,51 @@ function emit(engine){
   const s=ring(a),t=ring(b),g=mesh('handrail');
   for(let i=0;i<8;i++){const j=(i+1)%8;g.quad(s[i],s[j],t[j],t[i]);}
  }
- function parapet(a,b){
-  face('brick',a,b,-.30,top-.09);face('edge',a,b,top-.09,top);
+ function guard(a,b,base){
   const du=b[0]-a[0],dv=b[1]-a[1],n=Math.max(1,Math.round(Math.hypot(du,dv)/1.37));
   const xy=t=>[a[0]+du*t,a[1]+dv*t];
   for(let i=0;i<=n;i++){
-   const [u,v]=xy(i/n);box('posts',u,top+.48,v,.052,.96,.058);
+   const [u,v]=xy(i/n);box('posts',u,base+.48,v,.052,.96,.058);
    if(i<n){
     const l=xy((i+.030)/n),r=xy((i+.970)/n);
-    face('balustrade',l,r,top+.070,top+.91);
+    face('balustrade',l,r,base+.070,base+.91);
    }
   }
  }
+ function parapet(a,b){
+  face('brick',a,b,-.30,top-.09);face('edge',a,b,top-.09,top);
+  guard(a,b,top);
+ }
  // A front riser joins each successive slab. Only exposed side cheeks are
  // carried down to the pavement; no hidden floor below the flight is added.
- function flight(from,along,length,width,count,handrails,mid=0,skew=0,toe=0){
+ function flight(from,along,length,width,count,handrails,{mid=0,skew=0,toe=0,joints=[]}={}){
   const side=[along[1],-along[0]],split=Math.ceil(count/2);
   const corner=(s,t)=>[from[0]+along[0]*t+side[0]*s,from[1]+along[1]*t+side[1]*s+skew*t/length];
   const going=(length-mid)/count,station=i=>i*going+(i>=split?mid:0);
   const level=i=>toe+(top-toe)*i/count;
   for(let i=0;i<count;i++){
    const h=level(i+1),lo=i?level(i):-.35,near=station(i),far=station(i+1);
-   paving([corner(-width/2,near),corner(-width/2,far),corner(width/2,far),corner(width/2,near)],h);
-   face('riser',corner(-width/2,near),corner(width/2,near),lo,h);
+   function strip(l,r,joint){
+    paving([corner(l,near),corner(l,far),corner(r,far),corner(r,near)],h,joint?'stone-joints':'paving');
+    face(joint?'stone-joints':'riser',corner(l,near),corner(r,near),lo,h);
+   }
+   // The frontal completion view shows three aligned joints through both
+   // flights and across the deeper middle tread. The joints finish flush.
+   let left=-width/2;
+   for(const fraction of joints){
+    const centre=width*fraction;
+    strip(left,centre-.009,false);strip(centre-.009,centre+.009,true);left=centre+.009;
+   }
+   strip(left,width/2,false);
    face('cheek',corner(-width/2,far),corner(-width/2,near),-.35,h);
    face('cheek',corner(width/2,near),corner(width/2,far),-.35,h);
   }
   for(const s of handrails){
    const at=(t,y)=>{const [u,v]=corner(s,t);return [u,y,v];};
-   const first=.12,last=length-.12;
+   // On the shorter western treads the end uprights are closer than 12 cm
+   // to the nosing. Keep both uprights inside the rail they actually support.
+   const first=Math.min(.12,going/2);
+   const last=Math.max(length-.12,station(count-1)+going/2);
    const heights=[[first,level(1)],[last,top]];
    if(mid)heights.splice(1,0,[split*going,level(split)],[station(split),level(split)]);
    for(let j=1;j<heights.length;j++){
@@ -90,20 +106,25 @@ function emit(engine){
  slab(stairHead,landingEnd,stairNorth,front,top);
  // The broad west stair faces the lane. The middle stair meets its own
  // projecting landing sideways. The north-east steps are visible at 09:28.
- flight([0,-4.55],[0,1],4.55+front,5.16,15,[-2.47,2.47],.47);
- flight([stairFoot,(stairNorth+stairSouth)/2],[1,0],stairHead-stairFoot,stairSouth-stairNorth,13,[-.92,.92],0,0,-.075);
+ flight([0,-4.55],[0,1],4.55+front,5.16,15,[-2.47,2.47],{mid:.47,joints:[-.25,0,.25]});
+ flight([stairFoot,(stairNorth+stairSouth)/2],[1,0],stairHead-stairFoot,stairSouth-stairNorth,13,[-.92,.92],{toe:-.075});
  flight([70.78,-4.90],[0,1],4.90+front,3.12,13,[-1.46,1.46]);
  // The other stair in the northeast corner faces the east lane (way 672).
  // Its skewed top shares the complete eastern edge of the landing.
- flight([76.40,-1.88],[-1,0],76.40-edgeEast,2.12,13,[-.98,.98],0,1.88);
+ flight([76.40,-1.88],[-1,0],76.40-edgeEast,2.12,13,[-.98,.98],{skew:1.88});
  face('cheek',[edgeWest,back],[edgeWest,front],-.30,top);
+ // The 2020 full-resolution view shows the west return on its own pale
+ // kerb above the service forecourt. It begins behind the stair handrail.
+ const returnWidth=.20,returnHeight=.10,returnAxis=edgeWest+returnWidth/2;
+ box('edge',returnAxis,top+returnHeight/2,(back+front)/2,returnWidth,returnHeight,back-front);
+ guard([returnAxis,back],[returnAxis,front],top+returnHeight);
  parapet([2.58,front],[stairHead,front]);
  parapet([stairHead,front],[stairHead,stairSouth]);
  parapet([stairHead,stairNorth],[landingEnd,stairNorth]);
  parapet([landingEnd,stairNorth],[landingEnd,front]);
  parapet([landingEnd,front],[69.22,front]);
  const finishes={paving:['#c9c6bc',55],brick:['#8b8d87',1],edge:['#c8c8c1',24],riser:['#adaea6',24],
-  cheek:['#989992',24],balustrade:['#a8b7ae',44],posts:['#a9a99e',29],handrail:['#a5a7a1',29]};
+  cheek:['#989992',24],'stone-joints':['#919187',24],balustrade:['#a8b7ae',44],posts:['#a9a99e',29],handrail:['#a5a7a1',29]};
  for(const [key,g] of groups){
   const [colour,mat]=finishes[key];
   engine.add(prefix+key,g,frame,colour,[mat,id,0,0]);
@@ -111,7 +132,7 @@ function emit(engine){
 }
 function collect(key,geometry,rows,Y,court,wall,paving){
  const gallery='jiayuan181-focus-north-';
- const floor=key===prefix+'paving'||key===gallery+'floor';
+ const floor=key===prefix+'paving'||key===prefix+'stone-joints'||key===gallery+'floor';
  const backWall=key===gallery+'brick';
  const framePart=key.startsWith(gallery)&&['pier-feet','wing-bases','doors'].includes(key.slice(gallery.length));
  const name=key.startsWith(prefix)?key.slice(prefix.length):'';

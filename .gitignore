@@ -191,6 +191,7 @@ node_modules/
 !/app/tests/fixtures/academic-yard-tree-rows.json
 !/app/tests/fixtures/southeast-frontage-tree-rows.json
 !/app/tests/fixtures/northeast-frontage-tree-rows.json
+!/app/tests/fixtures/langrun-bank-tree-rows.json
 !/app/tests/fixtures/west-shore-willow-rows.json
 !/app/tests/fixtures/shore-tree-850242.json
 !/app/tests/fixtures/visibility-before46.js
@@ -664,3 +665,7 @@ node_modules/
 !/app/tests/union-east-plaques.test.cjs
 !/app/tests/shaoyuan-restaurant-approach.test.cjs
 !/app/tools/shaoyuan-restaurant-guide.cjs
+
+!/app/tests/langrun-north-footbridge.test.cjs
+!/app/tests/langrun-north-path.test.cjs
+!/app/tests/langrun-west-bank.test.cjs

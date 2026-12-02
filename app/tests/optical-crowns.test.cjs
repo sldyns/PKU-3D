@@ -14,7 +14,7 @@ function data(ref,Type=Float32Array){
  const b=chunks.get(ref.chunk);return new Type(b.buffer,b.byteOffset+ref.offset,ref.length*4/Type.BYTES_PER_ELEMENT);
 }
 const Y={};
-for(const name of ['data','optical-crown-data','optical-stems','optical-crowns']){
+for(const name of ['data','langrun-west-bank','optical-crown-data','optical-stems','optical-crowns']){
  const file='src/'+name+'.js';
  vm.runInNewContext(fs.readFileSync(path.join(fs.existsSync(path.join(local,file))?local:app,file),'utf8'),{YY:Y,atob});
 }

@@ -710,7 +710,7 @@ function createWalker(D,campus,options={}){
  const channel=Y.KangqiaoChannel;
  if(channel)waters.push(footprintObstacle(channel.bedArea,'water'));
  const obstacles=[...solids,...waters,...cuts];
- const onBridge=(x,z)=>terrain?.walkFloor(x,z,true)!=null||channel?.onDeck(x,z);
+ const onBridge=(x,z)=>terrain?.walkFloor(x,z,true)!=null||channel?.onDeck(x,z)||Y.LangrunNorthFootbridge?.onDeck(x,z);
  const obstacleQuery=spatial(obstacles,f=>f.properties.bounds),world=D.displayScope45?.bounds;
  let walker;
  function aboveBoundary(obstacle,x,z){
@@ -783,6 +783,8 @@ function createWalker(D,campus,options={}){
   if(!['road','landscape','sport'].includes(q.kind)||q.supersededBy43||terrain?.hasFittedPath?.(q.id))continue;
   let mesh=Y.ShaoyuanRestaurantApproach&&q.id===Y.ShaoyuanRestaurantApproach.source?
    Y.Geo.ribbon(Y.ShaoyuanRestaurantApproach.paving,q.width,.12):Y.XiaoyunPaths?.walkGeometry(f);
+  const northPath=q.id==='way/595764205'&&Y.LangrunNorthPath?.plan(f);
+  if(northPath)mesh=Y.Geo.ribbon(northPath.coordinates,q.width,.12);
   if(q.pickId===482&&q.id==='way/1101010421'&&f.geometry.type==='LineString'){
    // Red Lake Road links two garden junctions. Its drawn bends join the
    // neighbouring ribbon edges directly; a round distance cap covers soil.
@@ -842,6 +844,10 @@ function createWalker(D,campus,options={}){
   return false;
  }
  const surface=(x,z,ceiling=Infinity)=>{
+  if(Y.LangrunNorthFootbridge?.onDeck(x,z)){
+   const top=Y.LangrunNorthFootbridge.deckHeight;
+   return top<=ceiling?top:-Infinity;
+  }
   const landing=yannanCourt?.heightAt(x,z);
   if(landing!=null)return landing<=ceiling?landing:-Infinity;
   if(channel?.contains(x,z)){

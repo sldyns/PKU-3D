@@ -53,6 +53,19 @@ test('Jiayuan north flights meet their raised porch and closed roadside railing'
  assert(t.wallHits(...edge,top+.25,top+.70,.12),'balustrade closes the terrace');
  assert(t.wallHits(...edge,datum+.25,datum+.9,.12),'retaining wall closes it from below');
  assert(!t.wallHits(...p(16,-3.60),top+.25,top+.70,.12),'side flight can turn onto its rectangular landing');
+ for(const v of [-.90,-.45,0,.50,1,1.60,2.10,2.70]){
+  assert(t.wallHits(...p(-2.48,v),top+.25,top+.80,.12),'west return guards the service-side drop');
+  assert(!t.wallHits(...p(-1.85,v),top+.25,top+.80,.12),'paved side of the west landing stays clear');
+ }
+ for(const u of [-1.29,0,1.29]){
+  for(let i=0;i<15;i++){
+   const v=-4.55+(i+.5)*(3.43-.47)/15+(i>=8?.47:0);
+   for(const offset of [-.03,0,.03]){
+    const stone=t.walkFloor(...p(u+offset,v));
+    assert(stone!=null&&Math.abs(stone-datum-2.20*(i+1)/15)<.002,'stone and flush joint support the same tread');
+   }
+  }
+ }
  // The east lane and the cross street must stay connected when the middle
  // stair nodes move to their photographed locations. Exercise the real
  // network in both directions, including the streets beside the stair feet.
@@ -98,4 +111,23 @@ test('photo-fitted stairs replace only their original street-level treads and ba
  const joined=eastLane.concat(...Y.JiayuanNorthTerrace.backingIds.map(ribbon));
  assert.deepEqual(t.warp(key,{v:joined}).v,reference,'only the superseded backing stripes disappear');
 
+});
+
+test('the west stair handrail meets its final upright at the landing',()=>{
+ const env=vm.createContext({YY:{}});
+ for(const name of ['math','geometry','jiayuan-north-terrace'])
+  vm.runInContext(read('src/'+name+'.js'),env,{filename:name});
+ const peaks=[];
+ env.YY.JiayuanNorthTerrace.emit({add(key,g){
+  if(key!=='jiayuan181-north-terrace-handrail')return;
+  for(const u of [-2.47,2.47]){
+   const heights=[];
+   for(let i=0;i<g.v.length;i+=8){
+    if(Math.abs(g.v[i]-u)<.032&&g.v[i+2]>-1.35&&g.v[i+2]<-1.12)heights.push(g.v[i+1]);
+   }
+   peaks.push(Math.max(...heights));
+  }
+ }});
+ assert.equal(peaks.length,2);
+ for(const h of peaks)assert(h>=3.06&&h<=3.09,'top upright stays inside the 28 mm rail at 2.20 + 0.86 m');
 });

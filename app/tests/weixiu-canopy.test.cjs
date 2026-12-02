@@ -129,6 +129,11 @@ function previousFittedRows(key,data,spatial,changes){
 const hasDining=fs.existsSync(path.join(root,'data/changchun-dining-tree.json'));
 const scienceLawnIds=[839260,839264,839262];
 const isScienceLawn=id=>scienceLawnIds.includes(id);
+const langrunBank=read(path.join(__dirname,'fixtures/langrun-bank-tree-rows.json'));
+const langrunIds=new Set(langrunBank.trees.map(([,id])=>id));
+// The first west-bank package still carried the original grove coordinates.
+const beforeBankTrees='d9f17b6642ff4e7840d9d98c17aedb8f2187c13aa62ebabc88e15ad55f401244';
+const hasLangrunTrees=m=>m.siteSource!==beforeBankTrees&&m.buckets.some(b=>b.key==='langrun-north-footbridge-deck');
 const yingjieId=839273;
 const hasYingjiePlaza=manifest=>manifest.buckets.some(b=>b.key==='yingjie-plaza-flags');
 // Before removing the grass triangles under the Science One stair, the
@@ -143,7 +148,14 @@ const yingjieNativeRows={
  'tree46-broad-5-shade':'6be09bf7c10e6788a86af02232d19b23059b6ba218b16185840e391e44af5816',
  'tree46-broad-5-light':'010ff289d19c0532874e0ee9f73dc6f02bf2b70790a087e236823711a12687be'
 };
-function historicalTrees(trees,stage,yingjie=false){
+function historicalTrees(trees,stage,yingjie=false,bank=false){
+ if(bank){
+  trees=trees.slice();
+  for(const [i,id,signature,prior] of langrunBank.trees){
+   assert.equal(trees[i].id,id);assert.equal(hash(trees[i]),signature);
+   trees[i]={...trees[i],...prior};
+  }
+ }
  if(yingjie){
   assert.equal(trees.at(-1).id,yingjieId);
   assert.equal(hash(trees.at(-1)),'e0f3b57de0f4b2d6af8748c23c2ad3fa75400059b36802aa17eefa7c636d334f');
@@ -197,6 +209,12 @@ function historicalTrees(trees,stage,yingjie=false){
  return previous;
 }
 function historicalRoots(fits,manifest){
+ if(hasLangrunTrees(manifest)){
+  fits=fits.slice();
+  for(const [i,prior,fitted] of langrunBank.roots){
+   assert.deepEqual(fits[i],fitted);fits[i]=prior;
+  }
+ }
  if(hasScienceApronCut(manifest)){
   const i=fits.findIndex(r=>r[0]===800771);
   assert.deepEqual(fits[i],[800771,0,-24,-32,0,0]);
@@ -269,7 +287,12 @@ function historicalRoots(fits,manifest){
  assert.equal(updates.size,0);
  return previous;
 }
-function historicalWalls(walls,yingjie){
+function historicalWalls(walls,yingjie,bank){
+ if(bank){
+  const added=walls.flatMap((w,i)=>langrunIds.has(w.owner)?[[i,w.owner,hash(w)]]:[]);
+  assert.deepEqual(added,langrunBank.walls);
+  walls=walls.filter(w=>!langrunIds.has(w.owner));
+ }
  if(yingjie){
   const trunk=walls.filter(r=>r.owner===yingjieId);
   assert.deepEqual(trunk.map(hash),['6ba413ee7133e0f5211941393669bcb01c575459e520d1ec2f7a380e436d4856']);
@@ -349,8 +372,9 @@ test('six registered Weixiu crown groups retain their evidence, unknown species 
 test('every fitted crown has a native lower-wood obstacle and terrain root contact after the relief bake',
  {skip:!fs.existsSync(path.join(scene,'relief-walkways.json'))},()=>{
  const manifest=read(path.join(scene,'relief-effective.json')),yingjie=hasYingjiePlaza(manifest);
- const walls=historicalWalls(read(path.join(scene,'relief-walkways.json')).obstacles.regions,yingjie);
- const trees=historicalTrees(manifest.campus.trees,'relief',yingjie);
+ const bank=hasLangrunTrees(manifest);
+ const walls=historicalWalls(read(path.join(scene,'relief-walkways.json')).obstacles.regions,yingjie,bank);
+ const trees=historicalTrees(manifest.campus.trees,'relief',yingjie,bank);
  const fits=historicalRoots(read(path.join(scene,'relief-tree-roots.json')).roots,manifest);
  const allPrior=trees.slice(0,1445),allPriorIds=new Set(allPrior.map(tree=>tree.id));
  assert.equal(hash(allPrior),'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
@@ -613,7 +637,7 @@ for(const [stage,previousHash] of [
    const manifest=read(file),chunks=new Map();
    const newer=hasNortheastTrees(manifest),southern=hasFrontageTrees(manifest),yingjie=hasYingjiePlaza(manifest);
    assert.equal(manifest.campus.trees.length,(hasDining?1455:1454)+(southern?2:0)+(newer?9:0)+(stage==='relief'?scienceLawnIds.length:0)+(yingjie?1:0));
-   const priorTrees=historicalTrees(manifest.campus.trees,stage,yingjie);
+   const bank=hasLangrunTrees(manifest),priorTrees=historicalTrees(manifest.campus.trees,stage,yingjie,bank);
    assert.equal(hash(priorTrees.slice(0,1445)),stage==='canopy'?'1654cfa2a1143d0039daa870296d695a4eb31432a3caed8169be2fa22db359b9':'3f4e7ef4be16d7ca95e50262f23355e3263562f66adc88bd62b5ee02a4ae9018');
    const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
    function bytes(ref){
@@ -676,6 +700,14 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    if(bank&&langrunBank.rows[bucket.key]){
+     const changes=langrunBank.rows[bucket.key];
+     if(bucket.key.endsWith('-wood')){
+      const [index]=changes[0];
+      assertNaturalRootContact(manifest,bucket,data.subarray(index*112),bytes,'mapped-green-pond-ground-cut-4');
+     }
+     previousFittedRows(bucket.key,data,spatial,changes);
+    }
     if(bucket.key==='tree46-spreading-5-wood'&&hasScienceApronCut(manifest)){
      previousFittedRows(bucket.key,data,spatial,[[33,800771,'f0b36929337e58fab4bb5a4fceb101e5997910247210c346572c3ad48c1c221c',[[25,0]]]]);
     }

@@ -115,17 +115,15 @@ function raised(line,face,edge,point,thickness){
  if(group.length)cap();
 }
 function eastStand(engine){
- // The dedicated 27 m pale fascia is already part of building043-v46.
- // Its field-facing edge is u=19.44. PKU's 2016 photograph reads
- // 北京大学五四体育场 from south to north. The 2023 view resolves six
- // of the strokes more closely and confirms that the gilded letters remain.
- // https://news.pku.edu.cn/info/7921/2938191.htm
- // https://news.pku.edu.cn/info/7871/890841.htm
- const r=Math.atan2(.989,19.677),u=19.72+(19.455-15.2)*(26.48-19.72)/(19.73-15.2),v=69;
- const x=182.329+u*Math.cos(r)+v*Math.sin(r),z=572.683-u*Math.sin(r)+v*Math.cos(r);
+ // PKU's front views resolve the gold lettering on the blue-grey podium.
+ // Its back sits 1.5 cm forward of the fitted field-facing surface.
+ // https://news.pku.edu.cn/info/7771/887251.htm
+ // https://gh.pku.edu.cn/info/1017/22226.htm
+ const hall=Y.WusiRunningHall,r=Math.atan2(.989,19.677);
+ const [x,z]=hall.world(hall.podiumFace+.015,69);
  const m=Y.M.transform([x,0,z],[1,1,1],r+Math.PI/2);
  const face=new Y.Geo.Geometry(),edge=new Y.Geo.Geometry();
- raised(eastTitle,face,edge,([a,b],d)=>[(a-792)*.015,4.895-b*.0147,d],.035);
+ raised(eastTitle,face,edge,([a,b],d)=>[(a-792)*.015,4.67-b*.0147,d],.035);
  engine.add('sports-sign-138-face',face,m,'#d9bd7e',[37,138,0,0]);
  engine.add('sports-sign-138-edge',edge,m,'#997d4d',[37,138,0,0]);
 }

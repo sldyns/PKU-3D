@@ -29,7 +29,7 @@ const sites=new Map([
  [154,{anchor:[-103.228,-19.098],road:272355335,kind:'garden'}],
  // The east door of Courtyard 1 already touches the lawn road.
  // Courtyard 4 faces west, 4.73 m in from the opposite lawn road.
- [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.8645,128.489],pitch:.25}],
+ [165,{anchor:[-201.006,127.246],road:272360501,spur:1192032411,along:0,kind:'gate',camera:[-199.22,130.05],look:[-201.890704,127.258409],pitch:.25}],
  [166,{anchor:[-199.512,179.687],road:272360501,spur:1192032412,along:1.35,kind:'gate',camera:[-198.05,180.76],look:[-202.9625,180.7607],pitch:.17}],
  [167,{anchor:[-197.958,233.916],road:272360501,spur:1192032413,along:.85,kind:'gate',camera:[-196.38,232.48],look:[-200.442,232.422],pitch:.23,portrait:{camera:[-196.4,223],look:[-200.442,232.3],pitch:.105}}],
  [168,{anchor:[-129.669,231.94],road:272360502,spur:1192032414,along:3.10,kind:'gate',camera:[-131.12,231.94],look:[-124.941,231.910],pitch:.17,portrait:{camera:[-130.00,226.1],look:[-124.941,231.910],pitch:.13}}],
