@@ -168,3 +168,33 @@ test('the shore guide uses its own Erfen approach where the bank projects beneat
  const backwards=compile(Y,{edges:[{...approach,points:[b,a]}]},{...packet,erfenEastApron:[0,1,2]});
  close(heightAt(backwards[318],...q),.255607,.00001);
 });
+
+test('west of the gate the terrace joins the south-shore path on continuous flagstones',()=>{
+ const floor=Y.CampusTerrain,anchor=floor.objectHeight(1108,...G.centre),stones=[];
+ for(const [key,rows] of parts){
+  if(!key.startsWith('site-walk-ciji-'))continue;
+  const v=G.fitApron(key,rows[0].g,floor.height,anchor).v;
+  for(let i=0;i<v.length;i+=24){
+   if(![0,8,16].some(j=>G.local(v[i+j],v[i+j+2])[0]>4.701))continue;
+   for(const j of [0,8,16])stones.push(v[i+j],v[i+j+1],v[i+j+2]);
+  }
+ }
+ assert.ok(stones.length>500);stones.crossingEnd=0;floor.registerDecks(stones);
+ const [west,east]=[[16.2,-87.75],[31.6,-90.25]].map(p=>G.local(...p));
+ const way=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825571');
+ const [a,b]=way.geometry.coordinates.slice(8,10).map(p=>G.local(...p));
+ const zAt=(a,b,x)=>a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);
+ // Three different lines cross the former unsupported strip. Test both lips
+ // and the actual triangles in between, including the mortar-filled joints.
+ for(const u of [5.6,6.25,7.25]){
+  const rear=zAt(east,west,u),toe=zAt(a,b,u),levels=[];
+  for(let j=0;j<=40;j++){
+   const v=rear-.002-(rear-toe-.004)*j/40,q=G.plan(u,v),h=floor.walkFloor(...q);
+   assert.notEqual(h,null,'missing paving at '+q);levels.push(h);
+  }
+  close(levels[0],anchor+.251,.009);
+  close(levels.at(-1),floor.height(...G.plan(u,toe))+.12,.012);
+  for(let j=1;j<levels.length;j++)assert.ok(Math.abs(levels[j]-levels[j-1])<.025);
+ }
+ for(const p of [[8.2,2.1],[6.4,-.6],[5,3.6]])assert.equal(floor.walkFloor(...G.plan(...p)),null);
+});

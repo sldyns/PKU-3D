@@ -2572,6 +2572,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  Y.ZhihuaWestPaving?.emit(engine);
  Y.WusiCourtFence?.emit(engine);
  Y.HerenEastEntry?.emit(engine);
+ Y.YiyuanEntrance?.emit(engine);
  Y.ShaoyuanFourLobby?.emit(engine);
  Y.AcademicYardBoundaries?.emit(engine);
  Y.WusiFieldEntry?.emit(engine);

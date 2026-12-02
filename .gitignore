@@ -82,6 +82,9 @@ node_modules/
 !/app/tools/teaching-entrances-walk.cjs
 !/app/tools/teaching-west-walk.cjs
 !/app/tools/academic-yard-walk.cjs
+!/app/tools/fang-west-entrance.cjs
+!/app/tools/meng-west-entrance.cjs
+!/app/tools/porch-approach-guide.cjs
 !/app/src/humanities-court.js
 !/app/tools/humanities-entrance-walk.cjs
 !/app/tools/geology-teaching-walk.cjs
@@ -499,6 +502,8 @@ node_modules/
 !/app/src/academic-yard-boundaries.js
 !/app/tests/academic-yard-boundaries.test.cjs
 !/app/tests/academic-yard-walk.test.cjs
+!/app/tests/fang-west-entrance.test.cjs
+!/app/tests/meng-west-entrance.test.cjs
 !/app/tests/shaoyuan-four-lobby.test.cjs
 !/app/src/wusi-field-entry.js
 !/app/tests/wusi-field-entry.test.cjs

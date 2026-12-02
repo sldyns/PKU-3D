@@ -1224,12 +1224,12 @@ function planRoute(){
  const teachingOrigin=from.properties.pickId===92&&Y.TeachingCourtyard?.entry;
  const weixiuStart=from.properties.pairedBridge&&from.properties.walkApproach?.p;
  const local=to.properties.localOrigin;
- const xueyiSouth=Y.WalkNetwork?.xueyiLandings?.get('way/1159305405')?.landing;
- const origin=local?.id===from.properties.pickId?local.p:from.properties.routeOrigin||from.properties.pickId===179&&xueyiSouth||weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
+ const diningLanding=id=>id===46?Y.YiyuanEntrance?.landing:id===179?Y.WalkNetwork?.xueyiLandings?.get('way/1159305405')?.landing:null;
+ const origin=local?.id===from.properties.pickId?local.p:from.properties.routeOrigin||diningLanding(from.properties.pickId)||weixiuStart||from.properties.pickId===40&&gymLanding||teachingOrigin||Y.CijiGate?.visitorStop(from.properties.pickId)||point(from);
  const weixiuEnd=to.properties.pairedBridge&&to.properties.walkApproach?.p;
  // A routed visit ends on the public walking graph nearest the photographed approach.
  const dining=to.properties.diningCard&&to.properties.pickId!==17?diningApproaches[to.properties.pickId]:null;
- const target=to.properties.routeApproach||to.properties.pickId===179&&xueyiSouth||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
+ const target=to.properties.routeApproach||diningLanding(to.properties.pickId)||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
  route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):
   to.properties.classroomDoors&&to.properties.routeApproach&&Y.CampusArrivals?.planClassroom?

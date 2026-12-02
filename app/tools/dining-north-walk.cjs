@@ -65,8 +65,9 @@ function guides(Y,graph,walkways){
  for(const edge of Y.WalkNetwork.walkingGraph(graph).edges){
   const terrace=Y.JiayuanNorthTerrace?.walkWays.has(edge.source);
   const xueyi=Y.WalkNetwork.xueyiLandings?.has(edge.source);
-  if(!terrace&&!xueyi&&edge.source!=='way/1192032389')continue;
-  const strip=Y.Geo.ribbon(edge.points,terrace ? .86 : 1.42,.32);
+  const yiyuan=edge.source===Y.YiyuanEntrance?.source;
+  if(!terrace&&!xueyi&&!yiyuan&&edge.source!=='way/1192032389')continue;
+  const strip=Y.Geo.ribbon(edge.points,terrace||yiyuan ? .86 : 1.42,.32);
   const vertices=Y.CampusTerrain.warp('route-'+edge.id,strip).v,xyz=[];
   for(let i=0;i<vertices.length;i+=8)xyz.push([vertices[i],vertices[i+1],vertices[i+2]]);
   const area=bounds(xyz),faces=pavingFaces(walkways,area);

@@ -118,6 +118,14 @@ function northEdge(u){
  const a=local(16.2,-87.75),b=local(31.6,-90.25);
  return a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0]);
 }
+// The short western return spans the rear corner of the lake terrace and
+// stops on the centreline of the mapped south-shore footpath.
+const westEnd=local(16.2,-87.75)[0],westSeam=4.7;
+const shore=Y.CAMPUS.features.find(f=>f.properties.id==='way/240825571');
+const [shoreFrom,shoreTo]=shore.geometry.coordinates.slice(8,10).map(p=>local(...p));
+function shoreCentre(u){
+ return shoreFrom[1]+(u-shoreFrom[0])*(shoreTo[1]-shoreFrom[1])/(shoreTo[0]-shoreFrom[0]);
+}
 function pavingHeight(x,z,ground,anchor){
  const [u,v]=local(x,z),end=northEdge(u);
  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
@@ -126,13 +134,17 @@ function pavingHeight(x,z,ground,anchor){
  const inner=smooth((v+5.7)/2.0)*smooth((4.65-Math.abs(u))/1.30);
  const road=roadCentreAt(v),edge=road===null?0:smooth((roadHalfWidth+.40-Math.abs(u-road))/.80);
  const fit=north+(1-north)*inner,verge=ground(x,z)+.035+.085*edge;
- return verge+(anchor+apron-verge)*fit;
+ const original=verge+(anchor+apron-verge)*fit;
+ if(u<=westSeam)return original;
+ // Meet the terrace at its rear edge and the road at its actual finish.
+ // At the seam reuse the heights of the existing irregular paving.
+ const toe=shoreCentre(u),roadTop=ground(x,z)+.123;
+ const returnHeight=roadTop+(anchor+.251-roadTop)*smooth((v-toe)/(end-toe));
+ return original+(returnHeight-original)*smooth((u-westSeam)/.8);
 }
 function apronMeshes(){
- const groups=Array.from({length:5},()=>new G.Geometry()),cells=[],rows=15,columns=12,edge=4.7,start=-6.15,end=4;
+ const groups=Array.from({length:5},()=>new G.Geometry());
  function noise(i,j,k){const t=Math.sin(i*139.4+j*63.9+k*81.7)*16798.45;return t-Math.floor(t);}
- for(let j=0;j<rows;j++){const row=[];cells.push(row);
-  for(let i=0;i<columns;i++)row.push([-edge+(i+.13+.74*noise(i,j,1))*2*edge/columns,start+(j+.12+.76*noise(i,j,2))*(end-start)/rows]);}
  function clip(poly,nx,nz,d){
   const out=[];
   for(let i=0;i<poly.length;i++){
@@ -142,20 +154,37 @@ function apronMeshes(){
   }return out;
  }
  const point=(a,h)=>{const [x,z]=plan(...a);return [x,pavingHeight(x,z,()=>0,0)+h,z];};
- for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
-  const a=cells[j][i];let poly=[[-edge,start],[-edge,northEdge(-edge)],[edge,northEdge(edge)],[edge,start]];
-  for(let v=Math.max(0,j-2);v<=Math.min(rows-1,j+2);v++)for(let u=Math.max(0,i-2);u<=Math.min(columns-1,i+2);u++){
-   if(v===j&&u===i)continue;const b=cells[v][u],dx=b[0]-a[0],dz=b[1]-a[1];
-   poly=clip(poly,dx,dz,(dx*(a[0]+b[0])+dz*(a[1]+b[1]))*.5);
+ function pave(left,right,start,end,columns,rows,outline,seed){
+  const cells=[];
+  for(let j=0;j<rows;j++){
+   const row=[];cells.push(row);
+   for(let i=0;i<columns;i++)row.push([
+    left+(i+.13+.74*noise(i+seed,j,1))*(right-left)/columns,
+    start+(j+.12+.76*noise(i+seed,j,2))*(end-start)/rows
+   ]);
   }
-  if(poly.length<3)continue;
-  const mid=poly.reduce((p,q)=>[p[0]+q[0]/poly.length,p[1]+q[1]/poly.length],[0,0]);
-  const inset=poly.map(p=>[mid[0]+(p[0]-mid[0])*.966,mid[1]+(p[1]-mid[1])*.966]);
-  const stone=groups[1+Math.floor(noise(i,j,3)*4)],lift=.006;
-  for(let k=1;k<poly.length-1;k++)for(const [g,ring,h] of [[groups[0],poly,0],[stone,inset,lift]]){
-   const tri=[ring[0],ring[k],ring[k+1]].map(p=>point(p,h));g.tri(...tri,tri.map(p=>[p[0],p[2]]));
+  for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
+   const a=cells[j][i];let poly=outline;
+   for(let v=Math.max(0,j-2);v<=Math.min(rows-1,j+2);v++)for(let u=Math.max(0,i-2);u<=Math.min(columns-1,i+2);u++){
+    if(v===j&&u===i)continue;const b=cells[v][u],dx=b[0]-a[0],dz=b[1]-a[1];
+    poly=clip(poly,dx,dz,(dx*(a[0]+b[0])+dz*(a[1]+b[1]))*.5);
+   }
+   if(poly.length<3)continue;
+   const mid=poly.reduce((p,q)=>[p[0]+q[0]/poly.length,p[1]+q[1]/poly.length],[0,0]);
+   const inset=poly.map(p=>[mid[0]+(p[0]-mid[0])*.966,mid[1]+(p[1]-mid[1])*.966]);
+   const stone=groups[1+Math.floor(noise(i+seed,j,3)*4)],lift=.006;
+   for(let k=1;k<poly.length-1;k++)for(const [g,ring,h] of [[groups[0],poly,0],[stone,inset,lift]]){
+    const tri=[ring[0],ring[k],ring[k+1]].map(p=>point(p,h));g.tri(...tri,tri.map(p=>[p[0],p[2]]));
+   }
   }
  }
+ pave(-westSeam,westSeam,-6.15,4,12,15,[[-westSeam,-6.15],[-westSeam,northEdge(-westSeam)],
+  [westSeam,northEdge(westSeam)],[westSeam,-6.15]],0);
+ // Same stone and mortar courses across the photographed west side aisle.
+ // The opposite edge follows the existing road rather than crossing the lawn.
+ pave(westSeam,westEnd,shoreCentre(westEnd),northEdge(westEnd),5,4,[
+  [westSeam,shoreCentre(westSeam)],[westSeam,northEdge(westSeam)],
+  [westEnd,northEdge(westEnd)],[westEnd,shoreCentre(westEnd)]],12);
  return groups;
 }
 function fitApron(key,geometry,ground,anchor){

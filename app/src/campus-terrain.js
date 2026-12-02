@@ -1283,10 +1283,12 @@ function warp(key,g){
   src=new Float32Array([a,e,f,a,f,d,e,b,c,e,c,f].flat());
  }
  if(key==='roads-pond-ground-cut-5'||key==='footpaths-pond-ground-cut-6')src=mappedRoadUV(src,key.startsWith('footpaths-'));
+ if(Y.YiyuanEntrance&&(key===Y.YiyuanEntrance.roadKey||key===Y.YiyuanEntrance.stoneKey))src=Y.YiyuanEntrance.paving(key,src);
  if(key==='footpaths-pond-ground-cut-6'){
   if(Y.WalkNetwork?.fitPavedWays)src=Y.WalkNetwork.fitPavedWays(src);
   src=fitFootwayOverlaps(src);
   if(Y.HumanitiesCourt)src=Y.HumanitiesCourt.fit(src,excavate);
+  if(Y.MengWestEntrance)src=Y.MengWestEntrance.fitApron(src,excavate);
   if(Y.YingjieEntranceFront)src=Y.YingjieEntranceFront.fitFootpath(src,clipAgainst);
   if(Y.ChangchunFootbridge)src=Y.ChangchunFootbridge.removeSourceRibbon(src);
   if(Y.ScienceTeachingEastYard)src=Y.ScienceTeachingEastYard.trimFootway(src);

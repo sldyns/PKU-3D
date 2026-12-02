@@ -42,3 +42,30 @@ test('Yiyuan glazed bays replace the local wall and the two prior panes with rec
  }
  assert.ok(hit(pieces.stone,.24,6.94,false));
 });
+
+test('Yi Yuan east landing faces a door leaf and replaces the old stone spur with one paved frontage',()=>{
+ const c=vm.createContext({YY:{},Float32Array});
+ for(const name of ['data','math','geometry','yiyuan-entrance'])vm.runInContext(fs.readFileSync(path.join(root,'src',name+'.js'),'utf8'),c);
+ const Y=c.YY,E=Y.YiyuanEntrance,feature=Y.CAMPUS.features.find(f=>f.properties.id===E.source);
+ const line=feature.geometry.coordinates,p=E.passage(E.source,line);
+ assert.deepEqual(Array.from(p[0]),Array.from(line[0]));
+ assert.deepEqual(Array.from(p.at(-1)),Array.from(E.point(1.73,.50)));
+ assert.deepEqual(Array.from(E.passage(E.source,[...line].reverse()),q=>Array.from(q)),Array.from(p,q=>Array.from(q)).reverse());
+ assert.equal(E.passage(E.source,[line[0],[0,0]]),null);
+ const original=Float32Array.from(Y.Geo.ribbon(line,feature.properties.width,.12).v);
+ const neighbor=Float32Array.from(Y.Geo.ribbon([[0,0],[2,3]],2,.12).v);
+ const group=new Float32Array(original.length+neighbor.length);group.set(original);group.set(neighbor,original.length);
+ assert.deepEqual(Array.from(E.paving(E.stoneKey,group)),Array.from(neighbor));
+ const surface=E.paving(E.roadKey,neighbor);
+ assert.deepEqual(Array.from(surface.slice(0,neighbor.length)),Array.from(neighbor));
+ const faces=surface.subarray(neighbor.length);assert.equal(faces.length,96);
+ for(let i=0;i<faces.length;i+=24){
+  const [ax,ay,az]=faces.slice(i,i+3),[bx,,bz]=faces.slice(i+8,i+11),[cx,,cz]=faces.slice(i+16,i+19);
+  assert((bz-az)*(cx-ax)-(bx-ax)*(cz-az)>0);
+  assert(Math.abs(ay-.12)<1e-7);
+ }
+ const parts={};E.emit({add:(key,g,m,color,meta)=>{assert.equal(meta[1],46);parts[key]={g,m};}});
+ const stair=parts['yiyuan46-lower-tread'];assert(Math.abs(stair.m[13]+stair.m[5]/2-.225)<1e-6);
+ const guards=parts['yiyuan46-porch-guards'].g.v;
+ for(let i=0;i<guards.length;i+=8){assert(Math.abs(guards[i])>3.17);assert(guards[i+1]>=.29999);}
+});

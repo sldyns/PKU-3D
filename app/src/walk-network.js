@@ -129,13 +129,15 @@ for(const way of humanitiesWays){
 }
 function fittedPassage(source,points){
  if(humanitiesDoors.has(source))return humanitiesPassage(source,points);
+ const westEntrance=Y.FangWestEntrance?.passage(source,points)||Y.MengWestEntrance?.passage(source,points);
+ if(westEntrance)return westEntrance;
  const westRestaurant=Y.ShaoyuanRestaurantApproach?.passage(source,points);
  if(westRestaurant)return westRestaurant;
  if(source===libraryPathId)return libraryPassage(points);
  return points.length===2&&Y.QiuNorthPlaza?.westPassage?.(source,...points);
 }
 function fittedWays(){
- return [libraryFootway,...humanitiesWays,Y.ShaoyuanRestaurantApproach?.way,...(Y.QiuNorthPlaza?.westWays||[])].filter(f=>f?.properties.modelPlan);
+ return [libraryFootway,...humanitiesWays,Y.FangWestEntrance?.way,Y.MengWestEntrance?.way,Y.ShaoyuanRestaurantApproach?.way,...(Y.QiuNorthPlaza?.westWays||[])].filter(f=>f?.properties.modelPlan);
 }
 function footwayGuide(g){
  const v=g.v;
@@ -164,7 +166,8 @@ function fitPavedWays(src){
  for(const f of fittedWays()){
   const {width,modelPlan,id}=f.properties,points=f.geometry.coordinates;
   const ribbon=line=>Float32Array.from(Y.Geo.ribbon(line,width,.12).v);
-  const pavement=Y.ShaoyuanRestaurantApproach&&id===Y.ShaoyuanRestaurantApproach.source?Y.ShaoyuanRestaurantApproach.paving:modelPlan.coordinates;
+  const entrance=[Y.ShaoyuanRestaurantApproach,Y.FangWestEntrance,Y.MengWestEntrance].find(site=>site?.source===id);
+  const pavement=entrance?.paving||modelPlan.coordinates;
   const original=ribbon(points),fitted=ribbon(pavement);
   let offset=0;
   for(let j=1;j<points.length;j++){
@@ -332,7 +335,7 @@ function walkingGraph(graph){
  }
  const courtPaths=new Map();
  for(const edge of graph.edges){
-  const line=fittedPassage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
+  const line=fittedPassage(edge.source,edge.points)||Y.YiyuanEntrance?.passage(edge.source,edge.points)||Y.JiayuanNorthTerrace?.passage(edge)||Y.YannanFocus?.passage(edge)||huangEastPassage(edge)||Y.TeachingCourtyard?.passage(edge)||Y.CijiGate?.passage(edge)||newSunSouthPassage(edge);if(!line)continue;
   courtPaths.set(edge.id,line);polylineEdges.add(edge.id);
   if(line[0]!==edge.points[0])movedNodes.set(edge.a,line[0]);
   if(line.at(-1)!==edge.points.at(-1))movedNodes.set(edge.b,line.at(-1));
@@ -680,6 +683,7 @@ function createWalker(D,campus,options={}){
   const bounds=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
   surfaces.push({properties:{bounds},geometry:{type:'Polygon',coordinates:[[...ring,ring[0]]]},walkOffset:.12});
  }
+ if(Y.MengWestEntrance)addPavedFace(Y.MengWestEntrance.apron);
  for(const ring of Y.HumanitiesCourt?.cutPolygons||[])addPavedFace(ring);
  for(const ring of Y.QiuNorthPlaza?.westApron||[])addPavedFace(ring);
  if(fitted&&terrain?.hasFittedPath?.(fitted.source.get(243))){
@@ -712,8 +716,9 @@ function createWalker(D,campus,options={}){
   }else{
    const walkOffset=q.kind==='landscape'?.08:q.kind==='road'?.10:q.tags?.leisure==='track'||/体育场/.test(q.label)?.15:.20;
    const fittedPlan=humanitiesDoors.has(q.id)||q.id===libraryPathId||Y.QiuNorthPlaza?.westWays?.includes(f);
-   const geometry=fittedPlan&&q.modelPlan?q.modelPlan:f.geometry;
-   const properties=fittedPlan&&q.modelPlanBounds?{...q,bounds:q.modelPlanBounds}:q;
+   const porch=Y.FangWestEntrance?.way===f?Y.FangWestEntrance:Y.MengWestEntrance?.way===f?Y.MengWestEntrance:null;
+   const geometry=porch?{type:'LineString',coordinates:porch.paving}:fittedPlan&&q.modelPlan?q.modelPlan:f.geometry;
+   const properties=(porch||fittedPlan)&&q.modelPlanBounds?{...q,bounds:q.modelPlanBounds}:q;
    surfaces.push({properties,geometry,walkOffset});
   }
  }
