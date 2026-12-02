@@ -635,6 +635,15 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    if(stage==='relief'&&bucket.key==='tree46-upright-0-wood'&&manifest.buckets.some(b=>b.key==='yannan53-shrub-stems')){
+     // No. 53's two painted boles change only the bark finish. Verify the
+     // shipped row identities and finish, then compare the old stream intact.
+     for(const [row,id] of [[42,800706],[65,850426]]){
+      assert.equal(data.readFloatLE(row*112+84),id);
+      assert.equal(data.readFloatLE(row*112+88),6);
+      data.writeFloatLE(0,row*112+88);
+     }
+    }
     if(stage==='relief'){
      // Remove only the photographed lawn additions from the tail of their
      // original native buckets before replaying the older signed streams.

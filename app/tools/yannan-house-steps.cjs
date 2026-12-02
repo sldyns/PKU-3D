@@ -65,7 +65,8 @@ function fitStairs60(geometry,rows,Y){
 }
 // For the large plinth, only the actual exposed porch is a walkable court.
 function collect60(key,geometry,rows,Y,floor,wall,paving){
- if(key!==porch60.stone&&key!=='v30-box')return;
+ const porchWall=['wangli60-east-infill','wangli60-glass','wangli60-west-return'].includes(key);
+ if(key!==porch60.stone&&key!=='v30-box'&&!porchWall)return;
  let vertices;
  for(let i=0;i<rows.length;i+=28){
   const m=rows.subarray(i,i+28);
@@ -88,7 +89,7 @@ function collect60(key,geometry,rows,Y,floor,wall,paving){
    continue;
   }
   const isFloor=key===porch60.stone||existingUpper60(m)||m[20]===10&&Math.abs(m[0]-1.422432)<.001&&Math.abs(m[14]-392.867)<.005;
-  const isWall=key==='v30-box'&&(m[20]===18&&(
+  const isWall=porchWall||key==='v30-box'&&(m[20]===18&&(
    Math.abs(m[5]-2.609)<.002&&m[14]>394.7&&m[14]<394.9||
    Math.abs(m[0]-10.504)<.002&&Math.abs(m[14]-388.565)<.002||
    Math.abs(m[14]-392.78)<.03&&m[5]>1.4)||
@@ -153,6 +154,33 @@ const wallParts=new Map([
  ...['door-leaf','door-jamb','door-glass','door-panel','porch-pier'].map(part=>['yannan259-'+part,259])
 ]);
 const landings=new Map();
+function collect53(key,geometry,rows,Y,floor,wall,paving){
+ if(key!=='v30-box')return;
+ let vertices;
+ for(let i=0;i<rows.length;i+=28){
+  const m=rows.subarray(i,i+28);
+  if(m[21]!==263||m[12]<-40||m[12]>-34||m[14]<334.4||m[14]>337.5)continue;
+  const width=Math.hypot(m[0],m[2]),depth=Math.hypot(m[8],m[10]);
+  const landing=m[20]===10&&Math.abs(width-4.65)<.002&&Math.abs(depth-2.187)<.002;
+  const tread=m[20]===10&&Math.abs(width-3.85)<.002&&Math.abs(depth-.31)<.002;
+  const sill=m[20]===10&&Math.abs(width-1.60)<.002&&Math.abs(m[5]-.16)<.002;
+  const pier=m[20]===18&&Math.abs(width-.42)<.002&&Math.abs(m[5]-2.76)<.002;
+  const door=m[20]===20&&Math.abs(m[5]-2.42)<.002&&Math.abs(depth-.09)<.002;
+  if(!landing&&!tread&&!sill&&!pier&&!door)continue;
+  if(landing){
+   const ring=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5],[-.5,-.5]].map(([x,z])=>
+    [m[12]+x*m[0]+z*m[8],m[14]+x*m[2]+z*m[10]]);
+   landings.set(263,{pickId:263,ring});
+  }
+  vertices??=geometry().v;
+  for(let j=0;j<vertices.length;j+=24){
+   const tri=[0,8,16].map(k=>Y.M.apply(m,[vertices[j+k],vertices[j+k+1],vertices[j+k+2],1]).slice(0,3));
+   const n=Y.M.cross(Y.M.sub(tri[1],tri[0]),Y.M.sub(tri[2],tri[0])),length=Math.hypot(...n);
+   if((pier||door)&&Math.abs(n[1])<.01*length)wall(263,tri);
+   if((landing||tread||sill)&&n[1]>.999*length){floor(263,tri);paving(tri);}
+  }
+ }
+}
 function collect(key,geometry,rows,Y,floor,wall,paving){
  const isFloor=floorParts.has(key),owner=isFloor?floorParts.get(key):wallParts.get(key);
  if(!owner)return;
@@ -176,6 +204,7 @@ function collect(key,geometry,rows,Y,floor,wall,paving){
  }
 }
 function collectGardenEntries(key,geometry,rows,Y,floor,wall,paving){
+ collect53(key,geometry,rows,Y,floor,wall,paving);
  collect60(key,geometry,rows,Y,floor,wall,paving);
  const isFloor=key===gate.step||key===gate.sill,owner=gate.owner;
  if(!isFloor&&key!==gate.piers&&key!=='v30-box')return;

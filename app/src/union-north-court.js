@@ -7,6 +7,7 @@
 'use strict';
 const prefix='site-walk-union-north-',floor=.12;
 const stairKey=prefix+'bank-stone',bankKey=prefix+'bank-earth';
+const rampKey=prefix+'bank-ramp-masonry';
 const front=470.62,back=469.12,lip=.16;
 const left=-164.70,right=-154.20,stairL=-158.70,stairR=-157.05;
 const rect=(x0,z0,x1,z1)=>[[x0,z0],[x0,z1],[x1,z1],[x1,z0]];
@@ -68,7 +69,7 @@ function emit(engine){
   for(const tri of [[0,1,2],[0,2,3]]){
    const q=tri.map(i=>points[i]);
    // Keep even a vertical riser nondegenerate before its station is fitted.
-   g.tri(...q.map(([x,z,y,station])=>[x,y+(front-station)*.15,z]),q.map(q=>[q[0],q[3]]));
+   g.tri(...q.map(([x,z,y,station])=>[x,y+(front-station)*.15,z]),q.map(q=>[q[4]??q[0],q[3]]));
   }
  }
  function band(g,x0,x1,z0,z1,y0,y1,s0,s1){
@@ -97,22 +98,67 @@ function emit(engine){
   band(stone,stairL,stairR,end,start,floor,floor,end,end);
  }
  band(stone,stairL,stairR,back-.5,back,.035,floor,back-.5,back);
+ // Opposite walks (2025, 08:36–08:46 and 2026, 17:22) show two pale
+ // copings over darker masonry flanking the incline behind the bollards.
+ // The foot is fixed by the posts. End before the western return of #257.
+ const masonry=new G(),toe=north-2.4-.18,crest=463.35;
+ const axisX=z=>a[0]+(z-a[1])*(b[0]-a[0])/(b[1]-a[1]);
+ for(const hand of [-1,1]){
+  function pointAt(z,offset,y,station){return [axisX(z)+hand*offset,z,y,station,axisX(station)+hand*offset];}
+  function section(z){
+   // Sample the uphill datum for the cap. Both the exposed height and the
+   // shoulder diminish towards the crest without flattening the paved lane.
+   const p=(offset,y,station)=>pointAt(z,offset,y,station);
+   return [p(1.06,.012,z),p(1.06,.120,crest),p(1.035,.120,crest),
+    p(1.035,.198,crest),p(1.34,.198,crest),p(1.34,.120,crest),
+    p(1.315,.120,crest),p(1.315,.012,z)];
+  }
+  function span(g,q){surface(g,hand>0?q:q.reverse());}
+  const low=section(toe),high=section(crest);
+  for(let i=0;i+1<low.length;i++){
+   span(i===3?stone:masonry,[high[i],low[i],low[i+1],high[i+1]]);
+  }
+  for(const [i,j] of [[0,1],[2,3]]){
+   const k=7-j,l=7-i;
+   span(masonry,[high[i],high[j],high[k],high[l]]);
+   span(masonry,[low[l],low[k],low[j],low[i]]);
+  }
+  // The western planting starts beyond the photographed lower court bed.
+  // Stop its earth just outside the rim, and narrow it before the fork.
+  const shoulderToe=hand<0?pocket[0][1]-.08:toe;
+  const stations=[crest,crest+.85,shoulderToe-.85,shoulderToe];
+  function shoulder(z){
+   const blend=Math.min(1,(z-crest)/.85,(shoulderToe-z)/.85);
+   return [pointAt(z,1.315,.035+.08*blend,z+(crest-z)*blend),
+    pointAt(z,1.555+.61*blend,.035,z)];
+  }
+  for(let i=1;i<stations.length;i++){
+   const [innerA,outerA]=shoulder(stations[i-1]),[innerB,outerB]=shoulder(stations[i]);
+   span(upper,[innerA,innerB,outerB,outerA]);
+  }
+ }
  for(const [name,g,color,mat] of [
   ['paving',apron,'#92938e',55],['bed-rim',rim,'#b7b4a8',24],['bed-soil',earth,'#817661',0],
-  ['bank-stone',stone,'#b2afa1',24],['bank-earth',upper,'#879069',0]
+  ['bank-stone',stone,'#b2afa1',24],['bank-earth',upper,'#879069',0],['bank-ramp-masonry',masonry,'#77786f',60]
  ])engine.add(prefix+name,g,Y.M.identity(),color,[mat,1339,0,0]);
 }
 function grade(key,surface,height){
- if(key!==stairKey&&key!==bankKey)return surface;
+ if(key!==stairKey&&key!==bankKey&&key!==rampKey)return surface;
  const v=surface.v;
  for(let i=0;i<v.length;i+=24){
   for(let j=i;j<i+24;j+=8){
    const x=v[j],z=v[j+2];
-   v[j+1]+=height(x,v[j+7])-height(x,z)-(front-v[j+7])*.15;
+   v[j+1]+=height(v[j+6],v[j+7])-height(x,z)-(front-v[j+7])*.15;
    v[j+6]=x-left;v[j+7]=z-back;
   }
   const p=j=>[v[j],v[j+1],v[j+2]],n=Y.M.norm(Y.M.cross(Y.M.sub(p(i+8),p(i)),Y.M.sub(p(i+16),p(i))));
-  for(let j=i;j<i+24;j+=8)v.set(n,j+3);
+  for(let j=i;j<i+24;j+=8){
+   v.set(n,j+3);
+   if(key===rampKey){
+    v[j+6]=Math.abs(n[0])>Math.abs(n[2])?v[j+2]-back:v[j]-left;
+    v[j+7]=v[j+1];
+   }
+  }
  }
  return surface;
 }

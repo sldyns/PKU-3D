@@ -65,3 +65,42 @@ test('three shallow treads reach the upper planting without draping their faces 
  near(top(surfaces['bank-earth'],-160.4,468.621),T.height(-160.4,468.621)+.035,.0003);
  assert.equal(top(surfaces['bank-earth'],x,469.99),-Infinity);
 });
+
+test('paired ramp walls retain the shoulders while the bollard lane and upper fork stay open',()=>{
+ const [a,b]=Y.CAMPUS.features.find(f=>f.properties.pickId===465).geometry.coordinates;
+ const axisX=z=>a[0]+(z-a[1])*(b[0]-a[0])/(b[1]-a[1]);
+ const coping=surfaces['bank-stone'],soil=surfaces['bank-earth'],masonry=surfaces['bank-ramp-masonry'];
+ for(const hand of [-1,1]){
+  let prev=Infinity;
+  for(let z=471.8;z>=463.36;z-=.16){
+   const x=axisX(z)+hand*1.17,cap=top(coping,x,z);
+   near(cap,T.height(axisX(463.35)+hand*1.17,463.35)+.198,.002);
+   const exposed=cap-(T.height(axisX(z),z)+.12);
+   assert.ok(exposed<=prev+.003&&exposed>.065);
+   if(z>471.7)assert.ok(exposed>.46);
+   if(z<463.5)assert.ok(exposed<.115);
+   prev=exposed;
+   for(const offset of [.01,.98]){
+    const p=axisX(z)+hand*offset;
+    for(const surface of [coping,soil,masonry])assert.equal(top(surface,p,z),-Infinity);
+    near(top(paths[1],p,z),T.height(p,z)+.12);
+   }
+  }
+  const x=axisX(466)+hand*1.325;
+  const earth=top(soil,x,466);
+  assert.ok(earth>T.height(x,466)+.18&&earth<top(coping,x,466));
+ }
+ for(const [x,z] of [[-138.65,470.2],[-137.98,463.0],[-137.55,462.0]]){
+  for(const mesh of [coping,masonry,soil])assert.equal(top(mesh,x,z),-Infinity);
+ }
+ // Check both actual path ribbons along the upper return, including their edges.
+ for(let z=461.5;z<=469;z+=.14)for(let x=-146;x<axisX(z)-1;x+=.093){
+  if(!Number.isFinite(top(paths[0],x,z)))continue;
+  for(const mesh of [coping,masonry,soil])assert.equal(top(mesh,x,z),-Infinity);
+ }
+ for(let i=0;i<masonry.length;i+=24){
+  const n=masonry.slice(i+3,i+6);
+  near(Math.hypot(...n),1,.0001);
+  if(Math.abs(n[1])<.1)for(let j=i;j<i+24;j+=8)near(masonry[j+7],masonry[j+1]);
+ }
+});

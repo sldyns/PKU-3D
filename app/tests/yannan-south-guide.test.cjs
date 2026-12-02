@@ -69,3 +69,20 @@ test('two inner blue bollards straddle footway 465 north of the union building a
   for(let i=0;i<2;i++)assert.deepEqual(Array.from(other[i].m),Array.from(rows[i].m));
  }
 });
+
+
+test('the low shrubs at No. 53 share root positions across their seasonal parts',()=>{
+ const {Y}=scene(),rows=new Map(),parts={twigs:{plantSeasons:15},leaves:{plantSeasons:7}};
+ Y.YannanRoadside.westGarden({add(key,g,m,color,material){
+  const group=rows.get(key)||[];
+  group.push({g,point:[m[12],m[13],m[14]],owner:material[1]});rows.set(key,group);
+ }},parts);
+ const stems=rows.get('yannan53-shrub-stems'),foliage=rows.get('yannan53-shrub-leaves');
+ assert.equal(stems.length,5);
+ assert.equal(new Set(stems.map(s=>s.point.join(','))).size,5);
+ for(const [i,stem] of stems.entries()){
+  assert.equal(stem.g,parts.twigs);assert.equal(foliage[i].g,parts.leaves);
+  assert.deepEqual(stem.point,foliage[i].point);assert.equal(stem.owner,0);
+  assert(Math.abs(stem.point[1]-.032)<1e-6);
+ }
+});

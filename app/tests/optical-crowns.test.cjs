@@ -163,7 +163,7 @@ test('frontage trees stay native and every original signed stem keeps its own dr
  const groups=['broad-0','broad-2','upright-0','upright-1','upright-3','upright-4','upright-5'].map(form=>bucket(e,'tree46-'+form+'-wood'));
  e.preparedInstanceCount=e.buckets.size;
  const context={slot:0,state:{season:1,selected:0},vp:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,2000],lodEye:[0,900,0]};
- const nativeFrontage=new Set();let signedCount=0,originalCount=0;
+ const nativeFrontage=new Set(),gardenLimewash=new Set([800706,850426]);let signedCount=0,originalCount=0;
  for(const b of groups){
   assert(b.stemOwners);originalCount+=b.stemOwners.size;
   const stream={used:0,data:b.data.slice()},parts=opt.partition(e,b,context,stream,b.count);
@@ -172,8 +172,10 @@ test('frontage trees stay native and every original signed stem keeps its own dr
   for(const part of parts)for(let i=0;i<part.count;i++,at+=28){
    const id=stream.data[at+21],site=sites.get(id);
    const originalSite=!!site&&[12,13,14,0,2,5,8,10].every((j,k)=>stream.data[at+j]===site[k]);
-   assert.equal(part.b!==b,originalSite,String(id));
-   if(originalSite)signedCount++;
+   // The photographed limewashed trunks keep their native bark material.
+   const painted=gardenLimewash.has(id)&&stream.data[at+22]===6;
+   assert.equal(part.b!==b,originalSite&&!painted,String(id));
+   if(originalSite&&!painted)signedCount++;
    if(frontage.has(id)){assert(!b.stemOwners.has(id));assert.equal(part.b,b);nativeFrontage.add(id);}
   }
   assert.equal(at,stream.data.length);

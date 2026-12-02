@@ -595,6 +595,7 @@ node_modules/
 !/app/tests/tongyuan-inscriptions.test.cjs
 !/app/tests/science-building-signs.test.cjs
 !/app/tests/yannan-door-plaques.test.cjs
+!/app/tests/wangli-south-porch.test.cjs
 !/app/tests/arts-and-foundation-signs.test.cjs
 !/app/tests/dormitory-number-discs.test.cjs
 !/app/tests/management-facade-signs.test.cjs

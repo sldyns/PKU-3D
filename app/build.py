@@ -294,6 +294,7 @@ sign_geometry_files = {
     'src/science-building-plaques.js',
     'src/management-facade-signs.js',
     'src/yannan-door-plaques.js',
+    'src/wangli-south-porch.js',
     'src/arts-and-foundation-signs.js',
     'src/daya-hall-inscriptions.js',
     'src/changchun-dining-signs.js',

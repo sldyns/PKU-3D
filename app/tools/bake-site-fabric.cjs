@@ -7,7 +7,7 @@ const survey=read('data/site-survey.json'),finishes=read('data/facade-finishes.j
 const facadeSignSources=[
  'tongyuan-inscriptions', 'dormitory-number-discs', 'science-building-signs',
  'science-building-plaques', 'management-facade-signs', 'yannan-door-plaques',
- 'arts-and-foundation-signs', 'daya-hall-inscriptions', 'changchun-dining-signs',
+ 'wangli-south-porch', 'arts-and-foundation-signs', 'daya-hall-inscriptions', 'changchun-dining-signs',
  'faculty-canteen-signs', 'jingyuan-library-signs', 'shouren-centre-stone',
  'luce-window-notice',
  'wanzhong-plaque',

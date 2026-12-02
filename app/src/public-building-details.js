@@ -20,6 +20,7 @@
   Y.ScienceBuildingPlaques,
   Y.ManagementFacadeSigns,
   Y.YannanDoorPlaques,
+  Y.WangLiSouthPorch,
   Y.ArtsAndFoundationSigns,
   Y.DayaHallInscriptions,
   Y.ChangchunDiningSigns,

@@ -102,3 +102,27 @@ test('Wang Li residence climbs the central stair, turns within the south loggia 
   }
  }
 });
+
+test('No.53 south porch supports all three treads and blocks both piers and the closed leaves', {skip:!fs.existsSync(packet)},()=>{
+ const {Y,t}=loadTerrain(),site=Y.WalkNetwork.yannan53Porch;
+ const toe=site.paving.at(-1),stop=site.route.at(-1);
+ const w=Y.WalkNetwork.createWalker(Y.CAMPUS,{network:{nodes:[{},{}],edges:[{a:0,b:1,points:[toe,stop],w:1.4}]}});
+ const distance=Math.hypot(stop[0]-toe[0],stop[1]-toe[1]);
+ const n=stop.map((v,i)=>(v-toe[i])/distance),at=(d,u=0)=>[toe[0]+d*n[0]-u*n[1],toe[1]+d*n[1]+u*n[0]];
+ const base=t.objectHeight(263,...stop),top=d=>w.surface(...at(d))-base;
+ assert(t.hasCourt(263));
+ for(const [d,h] of [[.12,.18],[.43,.32],[.72,.46],[1.55,.46],[distance,.46]]){
+  assert(Math.abs(top(d)-h)<.002,'stone height at '+d);
+  assert(Math.abs(t.courtFloor(263,...at(d))-base-h)<.002);
+ }
+ for(const [a,b] of [[-.65,distance],[distance,-.65]]){
+  w.position=at(a);w.supportPoint=null;
+  const steps=Math.ceil(Math.abs(b-a)/.045);
+  for(let i=1;i<=steps;i++)assert(w.tryStep(at(a+(b-a)*i/steps)));
+ }
+ for(const u of [-2.06+.90,2.06+.90]){
+  const p=at(1.21,u);assert(!w.canStand(p,w.surface(...p)),'solid brick pier');
+ }
+ const closed=at(distance+.47);assert(!w.canStand(closed,w.surface(...closed)),'closed door leaf');
+ assert.equal(t.courtFloor(263,...at(1.3,5)),null,'the garden beside the porch remains soil');
+});

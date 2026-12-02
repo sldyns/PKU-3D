@@ -1172,13 +1172,15 @@ const bridgeAtShoreApproach=new Map([
  ...Array.from(jingjiApproaches,way=>[way,'way/1151416998']),
  ['way/1098805619','way/1098805618'],['way/1098805620','way/1098805618']
 ]);
+// These three public garden lanes have a single finished paving surface.
+const yannanGardenLanes=new Set(['way/866277590','way/866277591','way/1153098575']);
 function browseBridgeEdge(graph,id){
  const edge=graph.edges[id];
  if(Y.BridgeGuides?.floor&&Y.BridgeGuides.has(id))return true;
  if(edge.source===Y.NewSunNorthCourt?.stairWay||edge.source==='way/1100821748')return true;
  if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)return true;
  if(Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))return true;
- if(edge.healthWalk||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
+ if(yannanGardenLanes.has(edge.source)||edge.healthWalk||Y.JiayuanNorthTerrace?.walkWays.has(edge.source)||Y.CijiGate?.visitorEdge(edge)||browseBridgeSources.has(edge.source)||Y.TeachingCourtyard&&Y.TeachingCourtyard.bridgeLeg(edge)>=0)return true;
  // Beyond the last public tread this way continues through the closed facade.
  if(edge.source==='way/1157605799')return !!Y.BridgeGuides?.has(id);
  // Only the adjoining shore segment shares its bridge's raised paving.
@@ -1204,6 +1206,7 @@ function browseBridgeSpans(graph,route,edgeIds){
    if(Y.ChangchunFootbridge&&edge.source===Y.ChangchunFootbridge.source)spans.push([start,station,'overpass']);
    else if(edge.source===Y.NewSunNorthCourt?.stairWay||Y.WalkNetwork?.academicEdgeOwner?.(edge.source)||Y.WalkNetwork?.xueyiLandings?.has(edge.source))spans.push([start,station,'entrance']);
    else if(jingjiApproaches.has(edge.source)||edge.source==='way/1151416998')spans.push([start,station,'jingji']);
+   else if(yannanGardenLanes.has(edge.source))spans.push([start,station,'entrance']);
    else if(edge.healthWalk)spans.push([start,station,'health']);
    else if(Y.CijiGate?.visitorEdge(edge))spans.push([start,station,'ciji']);
    else if(court&&court.bridgeLeg(edge)>=0)spans.push([start,station,court.owner]);
@@ -1264,7 +1267,8 @@ function planRoute(){
  const weixiuEnd=to.properties.pairedBridge&&to.properties.walkApproach?.p;
  // A routed visit ends on the public walking graph nearest the photographed approach.
  const dining=to.properties.diningCard&&to.properties.pickId!==17?diningApproaches[to.properties.pickId]:null;
- const target=to.properties.routeApproach||diningLanding(to.properties.pickId)||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
+ const yannanPorch=to.properties.pickId===263&&Y.WalkNetwork.yannan53Porch?.route.at(-1);
+ const target=to.properties.routeApproach||yannanPorch||diningLanding(to.properties.pickId)||dining?.p||weixiuEnd||gym||forecourt||bridgeHead||teachingEntry||Y.CijiGate?.visitorStop(to.properties.pickId)||point(to);
  const arrivalId=to.properties.pickId;
  route=Y.CampusArrivals?.has(arrivalId)?Y.CampusArrivals.plan(campus,origin,arrivalId):
   to.properties.classroomDoors&&to.properties.routeApproach&&Y.CampusArrivals?.planClassroom?
@@ -1298,6 +1302,7 @@ function planRoute(){
    arrivalId===1347&&gap<1?`终点在东岸园路北端，距长屋中心约 ${centreGap} 米。`:
    weixiuEnd&&gap<1?'终点在'+to.properties.label+'外侧的园路上。':
    bridgeHead&&gap<1?'终点在朗润园东南桥的园外桥头。':
+   yannanPorch&&gap<1?'终点在燕南园 53 号南廊。':
    arrivalId===180&&gap<1?'终点在松林餐厅东门前的台阶平台。':
    classroomLanding?(gap<1?`终点在${classroomLanding}。`:`终点距${classroomLanding}约 ${gap} 米。`):
    to.properties.classroomDoors&&to.properties.routeApproach?`终点距教学楼门前的步行起点约 ${gap} 米。`:

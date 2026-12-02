@@ -116,6 +116,22 @@ function entrance(engine){
  draw('map-ink',diagram,u,v,'#9aa7a0',24);
 }
 
+// The west gable and the south porch of No. 53 both appear in the March
+// 2026 film. Register the separate basal forks to those two walls. The canopy
+// survey resolves crown groups, so retain its existing mature tree locations.
+const whiteTrunks=new Set([850426,800706]);
+function westGarden(engine,{twigs,leaves}){
+ const shrubs=[
+  [-56.02,336.05,1.47,1.41,.27],[-53.64,333.30,.93,1.19,2.12],
+  [-55.05,327.71,1.68,1.88,4.20],[-54.74,322.42,1.16,1.59,1.11],
+  [-46.61,333.30,.94,1.24,5.02]
+ ];
+ for(const [x,z,width,height,yaw] of shrubs){
+  const matrix=Y.M.transform([x,Y.Landscape42.elevation(x,z)+.032,z],[width,height,width],yaw);
+  engine.add('yannan53-shrub-stems',twigs,matrix,'#695d50',[6,0,0,0],[0,-2,1,1]);
+  engine.add('yannan53-shrub-leaves',leaves,matrix,'#526d44',[45,0,0,0],[0,-2,1,1]);
+ }
+}
 function entrancePosts(engine){
  // Opposite views in 2025 and 2026 put the pair at the inner paving seam,
  // beside No. 62 and north of the union building. The station is fitted.
@@ -200,5 +216,5 @@ function emit(engine){
  entrance(engine);
  entrancePosts(engine);
 }
-Y.YannanRoadside={layout,approach,emit,entranceFrame};
+Y.YannanRoadside={layout,approach,emit,entranceFrame,westGarden,whiteTrunks};
 })(YY);

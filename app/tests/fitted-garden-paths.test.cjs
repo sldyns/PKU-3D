@@ -278,3 +278,51 @@ test('a guide sharing the junction of a fitted humanities spur retains its own d
  const side=[p[0],[137.961,-350.469]];
  for(const line of [side,[...side].reverse()])assert.equal(Y.WalkNetwork.footwayGuide(Y.Geo.ribbon(line,1.8,.32)),null);
 });
+
+test('Yannan 64 clears the southwest plinth and the south lawn branch reaches the No.53 porch',
+ {skip:!fs.existsSync(scene)||!fs.existsSync(prepared)},()=>{
+ const {campus}=JSON.parse(fs.readFileSync(scene));
+ T.registerDecks(JSON.parse(fs.readFileSync(prepared)));
+ const graph=Y.WalkNetwork.walkingGraph(campus.network),walker=Y.WalkNetwork.createWalker(Y.CAMPUS,campus);
+ for(const [id,owner] of [['way/1153752221',803],['way/1192032419',263]]){
+  const road=Y.CAMPUS.features.find(f=>f.properties.id===id),original=road.geometry.coordinates;
+  const raw=campus.network.edges.find(e=>e.source===id),line=graph.edges[raw.id].points;
+  const pavement=Float32Array.from(Y.Geo.ribbon(road.properties.modelPlan.coordinates,road.properties.modelPlanWidth||2,.12).v);
+  const fitted=Y.WalkNetwork.fitPavedWays(Float32Array.from(Y.Geo.ribbon(original,2,.12).v));
+  assert.deepEqual(fitted,pavement);
+  for(const reverse of [false,true]){
+   const route=reverse?line.slice().reverse():line,source=reverse?original.slice().reverse():original;
+   const guide=Y.WalkNetwork.footwayGuide(Y.Geo.ribbon(source,1.8,.32)).v;
+   walker.position=route[0];walker.supportPoint=null;
+   assert(walker.allowed(route[0])&&walker.canStand(route[0]));
+   for(let i=1;i<route.length;i++){
+    const a=route[i-1],b=route[i],k=(i-1)*48;
+    assert(Math.hypot((guide[k+8]+guide[k+16])/2-b[0],(guide[k+10]+guide[k+18])/2-b[1])<.0001);
+    const steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.06);
+    for(let j=1;j<=steps;j++)assert(walker.tryStep(a.map((v,ax)=>v+(b[ax]-v)*j/steps)));
+   }
+  }
+  const house=Y.CAMPUS.features.find(f=>f.properties.pickId===owner);
+  if(owner===803){
+   assert.deepEqual(line[0],raw.points[0]);assert.deepEqual(line.at(-1),raw.points.at(-1));
+   const ring=house.geometry.coordinates[0];
+   for(let i=0;i<pavement.length;i+=8){
+    const corner=[pavement[i],pavement[i+2]];
+    assert(!Y.Footprints.inside(corner,house.geometry));
+    assert(Math.min(...ring.slice(1).map((b,j)=>Y.Footprints.distSegment(corner,ring[j],b)))>.05);
+   }
+   assert(!walker.allowed([-160,414.30]),'the southwest plinth remains solid');
+  }else{
+   const site=Y.WalkNetwork.yannan53Porch,stone=site.paving.at(-1),stop=line.at(-1);
+   assert.equal(line[0],site.route[0]);
+   assert.deepEqual(Array.from(stop),Array.from(site.route.at(-1)));
+   assert(Math.abs(Math.hypot(stop[0]-stone[0],stop[1]-stone[1])-2.315)<.00001);
+   const junction=graph.nodes[raw.a];
+   for(const link of junction.links){
+    const shared=graph.edges[link.edge],joint=shared.a===junction.id?shared.points[0]:shared.points.at(-1);
+    assert(Math.hypot(joint[0]-line[0][0],joint[1]-line[0][1])<.00001);
+   }
+   assert(!walker.allowed(original.at(-1)),'the old terminal at the southwest wall remains solid');
+  }
+ }
+});

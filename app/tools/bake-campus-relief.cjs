@@ -688,8 +688,9 @@ function collectWalkways(key,geometry,rows){
    // the masonry below stop the body; they do not form a stair on the bank.
    // The low stair risers can be stepped over. Only the adjacent retaining
    // face reaches the body, and shares the surveyed entrance wall index.
-   if(key==='site-walk-union-north-bank-stone'&&Math.abs(normal[1])<.01*Math.hypot(...normal)
-      &&Math.max(...p.map(v=>v[1]))-Math.min(...p.map(v=>v[1]))>.26)porchWall(owner,p);
+   if((key==='site-walk-union-north-bank-ramp-masonry'||key==='site-walk-union-north-bank-stone'&&
+       Math.max(...p.map(v=>v[1]))-Math.min(...p.map(v=>v[1]))>.26)&&
+      Math.abs(normal[1])<.01*Math.hypot(...normal))porchWall(owner,p);
    if(solid&&(!(northTerraceCap||shorePost)||Math.abs(normal[1])<=(islandLamp?.5:.25)*Math.hypot(...normal))){
     const walls=localWalls||obstacleRegion(owner,p[0][0],p[0][2]);
     walls.paving.push(...p.map(pt=>walkVertex(walls,pt)));
@@ -849,6 +850,7 @@ function gradedRoute(id){
 }
 const newSunSouthGuides=require('./new-sun-south-guides.cjs')(Y,graph,walkways);
 const guides={
+ ...require('./porch-approach-guide.cjs')(Y,Y.WalkNetwork.yannan53Porch,graph,walkways),
  ...westGatePassage.guides(Y,graph),
  ...scienceOneWest.guides(Y,graph,walkways),
  ...Y.ChangchunFootbridge.guides(graph,T),

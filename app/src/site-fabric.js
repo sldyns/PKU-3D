@@ -149,11 +149,13 @@ function fitCrowns(key,rows,spatial,geometry){
 }
 function fitSurveyCrowns(key,rows,spatial,geometry){
  if(!key.startsWith('tree46-')||!crownShapes)return null;
+ const whiteTrunks=key.endsWith('-wood')&&Y.YannanRoadside?.whiteTrunks;
  const indices=[];
- for(let i=0;i<rows.length;i+=28)if(crownShapes.has(rows[i+21])||fittedPlantings.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId||rows[i+21]===Y.KangqiaoBankPlants?.treeId)indices.push(i);
+ for(let i=0;i<rows.length;i+=28)if((whiteTrunks&&whiteTrunks.has(rows[i+21]))||crownShapes.has(rows[i+21])||fittedPlantings.has(rows[i+21])||rows[i+21]===islandBankTree.id||rows[i+21]===Y.LinhuCourt?.pineId||rows[i+21]===Y.KangqiaoBankPlants?.treeId)indices.push(i);
  if(!indices.length)return null;
  const out=rows.slice(),bounds=spatial.slice(),changed=new Float32Array(indices.length*28);
  for(const [n,i] of indices.entries()){
+  if(whiteTrunks&&whiteTrunks.has(rows[i+21]))out[i+22]=6;
   const shape=crownShapes.get(rows[i+21]);
   if(shape){
    const [yaw,sx,sz]=shape,h=rows[i+5];
@@ -2543,6 +2545,7 @@ function emit(engine,trees,fences,hallFrame,westGateBoxes,libraryCanopy,network,
  const understoryRandom=M.rng(813420),understory=understoryGeometry(understoryRandom);
  emitSnowUnderstory(engine,trees,understory,understoryRandom);
  Y.KangqiaoBankPlants?.emit(engine,understory);
+ Y.YannanRoadside?.westGarden(engine,understory);
  const elevation=Y.Landscape42.elevation,identity=M.identity(),caps=bevelBox([.008,.16,.035]);
  Y.TeachingHealthWalk?.emit(engine,network);
  Y.TeachingHealthWalk?.emitKerbLines(engine,data.curbs);
