@@ -133,8 +133,77 @@ function emit(engine){
  }
  for(const [i,list] of panels.entries())for(const chart of list)quad(i,chart);
  emitCanopy(engine);
+ emitWestForecourt(engine);
  for(const [i,key,colour] of [[0,'field','#bcbdb9'],[1,'inlay','#999c9a']])
   engine.add('site-walk-qiu-plaza-'+key,meshes[i],Y.M.identity(),colour,[55,owner,0,0]);
+}
+// The 20 September 2013 Baidu view 01002200001309200837556575L shows a
+// tactile T west of the switchback, outside the booth. Its centre is fitted
+// to the visible turn of the planting kerb, not to the east boarding point.
+// The 2023-09-14 World Imagery scene resolves the planted margin only.
+function emitWestForecourt(engine){
+ const G=Y.Geo.Geometry,relief=new G(),kerb=new G(),leaves=new G();
+ const point=(u,v,h)=>{
+  const [x,z]=world(u,v);return [x,Y.Landscape42.elevation(x,z)+h,z];
+ };
+ // The northwest photograph shows grey ribs and a wider warning panel.
+ // Restrict the three arms to stone visible in the photo and still paved.
+ const T=(along,across,h)=>point(-18.3+along-.075*across,-2.22+.075*along+across,h);
+ function bar(a,b,offset,branch){
+  const p=(s,t,h)=>branch?T(t,s,h):T(s,t,h);
+  const low=.1205,high=.126;
+  const quad=(...v)=>{if(branch)v.reverse();relief.quad(...v);};
+  quad(p(a,offset-.012,high),p(a,offset+.012,high),p(b,offset+.012,high),p(b,offset-.012,high));
+  for(const side of [-1,1]){
+   const v=[p(a,offset+side*.012,high),p(a,offset+side*.019,low),
+    p(b,offset+side*.019,low),p(b,offset+side*.012,high)];
+   if(side<0)v.reverse();quad(...v);
+  }
+ }
+ for(const offset of [-.15,-.075,0,.075,.15]){
+  for(let a=.375;a<4.3;a+=.3)bar(a,Math.min(a+.282,4.3),offset,false);
+  bar(-.70,-.375,offset,false);
+  for(let a=.375;a<1.94;a+=.3)bar(a,Math.min(a+.282,1.94),offset,true);
+ }
+ for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+  const u=i*.078,v=j*.078;
+  const ring=(k,r,h)=>T(u+r*Math.cos(k*Math.PI/3),v+r*Math.sin(k*Math.PI/3),h);
+  for(let k=0;k<6;k++){
+   const a=ring(k,.016,.126),b=ring(k+1,.016,.126);
+   relief.tri(T(u,v,.126),b,a);
+   relief.quad(a,b,ring(k+1,.022,.1205),ring(k,.022,.1205));
+  }
+ }
+ // The existing campus lawn supplies the soil. Stone follows the two outer
+ // edges of the visible grass, clear of the first turn and the boarding slab.
+ const west=-11.68,east=-1.70,front=.035,back=1.42;
+ function edge(u0,u1,v0,v1){
+  const top=[[u0,v0],[u0,v1],[u1,v1],[u1,v0]];
+  kerb.quad(...top.map(p=>point(...p,.14)));
+  for(let i=0;i<4;i++){
+   const a=top[i],b=top[(i+1)%4];
+   kerb.quad(point(...b,.14),point(...a,.14),point(...a,.016),point(...b,.016));
+  }
+ }
+ edge(west,east,front,front+.075);
+ edge(west,west+.075,front+.075,back);
+ // Low, uneven tufts beneath the nose. Fit the silhouette without assigning
+ // a species or increasing the height into the lowest rail or ramp opening.
+ let seed=13413;
+ const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ for(let i=0;i<128;i++){
+  const u=west+.23+random()*(east-west-.46),v=front+.20+random()*(back-front-.40);
+  for(let j=0;j<5;j++){
+   const angle=random()*Math.PI*2,dx=Math.cos(angle),dz=Math.sin(angle);
+   const w=.013+.012*random(),spread=.03+.095*random(),high=.075+.11*random();
+   const a=point(u-dz*w,v+dx*w,.019),b=point(u+dz*w,v-dx*w,.019);
+   const c=point(u+dx*spread,v+dz*spread,high);
+   leaves.tri(a,b,c);leaves.tri(c,b,a);
+  }
+ }
+ for(const [name,mesh,color,mat] of [['tactile',relief,'#93948f',24],['kerb',kerb,'#9f9e91',24],['grass',leaves,'#69794c',0]]){
+  engine.add('site-verge-qiu-forecourt-'+name,mesh,Y.M.identity(),color,[mat,owner,0,0]);
+ }
 }
 // In the 2017, 2020, 2023 and January 2026 images the metal-clad
 // canopy follows the same line along the building's east side, bending west

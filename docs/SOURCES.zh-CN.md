@@ -598,6 +598,8 @@ Huangdan2060 于 2011 年拍摄的金光生命科学大楼照片显示，靠山�
 
 从邱德拔北门主阶西侧看，折返坡在每个转弯处共用一块平台。石缘连续绕过转角，下面能辨认支墩，上方的扶手在转角折回。模型中的坡段位置对照地面照片与俯视影像，石缘厚度、梁下皮与方墩截面按照片比例拟合。[北大奥运场馆现场照片](https://news.pku.edu.cn/info/7921/3100741.htm)
 
+西北侧的街景还可辨折返坡前的窄绿带、低石缘和广场铺地上的 T 形导向砖。导向砖位置和可见长度按 2013 年画面拟合，翻修后的铺装细节仍缺近照。[西北侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=76&panoid=01002200001309200837556575L&heading=125&pitch=5)
+
 五四西北入口的砖路在外门后转向场内，农园侧街景中还能看到内侧门框及相接的网栏。翻修后的两个反向全景可辨小足球场间两道隔网，排球场两排之间另有一片横网。网高、门宽和开启角按画面拟合。[农园侧街景](https://mapsv0.bdimg.com/?qt=pr3d&quality=95&width=1024&height=768&fovy=70&panoid=01002200001309200833549365L&heading=123&pitch=3) · [日间全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/417.jpg) · [反向全景](https://imagepphcloud.thepaper.cn/pph/image/271/649/425.jpg)
 
 英杰面向南广场的门厅，上层镜面玻璃承托馆名，下层三组玻璃门退在门头下面。一层会场图可定位由广场进入阳光厅的方向。英杰门厅、理一、理二与北侧连廊分别标注，门的进深和分格尺寸按照片估计。[校方正面照](https://news.pku.edu.cn/info/6251/790941.htm) · [首层会场图，第 124 页](https://www.usrnetwork.org/app/uploads/2021/10/USR_Summit_2016_brochure_web-2.pdf#page=124)

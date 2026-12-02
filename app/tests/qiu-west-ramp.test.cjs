@@ -96,3 +96,46 @@ test('each of the nine turns has a single level landing and a pier and beam bene
   assert.ok(Math.abs(T.walkFloor(...world([x,z]))-datum-slab[1])<.001);
  }
 });
+
+test('the west forecourt has a three-arm tactile cue on stone and low grass confined to the margin',()=>{
+ vm.runInContext(read('src/qiu-north-plaza.js'),ctx);
+ const base=[],parts=new Map();
+ Y.QiuNorthPlaza.emit({add(key,geometry,matrix,color,props){
+  if(key==='site-walk-qiu-plaza-field')base.push(...T.warp(key,geometry).v);
+  if(!key.startsWith('site-verge-qiu-forecourt-'))return;
+  assert.equal(props[1],846);parts.set(key.split('-').at(-1),T.warp(key,geometry).v);
+ }});
+ assert.deepEqual([...parts.keys()].sort(),['grass','kerb','tactile']);
+ function local(x,z){
+  const dx=x-frame[12],dz=z-frame[14];return [dx*frame[0]+dz*frame[2],dx*frame[8]+dz*frame[10]];
+ }
+ function floorAt(x,z){
+  for(let i=0;i<base.length;i+=24){
+   const [ax,ay,az]=base.slice(i,i+3),dx=x-ax,dz=z-az;
+   const bx=base[i+8]-ax,bz=base[i+10]-az,cx=base[i+16]-ax,cz=base[i+18]-az,det=bx*cz-bz*cx;
+   if(Math.abs(det)<1e-8)continue;
+   const b=(dx*cz-dz*cx)/det,c=(bx*dz-bz*dx)/det;
+   if(b>=-1e-6&&c>=-1e-6&&b+c<=1+1e-6)return ay+b*(base[i+9]-ay)+c*(base[i+17]-ay);
+  }
+ }
+ const tactile=parts.get('tactile'),zones=new Set(),checked=new Map();
+ for(let i=0;i<tactile.length;i+=8){
+  const [x,y,z]=tactile.subarray(i,i+3),[u,v]=local(x,z);
+  assert.ok(u>=-19.05&&u<=-13.96&&v>=-2.65&&v<=-.24);
+  const coord=x+','+z;
+  if(!checked.has(coord))checked.set(coord,floorAt(x,z));
+  const rise=y-checked.get(coord);assert.ok(rise>=.0004&&rise<=.0061,'raised relief must be supported by paving');
+  if(u<-18.94)zones.add('west');if(u>-14.3)zones.add('east');if(v>-.5)zones.add('south');
+  if(Math.hypot(u+18.3,v+2.22)<.12)zones.add('junction');
+ }
+ assert.equal(zones.size,4);
+ for(const part of ['grass','kerb']){
+  const mesh=parts.get(part);let lo=Infinity,hi=-Infinity;
+  for(let i=0;i<mesh.length;i+=8){
+   const [x,y,z]=mesh.subarray(i,i+3),[u,v]=local(x,z),dy=y-T.height(x,z);
+   assert.ok(u>=-11.69&&u< -1.69&&v>=.03&&v<=1.43,'leave the 1.55 m east mouth and turning deck clear');
+   lo=Math.min(lo,dy);hi=Math.max(hi,dy);
+  }
+  assert.ok(lo<=.021&&hi>=.139&&hi<.19,'root on the soil and stay below the lowest guard');
+ }
+});
