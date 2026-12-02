@@ -308,7 +308,10 @@ function createWalker(D,campus,options={}){
    return last=[...set];
   };
  };
- const solids=D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43&&!f.properties.precinct32&&f.geometry.type!=='Point');
+ // The prepared upper and lower slabs, four columns and north rail replace
+ // the solid envelope of this open pavilion when their walk mesh is available.
+ const openPavilion=Y.CampusTerrain?.openXiaojingPavilion?D.features.find(f=>f.properties.pickId===390):null;
+ const solids=D.features.filter(f=>f.properties.kind==='building'&&f!==openPavilion&&!f.properties.supersededBy43&&!f.properties.precinct32&&f.geometry.type!=='Point');
  // Same excavations that scene-v29.js cuts from its ground plates and ribbons.
  // They include elevated decks; Landscape42.elevation alone is not their floor.
  const terrain=Y.CampusTerrain,westJoint=westLakeBridgeJoint(D.features);
@@ -610,10 +613,11 @@ function createWalker(D,campus,options={}){
   return u>=-18.10&&u<=11.05&&d>=11.77&&d<=13.77;
  };
  const stepFloor=(walker,q)=>{
+  const pavilionStep=openPavilion&&inBounds(...q,0,openPavilion.properties.bounds);
   const rim=Y.HonghuMarker?.stepBounds;
   const southStair=rim&&(inBounds(...q,.20,rim)||inBounds(...walker.position,.20,rim));
   const yannanFlight=yannanCourt&&(yannanCourt.heightAt(...q)!=null||yannanCourt.heightAt(...walker.position)!=null);
-  if(!southStair&&!yannanFlight&&!Y.ChangchunFootbridge?.near(...q)&&!Y.ChangchunFootbridge?.near(...walker.position)&&!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
+  if(!pavilionStep&&!southStair&&!yannanFlight&&!Y.ChangchunFootbridge?.near(...q)&&!Y.ChangchunFootbridge?.near(...walker.position)&&!terrain?.hasWalkWalls(...q)&&!terrain?.hasWalkWalls(...walker.position)&&!courtAt(...q,.55)&&!courtAt(...walker.position,.55))return;
   if(!terrain)return;
   const from=walker.supportFloor(),flight=Y.NewSunBridge?.inFlight(...q);
   // The hillside continues under the exposed stone waist. Test the finished
@@ -624,7 +628,7 @@ function createWalker(D,campus,options={}){
    const stone=terrain.courtFloor(133,...q,top+.002);
    if(stone!=null&&Math.abs(stone-top)<.002)apronTop=stone;
   }
-  const next=surface(...q,southStair?Infinity:from+(flight ? .32 : apronTop!=null ? .30 : .26));
+  const next=surface(...q,southStair||pavilionStep?Infinity:from+(flight ? .32 : apronTop!=null ? .30 : .26));
   if(apronTop!=null&&next<apronTop-.002)return null;
   if(!Number.isFinite(next)||southStair&&next-from>.26||Math.abs(next-from)>.32||terrain.wallHits(q[0],q[1],next+(flight ? .30 : .23),next+1.68,.22))return null;
   return next;

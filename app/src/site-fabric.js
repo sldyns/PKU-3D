@@ -199,7 +199,7 @@ function filterPosts(key,rows,spatial){
  // photographs show the sculpture directly on a single rectangular block.
  if(key==='plane'||key==='cyl32_1'){
   const removed=[];
-  for(let i=0;i<rows.length;i+=28)if(rows[i+21]===1116)removed.push(i);
+  for(let i=0;i<rows.length;i+=28)if(rows[i+21]===1116||Y.PavilionEaves?.legacyName(key,rows,i))removed.push(i);
   const fit=withoutRows(rows,null,spatial,removed);
   return fit&&{data:fit.data,spatial:fit.spatial,count:fit.count};
  }

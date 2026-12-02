@@ -210,6 +210,7 @@ function deckTop(key){
 const fittedPathTrunks=new Set([800251,813515,813588,814000,850085,850113,850123,850546,850547]);
 let fittedPathSources=new Set();
 function registerDecks(surfaceMesh){
+ Y.CampusTerrain.openXiaojingPavilion=surfaceMesh?.openXiaojingPavilion===true;
  Y.BridgeGuides?.install(surfaceMesh?.bridgeGuides,unpackWalkways);
  Y.CampusTerrain.buildingPorches=surfaceMesh?.buildingPorches||surfaceMesh?.langrunPorches||[];
  fittedPathSources=new Set(surfaceMesh?.fittedPathSources||[]);
@@ -1598,6 +1599,15 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
   if(data[i+21]===144&&Y.LuceCourt?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===26&&Y.ScienceTwoSouthPorch?.fitFrame(key,data,i))altered=true;
   if(data[i+21]===390&&Y.PavilionEaves?.fitFrame(key,data,i))altered=true;
+  if(key==='landscape42-stone-slab-0.6-0.22-2.05'&&data[i+21]===390&&Y.Landscape42){
+   // Keep the dressed stones bedded at their existing depth. On the east
+   // flight the uphill lip touches the highest soil on the tread footprint.
+   // The native hill surface carries a 6 cm finish above its radial profile.
+   const uphillX=data[i+12]-data[i]*.5;
+   const soil=Y.Landscape42.elevation(uphillX,data[i+14])+.06;
+   const lift=soil+.008-(data[i+13]+data[i+5]*.5);
+   if(lift>0){data[i+5]+=lift;data[i+13]+=lift*.5;altered=true;}
+  }
   if(data[i+21]===125&&(fitPorticoSign(key,data,i)||Y.ShaoyuanEastPortico?.fitRow(key,data,i)))altered=true;
   if(data[i+21]===45){
    if(Y.HallStageRoof?.fitFrame(key,data,i))altered=true;

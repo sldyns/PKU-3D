@@ -231,6 +231,7 @@
     "pavilion-eaves.test.cjs",
     "pavilion-north-rail.test.cjs",
     "pavilion-north-terrace-walk.test.cjs",
+    "pavilion-south-entry.test.cjs",
     "pavilion-north-planting.test.cjs",
     "honghu-floor.test.cjs",
     "honghu-woodland.test.cjs",

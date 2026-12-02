@@ -6,10 +6,94 @@ const roofs=[
  {width:6.55,height:2.04,level:5.69,ceiling:4.15}
 ];
 const seals=new Map(roofs.map(r=>['pavilion390-eave-seal-'+Math.fround(r.height),r]));
-function handles(key){return seals.has(key);}
+const friezeKey='pavilion390-frieze',rotation=.02;
+const red=Y.M.color('#8d4938'),blue=Y.M.color('#3f5891'),green=Y.M.color('#467e70');
+const upperSlat=Y.M.color('#4c6054'),light=Y.M.color('#b7b9a1');
+function handles(key){return seals.has(key)||key===friezeKey;}
+function localPosition(row,i){
+ const [cx,cz]=Y.Landscape42.hill,x=row[i+12]-cx,z=row[i+14]-cz;
+ return [x*Math.cos(rotation)-z*Math.sin(rotation),x*Math.sin(rotation)+z*Math.cos(rotation)];
+}
+// The old generator printed this title on two unbacked atlas planes against
+// the fret. The archive exterior and the 2024 close-up show open joinery here.
+function legacyName(key,row,i){
+ if(key!=='plane'||row[i+21]!==390||row[i+20]!==8||
+    Math.abs(Math.hypot(row[i],row[i+2])-2.1)>.001||Math.abs(row[i+5]-.46)>.001)return false;
+ const [x,z]=localPosition(row,i);
+ return Math.abs(x)<.001&&Math.abs(Math.abs(z)-2.79)<.001&&row[i+24]===.375&&row[i+25]===.375;
+}
+function fitFrieze(rows,geometry){
+ const kept=[];let prototype,count=0;
+ for(let i=0;i<rows.length;i+=28){
+  const r=rows.subarray(i,i+28);
+  if(r[21]===390&&r[20]===6&&Math.round(r[16]*255)===151&&Math.round(r[17]*255)===178&&Math.round(r[18]*255)===160){
+   prototype??=r;count++;
+  }else kept.push(r);
+ }
+ if(!count)return null;
+ if(count!==112)throw Error('Review the original four pavilion fretwork bays');
+ const [cx,cz]=Y.Landscape42.hill,y=Y.Landscape42.elevation(cx,cz);
+ for(let side=0;side<4;side++){
+  const frame=Y.M.transform([cx,y,cz],[1,1,1],rotation+side*Math.PI/2);
+  function member(x,level,z,width,height,depth,tone){
+   const r=prototype.slice();
+   r.set(Y.M.multiply(frame,Y.M.transform([x,level,z],[width,height,depth])),0);
+   r.set(tone,16);kept.push(r);
+  }
+  // The long lower opening has five linked rectangular repeats. Heavy red
+  // rails enclose alternating blue and green slats with short upright tenons.
+  const z=2.64,span=4.74,left=-span/2,bay=span/5;
+  const foot=3.17,top=3.685,lower=3.30,middle=3.425,upper=3.55;
+  for(const level of [foot,top])member(0,level,z,span,.056,.066,red);
+  for(let i=0;i<=5;i++)member(left+i*bay,middle,z,.038,top-foot,.052,red);
+  for(let i=0;i<5;i++){
+   const x=left+(i+.5)*bay,colour=i%2?blue:green;
+   const width=bay-.038,inset=.083;
+   for(const level of [lower,upper])member(x,level,z,width,.022,.040,colour);
+   member(x,middle,z,width-2*inset,.022,.040,colour);
+   for(const sign of [-1,1]){
+    member(x+sign*(width/2-inset),middle,z,.024,upper-lower,.040,colour);
+    for(const [lo,hi] of [[foot+.028,lower-.011],[upper+.011,top-.028]]){
+     member(x+sign*.17,(hi+lo)/2,z,.022,hi-lo,.036,red);
+    }
+   }
+  }
+  // The painted beam has a narrow blue lower fillet above the red frame.
+  member(0,3.736,2.737,span,.038,.021,blue);
+  // The archive photograph resolves three framed lights beneath the upper
+  // eave. The light fields and red surround use the existing shared boxes.
+  for(const x of [-1.23,0,1.23]){
+   for(const level of [5.055,5.205])member(x,level,2.079,.91,.022,.021,upperSlat);
+   for(const sign of [-1,1]){
+    member(x+sign*.455,5.13,2.079,.022,.27,.021,upperSlat);
+    member(x+sign*.31,5.13+sign*.107,2.079,.022,.064,.021,upperSlat);
+   }
+  }
+ }
+ const data=new Float32Array(kept.length*28);
+ kept.forEach((r,i)=>data.set(r,i*28));
+ return {data,geometry,spatial:Y.Visibility.prepare(data,geometry),count:kept.length};
+}
 function fitFrame(key,rows,i){
- if(key!=='box'||rows[i+21]!==390||rows[i+20]!==6||Math.abs(rows[i+5]-.25)>.00001)return false;
+ if(key!=='box'||rows[i+21]!==390||rows[i+20]!==6)return false;
  const w=Math.hypot(rows[i],rows[i+2]),d=Math.hypot(rows[i+8],rows[i+10]);
+ const long=Math.max(w,d),h=rows[i+5];
+ if(Math.abs(long-4.15)<.001&&Math.abs(h-.96)<.001){
+  if(rows[i+16]===Math.fround(red[0]))return false;
+  rows.set(red,i+16);return true;
+ }
+ if(Math.abs(long-.53)<.001&&Math.abs(h-.45)<.001){
+  const [x,z]=localPosition(rows,i),alongX=w>d,along=alongX?x:z;
+  const index=Math.round(along/.73),pier=Math.abs(index)===1;
+  const target=index*.615,width=pier?.09:1.04;
+  const delta=target-along,axis=alongX?0:8;
+  rows[i+12]+=delta*(alongX?Math.cos(rotation):Math.sin(rotation));
+  rows[i+14]+=delta*(alongX?-Math.sin(rotation):Math.cos(rotation));
+  rows[i+axis]*=width/long;rows[i+axis+2]*=width/long;
+  rows[i+5]=pier?.58:.43;
+  rows.set(pier?red:light,i+16);return true;
+ }
+ if(Math.abs(h-.25)>.00001)return false;
  const r=roofs.find(r=>Math.abs(w-r.width)<.0001&&Math.abs(d-r.width)<.0001);
  if(!r)return false;
  for(const j of [0,2,8,10])rows[i+j]*=r.ceiling/r.width;
@@ -45,10 +129,11 @@ function soffit(r){
  }
  return g;
 }
-function fit(key,rows){
+function fit(key,rows,geometry){
+ if(key===friezeKey)return fitFrieze(rows,geometry);
  const r=seals.get(key);if(!r)return null;
  if(rows.length!==28||rows[21]!==390||Math.abs(rows[5]-r.height)>.0001)throw Error('Review the pavilion eave seal');
- const geometry=soffit(r);
+ geometry=soffit(r);
  return {geometry,data:rows,count:1,spatial:Y.Visibility.prepare(rows,geometry)};
 }
 function emit(engine){
@@ -113,5 +198,5 @@ function emit(engine){
   const [color,material]=finishes[key];engine.add('pavilion390-eaves-'+key,mesh,m,color,[material,390,0,2]);
  }
 }
-Y.PavilionEaves={handles,fit,fitFrame,emit};
+Y.PavilionEaves={handles,fit,fitFrame,legacyName,emit};
 })(YY);
