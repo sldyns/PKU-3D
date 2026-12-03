@@ -475,3 +475,10 @@ summary['walkSupport'] = {**walk_files, 'rawBytes': len(walk_data), 'gzipBytes':
 summary['sceneTransport'] = {'parts': len(scene_transport['parts']), 'bytes': sum(part['bytes'] for part in scene_transport['parts']), 'maxPartBytes': max(part['bytes'] for part in scene_transport['parts'])}
 (destination / 'build-manifest.json').write_text(json.dumps(summary, indent=2))
 print('Built fast page:', json.dumps(summary))
+
+# Paired local checkouts share the completed campus build. Isolated staging and
+# standalone release builds keep their own output.
+game = R.parent.with_name('pku-gta')
+if R.parent.name == 'pku' and (game / 'scripts/campus.py').is_file():
+    subprocess.run([sys.executable, str(game / 'scripts/campus.py'), 'build', str(R.parent)], check=True)
+    subprocess.run([sys.executable, str(R.parent / 'scripts/verify_shared_campus.py'), str(game)], check=True)

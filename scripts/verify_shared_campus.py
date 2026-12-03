@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 
@@ -25,6 +26,9 @@ def verify(pku, game, dist):
     installed = {p.relative_to(campus).as_posix() for p in campus.rglob('*')
                  if p.is_file() and p != campus / 'campus.lock.json'}
     issues = []
+    scripts = re.findall(r'<script defer src="(assets/[^"]+\.js)">', (dist / "index.html").read_text())
+    if not scripts or lock.get("scripts") != scripts:
+        issues.append("game campus entry scripts")
     for name in sorted(expected.keys() | installed | lock['files'].keys()):
         if name not in installed or name not in expected:
             issues.append('file inventory: ' + name)
