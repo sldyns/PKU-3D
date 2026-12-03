@@ -755,6 +755,79 @@ def fit_hospital_service_road(spec, features, survey):
     return displace_surface(clipped,delta,west,north,1,tolerance=1)
 
 
+def refine_hospital_road(spec, features, survey):
+    """Raise the road and fence verge on the existing TIN using only the 2023 fit group."""
+    from scipy.optimize import linprog
+    from scipy.sparse import coo_matrix
+    from shapely import intersects, polygons
+
+    fit = next(row['points'] for visit in survey['passes'] for row in visit['observations']
+               if row['role'] == 'fit')
+    centre = Point(np.median(np.asarray(fit)[:, :2], axis=0))
+    road = shape(features[197]['geometry'])
+    segment = min((LineString([a, b]) for a, b in zip(road.coords, list(road.coords)[1:])),
+                  key=centre.distance)
+    tangent = np.diff(np.asarray(segment.coords), axis=0)[0] / segment.length
+    normal = np.array([-tangent[1], tangent[0]])
+    origin = segment.interpolate(segment.project(centre)).coords[0]
+    vertices = np.asarray(spec['vertices'], dtype=float).reshape(-1, 3)
+    xy = vertices[:, :2]
+    along = (xy-origin) @ tangent
+    across = (xy-origin) @ normal
+    pads = unary_union([shape(features[i]['geometry']).buffer(0) for i in (17, 286)])
+    # Use the nearer apron for both edges across the 4 m carriageway and its 1 m margins.
+    axis = xy - across[:, None]*normal
+    edge_clearance = np.minimum(polygon_distance(pads, shapely_points(axis-3*normal)),
+                                polygon_distance(pads, shapely_points(axis+3*normal)))
+    clearance = np.where(abs(across) <= 3, edge_clearance, polygon_distance(pads, shapely_points(xy)))
+    soil = local_height_sampler(spec, (270, -458, 353, -382))
+    lift_cm = np.median([100*(h-spec['datum']-survey['surfaces'][layer]['offset']) - soil(x, z)
+                         for x, z, h, layer, *_ in fit])
+    taper = (1-smooth((abs(along)-6)/30)) * (1-smooth(np.maximum(0, np.maximum(-12-across, across-3))/13))
+    maximum = np.maximum(0, np.round(lift_cm*taper*smooth((clearance-2)/11), 1))
+    faces = np.asarray(spec['triangles']).reshape(-1, 3)
+    nearby = faces[np.any(maximum[faces] > 0, axis=1)]
+    maximum[nearby[intersects(polygons(xy[nearby]), pads.buffer(2))].ravel()] = 0
+    active = np.flatnonzero(maximum)
+    if not len(active):
+        return spec
+    index = {v: i for i, v in enumerate(active)}
+    faces = faces[np.any(maximum[faces] > 0, axis=1)]
+    road_area = segment.buffer(features[197]['properties']['width']/2)
+    paved = intersects(polygons(xy[faces]), road_area)
+    # Constrain rise/run in cm per metre. Make existing steep faces no steeper.
+    # On pavement, crossfall may change by at most 0.25 percentage points.
+    directions = np.stack([tangent, normal])
+    differences = np.array([[-1., 1, 0], [-1., 0, 1]])
+    rows, columns, values, limits = [], [], [], []
+    for face, on_road in zip(faces, paved):
+        gradients = directions @ np.linalg.solve(xy[face[1:]]-xy[face[0]], differences)
+        for axis_index, weights in enumerate(gradients):
+            slope = weights @ vertices[face, 2]
+            crossfall = on_road and axis_index == 1
+            change = .25 if crossfall else 4.
+            limit = abs(slope)+change
+            if on_road:
+                limit = min(2.65, limit) if crossfall else 2.55
+            for sign in (-1, 1):
+                for v, coefficient in zip(face, weights):
+                    if v in index:
+                        rows.append(len(limits))
+                        columns.append(index[v])
+                        values.append(sign*coefficient)
+                limits.append(min(change, max(0., limit-sign*slope)))
+    matrix = coo_matrix((values, (rows, columns)), shape=(len(limits), len(active)))
+    solution = linprog(-np.ones(len(active)), A_ub=matrix, b_ub=limits,
+                       bounds=[(0, maximum[i]) for i in active], method='highs')
+    if not solution.success:
+        raise ValueError('Hospital road grade constraints: ' + solution.message)
+    result = spec['vertices'].copy()
+    for i, rise in zip(active, solution.x):
+        if rise > 0:
+            result[3*i+2] = round(float(vertices[i, 2]+rise), 4)
+    return dict(spec, vertices=result)
+
+
 def fit_southeast_junction(spec, features, survey):
     """Adjust the public junction west of the Southeast Gate along its measured ground track."""
     fit = next(row['points'] for row in survey['observations'] if row['role']=='fit')
@@ -1444,6 +1517,7 @@ def derive(campus, sources, output, receipt):
     metrics['yiyuanRoadMaxFitErrorCM']=yiyuan_error
     spec=fit_yannan_garden(spec,features)
     spec,yiyuan_error=fit_yiyuan_road(spec,features,profile['boundedRefinement'],preserve_precision=True)
+    spec=refine_hospital_road(spec,features,controls['hospitalServiceRoad'])
     metrics['yiyuanRoadRefinementMaxFitErrorCM']=yiyuan_error
     metrics.update(islandTerraceMaxFitErrorCM=island_error,lakeShift=lake_shift,lakeDate=lake_date,lakeBeamMedians=beam_levels,
                    surveyedCourtPadsCM={i:v[0] for i,v in pads.items()},

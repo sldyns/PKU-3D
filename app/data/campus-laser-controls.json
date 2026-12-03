@@ -152,6 +152,76 @@
     ]
   },
   "hospitalServiceRoad": {
+    "railCheck": {
+      "comparisonSceneSourceHash": "e4ddb5cf8a049c6b067d5ca19f04f9191e0ecaa545aee0bb858728466508eae7",
+      "screen": "Existing ground screen plus local canopy height at most 2 m. Within the hospital road study window x=300 to 355 m, between 2 m on the hotel side and 4.6 m on the hospital side of the mapped railing. The nine returns occupy six pulse times; the January 2020 surface snow flag is unavailable.",
+      "surfaces": [
+        "geographic-basemap-pond-ground-cut-1"
+      ],
+      "pointColumns": [
+        "x",
+        "z",
+        "egm2008",
+        "surfaceIndex",
+        "classifiedParquetRow0",
+        "renderedGroundEGM2008",
+        "metresTowardsHospitalFromRail",
+        "canopyFraction"
+      ],
+      "passes": [
+        {
+          "granule": "ATL03_20200112095536_02550602_007_01.h5",
+          "beam": "gt1l",
+          "parquetSHA256": "cb90846a92e249bfa4562f5e2ab66cc44009e6380ecf59d215fccc4d08071bdf",
+          "openAltimetry": "https://openaltimetry.earthdatacloud.nasa.gov/data/api/icesat2/atl03?date=2020-01-12&minx=116.30751272337427&maxx=116.30815672265956&miny=39.99570155292558&maxy=39.99598074548201&trackId=255&sampling=false&outputFormat=json&client=web",
+          "observations": [
+            {
+              "role": "rail-check-only",
+              "extentSegment": 221927,
+              "points": [
+                [346.470735,-428.295156,45.989316,0,463,45.2575,3.358,0.0282],
+                [346.473142,-428.29628,45.466744,0,464,45.2575,3.357,0.0282],
+                [346.402244,-429.005291,45.717198,0,465,45.25618,2.645,0.0141],
+                [346.122356,-431.842874,45.944745,0,466,45.2509,-0.207,0.0],
+                [345.983161,-433.26196,45.913201,0,467,45.24826,-1.633,0.0]
+              ]
+            }
+          ]
+        },
+        {
+          "granule": "ATL03_20230705092844_02322006_007_01.h5",
+          "beam": "gt1l",
+          "parquetSHA256": "04f9653276531d4bf4b0126df71398858b199c36a4adda3931e70ce14948ea75",
+          "openAltimetry": "https://openaltimetry.earthdatacloud.nasa.gov/data/api/icesat2/atl03?date=2023-07-05&minx=116.30751272337427&maxx=116.30815672265956&miny=39.99570155292558&maxy=39.99598074548201&trackId=232&sampling=false&outputFormat=json&client=web",
+          "observations": [
+            {
+              "role": "rail-check-only",
+              "extentSegment": 779875,
+              "points": [
+                [310.833016,-424.171035,45.975033,0,904,45.38175,4.177,0.0],
+                [310.834069,-424.170096,45.747402,0,905,45.3818,4.178,0.0],
+                [310.833407,-424.170535,45.887592,0,906,45.38178,4.177,0.0]
+              ]
+            }
+          ]
+        },
+        {
+          "granule": "ATL03_20251229140430_02323006_007_01.h5",
+          "beam": "gt1l",
+          "parquetSHA256": "b7426e11f03b91d1ccf8ca8245ed429a50534758c00270dbf429c5129e684cb7",
+          "openAltimetry": "https://openaltimetry.earthdatacloud.nasa.gov/data/api/icesat2/atl03?date=2025-12-29&minx=116.30751272337427&maxx=116.30815672265956&miny=39.99570155292558&maxy=39.99598074548201&trackId=232&sampling=false&outputFormat=json&client=web",
+          "observations": [
+            {
+              "role": "rail-check-only",
+              "extentSegment": 779875,
+              "points": [
+                [324.803642,-425.120329,45.890974,0,885,45.40385,4.52,0.0047]
+              ]
+            }
+          ]
+        }
+      ]
+    },
     "surfaces": [
       {
         "key": "campus-land-pond-ground-cut-2",

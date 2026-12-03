@@ -3,7 +3,6 @@ import argparse
 import json
 from pathlib import Path
 
-import h5py
 import numpy as np
 
 
@@ -104,6 +103,8 @@ def verify_ground_rows(beam, visit, frame):
 
 
 def verify(directory):
+    import h5py
+
     data = Path(__file__).resolve().parents[1] / 'data'
     survey = json.loads((data / 'campus-laser-controls.json').read_text())
     frame = json.loads((data / 'campus.json').read_text())['frame']
@@ -176,9 +177,11 @@ if __name__ == '__main__':
                     for visit in survey['courierPassage']['passes'])
         print(f'Verified {count} classified Residence 23 passage photons')
     if args.hospital_products:
-        count=sum(verify_classified_product(args.hospital_products/(visit['granule']+'.parquet'),visit,frame)
-                  for visit in survey['hospitalServiceRoad']['passes'])
-        print(f'Verified {count} classified hospital service-road photons')
+        road = survey['hospitalServiceRoad']
+        for group, label in ((road['passes'], 'road and shoulder'), (road['railCheck']['passes'], 'railing ground check')):
+            count = sum(verify_classified_product(args.hospital_products / (visit['granule'] + '.parquet'), visit, frame)
+                        for visit in group)
+            print(f'Verified {count} classified hospital photons ({label})')
     if args.southeast_product:
         count=verify_classified_product(args.southeast_product,survey['southeastJunction'],frame)
         print(f'Verified {count} classified Southeast Gate junction photons')
