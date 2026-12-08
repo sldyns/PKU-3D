@@ -692,3 +692,4 @@ node_modules/
 !/app/tests/campus-actor-renderer.test.cjs
 !/app/src/campus-actor-walk.js
 !/app/tools/bake-campus-walk.mjs
+!/app/tests/fixtures/ciji-bank-root-contact.json

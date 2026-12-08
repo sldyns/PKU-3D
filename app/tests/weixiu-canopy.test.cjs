@@ -72,6 +72,7 @@ const officeTrees=[
   tree:'bdfd4f7e769f4901b7938bc88bd2709b7f7155f0ddb7b5bc56364e1f913cd145',wall:'82508cd74ddfa98dd250c095b8460973dd29f70de989f9ad9eebea9fc610b4f5'}
 ];
 const shoreTree=read(path.join(__dirname,'fixtures/shore-tree-850242.json'));
+const cijiBank=read(path.join(__dirname,'fixtures/ciji-bank-root-contact.json'));
 const shoreWillows=read(path.join(__dirname,'fixtures/west-shore-willow-rows.json'));
 // Previously neutral root ends that now meet planted soil at every quality.
 const willowTipFits=new Map([
@@ -217,6 +218,13 @@ function historicalTrees(trees,stage,manifest){
  return previous;
 }
 function historicalRoots(fits,manifest){
+ // Verify the three refitted roots against the corrected Ciji shoreline,
+ // then compare the rest of the export with the original campus signatures.
+ fits=fits.slice();
+ for(const [before,after] of cijiBank.roots){
+  const i=fits.findIndex(row=>row[0]===after[0]);
+  assert.deepEqual(fits[i],after);fits[i]=before;
+ }
  if(hasStreetTrees(manifest)){
   const added=fits.flatMap((r,i)=>streetTreeIds.has(r[0])?[[i,r]]:[]);
   assert.deepEqual(added,streetTrees.roots);
@@ -676,7 +684,8 @@ for(const [stage,previousHash] of [
    verifyOfficeRows(manifest,bytes,stage);
    if(stage==='relief'){
     const willows=manifest.buckets.filter(b=>b.key.startsWith('site-willow-')).map(b=>{
-     const rows=Buffer.from(bytes(b.data));
+     const rows=Buffer.from(bytes(b.data)),bounds=Buffer.from(bytes(b.spatial));
+     previousFittedRows(b.key,rows,bounds,cijiBank.rows[b.key]||[]);
      if(b.key.endsWith('-wood'))for(let i=0;i<b.count;i++){
       const start=i*112,tips=willowTipFits.get(rows.readFloatLE(start+84));
       for(const [sector,mm] of tips||[]){
@@ -685,7 +694,7 @@ for(const [stage,previousHash] of [
        rows.writeFloatLE(tag,offset);
       }
      }
-     const [data,spatial]=previousTreeParts(shoreWillows,b.key,rows,bytes(b.spatial));
+     const [data,spatial]=previousTreeParts(shoreWillows,b.key,rows,bounds);
      assert.equal(data.length/112,spatial.length/20);
      return [b.key,data.length/112,digest(data),digest(spatial)];
     });
@@ -717,6 +726,7 @@ for(const [stage,previousHash] of [
     let data=Buffer.from(bytes(bucket.data)),spatial=Buffer.from(bytes(bucket.spatial)),count=bucket.count;
     assert.equal(data.length,count*112);assert.equal(spatial.length,count*20);
     assert.equal(digest(data),bucket.dataHash);assert.equal(digest(spatial),bucket.spatialHash);
+    if(stage==='relief')previousFittedRows(bucket.key,data,spatial,cijiBank.rows[bucket.key]||[]);
     if(street&&streetTrees.rows[bucket.key]){
      // Only complete, signed additions at the tail may be removed. The
      // previous bucket enters every historical digest in original order.
