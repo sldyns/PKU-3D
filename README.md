@@ -19,7 +19,7 @@ An unofficial campus visualization.
 
 Start beside Weiming Lake, cross the bridge to the island, or take the outdoor escalator to lunch at Nongyuan Dining Hall. PKU-3D 2.1 connects the streets, slopes and courtyards of Peking University’s Yanyuan campus in one walkable browser scene.
 
-Fly from the West Gate to Weiming Lake, Boya Pagoda and the library in the [50-second campus film](https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-60fps.mp4). Explore the same campus on foot or by air in [PKU-GTA](https://sldyns.github.io/PKU-GTA/).
+Watch [the campus film in landscape or portrait](https://sldyns.github.io/PKU-3D/films/), or explore Yanyuan on foot or by air in [PKU-GTA](https://sldyns.github.io/PKU-GTA/).
 
 [Yannan Garden’s northwest approach](https://sldyns.github.io/PKU-3D/?place=838&walk=northwest-slope) · [Nongyuan escalator](https://sldyns.github.io/PKU-3D/?place=133&walk=escalator) · [Beigong Hall’s north qilin](https://sldyns.github.io/PKU-3D/?place=105&walk=north-qilin&hour=15.5) · [Board the Stone Boat](https://sldyns.github.io/PKU-3D/?place=143&walk=deck)
 
@@ -92,8 +92,17 @@ Building corrections, modeling improvements and interface fixes are welcome. For
 
 [MIT](LICENSE) for software and original documentation; [ODbL 1.0](DATA_LICENSE.md) for the OSM-derived geographic database. Third-party rights remain with their holders. See [Licensing notes](docs/LICENSING.md).
 
-## Current model status
+## Campus film
 
-[Earlier campus film (1.x)](https://github.com/user-attachments/assets/67393710-bc94-461c-9472-c6d6b0e4581e)
+<table>
+<tr>
+<td width="76%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=landscape"><img src="docs/films/landscape.jpg" width="100%" alt="Willow branches framing Boya Pagoda across Weiming Lake"><br><strong>▶ Landscape · 16∶9</strong></a></td>
+<td width="24%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=portrait"><img src="docs/films/portrait.jpg" width="100%" alt="The West Gate of Peking University"><br><strong>▶ Portrait · 9∶16</strong></a></td>
+</tr>
+</table>
+
+50 seconds at 60 fps. From the West Gate to Weiming Lake and Boya Pagoda, past the library and the two halls, then up over the May Fourth sports grounds.
+
+## Current model status
 
 For completed landmarks and details still awaiting measurements, see [model scope and reference gaps](docs/development/model-status.md) and [performance status](docs/development/performance.md).

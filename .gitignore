@@ -205,6 +205,7 @@ node_modules/
 # Publish current guidance, not chronological experiment or review logs.
 /docs/*
 !/docs/media/
+!/docs/films/
 !/docs/development/
 !/docs/DEVELOPMENT.md
 !/docs/DEVELOPMENT.zh-CN.md

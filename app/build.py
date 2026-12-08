@@ -468,6 +468,8 @@ runtime_scripts = ''.join('<script defer src="assets/' + item['file'] + '"></scr
 page = page.replace('</body>', runtime_scripts + '<script defer src="assets/' + bundle_name + '"></script></body>')
 page = page.replace('src/assets/', 'assets/')
 (R.parent / 'dist/index.html').write_text(page)
+shutil.copytree(R.parent / 'docs/films', R.parent / 'dist/films', dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns('.DS_Store'))
 (R.parent / 'dist/.nojekyll').touch()
 for notice in ('LICENSE', 'DATA_LICENSE.md'):
     shutil.copy2(R.parent / notice, destination.parent / notice)

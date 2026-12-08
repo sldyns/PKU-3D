@@ -19,7 +19,7 @@
 
 从未名湖畔出发，可以过桥登岛、沿燕南园的长坡进园，也可以到农园食堂搭室外扶梯上二楼。PKU-3D 2.1 把道路、院落和地标做进同一个可步行的燕园。打开下列入口就能从现场视角开始探索。
 
-[观看《在燕园》竖屏短片 · 60 fps](https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-60fps.mp4)，从西门经未名湖和博雅塔飞向图书馆、百讲与新太阳，最后从五四操场拉高俯瞰全校。也可以在 [PKU-GTA](https://sldyns.github.io/PKU-GTA/) 里步行、骑行或驾驶直升机探索同一座校园。
+[观看《在燕园》横版与竖版](https://sldyns.github.io/PKU-3D/films/)，或在 [PKU-GTA](https://sldyns.github.io/PKU-GTA/) 里步行、骑行或驾驶直升机探索同一座校园。
 
 [燕南园西北长坡](https://sldyns.github.io/PKU-3D/?place=838&walk=northwest-slope) · [农园室外扶梯](https://sldyns.github.io/PKU-3D/?place=133&walk=escalator) · [贝公楼北麒麟](https://sldyns.github.io/PKU-3D/?place=105&walk=north-qilin&hour=15.5) · [从岛岸登石舫](https://sldyns.github.io/PKU-3D/?place=143&walk=deck)
 
@@ -92,8 +92,17 @@ npm run dev
 
 软件与原创文档采用 [MIT](LICENSE)；OSM 衍生地理数据库采用 [ODbL 1.0](DATA_LICENSE.md)。第三方内容的权利归各自权利人所有，详见[许可说明](docs/LICENSING.md)。
 
-## 当前模型状态
+## 校园短片《在燕园》
 
-[早期校园演示影片（1.x）](https://github.com/user-attachments/assets/67393710-bc94-461c-9472-c6d6b0e4581e)
+<table>
+<tr>
+<td width="76%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=landscape"><img src="docs/films/landscape.jpg" width="100%" alt="从柳枝下隔着未名湖望向博雅塔"><br><strong>▶ 横版 · 16∶9</strong></a></td>
+<td width="24%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=portrait"><img src="docs/films/portrait.jpg" width="100%" alt="北京大学西校门"><br><strong>▶ 竖版 · 9∶16</strong></a></td>
+</tr>
+</table>
+
+50 秒，60 fps。从西门出发，在未名湖畔望向博雅塔，飞过图书馆、百讲与新太阳，再从五四操场拉高俯瞰燕园。
+
+## 当前模型状态
 
 已完成的地标及仍待实测的建筑细节见[模型现状](docs/development/model-status.md)，未通过指标见[性能说明](docs/development/performance.md)。
