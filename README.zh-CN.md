@@ -8,7 +8,7 @@
 
 **[在线演示](https://sldyns.github.io/PKU-3D/)** · [English](README.md) · [版本发布](https://github.com/sldyns/PKU-3D/releases) · [贡献指南](CONTRIBUTING.zh-CN.md)
 
-[![Version](https://img.shields.io/badge/version-2.0.0-8b302c)](https://github.com/sldyns/PKU-3D/releases/tag/v2.0.0)
+[![Version](https://img.shields.io/badge/version-2.1.0-8b302c)](https://github.com/sldyns/PKU-3D/releases/tag/v2.1.0)
 [![WebGL 2](https://img.shields.io/badge/rendering-WebGL%202-2f6555)](https://sldyns.github.io/PKU-3D/)
 
 </div>
@@ -17,7 +17,9 @@
 
 [![未名湖与博雅塔周边的校园全景](docs/media/campus.jpg)](https://sldyns.github.io/PKU-3D/)
 
-从未名湖畔出发，可以过桥登岛、沿燕南园的长坡进园，也可以到农园食堂搭室外扶梯上二楼。PKU-3D 2.0 把道路、院落和地标做进同一个可步行的燕园。打开下列入口就能从现场视角开始探索。
+从未名湖畔出发，可以过桥登岛、沿燕南园的长坡进园，也可以到农园食堂搭室外扶梯上二楼。PKU-3D 2.1 把道路、院落和地标做进同一个可步行的燕园。打开下列入口就能从现场视角开始探索。
+
+[观看《在燕园》竖屏短片 · 60 fps](https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-60fps.mp4)，从西门经未名湖和博雅塔飞向图书馆、百讲与新太阳，最后从五四操场拉高俯瞰全校。也可以在 [PKU-GTA](https://sldyns.github.io/PKU-GTA/) 里步行、骑行或驾驶直升机探索同一座校园。
 
 [燕南园西北长坡](https://sldyns.github.io/PKU-3D/?place=838&walk=northwest-slope) · [农园室外扶梯](https://sldyns.github.io/PKU-3D/?place=133&walk=escalator) · [贝公楼北麒麟](https://sldyns.github.io/PKU-3D/?place=105&walk=north-qilin&hour=15.5) · [从岛岸登石舫](https://sldyns.github.io/PKU-3D/?place=143&walk=deck)
 
@@ -41,7 +43,7 @@
 
 五四运动场内有足球、篮球和排球比赛。想从地面走一段，可以切到第三人称，在湖岸、桥面、台阶和各处入口间自由行走。地点卡可生成带地点和步行机位的分享链接。
 
-高画质下，湖区绕行仍是开销较大的视角。版本说明记录了场景变化和渲染取舍。[2.0 更新记录](CHANGELOG.md#200) · [性能说明](docs/development/performance.md)
+高画质下，湖区绕行仍是开销较大的视角。版本说明记录了场景变化和渲染取舍。[2.1 更新记录](CHANGELOG.md#210) · [性能说明](docs/development/performance.md)
 
 ## 操作
 

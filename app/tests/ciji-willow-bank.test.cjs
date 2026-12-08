@@ -125,6 +125,29 @@ test('the soil and old concrete ribbon end behind the retaining face while mappe
  }
  assert.equal(grade(remaining,...gate.centre),0);
 });
+test('the gate terrace follows the east shore around the bend without crossing open water',()=>{
+ const east=gate.local(...src.court.edge.at(-1))[0];
+ const shore=F.polygons(lake.geometry)[0][0].map(p=>gate.local(...p));
+ const coping=items.find(p=>p.key==='site-walk-willow-coping').g.v;
+ const points=[];
+ for(let i=0;i<coping.length;i+=8)points.push(gate.local(coping[i],coping[i+2]));
+ for(const offset of [8,9,10,11,12]){
+  const u=east-offset;
+  const crossings=shore.slice(1).flatMap((b,i)=>{
+   const a=shore[i];
+   return (a[0]<=u)===(b[0]<=u)?[]:[a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0])];
+  });
+  assert.equal(crossings.length,2);
+  const near=Math.min(...crossings);
+  assert.ok(points.some(([x,z])=>Math.abs(x-u)<.25&&Math.abs(z-near)<4),
+   'missing coping at east bank station '+offset);
+ }
+ for(const key of ['paving','flags','rock','coping']){
+  const v=items.find(p=>p.key==='site-walk-willow-'+key).g.v;
+  for(let i=0;i<v.length;i+=8)
+   assert.ok(gate.local(v[i],v[i+2])[1]<30,key+' extends beyond the shoreline toe');
+ }
+});
 test('the portrait entry keeps the nearest seat and the west trunk in the horizontal field of view',()=>{
  for(const aspect of [.42,390/844,.72]){
   const a=B.approach(aspect),halfFov=Math.atan(aspect*Math.tan(1.05/2));

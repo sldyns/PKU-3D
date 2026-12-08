@@ -350,6 +350,7 @@
     "teaching-facade-names.test.cjs",
     "west-path-broadleaf.test.cjs",
     "road-surface-materials.test.cjs",
+    "paving-overlap.test.cjs",
     "dorm31-ginkgo.test.cjs",
     "beigong-porch.test.cjs",
     "west-gate-lion-walk.test.cjs"

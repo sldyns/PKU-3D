@@ -6,6 +6,61 @@ for(const n of ['data','math','geometry','models','footprints','architecture-v30
 const Y=c.YY,T=Y.CampusTerrain,grid=JSON.parse(read('data/campus-relief.json')),site=JSON.parse(read('data/site-survey.json'));
 T.configure(grid);Y.SiteFabric.configure(site,{},[]);
 function approx(x,y,epsilon=1e-4){assert.ok(Math.abs(x-y)<epsilon,x+' compared with '+y);}
+test('31 Hall facade reveals meet the aperture edges and refresh their visibility bounds exactly once',()=>{
+ const document={createElement:()=>({getContext:()=>({scale(){}})})};
+ const local=vm.createContext({YY:{M:Y.M,Footprints:Y.Footprints,Geo:Y.Geo,Architecture30:{},Visibility:Y.Visibility},Float32Array,document});
+ for(const name of ['models','building036-v46','campus-terrain'])vm.runInContext(read('src/'+name+'.js'),local);
+ const {Building036,CampusTerrain}=local.YY,groups=new Map();
+ const building=Y.CAMPUS.features.find(f=>f.properties.id===Building036.id);
+ const builder=new local.YY.Builder({add(key,mesh,matrix,color,params,uv=[0,0,1,1]){
+  if(!key.startsWith('036-facade-')||!key.endsWith('-box'))return;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push([...matrix,...Y.M.color(color),1,...params,...uv]);
+ }});
+ Building036.render(builder,building,()=>{});
+ // With a level datum, a second placement isolates any repeated frame inset.
+ CampusTerrain.configure({version:1,vertices:[0,0,0,1,0,0,0,1,0],triangles:[0,1,2],anchors:[[129,0],[130,0]]});
+ const box=Y.Geo.box();let apertures=0,balconyEnds=0;
+ for(const [key,source] of groups){
+  const data=Float32Array.from(source.flat()),original=data.slice(),spatial=Y.Visibility.prepare(data,box);
+  assert.equal(data.length,source.length*28);
+  CampusTerrain.place(key,data,spatial,box,false);
+  assert.deepEqual(spatial,Y.Visibility.prepare(data,box));
+  for(let i=0;i<data.length;i+=28){
+   const depth=Math.hypot(original[i+8],original[i+10]);
+   // Only the outer end of the short western return meets the west wall.
+   if(key==='036-facade-south-court-box'&&data[i+12]!==original[i+12]&&Math.abs(depth-.4)>.0001){
+    assert.ok([.22,.94,.06].some(h=>Math.abs(original[i+5]-h)<.0001));
+    approx(original[i],1.512);approx(original[i+2],-.055);
+    approx(Math.hypot(data[i],data[i+2]),Math.hypot(original[i],original[i+2])-.035);
+    for(const axis of [0,2])approx(data[i+12+axis]+data[i+axis]/2,original[i+12+axis]+original[i+axis]/2);
+    assert.deepEqual(data.slice(i+16,i+28),original.slice(i+16,i+28));balconyEnds++;continue;
+   }
+   if(Math.abs(depth-.4)>.0001){assert.deepEqual(data.slice(i,i+28),original.slice(i,i+28));continue;}
+   const right=i+28,sill=i+56,head=i+84,span=Math.hypot(original[sill],original[sill+2]);
+   for(const axis of [0,2]){
+    const along=original[sill+axis]/span;
+    approx(data[i+12+axis]-.0275*along,original[i+12+axis]);
+    approx(data[right+12+axis]+.0275*along,original[right+12+axis]);
+    approx(data[sill+axis],(span-.11)*along);
+    approx(data[head+axis],data[sill+axis]);
+   }
+   approx(data[sill+13]-.0275,original[sill+13]);
+   approx(data[head+13]+.0275,original[head+13]);
+   for(const row of [i,right,sill,head])assert.deepEqual(data.slice(row+16,row+28),original.slice(row+16,row+28));
+   apertures++;i=head;
+  }
+  const fitted=data.slice();
+  CampusTerrain.place(key,data,spatial,box,false);
+  assert.deepEqual(data,fitted);
+  for(let i=21;i<original.length;i+=28)original[i]=130;
+  const other=original.slice();
+  CampusTerrain.place(key,other,Y.Visibility.prepare(other,box),box,false);
+  assert.deepEqual(other,original);
+ }
+ assert.equal(apertures,333);
+ assert.equal(balconyEnds,18);
+});
 test('the History Museum approach meets the level forecourt and the pond footpath across its full width',()=>{
  vm.runInContext(read('src/jianzhai200-entry238.js'),c);
  const start=[-350.941,.3945],end=[-360.577,9.331],width=2.2;

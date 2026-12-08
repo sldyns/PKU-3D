@@ -562,6 +562,7 @@ node_modules/
 !/app/tests/west-path-broadleaf.test.cjs
 !/app/tests/willow-west-shore.test.cjs
 !/app/tests/road-surface-materials.test.cjs
+!/app/tests/paving-overlap.test.cjs
 !/app/tests/dorm31-ginkgo.test.cjs
 !/app/tests/beigong-porch.test.cjs
 !/app/tools/west-gate-passage.cjs

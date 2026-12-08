@@ -8,7 +8,7 @@ Built with **GPT-6 Astra**. All source data and modeling references are publicly
 
 **[Demo](https://sldyns.github.io/PKU-3D/)** · [中文](README.zh-CN.md) · [Releases](https://github.com/sldyns/PKU-3D/releases) · [Contributing](CONTRIBUTING.md)
 
-[![Version](https://img.shields.io/badge/version-2.0.0-8b302c)](https://github.com/sldyns/PKU-3D/releases/tag/v2.0.0)
+[![Version](https://img.shields.io/badge/version-2.1.0-8b302c)](https://github.com/sldyns/PKU-3D/releases/tag/v2.1.0)
 [![WebGL 2](https://img.shields.io/badge/rendering-WebGL%202-2f6555)](https://sldyns.github.io/PKU-3D/)
 
 </div>
@@ -17,7 +17,9 @@ An unofficial campus visualization.
 
 [![PKU campus overlooking Weiming Lake and Boya Pagoda](docs/media/campus.jpg)](https://sldyns.github.io/PKU-3D/)
 
-Start beside Weiming Lake, cross the bridge to the island, or take the outdoor escalator to lunch at Nongyuan Dining Hall. PKU-3D 2.0 connects the streets, slopes and courtyards of Peking University’s Yanyuan campus in one walkable browser scene.
+Start beside Weiming Lake, cross the bridge to the island, or take the outdoor escalator to lunch at Nongyuan Dining Hall. PKU-3D 2.1 connects the streets, slopes and courtyards of Peking University’s Yanyuan campus in one walkable browser scene.
+
+Fly from the West Gate to Weiming Lake, Boya Pagoda and the library in the [50-second campus film](https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-60fps.mp4). Explore the same campus on foot or by air in [PKU-GTA](https://sldyns.github.io/PKU-GTA/).
 
 [Yannan Garden’s northwest approach](https://sldyns.github.io/PKU-3D/?place=838&walk=northwest-slope) · [Nongyuan escalator](https://sldyns.github.io/PKU-3D/?place=133&walk=escalator) · [Beigong Hall’s north qilin](https://sldyns.github.io/PKU-3D/?place=105&walk=north-qilin&hour=15.5) · [Board the Stone Boat](https://sldyns.github.io/PKU-3D/?place=143&walk=deck)
 
@@ -41,7 +43,7 @@ Start beside Weiming Lake, cross the bridge to the island, or take the outdoor e
 
 Football, basketball and volleyball games run on the May Fourth sports grounds. Switch to a third-person view to walk the lakeshore, bridges and steps. Place cards link directly to the approaches, so another visitor can open the same view.
 
-Orbiting the lake on High remains one of the more demanding views. The release notes describe the scene changes and rendering tradeoffs. [2.0 changelog](CHANGELOG.md#200) · [Rendering performance](docs/development/performance.md)
+Orbiting the lake on High remains one of the more demanding views. The release notes describe the scene changes and rendering tradeoffs. [2.1 changelog](CHANGELOG.md#210) · [Rendering performance](docs/development/performance.md)
 
 ## Controls
 

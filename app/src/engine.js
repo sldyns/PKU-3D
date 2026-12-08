@@ -2133,7 +2133,7 @@ void main(){
 const PARTICLEV=`#version 300 es
 precision highp float;
 layout(location=0) in vec4 aP;
-uniform mat4 uVP;uniform vec3 uEye;uniform float uTime;uniform float uWeather;
+uniform mat4 uVP;uniform vec3 uEye;uniform float uTime;uniform float uWeather;uniform float uWeatherNear;
 out float vAlpha;
 void main(){
  float snow=step(2.5,uWeather),span=650.,range=max(170.,uEye.y+70.);
@@ -2147,6 +2147,8 @@ void main(){
  p-=vec3(-.12,1.,-.032)*trail;
  float distanceToEye=length(p-uEye);
  gl_Position=uVP*vec4(p,1.);
+ // Rain and snow can fall between the eye and the nearest campus surface.
+ gl_Position.z=max(gl_Position.z,-gl_Position.w+min(0.,gl_Position.w-uWeatherNear));
  gl_PointSize=clamp(410./max(distanceToEye,1.),1.3,4.);
  vAlpha=mix(.145,.62,snow)*smoothstep(.8,5.,distanceToEye)*(1.-smoothstep(140.,325.,distanceToEye));
 }`;
@@ -2705,6 +2707,7 @@ class Engine{
   for(const key of courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
  }
  measureWaterMesh(resource,vertices,verifiedHash){
+  this.aerialCeiling=undefined;
   // The worker authenticates the final decoded chunk. Its offset and word
   // count identify the exact mesh, even when a page contains several meshes.
   const hint=resource.bakedWaterBounds;
@@ -2929,6 +2932,13 @@ class Engine{
    }
   }
   const streetApproaches=this.buckets.get('roads-pond-junction-approaches')?.geometry;
+  const pathKey='footpaths-pond-ground-cut-6',paving=this.buckets.get(pathKey);
+  let gradedPath;
+  if(paving&&Y.CampusTerrain?.ready){
+   const rows=new Float32Array(paving.instances);
+   const fit=Y.SiteFabric?.fitCourtyard?.(pathKey,rows,paving.geometry,Y.Visibility.prepare(rows,paving.geometry));
+   gradedPath=Y.CampusTerrain.warp(pathKey,fit?.geometry||paving.geometry,streetApproaches);
+  }
   const sharedColumns=Y.RoofCourses?.sharedColumnKeys?.(this.buckets);
   for(const [key,b] of this.buckets){
    Y.SiteFabric?.compiledFallback(b,key);
@@ -2951,7 +2961,8 @@ class Engine{
    if(diningFocus){this.stats.instances+=diningFocus.count-b.count;Object.assign(b,diningFocus);originalGeometry=b.geometry;}
    Y.SiteFabric?.paint(key,b.data);
    if(Y.CampusTerrain?.ready){
-    const surface=Y.CampusTerrain.warp(key,originalGeometry,streetApproaches);
+    let surface=key===pathKey&&gradedPath?gradedPath:Y.CampusTerrain.warp(key,originalGeometry,streetApproaches);
+    if(key==='roads-pond-ground-cut-5'&&surface&&gradedPath)surface=Y.CampusTerrain.trimAsphalt(surface,gradedPath);
     const bark=Y.CanopyBranches?.metricBark(key,b.data);
     const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
     const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
@@ -3470,7 +3481,7 @@ fenceInstancePool239(pass,cached=null){
    this.cancelInitialVisibility?.(true);this.lastReflection=-1;
   }
  }
- invalidateBucketIndex(){this.resetDistantTrees?.();pickR5Publication(this,'scene-mutation');this.cancelHighVisibilityBatch?.();this.cancelPackedVisibility206?.();
+ invalidateBucketIndex(){this.aerialCeiling=undefined;this.resetDistantTrees?.();pickR5Publication(this,'scene-mutation');this.cancelHighVisibilityBatch?.();this.cancelPackedVisibility206?.();
   // CPU-only collectors also borrow this invalidation method.
   this.cancelInitialVisibility?.(true);
   this.bucketIndex=null;this.bucketIndexGeneration=(this.bucketIndexGeneration||0)+1;this.bucketIndexEpoch=null;
@@ -4151,19 +4162,58 @@ fenceInstancePool239(pass,cached=null){
   // The old mirror may contain these casters, or show a changed shadow from them.
   if(this.lastReflection>=0&&(this.shadowDirty||this.sceneOwnersInView(owners,this.refVP,false,state)))this.lastReflection=-1;
  }
+ // Large horizontal terrain meshes have kilometre-wide culling spheres.
+ // Use their transformed mesh boxes to bound vertical clearance independently.
+ campusCeiling(){
+  if(this.aerialCeiling!==undefined)return this.aerialCeiling;
+  if(!this.buckets?.size)return Infinity;
+  let ceiling=96;
+  for(const b of this.buckets.values()){
+   if(b.vertexCount===0)continue;
+   if(!b.spatial||!b.data)return Infinity;
+   if(b.coarse&&b.coarse[1]+b.coarse[3]<=ceiling)continue;
+   const local=b.resource?.waterLocalBox;
+   for(let n=0;n<b.count;n++){
+    const j=n*5,i=n*28,m=b.data;
+    let top=b.spatial[j+1]+b.spatial[j+3];
+    if(top<=ceiling)continue;
+    if(local&&!b.lodResources&&m[i+22]===0&&m[i+19]>=-32){
+     const centre=m[i+13]+m[i+1]*local[0]+m[i+5]*local[1]+m[i+9]*local[2];
+     const extent=Math.abs(m[i+1])*local[3]+Math.abs(m[i+5])*local[4]+Math.abs(m[i+9])*local[5];
+     top=Math.min(top,centre+extent);
+    }
+    ceiling=Math.max(ceiling,top);
+   }
+  }
+  // Allow for moving people, foliage and fittings above the rigid bounds.
+  return this.aerialCeiling=ceiling+8;
+ }
+ cameraNear(camera,state,range){
+  const ordinary=M.clamp(range*.012,.15,18);
+  // A rig with independent foreground geometry supplies its own safe near plane.
+  if(camera.depthNear>0)return Math.max(ordinary,camera.depthNear);
+  if(camera.eye[1]<=104||state.explode)return ordinary;
+  const clearance=camera.eye[1]-this.campusCeiling();
+  if(!(clearance>0))return ordinary;
+  // The longest ray at unit view depth bounds every corner, including rolled,
+  // off-axis and wide landscape cameras.
+  const tangent=Math.tan((camera.fov||.80)*.5);
+  const ray=Math.hypot(1,tangent*this.aspect*(1+Math.abs(camera.offsetX||0)),tangent*(1+Math.abs(camera.offsetY||0)));
+  return Math.max(ordinary,Math.min(1600,clearance*.65/ray));
+ }
  frameMatrices(camera,state){
   const last=this.lighting;
   const lighting=last&&last.hour===state.hour&&last.season===state.season&&last.weather===state.weather&&
    last.isolate===state.isolate&&last.grade===state.daylightGrade?last:campusLight(state);
   const sun=lighting.sun;
   const range=Math.hypot(...M.sub(camera.eye,camera.target));
-  let proj=M.perspective(camera.fov||.80,this.aspect,M.clamp(range*.012,.15,18),Math.max(6500,range*2.3));proj[8]=camera.offsetX||0;proj[9]=-(camera.offsetY||0);
+  let proj=M.perspective(camera.fov||.80,this.aspect,this.cameraNear(camera,state,range),Math.max(6500,range*2.3));proj[8]=camera.offsetX||0;proj[9]=-(camera.offsetY||0);
   const vp=M.multiply(proj,M.lookAt(camera.eye,camera.target,camera.up||[0,1,0]));
   const radius=M.clamp(range*.73,95,1550),tc=[camera.target[0],0,camera.target[2]],shadowChanged=!this.shadowCenter||Math.hypot(tc[0]-this.shadowCenter[0],tc[2]-this.shadowCenter[2])>4||Math.abs(radius-(this.shadowRadius||0))>3;
   const shadowCenter=shadowChanged?tc:this.shadowCenter,shadowRadius=shadowChanged?radius:this.shadowRadius;
   const lightView=M.lookAt(M.add(shadowCenter,M.mul(sun,2300)),shadowCenter),lightTexel=2*shadowRadius/this.shadowSize;
   lightView[12]=Math.round(lightView[12]/lightTexel)*lightTexel;lightView[13]=Math.round(lightView[13]/lightTexel)*lightTexel;
-  return{sun,lighting,projection:proj,vp,shadowChanged,shadowCenter,shadowRadius,lightVP:M.multiply(M.ortho(-shadowRadius,shadowRadius,-shadowRadius,shadowRadius,10,5100),lightView)};
+  return{sun,lighting,weatherNear:Math.max(camera.depthNear||0,M.clamp(range*.012,.15,18)),projection:proj,vp,shadowChanged,shadowCenter,shadowRadius,lightVP:M.multiply(M.ortho(-shadowRadius,shadowRadius,-shadowRadius,shadowRadius,10,5100),lightView)};
  }
  render(camera,state){this.cancelInitialVisibility(false);this.state=state;this.camera=camera;const frame=this.frameMatrices(camera,state);const g=this.gl,light=frame.lighting;
  const distant=this.qualityPreset==='high'&&state.distantDetail===true;
@@ -4260,7 +4310,7 @@ fenceInstancePool239(pass,cached=null){
  // The opaque scene and far-depth sky replace every multisample colour each frame.
  // Clear both attachments at pass entry so a tile GPU can skip loading their old contents.
  g.bindFramebuffer(g.FRAMEBUFFER,this.sceneTarget.msF);g.viewport(0,0,this.canvas.width,this.canvas.height);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);if(state.skyAfterOpaque===false)this.sky(this.vp,camera.eye);this.draw(this.main,this.vp,camera.eye,0);
- if((state.weather===1||state.weather===3)&&!state.isolate){let p=this.particles;g.useProgram(p.p);this.uniform(p,'uVP',this.vp);this.uniform(p,'uEye',camera.eye);this.uniform(p,'uTime',state.time);this.uniform(p,'uWeather',state.weather);this.uniform(p,'uHDR',this.hdr?1:0);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);g.bindVertexArray(this.particleVAO);g.drawArrays(state.weather===3?g.POINTS:g.LINES,0,this.particleCount);g.bindVertexArray(null);g.depthMask(true);g.disable(g.BLEND)}
+ if((state.weather===1||state.weather===3)&&!state.isolate){let p=this.particles;g.useProgram(p.p);this.uniform(p,'uWeatherNear',frame.weatherNear);this.uniform(p,'uVP',this.vp);this.uniform(p,'uEye',camera.eye);this.uniform(p,'uTime',state.time);this.uniform(p,'uWeather',state.weather);this.uniform(p,'uHDR',this.hdr?1:0);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);g.bindVertexArray(this.particleVAO);g.drawArrays(state.weather===3?g.POINTS:g.LINES,0,this.particleCount);g.bindVertexArray(null);g.depthMask(true);g.disable(g.BLEND)}
  this.present();
  this.frameAvailable();const presentedFence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);this.frameFences.push(presentedFence);g.flush();
  if(this.parallelShaderCompile&&!this.materialFrameReady&&!this.materialFrameFence)this.materialFrameFence=presentedFence;

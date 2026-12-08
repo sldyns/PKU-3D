@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+- Follow the continuous pedestrian approaches to the library, dining halls, teaching courts and campus gates. The New Sun courtyard has paired stairs and the Wusi running hall meets the track.
+- Campus signage, gate railings, bridge landings, shoreline planting and terrain incorporate additional field photography and measured ground samples.
+- Cut overlapping paving at its geometric intersections and improve depth precision in aerial views. Walking surfaces and shared actors are checked against the paired PKU-GTA build.
+- The release includes the vertical campus film *In Yanyuan* (1080 × 1920, 60 fps). The film uses a campus-wide offline daylight shadow map.
+
 ## 2.0.0
 
 ### Explore Yanyuan on foot

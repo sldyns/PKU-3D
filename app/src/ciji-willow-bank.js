@@ -16,7 +16,8 @@ function shoreline(u){
  for(let i=1;i<ring.length;i++){
   const a=ring[i-1],b=ring[i];if((a[0]<=u)===(b[0]<=u))continue;
   const v=a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0]);
-  if(v>0)result=Math.min(result,v);
+  // The near bank bends behind the gate's local origin at the east end.
+  if(Math.abs(v)<Math.abs(result))result=v;
  }
  return result;
 }

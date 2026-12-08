@@ -691,6 +691,90 @@ function metricDrawMesh(geometry,key){
  }else for(let i=6;i<v.length;i+=8){v[i]=0;v[i+1]=0;}
  return {...geometry,v};
 }
+// The mapped asphalt and stone ribbons are single world-space meshes. Subtract
+// only the footprint where their final graded faces are within 12 mm of one another.
+function trimAsphalt(road,stone){
+ const grid=new Map(),cell=12,minArea=.0001;
+ function bounds(p){
+  const [a,b,c]=p;
+  return [Math.min(a[0],b[0],c[0]),Math.min(a[2],b[2],c[2]),
+          Math.max(a[0],b[0],c[0]),Math.max(a[2],b[2],c[2])];
+ }
+ function eachCell(box,visit){
+  for(let x=Math.floor(box[0]/cell);x<=Math.floor(box[2]/cell);x++)
+   for(let z=Math.floor(box[1]/cell);z<=Math.floor(box[3]/cell);z++)visit(x+z*65536);
+ }
+ function area(p){
+  let twice=0;
+  for(let i=2;i<p.length;i++)
+   twice+=(p[i-1][0]-p[0][0])*(p[i][2]-p[0][2])-(p[i-1][2]-p[0][2])*(p[i][0]-p[0][0]);
+  return twice*.5;
+ }
+ function triangle(v,i){return [v.subarray(i,i+8),v.subarray(i+8,i+16),v.subarray(i+16,i+24)];}
+ for(let i=0;i<stone.v.length;i+=24){
+  const points=triangle(stone.v,i),det=2*area(points);
+  if(Math.abs(det)<=2e-8)continue;
+  const [a,b,c]=points,dx=((b[1]-a[1])*(c[2]-a[2])-(c[1]-a[1])*(b[2]-a[2]))/det,
+        dz=((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/det;
+  const planes=points.map((p,j)=>{
+   const q=points[(j+1)%3],nx=(p[2]-q[2])*Math.sign(det),nz=(q[0]-p[0])*Math.sign(det);
+   return v=>nx*(v[0]-p[0])+nz*(v[2]-p[2]);
+  });
+  const offset=v=>(v[1]-a[1])-dx*(v[0]-a[0])-dz*(v[2]-a[2]);
+  planes.push(v=>.012-offset(v),v=>.012+offset(v));
+  const face={box:bounds(points),planes};
+  eachCell(face.box,key=>{if(!grid.has(key))grid.set(key,[]);grid.get(key).push(face);});
+ }
+ function subtract(poly,planes){
+  let inner=poly;
+  const outside=[];
+  for(const plane of planes){
+   const d=inner.map(plane);
+   if(d.every(v=>v<=0))return [poly];
+   if(d.every(v=>v>=0))continue;
+   const keep=[],reject=[];
+   for(let j=0;j<inner.length;j++){
+    const k=(j+inner.length-1)%inner.length,a=inner[k],b=inner[j];
+    if(d[k]*d[j]<0){
+     const t=d[k]/(d[k]-d[j]),v=Array.from(a,(n,l)=>n+t*(b[l]-n));
+     keep.push(v);reject.push(v);
+    }
+    if(d[j]>=0)keep.push(b);
+    if(d[j]<=0)reject.push(b);
+   }
+   if(Math.abs(area(reject))>1e-8)outside.push(reject);
+   inner=keep;
+  }
+  return Math.abs(area(inner))>minArea?outside:[poly];
+ }
+ // Copy unchanged Float32 runs verbatim, including their original draw order.
+ const chunks=[];let start=0,length=0;
+ function append(v){chunks.push(v);length+=v.length;}
+ for(let i=0;i<road.v.length;i+=24){
+  const tri=triangle(road.v,i);
+  if(Math.abs(area(tri))<=1e-8)continue;
+  const box=bounds(tri),near=new Set();
+  eachCell(box,key=>{for(const f of grid.get(key)||[])near.add(f);});
+  let polygons=[tri];
+  for(const f of near){
+   const [x,z,u,v]=f.box;
+   if(x>=box[2]||z>=box[3]||u<=box[0]||v<=box[1])continue;
+   polygons=polygons.flatMap(p=>subtract(p,f.planes));
+   if(!polygons.length)break;
+  }
+  if(polygons.length===1&&polygons[0]===tri)continue;
+  append(road.v.subarray(start,i));start=i+24;
+  for(const p of polygons)for(let k=2;k<p.length;k++){
+   const face=[p[0],p[k-1],p[k]];
+   if(Math.abs(area(face))>1e-8)for(const v of face)append(v);
+  }
+ }
+ if(!chunks.length)return road;
+ append(road.v.subarray(start));
+ const v=new Float32Array(length);let at=0;
+ for(const chunk of chunks){v.set(chunk,at);at+=chunk.length;}
+ return {...road,v};
+}
 function clipAgainst(poly,a,b){
  const out=[];let p=poly[poly.length-1],pv=cross(a,b,p[0],p[2]);if(Math.abs(pv)<1e-8)pv=0;
  for(const q of poly){
@@ -1638,6 +1722,52 @@ function fitShaoyuanCourtSteps(rows){
  }
  return true;
 }
+// Dormitory 31's source openings each have two full-height jambs followed by
+// a sill and a head. Their outer edges should meet the cut in the wall.
+function fitDorm31Frames(rows){
+ const stride=28,trim=.055,near=(a,b)=>Math.abs(a-b)<.0002;
+ const width=i=>Math.hypot(rows[i],rows[i+2]);
+ const isFrame=i=>rows[i+21]===129&&rows[i+20]===24&&near(Math.hypot(rows[i+8],rows[i+10]),.40);
+ let changed=false;
+ for(let left=0;left+4*stride<=rows.length;left+=stride){
+  const right=left+stride,sill=right+stride,head=sill+stride;
+  if(!isFrame(left)||!isFrame(right)||!isFrame(sill)||!isFrame(head))continue;
+  if(!near(width(left),trim)||!near(width(right),trim)||!near(rows[sill+5],trim)||!near(rows[head+5],trim))continue;
+  const span=width(sill),rise=rows[left+5];
+  // Also distinguishes untouched source frames from an already fitted quartet.
+  if(span<=2*trim||!near(width(head),span)||!near(rows[right+5],rise)||
+     !near(rows[head+13]-rows[sill+13],rise)||
+     !near(rows[right+12]-rows[left+12],rows[sill])||
+     !near(rows[right+14]-rows[left+14],rows[sill+2]))continue;
+  for(const axis of [0,2]){
+   const inset=rows[sill+axis]/span*trim/2;
+   rows[left+12+axis]+=inset;
+   rows[right+12+axis]-=inset;
+   rows[sill+axis]*=(span-2*trim)/span;
+   rows[head+axis]*=(span-2*trim)/span;
+  }
+  rows[sill+13]+=trim/2;
+  rows[head+13]-=trim/2;
+  changed=true;
+  left=head;
+ }
+ return changed;
+}
+function fitDorm31BalconyEnd(row,i){
+ // The 1.512 m east, 0.055 m north footprint edge returns from the west
+ // facade. Terminate the slab, parapet and coping halfway into its 7 cm wall.
+ const near=(a,b)=>Math.abs(a-b)<.0002;
+ if(row[i+21]!==129||row[i+20]!==24||!near(row[i],1.512)||!near(row[i+2],-.055))return false;
+ const h=row[i+5],depth=Math.hypot(row[i+8],row[i+10]);
+ if(!(near(h,.22)&&near(depth,1.1)||near(h,.94)&&near(depth,.15)||near(h,.06)&&near(depth,.20)))return false;
+ const span=Math.hypot(row[i],row[i+2]);
+ for(const axis of [0,2]){
+  const inset=row[i+axis]*.035/span;
+  row[i+12+axis]+=inset/2;
+  row[i+axis]-=inset;
+ }
+ return true;
+}
 function place(key,data,spatial,geom,changedMesh,fenceRuns){
  // The overpass is built in world coordinates against both graded ramp toes.
  if(key.startsWith('langrun-north-footbridge-')||key===Y.LangrunNorthPath?.key)return;
@@ -1681,6 +1811,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  // south path. The mapped building's terrain anchor is inside the courtyard.
  const huainingGate=key.startsWith('huaining79-')||key.startsWith('old-yard-402-');
  let gateDatum,statueDatum,altered=key==='island42-relief'&&!!islandGrade;
+ if(key.startsWith('036-facade-')&&key.endsWith('-box'))altered=fitDorm31Frames(data);
  // The archived No. 1 gate sits midway between its two wing ends. The
  // centreline of way/1192032411 intersects that same line at
  // (-201.890704,127.258409), previously inside the northern stone jamb.
@@ -1691,6 +1822,7 @@ function place(key,data,spatial,geom,changedMesh,fenceRuns){
  }
  if(key==='061-entrance-061-entry-steps-box')altered=fitShaoyuanCourtSteps(data);
  for(let i=0,j=0;i<data.length;i+=28,j+=5){
+  if(key==='036-facade-south-court-box'&&fitDorm31BalconyEnd(data,i))altered=true;
   if(Y.ChangchunFootbridge?.fitBoundaryRow(key,data,i))altered=true;
   if(data[i+21]===1116&&Y.LaoziWestGate){
    // The raw heritage generator already adds a ten-centimetre lift.
@@ -1833,7 +1965,7 @@ function fitFootings(key,rows,spatial,geometry,fits=Y.CampusTerrain.footings){
  const bounds=Y.Visibility.prepare(changed,geometry);
  for(let j=0;j<count;j++)spatial.set(bounds.subarray(j*5,j*5+5),entries[j*3]*5);
 }
-Y.CampusTerrain={westPlateRow,emitWestPlate,fittedPathTrunks,hasFittedPath:source=>fittedPathSources.has(source),fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,sculptedFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
+Y.CampusTerrain={trimAsphalt,westPlateRow,emitWestPlate,fittedPathTrunks,hasFittedPath:source=>fittedPathSources.has(source),fitFootings,configure,height,walkHeight,objectHeight,ground,deckTop,walkFloor,sculptedFloor,hasCourt,courtFloor,hasWalkWalls,wallHits,registerDecks,isSurface,metricGround,metricRail,metricRoof,usesMetricCorners,metricDrawMesh,groundDrawMesh:metricDrawMesh,cutFootprint:excavate,stadiumInfield,warp,place,get ready(){return !!limits;}};
 })(YY);
 // Publish the transitive mesh/LOD set once. Superseded source meshes retain their
 // original checksummed files in the source package and have no live GPU users.

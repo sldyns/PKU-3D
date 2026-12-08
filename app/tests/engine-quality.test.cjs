@@ -161,3 +161,42 @@ test('resource failures leave a native mirror and retries use the replacement ta
   const t=e.probeTarget;e.setQualityPreset('medium');assert(!e.probeTarget);assert([t.f,t.tex,t.depth].every(v=>f.deleted.has(v)));
  }
 });
+
+test('aerial depth precision follows campus clearance independently of the focus target',()=>{
+ const {e}=fixture(),m=new Float32Array(28);
+ m[0]=m[5]=m[10]=m[15]=m[19]=1;
+ e.buckets=new Map([
+  ['campus land',{vertexCount:6,count:1,data:m,spatial:[0,0,0,1600,0],resource:{waterLocalBox:[0,0,0,1200,2,1000]}}],
+  ['tower',{vertexCount:30,count:1,data:m,spatial:[0,90,0,14,0]}],
+  ['empty cut',{vertexCount:0,count:1,data:m,spatial:[NaN,NaN,NaN,NaN,0]}]
+ ]);
+ const camera={eye:[0,1400,0],fov:1.25,offsetX:.7,offsetY:-.3};
+ e.aspect=16/9;
+ assert.equal(e.campusCeiling(),112);
+ const near=e.cameraNear(camera,{},100);
+ assert.ok(near>200);
+ assert.equal(e.cameraNear(camera,{},1600),near);
+ const corner=Math.hypot(1,Math.tan(camera.fov/2)*e.aspect*1.7,Math.tan(camera.fov/2)*1.3);
+ assert.ok(near*corner<camera.eye[1]-e.campusCeiling());
+ assert.equal(e.cameraNear({...camera,eye:[0,103,0]}, {},100),1.2);
+ assert.equal(e.cameraNear({...camera,depthNear:8},{},100),8);
+ assert.equal(e.cameraNear(camera,{explode:15},100),1.2);
+ e.buckets.get('tower').spatial[1]=800;
+ e.invalidateBucketIndex();
+ assert.equal(e.campusCeiling(),822);
+});
+
+test('panoramic and incomplete views retain a conservative near plane',()=>{
+ const {e}=fixture(),camera={eye:[0,550,0],target:[10,525,20],fov:1.7,offsetX:1.4,offsetY:.6,up:[.7,.7,0]};
+ e.aspect=6;
+ const incomplete={count:1,vertexCount:3};
+ e.buckets=new Map([['loading',incomplete]]);
+ assert.equal(e.cameraNear(camera,{},32),.384);
+ const m=new Float32Array(28);m[0]=m[5]=m[10]=m[15]=1;
+ Object.assign(incomplete,{data:m,spatial:[0,25,0,20,0]});
+ const near=e.cameraNear(camera,{},32),t=Math.tan(.85);
+ assert.ok(near>.384&&near*Math.hypot(1,t*6*2.4,t*1.6)<550-96);
+ incomplete.spatial[3]=NaN;
+ e.invalidateBucketIndex();
+ assert.equal(e.cameraNear(camera,{},32),.384);
+});
