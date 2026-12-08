@@ -263,7 +263,8 @@ walk_files = {'sha256': hashlib.sha256(walk_data).hexdigest(),
               'script': 'walk-support-' + hashlib.sha256(walk_fallback).hexdigest()[:16] + '.js'}
 (destination / walk_files['gzip']).write_bytes(walk_gzip)
 (destination / walk_files['script']).write_bytes(walk_fallback)
-page = (R / 'index.html').read_text()
+release_version = (R.parent / 'VERSION').read_text().strip()
+page = (R / 'index.html').read_text().replace('<span id="project-version"></span>', f'<span id="project-version">{release_version}</span>')
 runtime_script_pattern = r'<script(?: data-runtime-only)? src="([^"]+)"></script>'
 scripts = re.findall(runtime_script_pattern, page)
 code = []
@@ -470,7 +471,7 @@ page = page.replace('src/assets/', 'assets/')
 (R.parent / 'dist/.nojekyll').touch()
 for notice in ('LICENSE', 'DATA_LICENSE.md'):
     shutil.copy2(R.parent / notice, destination.parent / notice)
-summary = {'version': (R.parent / 'VERSION').read_text().strip(), 'htmlBytes': len(page.encode()), 'scriptBytes': len(bundle.encode()) + sum(item['bytes'] for item in runtime_data), 'runtimeData': runtime_data, 'sceneCompressedBytes': manifest['packedStats']['compressedBytes'], 'sceneSourceHash': manifest['sourceHash'], 'images': len(gallery['images']), 'copiedAssets': len(paths) + 2, 'bundle': bundle_name}
+summary = {'version': release_version, 'htmlBytes': len(page.encode()), 'scriptBytes': len(bundle.encode()) + sum(item['bytes'] for item in runtime_data), 'runtimeData': runtime_data, 'sceneCompressedBytes': manifest['packedStats']['compressedBytes'], 'sceneSourceHash': manifest['sourceHash'], 'images': len(gallery['images']), 'copiedAssets': len(paths) + 2, 'bundle': bundle_name}
 summary['walkSupport'] = {**walk_files, 'rawBytes': len(walk_data), 'gzipBytes': len(walk_gzip), 'scriptBytes': len(walk_fallback)}
 summary['sceneTransport'] = {'parts': len(scene_transport['parts']), 'bytes': sum(part['bytes'] for part in scene_transport['parts']), 'maxPartBytes': max(part['bytes'] for part in scene_transport['parts'])}
 (destination / 'build-manifest.json').write_text(json.dumps(summary, indent=2))
