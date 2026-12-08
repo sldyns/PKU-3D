@@ -96,8 +96,20 @@ npm run dev
 
 <table>
 <tr>
-<td width="76%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=landscape"><img src="docs/films/landscape.jpg" width="100%" alt="从柳枝下隔着未名湖望向博雅塔"><br><strong>▶ 横版 · 16∶9</strong></a></td>
-<td width="24%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=portrait"><img src="docs/films/portrait.jpg" width="100%" alt="北京大学西校门"><br><strong>▶ 竖版 · 9∶16</strong></a></td>
+<td width="76%" valign="top">
+
+**横版 · 16∶9**
+
+https://github.com/user-attachments/assets/827c2f37-a7dd-4735-ae0c-ce318b273b7b
+
+</td>
+<td width="24%" valign="top">
+
+**竖版 · 9∶16**
+
+https://github.com/user-attachments/assets/3874f9cb-ccdc-4070-aadc-3330dd1c0b6f
+
+</td>
 </tr>
 </table>
 

@@ -96,8 +96,20 @@ Building corrections, modeling improvements and interface fixes are welcome. For
 
 <table>
 <tr>
-<td width="76%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=landscape"><img src="docs/films/landscape.jpg" width="100%" alt="Willow branches framing Boya Pagoda across Weiming Lake"><br><strong>▶ Landscape · 16∶9</strong></a></td>
-<td width="24%" valign="top"><a href="https://sldyns.github.io/PKU-3D/films/?play=portrait"><img src="docs/films/portrait.jpg" width="100%" alt="The West Gate of Peking University"><br><strong>▶ Portrait · 9∶16</strong></a></td>
+<td width="76%" valign="top">
+
+**Landscape · 16∶9**
+
+https://github.com/user-attachments/assets/827c2f37-a7dd-4735-ae0c-ce318b273b7b
+
+</td>
+<td width="24%" valign="top">
+
+**Portrait · 9∶16**
+
+https://github.com/user-attachments/assets/3874f9cb-ccdc-4070-aadc-3330dd1c0b6f
+
+</td>
 </tr>
 </table>
 
