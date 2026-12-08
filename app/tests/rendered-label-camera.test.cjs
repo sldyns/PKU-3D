@@ -39,6 +39,7 @@ test('label eligibility and priority react to live names, selection and precinct
 
 test('context loss cancels navigation; actual recovery init renders fresh labels only after the queue accepts',async()=>{
  const h=fixture();h.tick(200);const events=new Map(),old=h.c.engine;let disposed=0,next;
+ h.c.document={...h.c.document,getElementById:h.c.$};
  const publishedCampus={network:{}};h.c.campus=publishedCampus;h.c.window={Yanyuan:{engine:old,campus:publishedCampus}};
  h.c.root.dataset={ready:'true'};h.c.changeMode=()=>{};h.c.fitRegion=()=>{};h.c.stopWalkInput=()=>{};h.c.cancelAnimationFrame=()=>{};
  h.c.canvas.addEventListener=(name,handler)=>events.set(name,handler);old.dispose=()=>disposed++;

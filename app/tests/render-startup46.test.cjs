@@ -130,7 +130,7 @@ test('a context recovery applies the walking bookmark on the first published sce
  const init=app.match(/async function init\(recover=false\)\{[\s\S]*?\n\}/)[0];
  const visits=[],noop=()=>{},context=vm.createContext({
   Y:{Engine:class{resize(){}compilePrograms(){}dispose(){}},Pedestrians46:{create:()=>({})}},
-  root:{dataset:{}},state:{},window:{},D:{features:[]},canvas:{},campus:undefined,
+  document:{getElementById:()=>null},root:{dataset:{}},state:{},window:{},D:{features:[]},canvas:{},campus:undefined,
   qualityPreset:'high',innerWidth:864,innerHeight:678,renderGeneration:0,frameRequest:0,
   orbit:{},planView:{},developmentReferences:false,URLSearchParams,
   location:{search:'?place=195&walk=inscription'},by:new Map([[195,{properties:{kind:'building',pickId:195}}]]),selected:0,
@@ -147,6 +147,7 @@ test('a context recovery applies the walking bookmark on the first published sce
  await context.init(true);
  assert.equal(context.root.dataset.ready,'true');
  assert.deepEqual(visits,[195,'inscription']);
+ assert.equal(context.window.Yanyuan.version,'development');
  await context.init(true);
  assert.deepEqual(visits,[195,'inscription']);
 });

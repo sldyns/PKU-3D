@@ -38,7 +38,8 @@ test('actual app init requests preparation only for enabled nonisolated people, 
   const Y={SceneCache46:{warmup(){warmed++;return{dispose(){disposed++}}}},SCENE_PACKAGE46:{},Engine,Pedestrians46:{create(e,c,s){assert.equal(e,created[0]);assert.equal(s,state);return{}}}};
   const noop=()=>{},location={href:'https://campus.example/',search:''};
   const browser={location,addEventListener:noop};
-  const ctx=vm.createContext({YY:Y,qualityPreset:'high',performance,Y,state,canvas,root,$:node,renderCatalog:noop,routeOptions:noop,credit:noop,URL,URLSearchParams,queueMicrotask,location,scenicViews:{lake:{}},syncLightControls:noop,openScenicView:noop,localStorage:{getItem(){return null}},innerWidth:1440,innerHeight:1000,syncDisclosure:noop,fitRegion:noop,renderGeneration:0,engine:null,loadRenderResources:async()=>({}),campus:null,ready:false,lastVisualKey:'',last:1,lastDraw:1,D:{features:[]},window:browser,orbit:{},planView:{},mode:'3d',select:noop,changeMode:noop,developmentReferences:false,frameRequest:1,cancelAnimationFrame:noop,requestAnimationFrame(){return 2},tick:noop,console:{error(e){throw e}}});
+  node('project-version').textContent='test-release';
+  const ctx=vm.createContext({document:{getElementById:node},YY:Y,qualityPreset:'high',performance,Y,state,canvas,root,$:node,renderCatalog:noop,routeOptions:noop,credit:noop,URL,URLSearchParams,queueMicrotask,location,scenicViews:{lake:{}},syncLightControls:noop,openScenicView:noop,localStorage:{getItem(){return null}},innerWidth:1440,innerHeight:1000,syncDisclosure:noop,fitRegion:noop,renderGeneration:0,engine:null,loadRenderResources:async()=>({}),campus:null,ready:false,lastVisualKey:'',last:1,lastDraw:1,D:{features:[]},window:browser,orbit:{},planView:{},mode:'3d',select:noop,changeMode:noop,developmentReferences:false,frameRequest:1,cancelAnimationFrame:noop,requestAnimationFrame(){return 2},tick:noop,console:{error(e){throw e}}});
   vm.runInContext(fs.readFileSync(path.join(appRoot,'src/place-history.js'),'utf8'),ctx);
   const addressStart=src.indexOf('function restorePlaceAddress(');
   assert(addressStart>=0&&addressStart<start);
@@ -47,6 +48,6 @@ test('actual app init requests preparation only for enabled nonisolated people, 
   vm.runInContext(src.slice(helperStart,helperEnd),ctx);
   for(const name of ['panelLayoutOffset','finishPanelOffset','syncHighCPUControl']){const line=src.split('\n').find(s=>s.startsWith('function '+name+'('));assert(line);vm.runInContext(line,ctx);}
   ctx.panelOffset=new ctx.YY.PanelOffset(ctx.panelLayoutOffset());
-  const init=vm.runInContext('('+initSource+')',ctx);await init(recover);assert.equal(calls.length,1);assert.equal(calls[0][0],true);assert.equal(calls[0][1],people&&!isolate);assert.equal(warmed,1);assert.equal(disposed,1);assert.equal(ctx.ready,true);assert.equal(root.dataset.ready,'true');
+  const init=vm.runInContext('('+initSource+')',ctx);await init(recover);assert.equal(calls.length,1);assert.equal(calls[0][0],true);assert.equal(calls[0][1],people&&!isolate);assert.equal(warmed,1);assert.equal(disposed,1);assert.equal(ctx.ready,true);assert.equal(root.dataset.ready,'true');assert.equal(browser.Yanyuan.version,'test-release');
  }
 });
