@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>在燕园 · PKU-3D</title>
+<style>
+*{box-sizing:border-box}html{background:#101815;color:#f5f0e5}body{margin:0;font-family:system-ui,sans-serif}main{max-width:1450px;margin:auto;padding:clamp(20px,4vw,64px)}header{display:flex;align-items:baseline;justify-content:space-between;gap:20px;margin:8px 0 clamp(18px,3vw,42px)}h1{font:400 clamp(33px,4vw,62px)/1.1 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:.08em;margin:0}a{color:#ece5d4;text-underline-offset:4px}header a{font-size:15px}.editions{display:grid;grid-template-columns:minmax(0,256fr) minmax(0,81fr);gap:clamp(12px,2vw,32px)}figure{margin:0;min-width:0}video{display:block;width:100%;height:auto;background:#080d0b}#landscape video{aspect-ratio:16/9}#portrait video{aspect-ratio:9/16}figcaption{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:14px 0;color:#c9d1cb;font-size:14px}figcaption strong{font-size:16px;color:#f5f0e5;font-weight:500}a:focus-visible,video:focus-visible{outline:2px solid #e9c98b;outline-offset:3px}
+@media(max-width:680px){.editions{display:flex;flex-direction:column;gap:22px}#portrait{width:min(100%,330px)}.editions.portrait-first #portrait{order:-1}}
+</style>
+</head>
+<body><main>
+<header><h1>在燕园</h1><a href="../">PKU-3D ↗</a></header>
+<div class="editions">
+<figure id="landscape">
+<video controls playsinline preload="none" width="1920" height="1080" poster="landscape.jpg" aria-label="在燕园，横版" src="https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-landscape-60fps.mp4"></video>
+<figcaption><strong>横版 · 16∶9</strong><a href="https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-landscape-60fps.mp4" download>下载 MP4</a></figcaption>
+</figure>
+<figure id="portrait">
+<video controls playsinline preload="none" width="1080" height="1920" poster="portrait.jpg" aria-label="在燕园，竖版" src="https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-60fps.mp4"></video>
+<figcaption><strong>竖版 · 9∶16</strong><a href="https://github.com/sldyns/PKU-3D/releases/download/v2.1.0/yanyuan-campus-film-60fps.mp4" download>下载 MP4</a></figcaption>
+</figure></div></main>
+<script>
+const players = [...document.querySelectorAll('video')];
+for (const player of players) {
+  player.addEventListener('play', () => {
+    for (const other of players) if (other !== player) other.pause();
+  });
+}
+const chosen = new URLSearchParams(location.search).get('play');
+if (chosen === 'landscape' || chosen === 'portrait') {
+  document.querySelector('.editions').classList.toggle('portrait-first', chosen === 'portrait');
+  const selected = document.querySelector('#' + chosen + ' video');
+  selected.play().catch(() => { /* Native controls remain available on browsers requiring a tap. */ });
+}
+</script></body></html>
