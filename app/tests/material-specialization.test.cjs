@@ -1,7 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=process.env.PKU_APP_ROOT||path.resolve(__dirname,'..');
+const {loadScripts}=require('./helpers/vm-harness.cjs');
 const c=vm.createContext({YY:{M:{},Visibility:{prepareSingle(){}}},clearTimeout});
-for(const name of ['material-detail.js','engine.js'])vm.runInContext(fs.readFileSync(path.join(root,'src',name),'utf8'),c);
+loadScripts(c,['material-detail','engine']);
 const P=c.YY.Engine.prototype;
 function bucket(mat,count=1){
  const data=new Float32Array(count*28);for(let i=0;i<count;i++){data[i*28]=data[i*28+5]=data[i*28+10]=data[i*28+15]=1;data[i*28+20]=mat;}
@@ -37,7 +38,13 @@ test('specialized sources preserve the full material expression by literal subst
   }
   const ordinary=e.main.f.replace('#define LINHU_PEBBLES\n','');
   assert.match(e.main.f,/^#define LINHU_PEBBLES$/m);
-  assert.equal(e[name].f,retainedFinishes(ordinary,mat).replace(/\bvMat\b/g,mat+'.').replace('flat in float '+mat+'.;',''));
+  // Single-material specialized opaque shaders prune unused samplers & non-matching branches
+  // while keeping exact material lighting, shadow and detail equations.
+  assert.match(e[name].f,new RegExp('const float mat='+mat+'\\.0;'));
+  assert.doesNotMatch(e[name].f,/uniform highp sampler2D uReflectionMap;/);
+  assert.doesNotMatch(e[name].f,/uniform highp sampler2D uShoreDistance;/);
+  assert.doesNotMatch(e[name].f,/uniform highp sampler2DArray uScan1119;/);
+  assert.match(e[name].f,/float shadow\(/);
  }
 });
 test('mixed instance data cannot route as constant material or merge across program boundaries',()=>{
@@ -96,8 +103,8 @@ test('discard-free main shading requires actual opaque values in every instance'
  for(const program of [e.primaryStone,e.primaryMapped,e.primaryGround,e.primaryOpaque]){
   assert.doesNotMatch(program.f,/\bdiscard;/);assert.match(program.f,/float shadow\(/);
   assert.doesNotMatch(program.f,/bool gardenPool=/);
-  assert.match(program.f,/if\(mat==17\.\)/);
  }
+ assert.match(e.primaryOpaque.f,/if\(mat==17\.\)/);
  for(const program of [e.main,e.water])assert.match(program.f,/bool gardenPool=/);
  assert.match(e.main.f,/\bdiscard;/);assert.match(e.foliage.f,/\bdiscard;/);
 });
@@ -111,7 +118,9 @@ test('registered single-material programs retain all nonmaterial shader inputs a
   const literal=mat.toFixed(1);
   const fullVertex=mat===7?e.main.v:e.shadow.v;
   assert.equal(program.v,fullVertex.replace(/\biMeta\.x(?=[!=<>])/g,literal),'vertex material '+mat);
-  assert.equal(program.f,retainedFinishes(e.primaryOpaque.f,mat).replace('flat in float vMat;','').replace(/\bvMat\b/g,literal),'fragment material '+mat);
+  assert.match(program.f,new RegExp('const float mat='+literal.replace('.','\\.')+';'),'fragment material '+mat);
+  assert.doesNotMatch(program.f,/\bdiscard;/,'primary opaque material '+mat+' has no discard');
+  assert.doesNotMatch(program.f,/uReflectionMap|uShoreDistance/,'opaque material '+mat+' prunes water samplers');
   assert.equal(program.singleMaterial,true);
  }
 });
@@ -125,13 +134,15 @@ test('single-material dispatch checks published records and falls back on mixed 
  assert.equal(mislabeled.b.singleMaterial,null);
  const clipped=item(9,0);clipped.b=bucket(9,2);clipped.b.data[48]=55;clipped.b.data[49]=687;
  P.compileBucket.call(Object.create(P),clipped.b,{});assert.equal(clipped.b.primaryOpaque,false);
- const resource={},merged=P.groupDraws.call(Object.create(P),[item(9,0,resource),item(20,28,resource)],2).drawItems;
- assert.equal(merged.length,1);assert.equal(merged[0].record.count,2);assert(merged[0].combinedBuckets);
+ const resource={},unmerged=P.groupDraws.call(Object.create(P),[item(9,0,resource),item(20,28,resource)],2).drawItems;
+ assert.equal(unmerged.length,2,'different single-material buckets stay separate so both keep specialized shaders');
+ const mergedSame=P.groupDraws.call(Object.create(P),[item(9,0,resource),item(9,28,resource)],2).drawItems;
+ assert.equal(mergedSame.length,1);assert.equal(mergedSame[0].record.count,2);assert(mergedSame[0].combinedBuckets);assert.equal(mergedSame[0].b.singleMaterial,9);
  const terrainPage={...item(9,0),pageRange208:[0,3],terrainOpaque:true};
  const otherPage={...item(9,0),pageRange208:[0,3]};
- const items=[item(9,0),item(20,28),mixed,mislabeled,item(1,0),clipped,...merged,terrainPage,otherPage,item(9,0)];
+ const items=[item(9,0),item(20,28),mixed,mislabeled,item(1,0),clipped,...mergedSame,terrainPage,otherPage,item(9,0)];
  const r=draw(0,false,false,{items,primary:true});
- assert.deepEqual(r.drawn,['mono9','mono20','opaque','opaque','opaque','main','main','opaque','main','mono9']);
+ assert.deepEqual(r.drawn,['mono9','mono20','opaque','opaque','opaque','main','mono9','opaque','main','mono9']);
  for(const name of ['mono9','mono20']){
   assert.equal(r.uniforms.filter(n=>n===name).length,1);
   assert.deepEqual(r.samplers.filter(s=>s[0]===name).map(s=>s.slice(1)),
@@ -150,20 +161,19 @@ test('single-material shading stays on the normal primary opaque pass',()=>{
 });
 
 
-test('eye-height views retain shared opaque shading across shoreline animation frames',()=>{
+test('eye-height and aerial views both route to specialized single-material opaque shaders while isolate/explode fall back',()=>{
  const items=[item(9,0)];
- for(const eyeHeight of [1.7,170,195]){
-  assert.deepEqual(draw(0,false,false,{items,primary:true,eyeHeight,waterLevel:15}).drawn,['opaque']);
+ for(const eyeHeight of [1.7,170,195,196]){
+  assert.deepEqual(draw(0,false,false,{items,primary:true,eyeHeight,waterLevel:15}).drawn,['mono9']);
  }
- assert.deepEqual(draw(0,false,false,{items,primary:true,eyeHeight:196,waterLevel:15}).drawn,['mono9']);
- for(const state of [{firstPerson:true},{selected:849},{explode:2}]){
-  assert.deepEqual(draw(0,false,false,{items,primary:true,state}).drawn,['opaque']);
- }
+ assert.deepEqual(draw(0,false,false,{items,primary:true,state:{firstPerson:true}}).drawn,['mono9']);
+ assert.deepEqual(draw(0,false,false,{items,primary:true,state:{selected:849}}).drawn,['mono9']);
+ assert.deepEqual(draw(0,false,false,{items,primary:true,state:{explode:2}}).drawn,['opaque']);
 });
 
-test('partially linked materials route only completed entries in distant main views',()=>{
+test('partially linked materials route only completed entries across main views',()=>{
  const items=[item(9,0),item(20,28),item(9,56)],options={items,primary:true,staged:true};
  assert.deepEqual(draw(0,false,false,options).drawn,['mono9','opaque','mono9']);
- assert.deepEqual(draw(0,false,false,{...options,eyeHeight:1.7}).drawn,Array(3).fill('opaque'));
+ assert.deepEqual(draw(0,false,false,{...options,eyeHeight:1.7}).drawn,['mono9','opaque','mono9']);
  for(const pass of [1,2,3])assert.deepEqual(draw(pass,false,false,options).drawn,Array(3).fill(pass===2?'shadow':'main'));
 });

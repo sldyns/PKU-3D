@@ -1,0 +1,213 @@
+/* YanyuanCore SceneryPipeline: Unified meshopt LODs + Occlusion + TerrainRanges + Districts
+   consumed directly by both PKU-3D and PKU-GTA. */
+(function(Y){'use strict';
+ const Core=(Y.YanyuanCore=Y.YanyuanCore||{});
+
+ class SceneryPipeline{
+  constructor(engine){
+   this.scratch=new Float32Array(0);this.levels=new Uint8Array(0);
+   this.engine=engine;this.records=null;this.views=[];this.byBucket=new WeakMap();
+   this.walls=null;this.terrain=null;this.batches=null;this.buffer=null;
+  }
+  async loadDetails(rootUrl,current=()=>!this.engine.disposed,regional=null){
+   const e=this.engine,g=e.gl;
+   if(typeof fetch!=='function'||(typeof location==='object'&&location.protocol==='file:'))return;
+   const root=typeof rootUrl==='string'?new URL(rootUrl,document.baseURI):rootUrl;
+   const load=async(name,method)=>{
+    try{const r=await fetch(new URL(name,root));return r.ok?r[method]():null;}catch{return null;}
+   };
+   const invalidate=()=>{e.visibilityCaches?.clear();e.lastReflection=-1;};
+   const scene=Y.SCENE_PACKAGE46?.sourceHash;if(!scene)return;
+   const [walls,terrain]=await Promise.all([load('walls.bin','arrayBuffer'),load('terrain.json','json')]);
+   if(!current())return;
+   if(walls&&walls.byteLength%48===0&&Core.Occlusion)this.walls=new Core.Occlusion(new Float32Array(walls));
+   if(terrain?.scene===scene&&Core.TerrainRanges)this.terrain=new Core.TerrainRanges(terrain,e);
+   if(this.walls||this.terrain)invalidate();
+
+   const catalog=regional?regional.lod:await load('catalog.json','json');
+   if(!catalog||!current()||(!regional&&catalog.scene!==scene))return;
+   const indices=async()=>{
+    if(!regional)return load('indices.bin','arrayBuffer');
+    try{
+     const r=await fetch(new URL(catalog.file,new URL(regional.base,document.baseURI)));
+     return r.ok&&r.body?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():null;
+    }catch{return null;}
+   };
+   const data=await indices();
+   if(!data||data.byteLength!==catalog.bytes||!current())return;
+   const bytes=new Uint8Array(data);
+   this.buffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.buffer);
+   g.bufferData(g.ELEMENT_ARRAY_BUFFER,bytes.length,g.STATIC_DRAW);
+   for(let offset=0;offset<bytes.length;offset+=1048576){
+    g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.buffer);
+    g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,offset,bytes.subarray(offset,offset+1048576));
+    if(offset+1048576<bytes.length){
+     await new Promise(requestAnimationFrame);
+     if(!current())return;
+    }
+   }
+   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);this.records=catalog.records;
+   const mega=e.megaArena;
+   if(mega?.ready&&mega._rawIndices){
+    const rawIdx=mega._rawIndices;mega._rawIndices=null;
+    this._megaLodQueue=[];
+    for(const b of e.buckets.values())if(b.megaCount>0)this.prepare(b);
+    if(this._megaLodQueue.length){
+     let extra=0;for(const q of this._megaLodQueue)extra+=q.count;
+     const merged=new Uint32Array(rawIdx.length+extra);merged.set(rawIdx,0);
+     let cur=rawIdx.length;
+     for(const {view,owner,offset,count,width} of this._megaLodQueue){
+      const base=owner.megaVertBase;
+      if(width===2){const s=new Uint16Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
+      else{const s=new Uint32Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
+      view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=cur*4;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
+      cur+=count;
+     }
+     g.bindVertexArray(mega.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,mega.ib);
+     g.bufferData(g.ELEMENT_ARRAY_BUFFER,merged,g.STATIC_DRAW);
+     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+    }
+    this._megaLodQueue=null;
+   }
+   invalidate();
+
+   if(regional||!Core.Districts)return;
+   const batches=await Core.Districts.load(e,root);
+   if(!current()){batches?.dispose();return;}
+   this.batches=batches;invalidate();
+  }
+  prepare(b){
+   if(this.byBucket.has(b))return this.byBucket.get(b);
+   const key=b.qualityKey||'';
+   if(key.includes('-pond-ground-cut-')||/^(?:ground-plate|geographic-basemap|campus-land|mapped-green|lawn-|roads-|footpaths-|road-plazas|water-edge|site-verge-campus-|site-walk-campus-)/.test(key)){
+    this.byBucket.set(b,null);return null;
+   }
+   const r=b.resource,entry=this.records?.[r.hash];
+   let choice=null;
+   const leaves=(b.uniformMaterial===45||b.uniformMaterial===46)&&/leaves|crown|spray|shrub|groundcover|hedge|needle|foliage/.test(key);
+   const trunk=b.qualityRole==='tree'&&b.uniformMaterial===6&&b.lodViews?.length===3&&key.endsWith('-wood');
+   if((b.qualityRole!=='tree'||trunk)&&entry&&!r.page208&&!b.animated&&(b.primaryOpaque||leaves)&&!b.escalatorTreads){
+    const makeView=(offset,count,width)=>{
+     const resource=Object.assign(Object.create(r),{indexBuffer:this.buffer,indexType:width===2?'uint16':'uint32',indexByteOffset:offset,indexByteOffset208:0,vertexCount:count,ranges:null});
+     const view=Object.assign(Object.create(b),{resource,vertexCount:count,passes:new Map(),lodViews:null,rangeAccept:null,worldRanges:null,rangeBounds:null,distantRoofFit:null,_staticEntry:null,_staticRecord:b._staticRecord?{offset:b._staticRecord.offset,count:b._staticRecord.count,staticBuffer:b._staticRecord.staticBuffer,vao:null}:null,megaCount:0,megaSlot:-1,megaRow:-1,megaOffsetBytes:0,megaInstCount:0});
+     if(this._megaLodQueue&&b.megaVertBase>=0)this._megaLodQueue.push({view,owner:b,offset,count,width});
+     this.views.push(view);return view;
+    };
+    const farEntry=trunk||entry.length===4?entry.slice(0,3):entry.slice(4,7);
+    const reduced=makeView(...farEntry);
+    if(trunk){
+     choice={mid:b.lodViews[1],far:b.lodViews[2],midError:0,farError:0,tree:true,distantTrunk:reduced,trunkError:entry[3]};
+    }else{
+     const mid=entry.length===4?reduced:makeView(...entry.slice(0,3));
+     choice={mid,far:reduced,midError:entry[3],farError:entry[7]??entry[3],leaves};
+    }
+   }else if(b.lodViews?.length===3){
+    choice={mid:b.lodViews[1],far:b.lodViews[2],midError:0,farError:0,tree:b.qualityRole==='tree'};
+   }
+   if(choice){
+    const box=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+    let reach=0,maxScale=0,unitReach=0;
+    for(let i=0,j=0;j<b.spatial.length;i+=28,j+=5){
+     const d=b.data,sp=b.spatial,radius=sp[j+3];
+     const instReach=Math.hypot(sp[j]-d[i+12],sp[j+1]-d[i+13],sp[j+2]-d[i+14])+radius;
+     const instScale=Math.sqrt(d[i]*d[i]+d[i+1]*d[i+1]+d[i+2]*d[i+2]+d[i+4]*d[i+4]+d[i+5]*d[i+5]+d[i+6]*d[i+6]+d[i+8]*d[i+8]+d[i+9]*d[i+9]+d[i+10]*d[i+10]);
+     reach=Math.max(reach,instReach);maxScale=Math.max(maxScale,instScale);
+     if(instScale>1e-5)unitReach=Math.max(unitReach,instReach/instScale);
+     for(let k=0;k<3;k++){box[k]=Math.min(box[k],sp[j+k]-radius);box[k+3]=Math.max(box[k+3],sp[j+k]+radius);}
+    }
+    Object.assign(choice,{box,reach,maxScale,unitReach});
+   }
+   this.byBucket.set(b,choice);return choice;
+  }
+  fastView(b,context){
+   if(!this.records||(context.slot!==0&&context.slot!==2&&context.slot!==3)||context.state.distantDetail||context.state.isolate||context.state.explode)return undefined;
+   if(context.state.selected&&b.ids?.has(context.state.selected))return undefined;
+   const option=this.prepare(b);if(!option)return null;
+   const [x,y,z]=context.lodEye,slotScale=context.slot===2?.45:(context.slot===3?.68:1),focal=context.focal*slotScale,scale=option.maxScale;
+   const a=option.box,exact=b.count===1&&b.resource.waterLocalBox&&b.waterBoundSource===b.resource.waterLocalBox&&b.waterDrawBounds;
+   const dx=exact?Math.max(0,Math.abs(x-exact[0])-exact[3]):Math.max(a[0]-x,x-a[3],0);
+   const dy=exact?Math.max(0,Math.abs(y-exact[1])-exact[4]):Math.max(a[1]-y,y-a[4],0);
+   const dz=exact?Math.max(0,Math.abs(z-exact[2])-exact[5]):Math.max(a[2]-z,z-a[5],0);
+   const adaptive=this.engine?.gameAdaptive;
+   const fineRelief=adaptive&&!option.leaves&&!option.tree&&b.count===1&&b.vertexCount>=18000&&option.midError*scale<=.025;
+   const smallOrnament=b.count>4&&scale<=.15&&!option.leaves&&!option.tree;
+   const localTier=fineRelief||(adaptive&&smallOrnament);
+   const midFloor=localTier?3.5:smallOrnament?10:option.leaves?40:24;
+   const farFloor=localTier?(smallOrnament?8:25):smallOrnament?22:option.leaves?120:70;
+   const mid=Math.max(midFloor,option.midError*scale*focal*(localTier?2.2:1),option.tree?option.reach*focal/270:0);
+   const trunkView=option.distantTrunk,farView=trunkView||option.far;
+   const far=Math.max(mid+(localTier?4:22),trunkView&&!adaptive?85:farFloor,(trunkView?option.trunkError*(adaptive?.7:1.05):option.farError*(localTier?1.4:1/1.4))*scale*focal,option.tree?option.reach*focal/115:0);
+   const boxDistance=dx*dx+dy*dy+dz*dz;
+   if(boxDistance>far*far)return farView;
+   if(b.count===1&&boxDistance>mid*mid)return option.mid;
+   if(boxDistance<=(mid-option.reach)*(mid-option.reach)&&mid>option.reach)return b;
+   return undefined;
+  }
+  select(b,context,count,stream){
+   if(!this.records||(context.slot!==0&&context.slot!==2&&context.slot!==3)||context.state.distantDetail||context.state.isolate||context.state.explode)return null;
+   if(context.state.selected&&b.ids?.has(context.state.selected))return null;
+   const option=this.prepare(b);if(!option)return null;
+   const [x,y,z]=context.lodEye,slotScale=context.slot===2?.45:(context.slot===3?.68:1),focal=context.focal*slotScale,scale=option.maxScale;
+   const a=option.box;
+   const exact=b.count===1&&b.resource.waterLocalBox&&b.waterBoundSource===b.resource.waterLocalBox&&b.waterDrawBounds;
+   const dx=exact?Math.max(0,Math.abs(x-exact[0])-exact[3]):Math.max(a[0]-x,x-a[3],0);
+   const dy=exact?Math.max(0,Math.abs(y-exact[1])-exact[4]):Math.max(a[1]-y,y-a[4],0);
+   const dz=exact?Math.max(0,Math.abs(z-exact[2])-exact[5]):Math.max(a[2]-z,z-a[5],0);
+   const adaptive=this.engine?.gameAdaptive;
+   const fineRelief=adaptive&&!option.leaves&&!option.tree&&b.count===1&&b.vertexCount>=18000&&option.midError*scale<=.025;
+   const smallOrnament=b.count>4&&scale<=.15&&!option.leaves&&!option.tree;
+   const localTier=fineRelief||(adaptive&&smallOrnament);
+   const midFloor=localTier?3.5:smallOrnament?10:option.leaves?40:24;
+   const farFloor=localTier?(smallOrnament?8:25):smallOrnament?22:option.leaves?120:70;
+   const mid=Math.max(midFloor,option.midError*scale*focal*(localTier?2.2:1),option.tree?option.reach*focal/270:0);
+   const trunkView=option.distantTrunk,farView=trunkView||option.far;
+   const far=Math.max(mid+(localTier?4:22),trunkView&&!adaptive?85:farFloor,
+    (trunkView?option.trunkError*(adaptive?.7:1.05):option.farError*(localTier?1.4:1/1.4))*scale*focal,
+    option.tree?option.reach*focal/115:0);
+   const boxDistance=dx*dx+dy*dy+dz*dz;
+   if(boxDistance>far*far)return [{b:farView,count}];
+   if(count===1&&b.count===1)return boxDistance>mid*mid?[{b:option.mid,count}]:null;
+   const offset=stream.used,data=stream.data;
+   if(this.levels.length<count)this.levels=new Uint8Array(count);
+   const totals=[0,0,0];
+   if(option.tree&&option.unitReach>0){
+    const trunkErrScale=trunkView?option.trunkError*(adaptive?.7:1.05)*focal:0;
+    const farBase=trunkView&&!adaptive?85:farFloor;
+    for(let n=0,i=offset;n<count;n++,i+=28){
+     const s=Math.sqrt(data[i]*data[i]+data[i+1]*data[i+1]+data[i+2]*data[i+2]+data[i+4]*data[i+4]+data[i+5]*data[i+5]+data[i+6]*data[i+6]+data[i+8]*data[i+8]+data[i+9]*data[i+9]+data[i+10]*data[i+10])||1;
+     const r=option.unitReach*s;
+     const iMid=Math.max(midFloor,r*focal/270);
+     const iFar=Math.max(iMid+22,farBase,trunkErrScale*s,r*focal/115);
+     const dist2=(data[i+12]-x)**2+(data[i+13]-y)**2+(data[i+14]-z)**2;
+     const tier=dist2>(iFar+r)**2?2:dist2>(iMid+r)**2?1:0;
+     this.levels[n]=tier;totals[tier]++;
+    }
+   }else{
+    const far2=(far+option.reach)**2,near2=(mid+option.reach)**2;
+    for(let n=0,i=offset;n<count;n++,i+=28){
+     const distance=(data[i+12]-x)**2+(data[i+13]-y)**2+(data[i+14]-z)**2;
+     const tier=distance>far2?2:distance>near2?1:0;
+     this.levels[n]=tier;totals[tier]++;
+    }
+   }
+   if(totals[0]===count)return null;
+   const views=[b,option.mid,farView],only=totals.indexOf(count);if(only>=0)return [{b:views[only],count}];
+   if(this.scratch.length<count*28)this.scratch=new Float32Array(count*28);
+   this.scratch.set(data.subarray(offset,offset+count*28));
+   const write=[offset,offset+totals[0]*28,offset+(totals[0]+totals[1])*28];
+   for(let i=0;i<count;){
+    const tier=this.levels[i];let j=i+1;while(j<count&&this.levels[j]===tier)j++;
+    data.set(this.scratch.subarray(i*28,j*28),write[tier]);write[tier]+=(j-i)*28;i=j;
+   }
+   return totals.flatMap((n,i)=>n?[{b:views[i],count:n}]:[]);
+  }
+  dispose(){
+   const g=this.engine.gl;
+   for(const v of this.views)for(const pass of v.passes.values())g.deleteVertexArray(pass.vao);
+   this.views.length=0;this.batches?.dispose();this.batches=null;
+   if(this.buffer){g.deleteBuffer(this.buffer);this.buffer=null;}
+  }
+ }
+
+ Core.SceneryPipeline=SceneryPipeline;
+})(YY);

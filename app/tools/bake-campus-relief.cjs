@@ -4,51 +4,47 @@ const root=path.resolve(__dirname,'..'),dir=path.join(root,'assets/runtime-v46/s
 const read=n=>fs.readFileSync(path.join(root,n),'utf8'),file=n=>path.join(dir,n);
 const hash=a=>crypto.createHash('sha256').update(a).digest('hex'),bytes=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength);
 const manifest=JSON.parse(fs.readFileSync(file('site-effective.json'))),grid=read('data/campus-relief.json'),flat=read('data/terrain-ground-faces.json');
-const c=vm.createContext({YY:{},Float32Array,Map,Set,Math,atob});
-for(const f of ['data','math','geometry','models','footprints','architecture-adapter','network','teaching-health-walk','water392-road316','weiming-bridges310','water-crossing-contact','humanities-court','shaoyuan-restaurant-approach','districts-v37','nongyuan-north-arrival','fang-west-entrance','meng-west-entrance','walk-network','beigong-garden','yannan-hall-court','yannan-focus','jiayuan-plaza-focus','jiayuan-north-terrace','jiayuan-street-trees','jiayuan-north-planting','wusi-track-apron','wusi-running-hall','zhihua-east-court','honghu-west-rail','beigong-north-rail','zhihua-west-paving','yingjie-entrance-front','yingjie-plaza-route','yingjie-plaza-ground','science-one-west-front','wusi-court-fence','heren-east-entry','yiyuan-entrance','shaoyuan-four-lobby','academic-yard-plaque','academic-yard-boundaries','south-gate-frontage-paving','west-south-street-approaches','east-frontage-paving','wusi-field-entry','honghu-marker','honghu-floor','honghu-woodland','pavilion-north-terrace','pavilion-north-rail','pavilion-eaves','pavilion-north-planting','architecture-v30','building004-v46','liushui-south-ground','building050-v46','jianzhai200-stair238','jianzhai-east-ground','qianlong-poem-stele','yannan-flower-steles','snow-memorial','linhu-court','south-studentcenter46','studentcenter195-side-stairs','new-sun-north-court','new-sun-court','landscape-v42','visibility','vertex-uv','roof-courses','hall-stage-roof','hall45-entry','central-landmarks','hall-court-roof','teaching-courtyard','wusi-crowns','luce-court','bell-pavilion','langrun-garden','langrun-crossings','ciji-gate','ciji-willow-bank','qiu-north-facade','qiu-north-steps','qiu-north-plaza','qiu-west-ramp','jingyuan-three-entry','jingyuan-four-gate','haiyantang-display','old-biology-entry','changchun-dining-west','shaoyuan-east-portico','science1-west-entry15','science-one-forecourt','science-two-south-porch','science-two-east-passage','science-teaching-east-steps','science-teaching-east-yard','philosophy-porch','qiu-plaza-routes','site-fabric','canopy-branches','pond-terrain-profile','water244-details','minghe-pond','kangqiao-channel','bridge-guides','island-entry-steps','lake-island-bridge-guide','laozi-west-gate','xiaoyun-paths','langrun-north-footbridge','langrun-north-path','union-north-court','union-north-front','union-east-entry','changchun-footbridge','campus-terrain'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
-vm.runInContext(read('src/langrun-west-bank.js'),c);
-vm.runInContext(read('src/li-memorial-court.js'),c);
+const c=vm.createContext({YY:{Refinements41:{sport:()=>{}}},Float32Array,Map,Set,Math,atob});
+for(const f of ['data','math','geometry','footprints','visibility','vertex-uv','roof-courses','core/builder-kit','engine','models','m2c1-bake-core','architecture-v30','landscape-v42','heritage-data','m2c1-bake-heritage','m2c2-bake-early','m2c1-bake-adapters','m2c1-bake-hall45','m2b-buildings-west-central','m2b-buildings-east-south','m2c2-bake-mid','m2c2-bake-water','m2c1-bake-late','m2c2-bake-late','m2c2-runtime-kit','m2c2-runtime-live-west','m2c2-runtime-offline-west','m2c2-runtime-offline-east','m2b-monuments-pavilion','m2c1-runtime-landmarks','teaching-courtyard','m2c2-runtime-live-east','m2c1-runtime-site','m2c1-runtime-polish','m2c1-runtime-core','walk-network','site-fabric'])vm.runInContext(read('src/'+f+'.js'),c,{filename:f});
+for(const k of ['CampusBuildingPolishV22','LibraryPolish','NewSunPolish','CampusBaseEntrancePolish','CampusRoofPolish','CampusLandmarkPolish','CampusFacadePolish','CampusRoadVegetationPolish'])delete c.YY[k];
 const Y=c.YY,T=Y.CampusTerrain,B=Y.CanopyBranches;
 const observedTrunks=new Set(manifest.campus.trees.filter(t=>t.zone==='weixiu-observed').map(t=>t.id));
-const historicPorch=require('./historic-porch-walk.cjs');
-const teachingPorch=require('./teaching-porch-surfaces.cjs');
-const southEntries=require('./south-entry-surfaces.cjs');
-const scienceOneWest=require('./science-one-west-walk.cjs');
-const scienceTwoEast=require('./science-two-east-walk.cjs')(Y);
-const fangWestWalk=require('./fang-west-entrance.cjs')(Y),mengWestWalk=require('./meng-west-entrance.cjs')(Y);
-const humanitiesWalk=require('./humanities-entrance-walk.cjs')(Y);
-const academicYardWalk=require('./academic-yard-walk.cjs')(Y);
-const huangEastWalk=require('./huang-east-walk.cjs')(Y);
-const yingjieEntrance=require('./yingjie-entrance-walk.cjs');
-const diningEntries=require('./dining-entrance-walk.cjs');
-const diningWestWalk=require('./dining-west-walk.cjs');
-const diningNorthWalk=require('./dining-north-walk.cjs');
-const nongyuanDiningWalk=require('./dining-focus-nongyuan-walk.cjs');
-const alumniBank=require('./alumni-bank-contact.cjs')(Y);
-const yannanHouseSteps=require('./yannan-house-steps.cjs');
-const beigongForecourt=require('./beigong-forecourt.cjs');
-const westGatePassage=require('./west-gate-passage.cjs')();
-const westGateLionWalls=require('./west-gate-lion-walls.cjs');
-const teachingOneWalk=require('./teaching-one-walk.cjs');
-const teachingTwoWestWalk=require('./teaching-two-west-walk.cjs');
-const teachingEntrancesWalk=require('./teaching-entrances-walk.cjs');
-const teachingWestWalk=require('./teaching-west-walk.cjs');
-const geologyWalk=require('./geology-teaching-walk.cjs');
-const shaoyuanRestaurantWalk=require('./shaoyuan-restaurant-walk.cjs');
-const campusFrontSteps=require('./campus-front-steps.cjs');
-const pavilionFloorWalk=require('./pavilion-floor-walk.cjs')();
-const dorm43=require('./dorm43-east-ramp.cjs');
-const marketStair=require('./market-west-stair.cjs');
-const beigongEntry=require('./beigong-entrance-walk.cjs');
-const firstGymEntry=require('./firstgym-entrance-walk.cjs');
-const zhihuaWest=require('./zhihua-west-entrance.cjs');
-vm.runInContext(read('src/zhibeizi-west-frontage.js'),c,{filename:'zhibeizi-west-frontage.js'});
-// The original gate module also edits display features. Load its renderer in
-// isolation to read the checkpoint opening for the two prepared route strips.
-const checkpointContext=vm.createContext({YY:{CAMPUS:{features:[]},Gates33:{}}});
-vm.runInContext(read('src/perimeter335.js'),checkpointContext);
-Y.Perimeter335=checkpointContext.YY.Perimeter335;
+const walkWest=require('./walk-guides-west.cjs'),walkNorth=require('./walk-guides-north.cjs'),walkCentral=require('./walk-guides-central.cjs'),walkSouth=require('./walk-guides-south.cjs'),healthGuides=require('./teaching-health-guides.cjs');
+const historicPorch=walkNorth.historicPorchWalk;
+const teachingPorch=walkNorth.teachingPorchSurfaces;
+const southEntries=walkNorth.southEntrySurfaces;
+const scienceOneWest=walkCentral.scienceOneWestWalk;
+const scienceTwoEast=walkCentral.scienceTwoEastWalk(Y);
+const fangWestWalk=walkSouth.fangWestEntrance(Y),mengWestWalk=walkSouth.mengWestEntrance(Y);
+const humanitiesWalk=walkCentral.humanitiesEntranceWalk(Y);
+const academicYardWalk=walkCentral.academicYardWalk(Y);
+const huangEastWalk=walkCentral.huangEastWalk(Y);
+const yingjieEntrance=walkSouth.yingjieEntranceWalk;
+const diningEntries=walkSouth.diningEntranceWalk;
+const diningWestWalk=walkWest.diningWestWalk;
+const diningNorthWalk=walkSouth.diningNorthWalk;
+const nongyuanDiningWalk=walkSouth.diningFocusNongyuanWalk;
+const alumniBank=walkWest.alumniBankContact(Y);
+const yannanHouseSteps=walkSouth.yannanHouseSteps;
+const beigongForecourt=walkWest.beigongForecourt;
+const westGatePassage=walkWest.westGatePassage();
+const westGateLionWalls=walkWest.westGateLionWalls;
+const teachingOneWalk=walkCentral.teachingOneWalk;
+const teachingTwoWestWalk=walkCentral.teachingTwoWestWalk;
+const teachingEntrancesWalk=walkCentral.teachingEntrancesWalk;
+const teachingWestWalk=walkCentral.teachingWestWalk;
+const geologyWalk=walkCentral.geologyTeachingWalk;
+const shaoyuanRestaurantWalk=walkWest.shaoyuanRestaurantWalk;
+const campusFrontSteps=walkNorth.campusFrontSteps;
+const pavilionFloorWalk=walkNorth.pavilionFloorWalk();
+const dorm43=walkWest.dorm43EastRamp;
+const marketStair=walkWest.marketWestStair;
+const beigongEntry=walkWest.beigongEntranceWalk;
+const firstGymEntry=walkNorth.firstgymEntranceWalk;
+const zhihuaWest=walkWest.zhihuaWestEntrance;
 const boundsContext=vm.createContext({YY:{}});
+vm.runInContext(read('src/math.js'),boundsContext,{filename:'math.js'});
+vm.runInContext(read('src/core/visibility-planner.js'),boundsContext,{filename:'visibility-planner.js'});
 vm.runInContext(read('src/engine.js'),boundsContext,{filename:'engine.js'});
 const meshBounds=boundsContext.YY.Engine.reflectionMeshBounds;
 const groundContours=JSON.parse(flat),terrain=JSON.parse(grid);
@@ -57,9 +53,9 @@ for(const [key,fit] of Object.entries(groundContours)){
  if(!bucket||manifest.meshes[bucket.mesh].hash!==fit.source)throw Error('Re-derive the ground footprint for '+key);
 }
 Y.SiteFabric.configure(JSON.parse(read('data/site-survey.json')),{},[]);T.configure(terrain,groundContours,JSON.parse(read('data/campus-canopy.json')).islandFloor);B.configure(manifest.campus.trees,Y.CAMPUS.features.find(f=>f.properties.id==='precinct/531'));
-const diningSouthWalk=require('./dining-south-walk.cjs');
-const diningPavement=require('./changchun-dining-pavement.cjs');
-const inputHash=hash([manifest.sourceHash,read('src/langrun-west-bank.js'),read('src/science-two-east-passage.js'),read('tools/science-two-east-walk.cjs'),read('tools/huang-east-walk.cjs'),read('tools/academic-yard-walk.cjs'),read('tools/humanities-entrance-walk.cjs'),read('src/humanities-court.js'),read('src/science-teaching-east-steps.js'),read('src/science-teaching-east-yard.js'),read('tools/pavilion-floor-walk.cjs'),read('src/wusi-running-hall.js'),read('tools/historic-porch-walk.cjs'),read('tools/teaching-porch-surfaces.cjs'),read('tools/south-entry-surfaces.cjs'),read('src/jianzhai200-stair238.js'),read('src/jianzhai-east-ground.js'),read('src/teaching-health-walk.js'),read('tools/dining-entrance-walk.cjs'),read('tools/dining-west-walk.cjs'),read('tools/dining-north-walk.cjs'),read('src/yannan-focus.js'),read('src/jiayuan-north-terrace.js'),read('src/jiayuan-street-trees.js'),read('src/jiayuan-north-planting.js'),read('tools/dining-focus-nongyuan-walk.cjs'),read('src/yingjie-entrance-front.js'),read('src/yingjie-plaza-route.js'),read('src/yingjie-plaza-ground.js'),read('src/science-one-west-front.js'),read('tools/yingjie-entrance-walk.cjs'),read('tools/alumni-bank-contact.cjs'),read('tools/yannan-house-steps.cjs'),read('tools/beigong-forecourt.cjs'),read('tools/west-gate-lion-walls.cjs'),read('tools/west-gate-passage.cjs'),read('tools/teaching-one-walk.cjs'),read('tools/teaching-two-west-walk.cjs'),read('tools/teaching-entrances-walk.cjs'),read('tools/teaching-west-walk.cjs'),read('tools/geology-teaching-walk.cjs'),read('tools/shaoyuan-restaurant-walk.cjs'),read('tools/campus-front-steps.cjs'),read('tools/market-west-stair.cjs'),read('tools/beigong-entrance-walk.cjs'),read('src/honghu-west-rail.js'),read('src/beigong-north-rail.js'),read('tools/firstgym-entrance-walk.cjs'),read('tools/zhihua-west-entrance.cjs'),read('tools/dorm43-east-ramp.cjs'),read('tools/dining-south-walk.cjs'),read('tools/changchun-dining-pavement.cjs'),read('src/laozi-west-gate.js'),read('src/qiu-north-facade.js'),read('src/qiu-north-steps.js'),read('src/qiu-west-ramp.js'),read('src/jingyuan-three-entry.js'),read('src/jingyuan-four-gate.js'),read('src/haiyantang-display.js'),read('src/old-biology-entry.js'),read('src/changchun-dining-west.js'),read('src/shaoyuan-east-portico.js'),read('src/science1-west-entry15.js'),read('src/science-one-forecourt.js'),read('src/teaching-courtyard.js'),read('tools/teaching-court-guides.cjs'),read('tools/library-teaching-entrance-guides.cjs'),read('tools/teaching-health-guides.cjs'),read('tools/ciji-gate-guides.cjs'),read('tools/zhongting-shore-guide.cjs'),read('tools/weixiu-bridge-surfaces.cjs'),read('src/science-two-south-porch.js'),read('src/philosophy-porch.js'),meshBounds.toString(),grid,flat,read('src/bridge-guides.js'),read('tools/west-bridge-guides.cjs'),read('tools/qiu-stair-guides.cjs'),read('tools/science-two-porch-guide.cjs'),read('tools/science-one-west-walk.cjs'),read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/shaoyuan-restaurant-approach.js'),read('src/fang-west-entrance.js'),read('src/meng-west-entrance.js'),read('tools/fang-west-entrance.cjs'),read('tools/meng-west-entrance.cjs'),read('tools/porch-approach-guide.cjs'),read('src/districts-v37.js'),read('src/nongyuan-north-arrival.js'),read('tools/wusi-field-guides.cjs'),read('tools/shaoyuan-restaurant-guide.cjs'),read('src/perimeter335.js'),read('src/wusi-track-apron.js'),read('src/zhihua-east-court.js'),read('src/honghu-marker.js'),read('src/honghu-floor.js'),read('src/honghu-woodland.js'),read('src/pavilion-north-terrace.js'),read('src/pavilion-north-rail.js'),read('src/pavilion-eaves.js'),read('src/pavilion-north-planting.js'),read('src/island-entry-steps.js'),read('src/lake-island-bridge-guide.js'),read('src/bell-pavilion.js'),read('src/vertex-uv.js'),read('src/qianlong-poem-stele.js'),read('src/yannan-flower-steles.js'),read('src/snow-memorial.js'),read('src/roof-courses.js'),read('src/hall-stage-roof.js'),read('src/hall45-entry.js'),read('src/central-landmarks.js'),read('src/hall-court-roof.js'),read('src/new-sun-north-court.js'),read('tools/new-sun-stair-guide.cjs'),read('tools/new-sun-south-guides.cjs'),read('tools/centennial-plaza-guides.cjs'),read('src/studentcenter195-side-stairs.js'),read('src/new-sun-court.js'),read('src/pond-terrain-profile.js'),read('src/water244-details.js'),read('src/minghe-pond.js'),read('src/kangqiao-channel.js'),read('src/xiaoyun-paths.js'),read('src/langrun-north-footbridge.js'),read('src/langrun-north-path.js'),read('src/union-north-court.js'),read('src/union-north-front.js'),read('src/union-east-entry.js'),read('src/changchun-footbridge.js'),read('src/building004-v46.js'),read('src/liushui-south-ground.js'),read('src/campus-terrain.js'),read('src/yannan-hall-court.js'),read('src/luce-court.js'),read('src/langrun-garden.js'),read('src/langrun-crossings.js'),read('src/ciji-gate.js'),read('src/ciji-willow-bank.js'),read('src/canopy-branches.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),read('src/weiming-bridges310.js'),read('src/water-crossing-contact.js'),read('src/water392-road316.js'),fs.readFileSync(__filename)].join('\n'));
+const diningSouthWalk=walkWest.diningSouthWalk;
+const diningPavement=walkWest.changchunDiningPavement;
+const inputHash=hash([manifest.sourceHash,read('src/core/builder-kit.js'),read('src/m2c1-bake-core.js'),read('src/heritage-data.js'),read('src/m2c1-bake-heritage.js'),read('src/m2c2-bake-early.js'),read('src/m2c2-runtime-kit.js'),read('src/core/visibility-planner.js'),read('src/engine.js'),read('src/m2c1-runtime-site.js'),read('tools/walk-guides-west.cjs'),read('tools/walk-guides-north.cjs'),read('tools/walk-guides-central.cjs'),read('tools/walk-guides-south.cjs'),read('src/m2c2-runtime-offline-east.js'),read('src/m2c2-runtime-live-east.js'),read('src/m2c1-bake-adapters.js'),read('src/m2c2-runtime-live-west.js'),read('src/m2c2-runtime-offline-west.js'),read('src/teaching-courtyard.js'),read('tools/teaching-health-guides.cjs'),meshBounds.toString(),grid,flat,read('tools/red-lake-guides.cjs'),read('src/walk-network.js'),read('src/m2c1-runtime-core.js'),read('src/m2b-monuments-pavilion.js'),read('src/m2c1-runtime-landmarks.js'),read('src/vertex-uv.js'),read('src/roof-courses.js'),read('src/m2c1-bake-hall45.js'),read('src/m2c2-bake-late.js'),read('src/m2c1-bake-late.js'),read('src/m2c2-bake-water.js'),read('src/m2b-buildings-west-central.js'),read('tools/tree-root-support.cjs'),read('tools/ground-footings.cjs'),read('tools/footprint-contact.cjs'),read('tools/sculpted-ground-contact.cjs'),fs.readFileSync(__filename)].join('\n'));
 const codec=require('../../scripts/build-startup-codec.cjs');
 const previous=file('relief-build.json');
 if(fs.existsSync(previous)){
@@ -310,8 +306,8 @@ function courtyardPart(key,owner,rows,i){
   if(/^teaching-court-(?:retaining|coping|rails|basement|raised-beds|gallery-piers|stair-guard|tree-deck-wood|planter-slats|timber-edges)$/.test(key))return 'wall';
  }
  if(owner===195){
-  if(key==='new-sun-court-north-well-foliage')return null;
-  if(key==='new-sun-court-south-tread-joints'||/^new-sun-court-north-(?:floor|well-surface|tread-joints|drain-metal|drain-bed)$/.test(key))return 'solid';
+  if(/^new-sun-court-(?:north|south)-well-foliage$/.test(key))return null;
+  if(/^new-sun-court-(?:north|south)-(?:floor|well-surface|tread-joints|drain-metal|drain-bed)$/.test(key))return 'solid';
   if(key.startsWith('new-sun-court-'))return key.endsWith('-thresholds')||key.startsWith('new-sun-court-paving')?'sheet':'wall';
   if(key==='studentcenter46-sunken-court-floor')return 'sheet';
   if(/^new-sun-portal-(?:jamb|lower-glass|lower-frame|bay-brick|gallery-stone)$/.test(key))return 'wall';
@@ -475,7 +471,7 @@ for(const plans of Y.WeimingBridges310.approaches.values())for(const p of plans)
  const half=p.f.properties.width/2+.65;
  weimingRampToes.push([x-half,z-half,x+half,z+half]);
 }
-const weixiuBridgeSurface=require('./weixiu-bridge-surfaces.cjs')(Y);
+const weixiuBridgeSurface=walkWest.weixiuBridgeSurfaces(Y);
 const eastGateCentre=Y.CAMPUS.features.find(f=>f.properties.pickId===764).properties.centre;
 const cervantesCentre=Y.CAMPUS.features.find(f=>f.properties.pickId===1112).properties.centre;
 // The sculpted figures, gate posts and separate relief plaques share some
@@ -768,7 +764,7 @@ for(let i=0;i<manifest.buckets.length;i++){
   const bark=B.metricBark(b.key,d);
   const make=(index,level)=>{const reuse=b.key+'/'+index+'/'+level;if(replacements.has(reuse))return replacements.get(reuse);
    const src=sourceMesh(index),authored=(b===pathBucket&&!level)?gradedPath:
-    surface?T.warp(b.key,src,streetApproaches):B.wood(b.key,src,level);
+    surface?T.warp(b.key,src,streetApproaches,d):B.wood(b.key,src,level);
    if(bark&&level&&b.key.startsWith('site-willow-')){
     const words=new Uint32Array(src.v.buffer,src.v.byteOffset,src.v.length),sparse=[];
     for(let i=0;i<words.length;i+=8)for(let k=3;k<6;k++)if(Math.abs(src.v[i+k])<1e-12&&words[i+k])sparse.push(i+k,words[i+k]);
@@ -868,19 +864,19 @@ function gradedRoute(id){
  const key='route-'+id,bucket=manifest.buckets.find(b=>b.key===key);
  return T.warp(key,sourceMesh(bucket.mesh)).v;
 }
-const newSunSouthGuides=require('./new-sun-south-guides.cjs')(Y,graph,walkways);
+const newSunSouthGuides=walkSouth.newSunSouthGuides(Y,graph,walkways);
 const guides={
- ...require('./wusi-field-guides.cjs')(Y,graph),
- ...require('./porch-approach-guide.cjs')(Y,Y.LiMemorialWalk,graph,walkways),
- ...require('./porch-approach-guide.cjs')(Y,Y.HonghuWestWalk,graph,walkways),
- ...require('./library-teaching-entrance-guides.cjs').ancientBooks(Y,graph,walkways),
- ...require('./porch-approach-guide.cjs')(Y,Y.WalkNetwork.yannan53Porch,graph,walkways),
- ...require('./porch-approach-guide.cjs')(Y,{owner:184,source:Y.YingjiePlazaRoute.entrance},graph,walkways),
+ ...walkNorth.wusiFieldGuides(Y,graph),
+ ...healthGuides.porchApproachGuide(Y,Y.LiMemorialWalk,graph,walkways),
+ ...healthGuides.porchApproachGuide(Y,Y.HonghuWestWalk,graph,walkways),
+ ...walkCentral.libraryTeachingEntranceGuides.ancientBooks(Y,graph,walkways),
+ ...healthGuides.porchApproachGuide(Y,Y.WalkNetwork.yannan53Porch,graph,walkways),
+ ...healthGuides.porchApproachGuide(Y,{owner:184,source:Y.YingjiePlazaRoute.entrance},graph,walkways),
  ...campusFrontSteps.fifthGateGuide(graph,walkways,gradedRoute),
  // The partial-open Three gate and Four's sill follow their own registered
  // paving triangles. Five's stepped approach is handled above.
- ...require('./porch-approach-guide.cjs')(Y,{source:'way/1192032413',guideWidth:Y.WalkNetwork.jingyuanCourts.get('way/1192032413').width},graph,walkways),
- ...require('./porch-approach-guide.cjs')(Y,{source:'way/1192032414',guideWidth:Y.WalkNetwork.jingyuanCourts.get('way/1192032414').width},graph,walkways),
+ ...healthGuides.porchApproachGuide(Y,{source:'way/1192032413',guideWidth:Y.WalkNetwork.jingyuanCourts.get('way/1192032413').width},graph,walkways),
+ ...healthGuides.porchApproachGuide(Y,{source:'way/1192032414',guideWidth:Y.WalkNetwork.jingyuanCourts.get('way/1192032414').width},graph,walkways),
  ...westGatePassage.guides(Y,graph),
  ...scienceOneWest.guides(Y,graph,walkways),
  ...Y.ChangchunFootbridge.guides(graph,T),
@@ -894,20 +890,20 @@ const guides={
  ...mengWestWalk.guides(graph,walkways),
  ...diningNorthWalk.guides(Y,graph,walkways),
  ...diningEntries.songlinGuide(graph,walkways,gradedRoute),
- ...require('./new-sun-stair-guide.cjs')(Y,graph,walkways),
+ ...walkSouth.newSunStairGuide(Y,graph,walkways),
  ...newSunSouthGuides,
- ...require('./centennial-plaza-guides.cjs')(Y,graph,walkways,gradedRoute),
- ...require('./west-bridge-guides.cjs')(graph,walkways),
+ ...walkSouth.centennialPlazaGuides(Y,graph,walkways,gradedRoute),
+ ...walkWest.westBridgeGuides(graph,walkways),
  ...Y.LakeIslandBridgeGuide.compile(graph,walkways,gradedRoute),
- ...require('./qiu-stair-guides.cjs')(graph,qiuNorthTreads,gradedRoute,Y.QiuNorthSteps.point),
- ...require('./science-two-porch-guide.cjs')(graph,walkways,gradedRoute,Y.ScienceTwoSouthPorch),
+ ...walkCentral.qiuStairGuides(graph,qiuNorthTreads,gradedRoute,Y.QiuNorthSteps.point),
+ ...walkCentral.scienceTwoPorchGuide(graph,walkways,gradedRoute,Y.ScienceTwoSouthPorch),
  ...require('./red-lake-guides.cjs')(Y,graph,walkways,gradedRoute),
- ...require('./teaching-court-guides.cjs')(Y,graph,walkways),
- ...require('./library-teaching-entrance-guides.cjs')(graph,walkways,gradedRoute),
- ...require('./teaching-health-guides.cjs')(Y,graph,walkways,gradedRoute),
- ...require('./shaoyuan-restaurant-guide.cjs')(Y,graph,walkways,gradedRoute),
- ...require('./zhongting-shore-guide.cjs')(Y,graph,walkways,gradedRoute),
- ...require('./ciji-gate-guides.cjs')(Y,graph,walkways)
+ ...walkCentral.teachingCourtGuides(Y,graph,walkways),
+ ...walkCentral.libraryTeachingEntranceGuides(graph,walkways,gradedRoute),
+ ...healthGuides(Y,graph,walkways,gradedRoute),
+ ...walkWest.shaoyuanRestaurantGuide(Y,graph,walkways,gradedRoute),
+ ...walkNorth.zhongtingShoreGuide(Y,graph,walkways,gradedRoute),
+ ...walkNorth.cijiGateGuides(Y,graph,walkways)
 };
 for(const [id,xyz] of Object.entries(guides)){
  const strip={points:[],crossings:[],paving:[],vertices:new Map()};

@@ -91,21 +91,25 @@ def runtime_geometry_pages(source, scene):
     # Capture primitive values before the viewer receives the manifest. Later
     # scene edits, alternative manifests and context recovery still compare to
     # the original authored expectations. No mesh or bucket object is retained.
-    restore = """((scene, pages) => {
-  for (const page of pages) {
-    for (let i = 0; i < page.length; i++) {
-      const row = page[i];
-      if (typeof row === 'number') {
-        const bucket = scene.buckets[row], mesh = scene.meshes[bucket.mesh];
-        page[i] = {key: bucket.key, hash: mesh.hash, vertices: mesh.vertexCount, unique: mesh.uniqueVertexCount};
-      } else {
-        const [ref, hash, vertices, unique] = row;
-        page[i] = {key: typeof ref === 'number' ? scene.buckets[ref].key : ref, hash, vertices, unique};
+    restore = """((scene,pages)=>{
+  const resolve=(s,ps)=>{
+    for(const page of ps){
+      for(let i=0;i<page.length;i++){
+        const row=page[i];
+        if(typeof row==='number'){
+          const b=s.buckets[row],m=s.meshes[b.mesh];
+          page[i]={key:b.key,hash:m.hash,vertices:m.vertexCount,unique:m.uniqueVertexCount};
+        }else{
+          const [ref,hash,vertices,unique]=row;
+          page[i]={key:typeof ref==='number'?s.buckets[ref].key:ref,hash,vertices,unique};
+        }
       }
     }
-  }
-  return pages;
-})(globalThis.__PKU_RUNTIME_DATA['YY.SCENE_PACKAGE46'],"""
+    return ps;
+  };
+  Y.YanyuanCore?.Hooks?.setPageRecipe?.(resolve,pages);
+  return scene?.buckets&&scene?.meshes?resolve(scene,pages.map(p=>Array.isArray(p)?p.slice():p)):[];
+})(globalThis.__PKU_RUNTIME_DATA?.['YY.SCENE_PACKAGE46'],"""
     expression = restore + json.dumps(encoded, ensure_ascii=False, separators=(',', ':')) + ')'
     if len(expression.encode()) >= len(source[start:start + length].encode()):
         return source

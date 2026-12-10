@@ -11,24 +11,24 @@
  // Each row pins the relief-effective mesh hash, bucket key, FNV-1a vertex-word
  // fingerprint, authored twig count, root packing, owner count and ordered owner IDs.
  const models=new Map([
-  ["d24b1287ff118a65a35baffdc1414b351fbda785d1d08448d77ed4d3bc404474","tree46-broad-0-wood",3673421928,90,true,88,2646129910],
-  ["02148f21e1e4017abd2718572807fb3122b059cc82b31d02292cdfff0e97c971","tree46-broad-1-wood",1194508466,72,false,77,106079396],
-  ["35e1974af2b52525a91a82b54bbbfdf333ea2e2bf91c243b3e7a45de4a3de27b","tree46-broad-2-wood",1729436308,96,false,92,2344587402],
-  ["b54254f06eaf13021a1a4517181c93e98f82555a65688ef0dd0a1a3e747b6aa9","tree46-broad-3-wood",4008807679,102,false,75,1204367005],
-  ["a2c29b5d361f6f59f0e55bb90d9458abd6a5d221da31b474d010a642881ed9ca","tree46-broad-4-wood",489818451,90,false,61,1717223685],
-  ["06e767dcf3042df484f56927802014065e5a8e255ae6a3440c31db2b21233a53","tree46-broad-5-wood",1813784803,108,false,84,1358795836],
-  ["1e03223096ad1b6b897ef86f90b30c190d27385b4c7d1e0e630536952f8f07b9","tree46-spreading-0-wood",2495035708,96,true,53,2944111958],
+  ["d24b1287ff118a65a35baffdc1414b351fbda785d1d08448d77ed4d3bc404474","tree46-broad-0-wood",3673421928,90,true,87,1680545816],
+  ["02148f21e1e4017abd2718572807fb3122b059cc82b31d02292cdfff0e97c971","tree46-broad-1-wood",1194508466,72,false,76,2585862025],
+  ["35e1974af2b52525a91a82b54bbbfdf333ea2e2bf91c243b3e7a45de4a3de27b","tree46-broad-2-wood",1729436308,96,false,91,3582795080],
+  ["b54254f06eaf13021a1a4517181c93e98f82555a65688ef0dd0a1a3e747b6aa9","tree46-broad-3-wood",4008807679,102,false,73,3629169555],
+  ["a2c29b5d361f6f59f0e55bb90d9458abd6a5d221da31b474d010a642881ed9ca","tree46-broad-4-wood",489818451,90,false,61,1444473564],
+  ["06e767dcf3042df484f56927802014065e5a8e255ae6a3440c31db2b21233a53","tree46-broad-5-wood",1813784803,108,false,85,3237032911],
+  ["1e03223096ad1b6b897ef86f90b30c190d27385b4c7d1e0e630536952f8f07b9","tree46-spreading-0-wood",2495035708,96,true,52,2444375502],
   ["5d07a81e8b04d89ebea6158ea4e932d292715b75a4d90f3ebc073ff0ecee0cd3","tree46-spreading-1-wood",630541382,96,false,51,666733518],
-  ["799cc5a02b38cfb499c1e15d56f9964e5fddff3e32d93058abc4f529d1e4f42d","tree46-spreading-2-wood",955042128,84,false,52,1784484256],
-  ["6c7985fc9ffcd7c60cdacadb3a692b32e5693ae1c785520f0990c79c386b306a","tree46-spreading-3-wood",1512920420,84,false,78,4049004486],
-  ["811884cf7f9168d98ed09521ac63dd07c60b34679aecdf330c6767418917e653","tree46-spreading-4-wood",3611654552,102,false,70,2399159457],
-  ["50025f8389a495f7b0b95193bc9e0397594250af1ab55b7d2bf2434a8e577f74","tree46-spreading-5-wood",3609137171,102,false,60,2591028511],
+  ["799cc5a02b38cfb499c1e15d56f9964e5fddff3e32d93058abc4f529d1e4f42d","tree46-spreading-2-wood",955042128,84,false,51,1746295582],
+  ["6c7985fc9ffcd7c60cdacadb3a692b32e5693ae1c785520f0990c79c386b306a","tree46-spreading-3-wood",1512920420,84,false,77,2769467931],
+  ["811884cf7f9168d98ed09521ac63dd07c60b34679aecdf330c6767418917e653","tree46-spreading-4-wood",3611654552,102,false,67,3866764714],
+  ["50025f8389a495f7b0b95193bc9e0397594250af1ab55b7d2bf2434a8e577f74","tree46-spreading-5-wood",3609137171,102,false,57,967795984],
   ["0d5269393f9f70547846b842d9f48ba7405174fc5404df492312810e18ac5be2","tree46-upright-0-wood",1091392496,90,true,71,1239118864],
-  ["20c39584f5e61b5af114bde35f15e18fc72618c055e015993af40afa24d97176","tree46-upright-1-wood",1286468644,102,false,98,4101042418],
-  ["8755156a5d79e51919008969948b2b18d484fdeddb1a624a34feb7b7d1521c47","tree46-upright-2-wood",4211275043,96,false,95,2914661075],
-  ["acf913c3d2673c7d046e561df6d57edfb82f5d650889fd1e3e29560fdd74bfa8","tree46-upright-3-wood",2907642360,90,false,73,1153126931],
+  ["20c39584f5e61b5af114bde35f15e18fc72618c055e015993af40afa24d97176","tree46-upright-1-wood",1286468644,102,false,96,2270003784],
+  ["8755156a5d79e51919008969948b2b18d484fdeddb1a624a34feb7b7d1521c47","tree46-upright-2-wood",4211275043,96,false,94,3083602901],
+  ["acf913c3d2673c7d046e561df6d57edfb82f5d650889fd1e3e29560fdd74bfa8","tree46-upright-3-wood",2907642360,90,false,72,2686327426],
   ["4fb46f51aac9f20887a42b74bb625d2e3b55381539cf78cfb31fd1ca13c5a5a3","tree46-upright-4-wood",1430189138,108,false,93,3646993819],
-  ["535897fbadd61e043e230d87b7e20a26fbbda1eb39ab223a084103beaf5c6a53","tree46-upright-5-wood",2675914383,108,false,110,461011814]
+  ["535897fbadd61e043e230d87b7e20a26fbbda1eb39ab223a084103beaf5c6a53","tree46-upright-5-wood",2675914383,108,false,109,3430370811]
  ].map(([hash,key,vertexWords,twigs,splitRootCap,ownerCount,ownerHash])=>[hash,{key,vertexWords,twigs,splitRootCap,ownerCount,ownerHash}]));
 
  // The frontage plantings insert one consecutive block into each of these
@@ -36,13 +36,13 @@
  // existing upright tree after the insertion in variant 0. Only the original
  // ordered owners contribute to the certificate and enter the alternate draw.
  const frontageInsertions=new Map([
-  ['tree46-broad-0-wood',{first:88,ids:[871003]}],
-  ['tree46-broad-2-wood',{first:92,ids:[871002]}],
+  ['tree46-broad-0-wood',{first:87,ids:[871003]}],
+  ['tree46-broad-2-wood',{first:91,ids:[871002]}],
   ['tree46-upright-0-wood',{first:70,ids:[871005,871008]}],
-  ['tree46-upright-1-wood',{first:98,ids:[871004,871009,871012]}],
-  ['tree46-upright-3-wood',{first:73,ids:[871010]}],
+  ['tree46-upright-1-wood',{first:96,ids:[871004,871009,871012]}],
+  ['tree46-upright-3-wood',{first:72,ids:[871010]}],
   ['tree46-upright-4-wood',{first:93,ids:[871006,871007]}],
-  ['tree46-upright-5-wood',{first:110,ids:[871011]}]
+  ['tree46-upright-5-wood',{first:109,ids:[871011]}]
  ]);
 
  // The four surveyed street trees are appended after the earlier layout.

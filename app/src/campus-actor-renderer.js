@@ -111,7 +111,7 @@ layout(location=4) in vec4 aWeights;layout(location=5) in float aFabric;
 layout(location=6) in vec4 aColor;
 uniform highp sampler2D uBones;uniform mat4 uVP;uniform float uStart;
 out vec2 vUV;out vec4 vColor;flat out int vActor;
-${shadow?`uniform vec3 uSun;uniform mat4 uInvVP;out vec2 vXZ;flat out vec3 vPlane;`:
+${shadow?`uniform vec3 uSun;uniform mat4 uInvVP;uniform mat4 uLightVP;out vec2 vXZ;out vec4 vShadow;flat out vec3 vPlane;`:
 `uniform mat4 uLightVP;out vec3 vWorld,vNormal,vRest;out vec4 vShadow;flat out int vFabric;`}
 mat3x4 joint(int id,int row){ivec2 a=ivec2(id*3,row);
  return mat3x4(texelFetch(uBones,a,0),texelFetchOffset(uBones,a,0,ivec2(1,0)),texelFetchOffset(uBones,a,0,ivec2(2,0)));}
@@ -131,7 +131,7 @@ void main(){int actor=int(uStart)+gl_InstanceID;vActor=actor;
  float h=max(0.,w.y-dot(plane.xy,w.xz)-plane.z);
  vXZ=w.xz-uSun.xz*h/max(.12,uSun.y-dot(plane.xy,uSun.xz));
  vec4 clipPlane=vec4(plane.x,-1.,plane.y,plane.z+.007)*uInvVP;
- vPlane=-clipPlane.xyw/clipPlane.z;w=vec3(vXZ.x,dot(plane.xy,vXZ)+plane.z+.007,vXZ.y);`:
+ vPlane=-clipPlane.xyw/clipPlane.z;w=vec3(vXZ.x,dot(plane.xy,vXZ)+plane.z+.007,vXZ.y);vShadow=uLightVP*vec4(w,1.);`:
  `mat3 rows=mat3(m[0].xyz,m[1].xyz,m[2].xyz);
  // Inverse transpose up to a common determinant, including link length fitting.
  vNormal=normalize(vec3(dot(cross(rows[1],rows[2]),aNormal),dot(cross(rows[2],rows[0]),aNormal),dot(cross(rows[0],rows[1]),aNormal)));
@@ -145,18 +145,20 @@ in vec2 vUV;in vec4 vColor;flat in int vActor;out vec4 frag;
 vec4 paint(){return uTextured>.5?texture(uActorAtlas,vUV):vColor;}
 vec4 attr(int n){return texelFetch(uBones,ivec2(n,vActor),0);}`;
 const shadowFrag=header+`
-in vec2 vXZ;flat in vec3 vPlane;uniform float uOpacity,uHDR;uniform vec2 uResolution;
+in vec2 vXZ;in vec4 vShadow;flat in vec3 vPlane;uniform highp sampler2DShadow uShadowMap;uniform float uOpacity,uHDR;uniform vec2 uResolution;
 void main(){
  if(paint().a<.43)discard;vec3 q=vec3(vXZ,1.);
  if(min(min(dot(q,attr(41).xyz),dot(q,attr(42).xyz)),min(dot(q,attr(43).xyz),dot(q,attr(44).xyz)))<.015)discard;
  vec2 ndc=gl_FragCoord.xy/uResolution*2.-1.;gl_FragDepth=dot(vPlane,vec3(ndc,1.))*.5+.5;
+ vec3 sp=vShadow.xyz/vShadow.w*.5+.5;
+ float lit=(sp.x>=0.&&sp.x<=1.&&sp.y>=0.&&sp.y<=1.&&sp.z<=1.)?texture(uShadowMap,vec3(sp.xy,sp.z-.00045)):1.;
  vec3 c=vec3(.035,.045,.039);
  if(uHDR>.5){vec3 y=pow(c,vec3(2.2)),a=2.51-2.43*y,b=.03-.59*y;c=(-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);}
- frag=vec4(c,uOpacity);
+ frag=vec4(c,uOpacity*mix(.18,1.,lit));
 }`;
 function bodyFrag(lighting){return header+`
 in vec3 vWorld,vNormal,vRest;in vec4 vShadow;flat in int vFabric;
-uniform highp sampler2DShadow uShadowMap;uniform vec3 uEye,uSun,uSolarDirection,uFogSky,uHorizonGlow,uAmbientSky,uAmbientGround,uSunColor;
+uniform highp sampler2DShadow uShadowMap;uniform highp sampler2D uCampusShelter;uniform float uHasShelter;uniform vec3 uEye,uSun,uSolarDirection,uFogSky,uHorizonGlow,uAmbientSky,uAmbientGround,uSunColor;
 uniform float uDaylightShape,uFog,uWeather,uWaterLevel,uHDR,uIsolate;uniform int uPass;
 const float vMat=47.,vId=0.;
 `+lighting+`
@@ -213,8 +215,20 @@ void main(){
  float ndl=max(0.,dot(n,uSun)),sh=shadow(n,ndl),hem=clamp(n.y*.5+.5,0.,1.);
  vec3 amb=mix(uAmbientGround,uAmbientSky,hem);
  vec3 directional=uAmbientSky*(.72*hem+.28*max(n.y,0.))+uAmbientGround*(.70*(1.-hem)+.30*max(-n.y,0.));
- float ao=mix(.78,1.,smoothstep(0.,6.,vWorld.y));
- vec3 col=base*(mix(amb,directional,uDaylightShape)*ao+(.96/3.14159265)*uSunColor*ndl*sh);
+ float ao=mix(.78,1.,smoothstep(0.,6.,vWorld.y)),skyOcc=1.;
+ if(uHasShelter>.5&&uIsolate<.5&&vWorld.y<96.){
+  vec2 suv=(vWorld.xz+vec2(768.,896.))/vec2(2048.,2560.);
+  if(all(greaterThanEqual(suv,vec2(0.)))&&all(lessThanEqual(suv,vec2(1.)))){
+   vec4 sf=textureLod(uCampusShelter,suv,0.);
+   float localY=vWorld.y-(1.-sf.a)*31.875;
+   ao=mix(.78,1.,smoothstep(0.,5.5,max(0.,localY)));
+   skyOcc=mix(.38,1.,mix(sf.r,sf.g,smoothstep(0.,12.,localY)));
+  }
+ }
+ float rim=pow(1.-max(0.,dot(n,V)),3.5)*.11;
+ vec3 col=base*(mix(amb,directional,uDaylightShape)*ao*skyOcc+(.96/3.14159265)*uSunColor*ndl*sh)+base*uAmbientSky*rim*skyOcc;
+ vec3 sunBounce=uSunColor*vec3(.11,.095,.072)*max(0.,.45-.55*n.y)*(.35+.65*max(0.,dot(n,-uSun)))*smoothstep(.02,.30,uSun.y);
+ col+=base*sunBounce*ao;
  float fog=min(.96,1.-exp(-pow(length(uEye-vWorld)*uFog,1.55)));col=mix(col,horizonLight(-V),fog);
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));frag=vec4(col,1.);
 }`;}
@@ -379,10 +393,15 @@ class ActorRenderer {
   const render=(program,projected)=>{
    e.stateUniforms(program,vp,eye,pass);
    e.sampler(program,'uBones',2,buf.texture);
+   e.sampler(program,'uShadowMap',0,e.shadowTarget.tex);
    if(projected){
-    e.uniform(program,'uInvVP',Y.M.inverse(vp));e.uniform(program,'uResolution',[e.canvas.width,e.canvas.height]);
+    e.uniform(program,'uInvVP',e.inverseVP?e.inverseVP(vp):Y.M.inverse(vp));e.uniform(program,'uResolution',[e.canvas.width,e.canvas.height]);
     e.uniform(program,'uOpacity',.23*e.day*([1,2].includes(e.state.weather)?.40:1));
-   }else e.sampler(program,'uShadowMap',0,e.shadowTarget.tex);
+    e.uniform(program,'uLightVP',e.lightVP||Y.M.identity());
+   }else{
+    e.uniform(program,'uHasShelter',e.campusShelter?1:0);
+    if(e.campusShelter)e.sampler(program,'uCampusShelter',10,e.campusShelter);
+   }
    for(const group of buf.groups.values()){
     const num=group.people.length;if(!num)continue;
     const {tier,model,pack}=group;

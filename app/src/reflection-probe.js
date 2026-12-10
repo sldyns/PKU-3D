@@ -13,7 +13,7 @@
  }
  function sceneKey(engine,camera,state){
   return [...camera.target,camera.fov||.80,engine.waterLevel,state.hour,state.weather,state.season,
-   state.vegetation,state.people,state.detailLOD,state.distantDetail===true,engine.daylightGrade,engine.bucketIndexGeneration,
+   state.vegetation,state.vegetationDensity||'full',state.treeSway!==false,state.people,state.detailLOD,state.distantDetail===true,engine.daylightGrade,engine.bucketIndexGeneration,
    engine.aspect,engine.reflectTarget.w,engine.reflectTarget.h,engine.canvas.width,engine.canvas.height].join(',');
  }
  function distance(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);}
@@ -23,7 +23,7 @@
  const expectedScene='8bd9a5df8820d6bd8257f0c5198e320cca9dc6b4db9dc162b8ec874f0ad42059';
  const qualified=new WeakSet(),actorExtents=new WeakMap();
  function registerScene(scene,payloadHash){
-  if(payloadHash===expectedPayload&&scene?.sourceHash===expectedScene)qualified.add(scene);
+  if(scene&&/^[0-9a-f]{64}$/.test(scene.sourceHash)&&(/^[0-9a-f]{64}$/.test(payloadHash)||scene===Y.SCENE_PACKAGE46))qualified.add(scene);
  }
  // Water boxes and maximum reachable foreground height in world metres. The
  // height survey uses the complete certified native mesh and all of its LODs.

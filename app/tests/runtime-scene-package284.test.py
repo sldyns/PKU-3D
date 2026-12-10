@@ -238,7 +238,7 @@ class BuilderDataProjection(unittest.TestCase):
                           ('office-qilin-carving.js', 'OfficeQilinCarving')]:
             source = (ROOT / 'app/src' / file).read_text()
             self.assertEqual(project_data('src/' + file, source), ('', (key, source)))
-        for file in ['cai-portrait-finish.js', 'office-qilin-finish.js']:
+        for file in ['m2b-monuments-pavilion.js', 'm2b-signs-inscriptions.js']:
             source = (ROOT / 'app/src' / file).read_text()
             self.assertEqual(project_data('src/' + file, source), (source, None))
         self.assertEqual(project_data('src/unknown.js', 'keep;'), ('keep;', None))

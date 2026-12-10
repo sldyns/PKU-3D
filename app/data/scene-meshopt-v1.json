@@ -1,8 +1,8 @@
 {
-  "sourceHash": "82fd65f851ddef10ac3a30ca01b6532b151a28c35fb373ea412b2b4ea7e8a683",
-  "rawManifestSHA256": "db6d27da77939f9edb2ba8989e8c921e5766cb17b56719b9a1987d16c75d1917",
-  "extendedManifestSHA256": "58a8a7340f0f3eaf207fd94cf292350c97a7809f9c15ea6c6ca51c8ceba9ea26",
-  "sidecarSHA256": "924644bfc246db49057de3ad7cf2c470fb65e3f1fdef8fcdb2631f3607130d50",
+  "sourceHash": "7f77be1a8708f30b0a6dab15d9f0fcbd261a265e33c29d8ec202d99ef3bed47b",
+  "rawManifestSHA256": "6c8b7386536e819f8c0f0bafb27aca06927f550504b42cdca46c0a4f2a6957d6",
+  "extendedManifestSHA256": "09192cca919b4ade29dc43238d24b9f3e4334d620e762612ffdfd1243236a0fc",
+  "sidecarSHA256": "fb6e00deb89a3a8597d11451440f14b3b3e8bc7bb8e6c5ced78c61683589c768",
   "generatorSHA256": "25f58cf1bc0bcee23283272e75baf2a5b63c38df79ad287cdc280a8b12614aff",
   "commit": "9e1f07b159d3cb777f1c67ed31fc11fd117986f4"
 }

@@ -191,15 +191,15 @@ function sourceWalk(p,d,r,rig,outline,clip,runClip){
  p.lean=((joints[11]+joints[32]-joints[2]-joints[23])*.5-rig.shoulderZ)/(rig.shoulderY-rig.hip);
 }
 const SHADOW_VERT=`#version 300 es
-precision highp float;layout(location=0)in vec3 aPosition;layout(location=3)in mat4 iMatrix;layout(location=9)in vec4 iGround;uniform mat4 uVP;uniform mat4 uInvVP;uniform vec3 uSun;out vec2 vXZ;flat out vec3 planeDepth;
+precision highp float;layout(location=0)in vec3 aPosition;layout(location=3)in mat4 iMatrix;layout(location=9)in vec4 iGround;uniform mat4 uVP;uniform mat4 uInvVP;uniform mat4 uLightVP;uniform vec3 uSun;out vec2 vXZ;out vec4 vShadow;flat out vec3 planeDepth;
 void main(){vec3 w=(iMatrix*vec4(aPosition,1.)).xyz;vec2 grade=iGround.xy;float base=iGround.z;
 float h=max(0.,w.y-dot(grade,w.xz)-base);vXZ=w.xz-uSun.xz*h/max(.12,uSun.y-dot(grade,uSun.xz));
-gl_Position=uVP*vec4(vXZ.x,dot(grade,vXZ)+base+.007,vXZ.y,1.);
+vec3 sw=vec3(vXZ.x,dot(grade,vXZ)+base+.007,vXZ.y);gl_Position=uVP*vec4(sw,1.);vShadow=uLightVP*vec4(sw,1.);
 vec4 plane=vec4(grade.x,-1.,grade.y,base+.007)*uInvVP;planeDepth=-plane.xyw/plane.z;}`;
 const SHADOW_FRAG=`#version 300 es
-precision highp float;in vec2 vXZ;uniform vec3 uClip0;uniform vec3 uClip1;uniform vec3 uClip2;uniform vec3 uClip3;uniform float uOpacity;uniform float uHDR;flat in vec3 planeDepth;uniform vec2 uResolution;out vec4 outColor;
+precision highp float;in vec2 vXZ;in vec4 vShadow;uniform highp sampler2DShadow uShadowMap;uniform vec3 uClip0;uniform vec3 uClip1;uniform vec3 uClip2;uniform vec3 uClip3;uniform float uOpacity;uniform float uHDR;flat in vec3 planeDepth;uniform vec2 uResolution;out vec4 outColor;
 vec3 shadowColor(){vec3 c=vec3(.035,.045,.039);if(uHDR<.5)return c;vec3 y=pow(c,vec3(2.2)),a=2.51-2.43*y,b=.03-.59*y;return (-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);}
-void main(){vec3 q=vec3(vXZ,1.);if(min(min(dot(q,uClip0),dot(q,uClip1)),min(dot(q,uClip2),dot(q,uClip3)))<.015)discard;vec2 ndc=gl_FragCoord.xy/uResolution*2.-1.;gl_FragDepth=dot(planeDepth,vec3(ndc,1.))*.5+.5;outColor=vec4(shadowColor(),uOpacity);}`;
+void main(){vec3 q=vec3(vXZ,1.);if(min(min(dot(q,uClip0),dot(q,uClip1)),min(dot(q,uClip2),dot(q,uClip3)))<.015)discard;vec2 ndc=gl_FragCoord.xy/uResolution*2.-1.;gl_FragDepth=dot(planeDepth,vec3(ndc,1.))*.5+.5;vec3 sp=vShadow.xyz/vShadow.w*.5+.5;float lit=(sp.x>=0.&&sp.x<=1.&&sp.y>=0.&&sp.y<=1.&&sp.z<=1.)?texture(uShadowMap,vec3(sp.xy,sp.z-.00045)):1.;outColor=vec4(shadowColor(),uOpacity*mix(.18,1.,lit));}`;
 // All projected triangles share one analytic screen-space depth plane. Using
 // interpolated triangle depths here causes repeated blending from rounding noise.
 function planeDepth(vp,y,x,z){const q=[[x,y,z,1],[x+10,y,z,1],[x,y,z+10,1]].map(p=>{const a=M.apply(vp,p);return[a[0]/a[3],a[1]/a[3],a[2]/a[3]]}),a=q[0],b=q[1],c=q[2],bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1],det=bx*cy-cx*by;if(!Number.isFinite(det)||Math.abs(det)<1e-16)return null;const A=((b[2]-a[2])*cy-(c[2]-a[2])*by)/det,B=(bx*(c[2]-a[2])-cx*(b[2]-a[2]))/det;return[A,B,a[2]-A*a[0]-B*a[1]];}

@@ -63,8 +63,9 @@ P.lv=function(w=95,d=72.5){
 };
 P.jinguang=function(w,d){this.block(0,0,w,d,19.5,4,'#d5d0bb',false,13);this.box(0,22,0,w-3,4.1,d-4,'#dddbc8',13,1.2);this.windows(0,0,w-3,24,d-4,5,12,true);this.hip(0,24.2,0,w+8,d+8,5.0);for(let x of[-w*.42,w*.42])this.box(x,12.6,d/2+1,1.0,24,2,'#c8c7b7',10,1);this.lettering('金光生命科学学院大楼',0,19.1,d/2+1.2,31,1.4);this.steps(0,d/2+5,25,6,1.4)};
 P.jiayuan=function(w=87.5,d=77.5){
+ const wingW=17.5,wingD=16.5,cw=w-wingW*2,cd=d-wingD*2;
  this.solid(0,0,w,d);this.box(0,11.4,0,w,22.8,d,'#a8aaa4',1,.65);this.box(0,.5,0,w+1,1,d+1,'#c6c7bc',10);
- // Four levels: high recessed portal, long upper loggia, side slit windows, central tiled roof.
+ // Four levels: high recessed portal, long upper loggia, side slit windows, perimeter courtyard roof.
  for(let s of[-1,1]){this.local(0,0,s*d/2,s<0?Math.PI:0,()=>{
   this.box(0,17.1,.23,w*.66,3.3,.4,C.glass,5,.85);for(let x=-w*.30;x<=w*.30;x+=4.2)this.window(x,17.1,.43,3.5,2.95,0,'#697373');
   for(let i=-3;i<=3;i++){let x=i*7.9;this.box(x,7.6,.25,4.1,13.2,.4,'#424b4a',9,.8);for(let f=0;f<3;f++)this.window(x,3.0+f*4.2,.47,3.55,3.65,0,'#747e7e');this.box(x-2.4,7.8,.5,.35,13.7,.75,'#d2d1c5',10,.9)}
@@ -72,7 +73,45 @@ P.jiayuan=function(w=87.5,d=77.5){
   this.lettering('家园食堂',0,20.6,.41,15,1.35,0,'#dad8c9');this.window(0,2.8,.57,8,4.9,0,'#94a09b');
  })}
  for(let s of[-1,1])this.local(s*w/2,0,0,s*Math.PI/2,()=>{for(let k=0;k<4;k++)for(let j=0;j<10;j++)this.window(-d*.42+j*d*.093,3.0+k*4.8,.28,d*.066,3.5,0,'#65716f');this.box(0,4.2,2,d*.75,.23,5,'#9eaba8',9,1)});
- this.box(0,23.0,0,w-.8,.25,d-.8,'#8a928c',7,1.5);this.parapet(0,23.2,0,w,d,'#aaaea7',1.2);this.hip(0,23.2,-5,w*.71,d*.67,5.2);this.steps(0,d/2+3.8,20,5,.85);
+ // Hollow 4-wing perimeter pitched slate roof enclosing central terrace & glazed skylight atrium.
+ this.box(0,23.0,0,cw+.8,.20,cd+.8,'#a9aba3',7,1.5);
+ this.parapet(0,23.1,0,cw,cd,'#b5b7ae',.75);
+ this.parapet(0,23.2,0,w,d,'#aaaea7',1.05);
+ {
+  const g=new G.Geometry(),hx=w/2-.25,hz=d/2-.25,ix=cw/2+.25,iz=cd/2+.25,rx=w/2-wingW/2,rz=d/2-wingD/2,yb=23.2,yt=28.4;
+  // North wing slopes (mitered cleanly to corner ridge junctions at (-rx,-rz) and (rx,-rz))
+  g.quad([-hx,yb,-hz],[hx,yb,-hz],[rx,yt,-rz],[-rx,yt,-rz]);
+  g.quad([ix,yb,-iz],[-ix,yb,-iz],[-rx,yt,-rz],[rx,yt,-rz]);
+  // South wing slopes
+  g.quad([hx,yb,hz],[-hx,yb,hz],[-rx,yt,rz],[rx,yt,rz]);
+  g.quad([-ix,yb,iz],[ix,yb,iz],[rx,yt,rz],[-rx,yt,rz]);
+  // West wing slopes
+  g.quad([-hx,yb,hz],[-hx,yb,-hz],[-rx,yt,-rz],[-rx,yt,rz]);
+  g.quad([-ix,yb,-iz],[-ix,yb,iz],[-rx,yt,rz],[-rx,yt,-rz]);
+  // East wing slopes
+  g.quad([hx,yb,-hz],[hx,yb,hz],[rx,yt,rz],[rx,yt,-rz]);
+  g.quad([ix,yb,iz],[ix,yb,-iz],[rx,yt,-rz],[rx,yt,rz]);
+  this.mesh('jiayuanCourtyardRoof',g,0,0,0,1,1,1,C.roof,2,2);
+  this.box(0,yt-.09,-rz,rx*2+.2,.18,.22,'#747b7b',2,2);
+  this.box(0,yt-.09,rz,rx*2+.2,.18,.22,'#747b7b',2,2);
+  this.box(-rx,yt-.09,0,.22,.18,rz*2+.2,'#747b7b',2,2);
+  this.box(rx,yt-.09,0,.22,.18,rz*2+.2,'#747b7b',2,2);
+  // Central recessed glazed skylight atrium & courtyard planting strips
+  const sx=4.5,sz=-4.5,sw=28.0,sd=22.0,skyB=23.1,skyE=23.85,skyT=25.05;
+  this.parapet(sx,skyB,sz,sw,sd,'#9fa39b',skyE-skyB);
+  const sg=new G.Geometry(),mg=new G.Geometry(),x0=sx-sw/2,x1=sx+sw/2,z0=sz-sd/2,z1=sz+sd/2;
+  sg.quad([x0,skyE,z1],[x1,skyE,z1],[x1,skyT,sz],[x0,skyT,sz]);
+  sg.quad([x1,skyE,z0],[x0,skyE,z0],[x0,skyT,sz],[x1,skyT,sz]);
+  sg.tri([x0,skyE,z0],[x0,skyE,z1],[x0,skyT,sz]);
+  sg.tri([x1,skyE,z1],[x1,skyE,z0],[x1,skyT,sz]);
+  for(let i=0;i<=8;i++){const x=x0+sw*i/8;mg.quad([x-.09,skyE+.02,z1],[x+.09,skyE+.02,z1],[x+.09,skyT+.04,sz],[x-.09,skyT+.04,sz]);mg.quad([x+.09,skyE+.02,z0],[x-.09,skyE+.02,z0],[x-.09,skyT+.04,sz],[x+.09,skyT+.04,sz]);}
+  mg.quad([x0,skyT+.05,sz+.14],[x1,skyT+.05,sz+.14],[x1,skyT+.05,sz-.14],[x0,skyT+.05,sz-.14]);
+  this.mesh('jiayuanAtriumGlass',sg,0,0,0,1,1,1,'#7d99a3',5,2);
+  this.mesh('jiayuanAtriumGrid',mg,0,0,0,1,1,1,'#d5dad2',9,2);
+  this.box(-17.5,23.15,1.0,11.0,.35,31.0,'#768d57',0);
+  this.box(6.0,23.15,13.5,33.0,.35,10.5,'#768d57',0);
+ }
+ this.steps(0,d/2+3.8,20,5,.85);
  for(let s of[-1,1]){this.box(s*(w*.37),.2,d/2+4.5,w*.20,.3,6,'#77905c',0);for(let i=0;i<10;i++)this.box(s*(w*.37)-w*.09+i*w*.018,1.2,d/2+7.5,.07,1.9,.08,'#7b8780',9);this.box(s*(w*.37),2.2,d/2+7.5,w*.2,.08,.10,'#7b8780',9)}
  this.lettering('郑格如楼',w*.42,21.0,d/2+.45,6,1.0,0,'#535951');
 };

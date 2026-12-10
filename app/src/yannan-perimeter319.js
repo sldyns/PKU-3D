@@ -66,6 +66,19 @@ function meshes(D){
    const at=(p,y)=>[p[0],terrain(...p)+y,p[1]],bottom=ring.map(p=>at(p,lo)),top=ring.map(p=>at(p,hi));g.tri(...top);g.tri(bottom[2],bottom[1],bottom[0]);for(let k=0;k<3;k++){const m=(k+1)%3;g.quad(bottom[k],bottom[m],top[m],top[k]);}
   }
  }
+ // Add grounded stone terminal gate piers at the northeast gateway openings so truncated ends read as intentional piers.
+ for(const [px,pz,ux,uz] of [[-62.934,312.0,1,0],[-42.25665815726961,302.79134377225984,.046,-0.999]]){
+  const y0=terrain(px,pz),pierW=.29,capW=.35;
+  const addPier=(g,w,lo,hi)=>{
+   const c=[[-w,-w],[w,-w],[w,w],[-w,w]].map(([u,v])=>[px+ux*u-uz*v,pz+uz*u+ux*v]);
+   const bot=c.map(([x,z])=>[x,y0+lo,z]),top=c.map(([x,z])=>[x,y0+hi,z]);
+   g.tri(top[0],top[2],top[1]);g.tri(top[0],top[3],top[2]);
+   g.tri(bot[0],bot[1],bot[2]);g.tri(bot[0],bot[2],bot[3]);
+   for(let k=0;k<4;k++){const m=(k+1)%4;g.quad(bot[k],bot[m],top[m],top[k]);}
+  };
+  addPier(body,pierW,-FOOT,HEIGHT-CAP+.02);
+  addPier(cap,capW,HEIGHT-CAP+.02,HEIGHT+.06);
+ }
  return {planned,entries:[{key:'yannan319-mortar',geo:body,color:'#d4d2c7'},{key:'yannan319-cap',geo:cap,color:'#a6aaa5'},...stones.map((geo,i)=>({key:'yannan319-stone-'+i,geo,color:PALETTE[i],material:21}))]};
 }
 function render(b,D){const built=meshes(D),old=[b.origin,b.rotation,b.id,b.anim];b.origin=[0,0,0];b.rotation=0;b.id=838;b.anim=0;

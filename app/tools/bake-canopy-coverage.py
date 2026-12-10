@@ -14,14 +14,14 @@ def silhouette(form,x,t):
         reach=np.abs(across)*2; rows=t*(23+7*b)+b+.47*(across>=0)-.63*reach
         shape=4*reach*(1-reach)
         return (edge<=1-.29*t*t)&(t<=.72+.28*b)&((reach<.036*(1-.46*t))|(np.abs((rows+.5)%1-.5)<.205*shape*(1-.24*t)))
-    q=x-.5-(.045*t*(1-t)*4+.017*(2*t-1)); pine=form==4;scale=form==5;willow=form==6;ash=form==9
-    pairs=7 if pine else 6 if scale else 5 if willow else 4 if ash or form==3 else 3
-    span=.245 if willow else .355 if pine else .30 if scale else .49
+    q=x-.5-(.045*t*(1-t)*4+.017*(2*t-1)); pine=form==4;scale=form==5;willow=form==6;ash=form==9;locust=form==11
+    pairs=7 if pine or locust else 6 if scale else 5 if willow else 4 if ash or form==3 else 3
+    span=.245 if willow else .355 if pine else .30 if scale else .43 if locust else .49
     u=np.abs(q)/(span*(.56+.44*(1-np.abs(t*1.76-.83))))
-    sweep=-.13 if willow else .10 if pine else .115 if scale else .155
+    sweep=-.13 if willow else .10 if pine else .115 if scale else .08 if locust else .155
     rows=(t-sweep*u)*pairs-.39-(q>=0)*(.045 if ash else .34)
     row=np.floor(rows+.5);taper=np.maximum(0,4*u*(1-u))
-    width=.102 if pine else .245 if scale else .21 if willow else .35 if form==3 else .45
+    width=.102 if pine else .245 if scale else .21 if willow else .24 if locust else .35 if form==3 else .45
     if form==8:
         def smooth(a,b,v):
             z=np.clip((v-a)/(b-a),0,1);return z*z*(3-2*z)
@@ -37,7 +37,7 @@ def bake():
     # Two-pixel gutters provide identical edge samples at tile boundaries.
     pitch=SIZE+4; atlas=np.zeros((3*pitch,4*pitch),dtype='uint8')
     x=np.arange(SIZE)[None,:];y=np.arange(SIZE)[:,None]
-    for form in range(1,11):
+    for form in range(1,12):
         mask=np.zeros((SIZE,SIZE),dtype='uint8')
         for i in range(4):
             for j in range(4):mask+=silhouette(form,(x+(i+.5)/4)/SIZE,(y+(j+.5)/4)/SIZE)

@@ -134,13 +134,52 @@ function footprint(b,f,add,opts={}){
 }
 function library(b,f,add){
  const g=f.geometry,id=f.properties.pickId,split=-4,low=117.5,high=187.5;
- const main=clipGeometry(g,[split,low,200,high]),west=clipGeometry(g,[-200,0,split,300]),north=clipGeometry(g,[split,0,200,low]),south=clipGeometry(g,[split,high,200,300]);
+ const main=clipGeometry(g,[split,low,200,high]),west=clipGeometry(g,[-200,0,split,300]);
+ const northPav=clipGeometry(g,[32.65,0,200,113.2]),northLinkW=clipGeometry(g,[split,0,32.65,low]),northLinkE=clipGeometry(g,[32.65,113.2,200,low]);
+ const southPav=clipGeometry(g,[39.0,high,200,300]),southLink=clipGeometry(g,[split,high,39.0,300]);
  const part=(geometry,height,key,roof='flat',style='stoneglass')=>{if(F.polygons(geometry).length)footprint(b,subFeature(f,geometry,height),add,{height,style,roof,key,floors:height>12?3:1});};
- part(west,15.3,'west');part(north,10.3,'north','hip','heritage');part(south,10.3,'south','hip','heritage');
+ part(west,15.3,'west');
+ part(northPav,10.3,'north','hip','heritage');part(northLinkW,7.6,'north-link','flat','heritage');part(northLinkE,7.6,'north-link-east','flat','heritage');
+ part(southPav,10.3,'south','hip','heritage');part(southLink,7.6,'south-link','flat','heritage');
  const east=subFeature(f,main,32.5),source=Y.ARCHIVE.legacy['4'];Adapter.render(b,east,'libraryEast',source,{name:'library-east'});
- // The low green dome belongs to the western roof, not the open northern court.
- const domePoint=[-29.7,174.0];if(F.inside(domePoint,west)){b.id=id;b.cyl(domePoint[0],15.4,domePoint[1],7.9,.65,'#aabbb1',48,1,24);b.sphere(domePoint[0],15.75,domePoint[1],7.7,3.25,7.7,'#96b5a9',28,2,true);}
- return {id:f.properties.id,strategy:'library-east-west',parts:4,sourceModels:['libraryEast','libRoof','libWindow'],height:32.5};
+ // Segmented dark-slate ribbed skylight dome on the western roof (not a mirror sphere).
+ const domePoint=[-29.7,174.0];if(F.inside(domePoint,west)){
+  const [dx,dz]=domePoint,y0=15.90,rx=7.70,ry=3.25,sec=20,rings=5;
+  b.id=id;b.cyl(dx,15.4,dz,7.9,.65,'#aabbb1',48,1,24);
+  const pt=(t,a)=>[dx+rx*Math.cos(t)*Math.cos(a),y0+ry*Math.sin(t),dz+rx*Math.cos(t)*Math.sin(a)];
+  const panes=new G.Geometry(),ribs=new G.Geometry();
+  for(let r=0;r<rings;r++){
+   const t0=(r/rings)*Math.PI*.47,t1=((r+1)/rings)*Math.PI*.47;
+   for(let s=0;s<sec;s++){
+    const a0=s*Math.PI*2/sec,a1=(s+1)*Math.PI*2/sec;
+    panes.quad(pt(t0,a1),pt(t0,a0),pt(t1,a0),pt(t1,a1));
+   }
+  }
+  const apex=pt(Math.PI*.47,0);
+  for(let s=0;s<sec;s++){
+   const a0=s*Math.PI*2/sec,a1=(s+1)*Math.PI*2/sec;
+   panes.tri(pt(Math.PI*.47,a1),pt(Math.PI*.47,a0),[dx,y0+ry+.04,dz]);
+  }
+  b.mesh('v30-library-west-dome-panes',panes,0,0,0,1,1,1,'#495a60',29,2);
+  for(let s=0;s<sec;s++){
+   const a=s*Math.PI*2/sec;
+   for(let r=0;r<rings;r++){
+    const p0=pt((r/rings)*Math.PI*.47,a),p1=pt(((r+1)/rings)*Math.PI*.47,a);
+    p0[1]+=.03;p1[1]+=.03;
+    b.beam(p0,p1,.065,'#8d9692',29,2.05);
+   }
+  }
+  for(let r=1;r<=rings;r++){
+   const t=(r/rings)*Math.PI*.47;
+   for(let s=0;s<sec;s++){
+    const p0=pt(t,s*Math.PI*2/sec),p1=pt(t,(s+1)*Math.PI*2/sec);
+    p0[1]+=.025;p1[1]+=.025;
+    b.beam(p0,p1,r===rings?.09:.05,'#98a19c',29,2.06);
+   }
+  }
+  b.cyl(dx,apex[1]+.02,dz,rx*Math.cos(Math.PI*.47)+.12,.14,'#7a8380',20,1,29,2.08);
+ }
+ return {id:f.properties.id,strategy:'library-east-west',parts:6,sourceModels:['libraryEast','libRoof','libWindow'],height:32.5};
 }
 const methods={dining:'dining',villa:'historicVilla',heren:'heren',lawcourt:'lawCourtyard',shaoyuan:'shaoyuanBlock','historic-segment':(b,p,w,d)=>b.n17Hall(w,d,6.6,{one:true}),'bicmr-segment':(b,p,w,d)=>b.bicmrCourtyard({...p,parcelPlan25:undefined},w,d),science1:'scienceOne',scienceTeaching:'scienceTeaching',quan:'northQuan',historymuseum:'historymuseum',teaching2:'teaching2',westFlank:'westFlank',sackler:'sacklerMuseum',russian:'yuanpeiRussian',jingyuan:'historicJingyuan',science2:'scienceTwo',yingjie:'yingjieConference',zhihua:(b)=>b.zhihua(),studentcenter:'studentcenter',nongyuan:'nongyuan27',jiayuan:(b,p,w,d)=>b.jiayuan(w,d),zhai:'northZhai',qiu:'qiuGymnasium',hall:(b)=>b.hall(),westgate:'historicWestGate',office:'historicOffice',pagoda:'lakePagoda',secondgym:'secondGymHistoric',firstgym:'firstGymHistoric',chenming:'lawChenming',kaiyuan:'lawKaiyuan',guanghua2:'guanghuaTwo',economics:'economicsHall',yanyuantower:'yanyuanTower',teaching3:'lowTeaching',teaching4:'lowTeaching',education:'educationHall27',jian:'northJian',octagon:'northOctagon',luce:'lakeLuce'};
 function render(b,f,add){const p=f.properties,strategy=p.architecture?.strategy||'footprint';const refined=Y.Refinements42?.render(b,f,add)||Y.Refinements41?.teacher(b,f,add)||Y.Zhihua38?.render(b,f)||Y.Districts37?.render(b,f);if(refined)return refined;

@@ -2,9 +2,9 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-global.YY = {};
-for (const name of ['data', 'math', 'geometry', 'models', 'footprints', 'architecture-v30',
-                    'landscape-v42', 'campus-terrain', 'west-lake-fish']) {
+global.YY = Object.fromEntries(['NongyuanFocus', 'JiayuanFocus', 'YannanFocus', 'XueyiFocus', 'XuewuFocus', 'JiayuanPlazaFocus', 'XuewuEastCourt'].map(k => [k, {handles: () => false}]));
+for (const name of ['data', 'math', 'geometry', 'models', 'footprints', 'm2c1-bake-core',
+                    'architecture-v30', 'landscape-v42', 'm2c1-runtime-core', 'west-lake-fish']) {
   require('../src/' + name + '.js');
 }
 const Y = global.YY;

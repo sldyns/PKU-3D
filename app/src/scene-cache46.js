@@ -424,8 +424,9 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   try{for(let i=0;i<2;i++)workers.push(new Worker(workerURL));}catch(error){dispose();throw error;}
   return{workers,dispose};
  }
- async function load(engine,onProgress=()=>{},prepared){
-  const m=Y.SCENE_PACKAGE46;if(!m||(m.version!==2&&m.version!==3)||(m.version===3&&(![1,2].includes(m.normalTransformFormat194)||![1,2].includes(Y.Engine.normalTransformFormat194)||Y.Engine.normalTransformFormat194<m.normalTransformFormat194)))throw Error('Prepared scene manifest is missing or incompatible');
+ async function load(engine,onProgress=()=>{},prepared,m=Y.SCENE_PACKAGE46){
+  const uploadBudget=()=>Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7);
+  if(!m||(m.version!==2&&m.version!==3)||(m.version===3&&(![1,2].includes(m.normalTransformFormat194)||![1,2].includes(Y.Engine.normalTransformFormat194)||Y.Engine.normalTransformFormat194<m.normalTransformFormat194)))throw Error('Prepared scene manifest is missing or incompatible');
   const started=performance.now(),base=new URL(m.base,document.baseURI).href;
   const uploadStats={frameYields:0,taskYields:0},yieldUI=uploadYield(uploadStats);
   if(engine.stats)engine.stats.sceneUploadSlices=uploadStats;
@@ -500,10 +501,10 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
         if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));}
         else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length),null,verifiedHash);
        }
-       if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
+       if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
       }
      }
-     for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}}
+     for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}}
      for(const [bucket,field] of content.split||[]){
       const ref=bucket[field],view=new Float32Array(buffer,ref.offset,ref.length),other=waitingParts.get(bucket);
       if(!other)waitingParts.set(bucket,view);
@@ -512,14 +513,14 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
        // Compile visibility from the complete pair. Each worker already
        // verified its own bytes and applied colours on the instance side.
        engine.preparedInstances(bucket,field==='data'?view:other,field==='spatial'?view:other,null,!!m.siteColours);
-       if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
+       if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
       }
      }
      // WebGL has copied every vertex/index view by this point. Explicitly release
      // geometry-only backing storage instead of retaining it until a later GC.
      // Instance chunks stay attached: visibility caches still use their views.
      if(!content.buckets.length&&!content.split&&typeof buffer.transfer==='function')buffer.transfer(0);
-     onProgress(++completed,m.chunks.length);if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
+     onProgress(++completed,m.chunks.length);if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
     }
    }));
    if(waitingParts.size)throw Error('Incomplete split scene bucket');

@@ -70,11 +70,14 @@ const paintFinish=`
    float paint=chemistryCentreLine(vWorld.xz,dist);
    base=mix(base,vec3(.79,.55,.16)*(1.+.08*grain),.90*paint);
   }`;
-YY.materialDetailSource=({soil,asphalt})=>`
-void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){
- // The south-wall photograph resolves worn stone within a narrow, dark
+YY.materialDetailSource=({soil,asphalt,onlyMat=null,skipMats=null})=>{
+const m=onlyMat===null?null:Number(onlyMat);
+const has=(...ids)=>m===null?(skipMats?ids.some(id=>!skipMats.has(id)):true):ids.includes(m);
+return `
+void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){${has(18,21,29)?`
+ ${has(21)?`// The south-wall photograph resolves worn stone within a narrow, dark
  // shoulder beside the pointing. Each original stone fan supplies its own rim.
- if(vId==838.&&vMat==21.&&dist<48.){
+ if(vId==838.&&${m===null?'vMat==21.&&':''}dist<48.){
   float edge=1.-vUV.x,aa=max(fwidth(edge),.0001);
   float lo=.012-.5*aa,span=.13+aa,t=clamp((edge-lo)/span,0.,1.);
   float face=t*t*(3.-2.*t),fade=(1.-smoothstep(.09,.46,aa))*(1.-smoothstep(32.,48.,dist));
@@ -83,7 +86,7 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
   base*=1.+fade*(.28*grit-.23*(1.-face));
   vec2 slope=-.0035*fade*(6.*t*(1.-t)/span)*vec2(dFdx(vUV.x),dFdy(vUV.x));
   n=bumpWithDerivatives(n,dFdx(vWorld),dFdy(vWorld),slope);
- }
+ }`:''}
  // Separate weather responses for identified stonework, painted rails and fired coping.
  if(vColor.a>1.5&&vColor.a<4.5&&dist<85.){
   float fade=1.-smoothstep(48.,85.,dist);
@@ -98,9 +101,9 @@ void campusBoundaryFinish(vec2 st,float dist,inout vec3 base,inout vec3 n,inout 
    base*=1.+.075*(filteredNoise(st*15.)-.5)*fade;
    rough=mix(rough,uWeather==1.?.39:.73,fade);
   }
- }
-}${soil?shoreFunctions:''}${asphalt?paintFunctions:''}
-void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){${soil?shoreFinish:''}
+ }`:''}
+}${soil&&has(0)?shoreFunctions:''}${asphalt&&has(15)?paintFunctions:''}
+void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec3 n,inout float rough){${has(1,7,10,14,20,21,24,25)?'\n vec2 stDx=dFdx(st),stDy=dFdy(st);':''}${soil&&has(0)?shoreFinish:''}${has(10)?`
  if(mat==10.&&vId==390.&&vUV.x< -19.75&&vUV.x> -24.25){
   // Thin bonding courses remain visible under a broken, patchy lime finish.
   // Clay, stone and pointing share the pass, with a constant tag on each face.
@@ -133,7 +136,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    float mottle=filteredNoise(axis*vec2(3.7,5.1)+vec2(.82,-.49)*warp)-.5;
    base*=1.+(1.-smoothstep(18.,35.,dist))*(face?.27:.12)*mottle;
   }
- }
+ }`:''}${has(62)?`
  if(mat==62.){
   // Three unlettered patches in the university tablet photo retain a
   // correlated neighbour at 6 mm and little correlation by 25 mm. Rotate the
@@ -149,7 +152,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   }
   base*=1.+(vId==195.?(vColor.a==7.?.14:.32):.19)*grain;
   rough=clamp(.76-.10*grain,.65,.85);
- }
+ }`:''}${has(61)?`
  if(mat==61.){
   // Metric decking. Filter the narrow board joints and longitudinal fibres
   // separately so that they disappear smoothly as the camera pulls back.
@@ -162,7 +165,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   base*=1.+(.135*(hash(floor(board))-.5)+.16*(fibre-.5))*fade-.40*seam;
   rough=mix(.78,.46,clamp(uWeather,0.,1.))+.12*seam;
   if(dist<70.)n=bump(n,-.0022*seam+.0007*fibre*fade);
- }
+ }`:''}${has(55,60)?`
 #ifdef LINHU_PEBBLES
  if(mat==55.&&(vId==154.||vId==687.)){
   // Rounded, irregularly packed pebbles. Two nearest seed points give the
@@ -260,7 +263,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    float slope=.0025*(3.14159265/.075)*sin(phase)*stop*detail;
    n=bumpWithDerivatives(n,pDx,pDy,slope*vec2(dFdx(chart.y),dFdy(chart.y)));
   }
- }
+ }`:''}${has(56)?`
  if(mat==56.){
   float fw=max(fwidth(vUV.y),.0001),fade=1.-smoothstep(.35,1.1,fw);
   float joint=(1.-smoothstep(.016,.032+fw,1.-vUV.y))*fade;
@@ -269,13 +272,59 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   base*=1.-.27*joint+.052*nose+.05*grit;
   rough=.87+.08*joint-.07*nose;
   n=bump(n,.0008*grit-.0024*joint);
- }
- if(mat==15.&&vId<.5){
+ }`:''}${has(15)?`
+ if(mat==15.&&vId<.5&&dist<64.){
   float grain=filteredNoise(vWorld.xz*21.)-.5,wear=filteredNoise(vWorld.xz*.27)-.5;
-  base*=vec3(.89,.89,.91)*(.98+.055*wear+.060*grain);
-  rough=.90+.04*grain;${asphalt?paintFinish:''}
- }
- if(mat==18.){
+  float patchWear=filteredNoise(vWorld.xz*.055)-.5;
+  vec2 aUV=vWorld.xz*.72,adx=dFdx(aUV),ady=dFdy(aUV);
+  float nearA=uPass!=3?1.-smoothstep(26.,64.,dist):0.;
+  float agg=nearA>0.?textureGrad(uSurfaceRelief,aUV,adx,ady).g-.5:0.;
+  bool isAsphaltBody=all(lessThan(abs(vColor.rgb-vec3(154.,159.,150.)/255.),vec3(.004)));
+  if(isAsphaltBody){
+   base*=vec3(.73,.745,.775)*(.97+.095*patchWear+.090*wear+.075*grain+.11*agg*nearA);
+   rough=clamp(.68+.12*wear+.06*patchWear+.06*grain,.56,.92);
+  }else{
+   base*=.96+.065*grain+.045*agg*nearA;
+   rough=clamp(.70+.09*wear+.05*grain,.58,.88);
+  }
+  if(uPass!=3&&dist<64.){
+   n=bump(n,nearA*agg*(isAsphaltBody?.0028:.0014));
+  }${asphalt?paintFinish:''}
+ }`:''}${has(7)?`
+ if(mat==7.&&uPass!=3&&dist<62.){
+  vec2 pUV=st*.75,pdx=stDx*.75,pdy=stDy*.75;
+  vec2 tileGrid=st/vec2(.44,.22),tFw=max(fwidth(tileGrid),vec2(.0001));
+  tileGrid.x+=.5*mod(floor(tileGrid.y),2.);
+  vec2 tileEdge=min(fract(tileGrid),1.-fract(tileGrid));
+  vec2 tileFace=smoothstep(vec2(.006)-.5*tFw,vec2(.018)+.5*tFw,tileEdge);
+  float tileFade=1.-smoothstep(.28,1.05,max(tFw.x,tFw.y));
+  float joint=(1.-tileFace.x*tileFace.y)*tileFade;
+  float tileTone=(hash(floor(tileGrid))-.5)*tileFade;
+  float nearP=1.-smoothstep(28.,62.,dist);
+  float microUV=nearP>0.?textureGrad(uSurfaceRelief,pUV,pdx,pdy).r-.5:0.;
+  base*=vec3(.93,.91,.87)*(1.+.075*tileTone+.095*microUV*nearP)*(1.-.16*joint);
+  rough=clamp(.78+.10*joint+.08*microUV*nearP,.64,.93);
+  if(dist<50.)n=bump(n,.0012*microUV*nearP-.0018*joint);
+ }`:''}${has(0)?`
+ if(mat==0.&&uPass!=3&&uSeason<=2.5){
+  float hillSlope=smoothstep(.018,.13,1.-clamp(n.y,0.,1.));
+  if(hillSlope>.001){
+   float humus=filteredNoise(vWorld.xz*.75);
+   base=mix(base,base*vec3(.78,.73,.58)*(.86+.28*humus),hillSlope*.42);
+   rough=clamp(rough+.05*hillSlope,.74,.97);
+  }
+  if(dist<65.){
+   float fadeT=1.-smoothstep(32.,65.,dist),fadeBump=1.-smoothstep(18.,44.,dist);
+   float clover=filteredNoise(vWorld.xz*.44)-.5;
+   float tufts=filteredNoise(vWorld.xz*4.6)-.5;
+   float blades=dist<40.?filteredNoise(vWorld.xz*16.)-.5:0.;
+   base*=1.+fadeT*(.14*clover+.16*tufts+.13*blades);
+   base+=fadeT*vec3(.014,.024,-.012)*clover;
+   rough=clamp(.88-.10*tufts*fadeT,.74,.96);
+   if(dist<44.)n=normalize(mix(n,bump(n,(tufts*.0018+blades*.0010)*fadeBump),fadeBump));
+  }
+ }`:''}${has(18)?`
+ if(mat==18.&&dist<56.){
   // Existing 240 x 74 mm brick course, with a narrow recessed mortar bed.
   // Take derivatives before staggering: row boundaries must not inflate the
   // footprint and erase the neighbouring courses.
@@ -290,12 +339,13 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   // Mortar inherits the local masonry colour rather than painting all walls
   // with one green-grey joint colour.
   base=mix(brick,base*.70,(1.-joint)*fade);
-  rough=.945+(grain-.5)*.035+(1.-joint)*fade*.025;
-  float height=joint*.0022*fade+(grain-.5)*.00028;
+  base*=vec3(1.+.028*(variation-.5),1.,1.-.022*(variation-.5));
+  rough=mix(.78+(grain-.5)*.08,.96,(1.-joint)*fade);
+  float height=joint*.0030*fade+(grain-.5)*.00035;
   vec3 detail=bump(n,height);
-  n=normalize(mix(n,detail,1.-smoothstep(75.,95.,dist)));
- }
- if(mat==19.){
+  n=normalize(mix(n,detail,1.-smoothstep(24.,38.,dist)));
+ }`:''}${has(19)?`
+ if(mat==19.&&dist<56.){
   vec2 t=st/vec2(.235,.34),fw=max(fwidth(t),vec2(.0001)),q=fract(t);
   float fade=1.-smoothstep(.35,1.7,max(fw.x,fw.y));
   float gutter=.5+.5*cos(q.x*6.2831853);
@@ -304,25 +354,26 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   float lip=1.-smoothstep(.015,.06+fw.y,min(q.y,1.-q.y));
   float variation=mix(.5,hash(floor(t)),fade);
   base*=.885+.075*(variation-.5)+(.065*(gutter-.5)-.045*lip)*fade;
-  rough=.895+.055*(variation-.5);
-  vec3 detail=bump(n,(gutter*.008-lip*.0018)*fade);
-  n=normalize(mix(n,detail,1.-smoothstep(70.,90.,dist)));
- }
+  rough=.52+.14*(variation-.5)+.14*lip*fade;
+  vec3 detail=bump(n,(gutter*.009-lip*.0024)*fade);
+  n=normalize(mix(n,detail,1.-smoothstep(24.,38.,dist)));
+ }`:''}${has(20,24,25)?`
  if(mat==20.||mat==24.||mat==25.){
   // One prefiltered sample describes measured fine relief. Authored paint,
   // tile ribs, timber geometry and plaster colour remain in the scene.
   vec2 coord=mat==20.?st*vec2(.46,.89):st*(mat==25.?.87:.63);
-  vec2 du=dFdx(coord),dv=dFdy(coord);
-  float nearDetail=1.-smoothstep(48.,${YY.SURFACE_DETAIL_END}.,dist);
+  vec2 du=mat==20.?stDx*vec2(.46,.89):stDx*(mat==25.?.87:.63),dv=mat==20.?stDy*vec2(.46,.89):stDy*(mat==25.?.87:.63);
+  float nearDetail=1.-smoothstep(24.,48.,dist);
   vec3 field=vec3(.5);
   if(nearDetail>0.)field=textureGrad(uSurfaceRelief,coord,du,dv).rgb;
-  float h;
+  float h;${has(20)?`
   if(mat==20.){
    float grain=field.b-.5;
    base*=.97+.145*grain*nearDetail;
    rough=.52+.19*grain*nearDetail;
    h=grain*.0016;
-  }else if(mat==24.){
+  }`:''}${has(24)?`
+  ${has(20)?'else ':''}if(mat==24.){
    float grain=field.r-.5;
    base*=.98+.142*grain*nearDetail;
    if(vColor.a==9.&&vUV.y>=4.&&dist<48.){
@@ -391,16 +442,80 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
     rough=(vColor.a==14.?.67:.86)+.09*mineral*nearDetail;
     h=grain*.0016;
    }
+  }`:''}${has(25)?`
+  ${has(20,24)?'else ':''}{
+   vec2 course=st/vec2(.24,.31),cdx=dFdx(course),cdy=dFdy(course);
+   if(nearDetail>0.){
+    float clay=field.r-.5;
+    vec2 cfw=max(abs(cdx)+abs(cdy),vec2(.0001));
+    float overlap=(1.-smoothstep(.02,.10+cfw.y,fract(course.y)))*(1.-smoothstep(.35,1.5,cfw.y));
+    float patina=filteredNoise(st*.62);
+    base*=(.92+.135*clay*nearDetail)*(1.-.11*overlap)*mix(vec3(1.),vec3(.88,.92,.85),smoothstep(.45,.82,patina)*.25*nearDetail);
+    rough=.54+.14*clay*nearDetail+.12*overlap;
+    h=clay*.0014-.0018*overlap;
+   }else{
+    base*=.92;rough=.58;h=0.;
+   }
+  }`:''}
+  float relief=1.-smoothstep(20.,40.,dist);
+  if(relief>0.){vec3 dx=dFdx(vWorld),dy=dFdy(vWorld);vec2 dh=vec2(dFdx(h),dFdy(h));n=normalize(mix(n,bumpWithDerivatives(n,dx,dy,dh),relief));}
+ }`:''}${has(1)?`
+ if(mat==1.&&uPass!=3&&dist<44.){
+  float nearP=1.-smoothstep(22.,44.,dist);
+  vec2 pUV=st*.72;
+  float mineral=textureGrad(uSurfaceRelief,pUV,stDx*.72,stDy*.72).r-.5;
+  float sand=filteredNoise(st*24.)-.5;
+  base*=1.+nearP*(.085*mineral+.065*sand);
+  rough=.82+.09*mineral*nearP;
+  if(dist<32.)n=normalize(mix(n,bump(n,(mineral*.0015+sand*.0009)*nearP),1.-smoothstep(18.,32.,dist)));
+ }`:''}${has(2)?`
+ if(mat==2.&&uPass!=3&&dist<54.){
+  vec2 course=st/vec2(.24,.32),fw=max(fwidth(course),vec2(.0001));
+  float fade=1.-smoothstep(.35,1.6,max(fw.x,fw.y));
+  float lip=1.-smoothstep(.02,.09+fw.y,fract(course.y));
+  float tile=mix(.5,hash(floor(course)),fade);
+  base*=(1.+.075*(tile-.5)*fade)*(1.-.10*lip*fade);
+  rough=.58+.10*(tile-.5)+.14*lip*fade;
+  if(dist<38.)n=bump(n,-.0018*lip*fade);
+ }`:''}${has(6)?`
+ if(mat==6.&&uPass!=3){
+  if(vColor.a< -32.){
+   float nearBark=1.-smoothstep(24.,48.,dist);
+   float moss=vUV.y<.86&&dist<42.?smoothstep(.85,.02,vUV.y)*(.45+.55*filteredNoise(vWorld.xz*4.2)):0.;
+   base*=mix(vec3(1.),vec3(.56,.60,.48),moss*.65)*mix(.62,1.,smoothstep(0.,.55,vUV.y));
+   rough=.88+.08*moss-.06*nearBark;
   }else{
-   float clay=field.r-.5;
-   base*=.91+.115*clay*nearDetail;
-   rough=.72+.14*clay*nearDetail;
-   h=clay*.0010;
+   float woodGrain=filteredNoise(vec2(st.x*16.,st.y*2.5))-.5;
+   float fadeW=1.-smoothstep(20.,44.,dist);
+   base*=1.+.08*woodGrain*fadeW;
+   rough=.42+.11*woodGrain*fadeW;
+   if(dist<32.)n=bump(n,woodGrain*.0012*fadeW);
   }
-  vec3 dx=dFdx(vWorld),dy=dFdy(vWorld);vec2 dh=vec2(dFdx(h),dFdy(h));
-  float relief=1.-smoothstep(30.,65.,dist);
-  if(relief>0.)n=normalize(mix(n,bumpWithDerivatives(n,dx,dy,dh),relief));
- }
+ }`:''}${has(10,14,21)?`
+ vec2 sUV=st*.76,sdx=stDx*.76,sdy=stDy*.76;
+ float curbCoord=vWorld.x*.85+vWorld.z*.53,curbFw=max(fwidth(curbCoord),.0001);
+ if((mat==10.||mat==14.||mat==21.)&&uPass!=3&&dist<44.){
+  float nearS=1.-smoothstep(22.,44.,dist);
+  float stone=textureGrad(uSurfaceRelief,sUV,sdx,sdy).r-.5;
+  base*=1.+.105*stone*nearS;${has(21)?`
+  if(mat==21.&&vId<.5){
+   float blockEdge=min(fract(curbCoord),1.-fract(curbCoord));
+   float blockFade=1.-smoothstep(.15,.65,curbFw);
+   float seam=(1.-smoothstep(.008-.5*curbFw,.022+.5*curbFw,blockEdge))*blockFade;
+   base*=1.-.22*seam+.04*(hash(vec2(floor(curbCoord),7.3))-.5)*blockFade;
+  }`:''}
+  rough=clamp((mat==10.?.66:mat==14.?.72:.76)+.10*stone*nearS,.54,.88);
+  if(dist<32.)n=bump(n,stone*.0016*nearS);
+ }`:''}${has(22)?`
+ if(mat==22.&&uPass!=3&&dist<50.&&vNormal.y>.75&&vId!=105.&&vId!=252.&&vId!=527.&&vId!=710.&&vId!=842.&&vId!=1102.){
+  vec2 roofGrid=vWorld.xz/4.2,rfw=max(fwidth(roofGrid),vec2(.0001));
+  vec2 edge=min(fract(roofGrid),1.-fract(roofGrid));
+  vec2 seam=1.-smoothstep(vec2(.004),vec2(.012)+rfw,edge);
+  float seamFade=1.-smoothstep(.25,1.0,max(rfw.x,rfw.y));
+  float gravel=filteredNoise(vWorld.xz*7.5)-.5;
+  base*=(1.+.085*gravel)*(1.-.10*max(seam.x,seam.y)*seamFade);
+  rough=.84+.08*gravel;
+ }`:''}${has(40)?`
  if(mat==40.){
   // Source photographs show an approach paved in grey stone at the West Gate.
   // Apply slabs only to its immediate west apron, fading into the general base.
@@ -423,7 +538,7 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    vec3 detail=bump(n,apron*(relief*.0019-seam*.003));
    n=normalize(mix(n,detail,1.-smoothstep(42.,65.,dist)));
   }
- }
+ }`:''}
 }
 // Rain response distinguishes porous surfaces, foliage, glass and metal.
 // The caller blends this orientation response with the model-derived shelter.
@@ -433,9 +548,9 @@ void campusRainResponse(float mat,float upward,inout vec3 base,inout float rough
  if(mat==5.||mat==28.||mat==44.){rough*=.90;return;}
  if(mat==9.||mat==29.||mat==32.||mat==37.||mat==43.){base*=.96;rough*=.82;return;}
  float exposure=.15+.85*smoothstep(-.35,.75,upward);
- base*=mix(1.,.82,exposure);rough*=mix(1.,.54,exposure);
+ base*=mix(1.,.64,exposure);rough*=mix(1.,.62,exposure);
 }
-`;
+`;};
 // The public full-source string also serves procedural and offline consumers.
 YY.MATERIAL_DETAIL_GLSL=YY.materialDetailSource({soil:true,asphalt:true});
 }

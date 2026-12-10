@@ -40,39 +40,14 @@ def runtime_builder_data(file, source):
     if file == 'src/west-lake-fish.js':
         shore, model = source.split('(function westFishSculpture(Y)')
         return shore, ('WestLakeFish', '(function westFishSculpture(Y)' + model)
-    if file == 'src/hall-court-roof.js':
-        return '', ('HallCourtRoof', source)
-    if file == 'src/hall-stage-roof.js':
-        return '', ('HallStageRoof', source)
+    if file == 'src/m2c1-runtime-landmarks.js':
+        return '', ('CentralLandmarks', source)
     if file == 'src/cai-portrait-surface.js':
         return '', ('CaiPortraitSurface', source)
     if file == 'src/office-qilin-carving.js':
         return '', ('OfficeQilinCarving', source)
-    if file == 'src/li-memorial-court.js':
-        visitor, paving = source.split('(function liMemorialPaving(Y)')
-        return visitor, ('LiMemorialCourt', '(function liMemorialPaving(Y)' + paving)
-    if file == 'src/honghu-office-front.js':
-        return '', ('HonghuOfficeFront', source)
-    if file == 'src/boya-windows.js':
-        return '', ('BoyaWindows', source)
-    if file == 'src/wenshi-eave.js':
-        return '', ('WenshiEave', source)
-    if file == 'src/snow-memorial.js':
-        return '', ('SnowMemorial', source)
-    if file == 'src/kaiyuan-xiezhi.js':
-        visitor, mesh = source.split('(function kaiyuanXiezhiShape(Y)')
-        return visitor, ('KaiyuanXiezhiShape', '(function kaiyuanXiezhiShape(Y)' + mesh)
     if file == 'src/westgate-drums.js':
         return '', ('WestGateDrums', source)
-    if file == 'src/jingyuan-gate-garden.js':
-        return '', ('JingyuanGateGarden', source)
-    if file == 'src/central-landmarks.js':
-        # Only the tablet's viewing coordinates are needed on a prepared scene.
-        marker = "(function(Y){'use strict';"
-        if source.count(marker) != 1:
-            raise ValueError('Unexpected landmark builder wrapper')
-        visit_data, builder = source.split(marker)
-        return visit_data, ('CentralLandmarks', marker + builder)
     if file == 'src/westgate-lions318.js':
         match = re.search(r'const data=(\{.*?\}),G=Y.Geo;\n', source)
         if not match or source.count('const d=data[side]') != 1:
@@ -81,14 +56,6 @@ def runtime_builder_data(file, source):
         lean = source[:match.start()] + 'const G=Y.Geo;\n' + source[match.end():]
         lean = lean.replace('const d=data[side]', 'const d=Y.WestGateLionSource318[side]')
         return lean, ('WestGateLionSource318', payload)
-    if file == 'src/island-upper-path.js':
-        return '', ('IslandUpperPath', source)
-    if file == 'src/island-entry-lamps.js':
-        return '', ('IslandEntryLamps', source)
-    if file == 'src/island-entry-steps.js':
-        return '', ('IslandEntrySteps', source)
-    if file == 'src/island-bridge-stonework.js':
-        return '', ('IslandBridgeStonework', source)
     if file == 'src/cai1104-front-relief.js':
         return '', ('Cai1104FrontRelief', source)
     if file == 'src/office105-dragons318-data.js':
@@ -252,6 +219,7 @@ for bucket in scene_manifest['buckets']:
 # The viewer and the access-graph bake share the same walking triangles.
 # HTTP can stream a compressed packet while the renderer loads. A file-origin
 # visit uses a classic script, including when opened from an offline copy.
+offline_mode = '--offline' in sys.argv
 walk_data = (scene_dir / 'relief-walkways.json').read_bytes()
 walk_fallback = b'YY.walkSupportPacket=' + walk_data + b';'
 walk_stream = io.BytesIO()
@@ -262,14 +230,76 @@ walk_files = {'sha256': hashlib.sha256(walk_data).hexdigest(),
               'gzip': 'walk-support-' + hashlib.sha256(walk_gzip).hexdigest()[:16] + '.json.gz',
               'script': 'walk-support-' + hashlib.sha256(walk_fallback).hexdigest()[:16] + '.js'}
 (destination / walk_files['gzip']).write_bytes(walk_gzip)
-(destination / walk_files['script']).write_bytes(walk_fallback)
+if offline_mode:
+    (destination / walk_files['script']).write_bytes(walk_fallback)
 release_version = (R.parent / 'VERSION').read_text().strip()
 page = (R / 'index.html').read_text().replace('<span id="project-version"></span>', f'<span id="project-version">{release_version}</span>')
 runtime_script_pattern = r'<script(?: data-runtime-only)? src="([^"]+)"></script>'
 scripts = re.findall(runtime_script_pattern, page)
 code = []
+runtime_code = []
+offline_builders = []
 builder_data = []
+public_details_item = None
 runtime_data = []
+
+CORE_RUNTIME_SCRIPTS = {
+    'src/math.js', 'src/data.js', 'src/scope-v45.js', 'src/assets.js', 'src/geometry.js', 'src/footprints.js',
+    'src/materials.js', 'src/visibility.js', 'src/quality-lod.js', 'src/optical-crown-data.js', 'src/optical-stems.js',
+    'src/optical-crowns.js', 'src/atmosphere.js', 'src/material-detail.js', 'src/water-detail.js',
+    'src/scan1119-resources315.js', 'src/restaurant124-texture321.js', 'src/reflection-footprint.js',
+    'src/vertex-uv.js', 'src/roof-courses.js', 'src/ground-reflection.js', 'src/distant-roof-data.js',
+    'src/distant-roofs.js', 'src/reflection-probe.js', 'src/core/builder-kit.js', 'src/engine.js', 'src/models.js',
+    'src/m2c1-bake-core.js', 'src/m2c1-bake-adapters.js', 'src/architecture-v30.js', 'src/landscape-v42.js', 'src/heritage-data.js',
+    'src/m2c2-bake-early.js', 'src/m2c2-bake-mid.js', 'src/m2c2-bake-water.js', 'src/m2c2-bake-late.js',
+    'src/m2b-buildings-east-south.js', 'src/architecture-data.js',
+    'src/clusters/zone-02-core-hooks.js',
+    'src/m2c2-runtime-kit.js', 'src/m2c2-runtime-live-west.js', 'src/m2c2-runtime-live-east.js',
+    'src/m2c1-runtime-site.js', 'src/m2c1-runtime-core.js', 'src/site-fabric.js',
+    'src/walk-support.js', 'src/campus-actor-meshes.js',
+    'src/campus-actor-walk.js', 'src/campus-actor-renderer.js', 'src/pedestrians-v46.js', 'src/wusi-matches340.js',
+    'src/scene-cache46.js', 'src/scene-package46.js', 'src/reference-gallery.js',
+    'src/walk-network.js', 'src/place-catalog-corrections.js', 'src/place-history.js',
+    'src/plan-view.js', 'src/walk-route-search.js', 'src/app-v29.js',
+    'assets/runtime-v46/scene/canopy-layout.js', 'assets/runtime-v46/scene/site-layout.js',
+    'assets/runtime-v46/scene/relief-layout.js',
+}
+ALWAYS_OFFLINE_BUILDERS = {
+    'src/clusters/zone-03-dorms-a.js',
+    'src/westgate-plaque164.js',
+    'src/m2c1-runtime-polish.js',
+    'src/m2c2-runtime-offline-west.js',
+    'src/m2c2-runtime-offline-east.js',
+}
+_live_ref_files = [
+    'src/app-v29.js', 'src/engine.js', 'src/pedestrians-v46.js', 'src/wusi-matches340.js',
+    'src/scene-cache46.js', 'src/walk-network.js', 'src/m2c1-runtime-core.js',
+    'src/place-catalog-corrections.js', 'src/place-history.js',
+    'src/plan-view.js', 'src/walk-route-search.js', 'src/m2c1-bake-core.js',
+    'src/m2c1-runtime-site.js', 'src/walk-support.js',
+]
+_live_refs = set()
+for _rf in _live_ref_files:
+    _rp = R / _rf
+    if _rp.exists():
+        _live_refs.update(re.findall(r'\b(?:YY|Y)\.([A-Za-z_][A-Za-z0-9_]*)', _rp.read_text()))
+_live_refs -= {'Architecture30', 'Heritage31', 'Heritage33', 'Recovery32', 'Scene29', 'Campus',
+               'SiteFabric', 'Models', 'BuildingDetails', 'PublicBuildingDetails', 'Trees46', 'Landscape42',
+               'ArchitectureAdapter', 'Builder', 'Geo', 'Visibility', 'M', 'CAMPUS', 'ARCHIVE'}
+
+def is_offline_only_builder(file, source, data_asset):
+    if offline_mode or data_asset is not None:
+        return False
+    if file in ALWAYS_OFFLINE_BUILDERS:
+        return True
+    if file in CORE_RUNTIME_SCRIPTS or file.startswith('src/core/') or file.startswith('assets/'):
+        return False
+    if re.search(r'(?:CAMPUS\s*=|CAMPUS\.features\.push|features\.push\(|PlaceCatalog|placeAddress|placeHistory|walkAccess|NongyuanFocus|SCAN1119_TEXTURE315|WalkNetwork|CampusArrivals)', source):
+        return False
+    defs = set(re.findall(r'\b(?:YY|Y)\.([A-Za-z_][A-Za-z0-9_]*)\s*(?:=|\.\w+\s*=)', source))
+    if defs & _live_refs:
+        return False
+    return True
 
 def emit_runtime_payload(name, payload):
     # Let the browser compile data-only scripts independently of application code.
@@ -292,39 +322,10 @@ def emit_runtime_payload(name, payload):
 # their builders before the aggregate takes its snapshot of installed modules.
 # Keep the outlines in one on-demand script, in source-viewer load order.
 sign_geometry_files = {
-    'src/tongyuan-inscriptions.js',
-    'src/dormitory-number-discs.js',
-    'src/science-building-signs.js',
-    'src/science-building-plaques.js',
-    'src/management-facade-signs.js',
-    'src/yannan-door-plaques.js',
-    'src/wangli-south-porch.js',
-    'src/arts-and-foundation-signs.js',
-    'src/daya-hall-inscriptions.js',
-    'src/changchun-dining-signs.js',
-    'src/faculty-canteen-signs.js',
-    'src/jingyuan-library-signs.js',
+    'src/m2b-signs-inscriptions.js',
+    'src/m2c1-runtime-signs.js',
     'src/shouren-centre-stone.js',
-    'src/garden-court-inscriptions.js',
-    'src/luce-window-notice.js',
-    'src/wanzhong-plaque.js',
-    'src/honghu-portal-plaques.js',
-    'src/lianda-inscription.js',
-    'src/climbing-wall-inscription.js',
-    'src/chengze-facade-letters.js',
-    'src/stone-inscription-faces.js',
-    'src/international-studies-signs.js',
-    'src/old-yard-signs.js',
-    'src/langrun-court-plaques.js',
-    'src/changchun-residential-gate.js',
-    'src/second-tennis-inscriptions.js',
-    'src/academic-wing-inscriptions.js',
-    'src/langrun-office-couplets.js',
-    'src/academic-yard-plaque.js', 'src/jinguang-facade-letters.js',
-    'src/academic-facade-inscriptions.js', 'src/fang-west-pier-details.js', 'src/residence-number-plaques.js',
-    'src/heritage-signs.js', 'src/sports-venue-signs.js',
-    'src/service-building-signs.js', 'src/courtyard-building-signs.js',
-    'src/research-entrance-signs.js', 'src/lau-hing-west-inscription.js',
+    'src/wangli-south-porch.js',
 }
 sign_builders = []
 asset_scripts = {'src/assets.js', 'src/materials.js', 'src/reference-gallery.js', 'src/scene-package46.js'}
@@ -341,7 +342,7 @@ for file in scripts:
         name = 'campus-actors-' + digest[:16] + '.js'
         (destination / name).write_text(actor_data, encoding='utf-8')
         runtime_data.append({'file': name, 'bytes': len(actor_data.encode()), 'sha256': digest})
-        source = 'globalThis.__PKU_ACTOR_DATA(YY);delete globalThis.__PKU_ACTOR_DATA;'
+        source = 'if(typeof globalThis.__PKU_ACTOR_DATA==="function"){globalThis.__PKU_ACTOR_DATA(YY);delete globalThis.__PKU_ACTOR_DATA;}'
     if file == 'src/engine.js':
         source = runtime_geometry_pages(source, scene_manifest)
     if file in ('src/data.js', 'src/architecture-data.js'):
@@ -357,8 +358,68 @@ for file in scripts:
         key, payload = data_asset
         name = 'builder-data-' + hashlib.sha256(payload.encode()).hexdigest()[:24] + '.js'
         (destination / name).write_text(payload)
-        builder_data.append({'key': key, 'file': name})
+        item = {'key': key, 'file': name}
+        if key == 'PublicBuildingDetails':
+            public_details_item = item
+        else:
+            builder_data.append(item)
+    if file == 'src/place-catalog-corrections.js' and not offline_mode:
+        parity_script = """
+const fs=require('node:fs'),vm=require('node:vm');
+const input=JSON.parse(fs.readFileSync(0,'utf8'));
+function run(entries){
+  const env=vm.createContext({URL,performance,atob,TextDecoder,setTimeout,clearTimeout,
+    document:{baseURI:'file:///index.html'},location:{href:'file:///index.html',protocol:'file:'}});
+  env.window=env;env.self=env;env.globalThis=env;env.YY={};
+  for(const f of input.runtimeData)vm.runInContext(fs.readFileSync(f,'utf8'),env,{filename:f});
+  for(const s of entries)vm.runInContext(s,env);
+  return env.YY;
+}
+const full=run(input.full),lean=run(input.lean);
+const leanFeatures=lean.CAMPUS?.features||[],fullFeatures=full.CAMPUS?.features||[];
+const leanById=new Map(leanFeatures.map((f,i)=>[f.properties?.id,i]));
+const replaced=[],pushed=[];
+for(let i=0;i<fullFeatures.length;i++){
+  const ff=fullFeatures[i],id=ff.properties?.id,li=leanById.get(id);
+  if(li===undefined)pushed.push(ff);
+  else if(JSON.stringify(leanFeatures[li])!==JSON.stringify(ff))replaced.push([li,ff]);
+}
+const frameOf=b=>b?{id:b.id,...(b.entrance?{entrance:b.entrance}:{}),...(b.entrances?{entrances:b.entrances}:{}),o:b.world(0,0),a:b.world(1,0)}:null;
+const b18=!lean.Building018&&full.Building018?frameOf(full.Building018):null;
+const b19=!lean.Building019&&full.Building019?frameOf(full.Building019):null;
+process.stdout.write(JSON.stringify({replaced,pushed,b18,b19}));
+"""
+        parity = json.loads(subprocess.run(
+            ['node', '-e', parity_script],
+            input=json.dumps({'runtimeData': [str(destination / item['file']) for item in runtime_data],
+                              'full': code, 'lean': runtime_code}),
+            text=True, check=True, stdout=subprocess.PIPE).stdout)
+        if parity['replaced'] or parity['pushed'] or parity['b18'] or parity['b19']:
+            patch = ["((Y)=>{'use strict';"]
+            if parity['replaced'] or parity['pushed']:
+                patch.append('const C=Y.CAMPUS;if(C&&Array.isArray(C.features)){const fs=C.features.slice();')
+                if parity['replaced']:
+                    patch.append('for(const[i,f]of ' + json.dumps(parity['replaced'], ensure_ascii=False, separators=(',', ':')) + ')fs[i]=f;')
+                if parity['pushed']:
+                    patch.append('fs.push(...' + json.dumps(parity['pushed'], ensure_ascii=False, separators=(',', ':')) + ');')
+                patch.append('Y.CAMPUS={...C,features:fs};}')
+            if parity['b18'] or parity['b19']:
+                patch.append('const mkW=(o,a)=>{const c=a[0]-o[0],s=o[1]-a[1];return(u,v)=>[o[0]+c*u+s*v,o[1]-s*u+c*v];};')
+                for k, v in (('Building018', parity['b18']), ('Building019', parity['b19'])):
+                    if v:
+                        patch.append('Y.' + k + '||=(()=>{const d=' + json.dumps(v, ensure_ascii=False, separators=(',', ':')) + ';return{id:d.id,...(d.entrance?{entrance:d.entrance}:{}),...(d.entrances?{entrances:d.entrances}:{}),world:mkW(d.o,d.a)};})();')
+            patch.append('})(YY);')
+            runtime_code.append('/* http-lean campus parity */\n' + ''.join(patch))
     if file == 'src/app-v29.js':
+        if offline_builders:
+            ob_payload = ('const __savedCampus=YY.CAMPUS;\nif(__savedCampus)YY.CAMPUS=JSON.parse(JSON.stringify(__savedCampus));\ntry{\n'
+                          + '\n;\n'.join(offline_builders)
+                          + '\n}finally{if(__savedCampus)YY.CAMPUS=__savedCampus;}\nYY.__OfflineBuilders=true;\n')
+            ob_name = 'builder-data-' + hashlib.sha256(ob_payload.encode()).hexdigest()[:24] + '.js'
+            (destination / ob_name).write_text(ob_payload)
+            builder_data.append({'key': '__OfflineBuilders', 'file': ob_name})
+        if public_details_item is not None:
+            builder_data.append(public_details_item)
         navigation, boundary, viewer = source.partition('/* Campus viewer */')
         if not boundary:
             raise ValueError('Missing viewer entry point')
@@ -423,8 +484,13 @@ for file in scripts:
         source = emit_runtime_payload('YY.PICK_RANGE_CULL', pick_cull.replace('assets/runtime-v46/', 'assets/runtime/')) + '\n' + emit_runtime_payload('YY.SCENE_PACKAGE46', payload) + '\ndelete globalThis.__PKU_RUNTIME_DATA;'
     if file in asset_scripts:
         source = source.replace('assets/runtime-v46/', 'assets/runtime/')
-    code.append('/* ' + file + ' */\n' + source)
-bundle = '\n;\n'.join(code)
+    chunk_entry = '/* ' + file + ' */\n' + source
+    code.append(chunk_entry)
+    if is_offline_only_builder(file, source, data_asset):
+        offline_builders.append(chunk_entry)
+    else:
+        runtime_code.append(chunk_entry)
+bundle = '\n;\n'.join(code if offline_mode else runtime_code)
 bundle_name = 'app-' + hashlib.sha256(bundle.encode()).hexdigest()[:16] + '.js'
 (destination / bundle_name).write_text(bundle)
 style = (R / 'src/styles.css').read_bytes()
@@ -433,7 +499,9 @@ style_name = 'style-' + hashlib.sha256(style).hexdigest()[:16] + '.css'
 
 gallery = {'images': {}, 'places': {}}
 # Provider map mosaics and development photos are not release assets.
-paths = {'assets/materials-display.jpg', texture_file, 'assets/brand/ink-swallow.png', *appearance_files.values()}
+paths = {'assets/materials-display.jpg', 'assets/brand/ink-swallow.png', *appearance_files.values()}
+if offline_mode:
+    paths.add(texture_file)
 paths.update('assets/campus-actors/' + name for name in actor_atlases)
 manifest = scene_manifest
 scene_paths = [manifest['atlas']] + codec_files
@@ -450,9 +518,15 @@ for row, bucket in zip(audit_rows, manifest['buckets']):
     row['dataHash'] = bucket['dataHash']
     row['vertexHash'] = manifest['meshes'][bucket['mesh']]['hash']
 (scene_out / 'bucket-hashes.json').write_text(json.dumps(audit_rows, separators=(',', ':')))
-for chunk in manifest['chunks']:
-    scene_paths.extend([chunk['file'], chunk['fallback']])
+if offline_mode:
+    for chunk in manifest['chunks']:
+        scene_paths.extend([chunk['file'], chunk['fallback']])
 paths.update('assets/runtime-v46/scene/' + file for file in scene_paths)
+scenery_dir = R / 'assets/runtime-v46/scenery'
+if scenery_dir.is_dir():
+    for file in sorted(scenery_dir.iterdir()):
+        if file.is_file() and file.name != '.DS_Store':
+            paths.add('assets/runtime-v46/scenery/' + file.name)
 for file in sorted(paths):
     assert file.startswith('assets/'), file
     target = destination / file.removeprefix('assets/').replace('runtime-v46/', 'runtime/', 1)
@@ -464,6 +538,11 @@ page = re.sub(runtime_script_pattern, '', page)
 for mode, (label, href) in MAP_LINKS.items():
     page = re.sub(r'<button data-mode="' + mode + r'"[^>]*>.*?</button>', '<a href="' + html.escape(href, quote=True) + '" target="_blank" rel="noopener" title="在地图官网打开">' + label + '</a>', page)
 page = page.replace('<link rel="stylesheet" href="src/styles.css">', '<link rel="stylesheet" href="assets/' + style_name + '">')
+preload_tags = '<link rel="preload" as="image" href="assets/materials-display.jpg">'
+if scene_transport.get('parts'):
+    first_part = html.escape('assets/runtime/scene/' + scene_transport['parts'][0]['file'], quote=True)
+    preload_tags += "<script>if(location.protocol!=='file:'){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='" + first_part + "';document.head.appendChild(l);}</script>"
+page = page.replace('</head>', preload_tags + '</head>')
 runtime_scripts = ''.join('<script defer src="assets/' + item['file'] + '"></script>' for item in runtime_data)
 page = page.replace('</body>', runtime_scripts + '<script defer src="assets/' + bundle_name + '"></script></body>')
 page = page.replace('src/assets/', 'assets/')
@@ -473,7 +552,7 @@ shutil.copytree(R.parent / 'docs/films', R.parent / 'dist/films', dirs_exist_ok=
 (R.parent / 'dist/.nojekyll').touch()
 for notice in ('LICENSE', 'DATA_LICENSE.md'):
     shutil.copy2(R.parent / notice, destination.parent / notice)
-summary = {'version': release_version, 'htmlBytes': len(page.encode()), 'scriptBytes': len(bundle.encode()) + sum(item['bytes'] for item in runtime_data), 'runtimeData': runtime_data, 'sceneCompressedBytes': manifest['packedStats']['compressedBytes'], 'sceneSourceHash': manifest['sourceHash'], 'images': len(gallery['images']), 'copiedAssets': len(paths) + 2, 'bundle': bundle_name}
+summary = {'version': release_version, 'mode': 'offline' if offline_mode else 'http-lean', 'htmlBytes': len(page.encode()), 'scriptBytes': len(bundle.encode()) + sum(item['bytes'] for item in runtime_data), 'appBundleBytes': len(bundle.encode()), 'deferredBuilderScripts': len(offline_builders), 'runtimeData': runtime_data, 'sceneCompressedBytes': manifest['packedStats']['compressedBytes'], 'sceneSourceHash': manifest['sourceHash'], 'images': len(gallery['images']), 'copiedAssets': len(paths) + 2, 'bundle': bundle_name}
 summary['walkSupport'] = {**walk_files, 'rawBytes': len(walk_data), 'gzipBytes': len(walk_gzip), 'scriptBytes': len(walk_fallback)}
 summary['sceneTransport'] = {'parts': len(scene_transport['parts']), 'bytes': sum(part['bytes'] for part in scene_transport['parts']), 'maxPartBytes': max(part['bytes'] for part in scene_transport['parts'])}
 (destination / 'build-manifest.json').write_text(json.dumps(summary, indent=2))

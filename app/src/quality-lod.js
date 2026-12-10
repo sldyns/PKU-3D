@@ -1,41 +1,97 @@
 /* Screen-space selection of the authored tree and roof meshes. */
 (function(Y){'use strict';
  function level(pixels,preset,previous=0,role='tree'){
-  const a=role==='roof'?(preset==='low'?3:2):(preset==='low'?90:55),b=preset==='low'?(role==='roof'?1.1:32):0;
+  const a=role==='roof'?(preset==='low'?3:preset==='high'?1.45:2):(preset==='low'?90:preset==='high'?68:55);
+  const b=preset==='low'?(role==='roof'?1.1:32):(preset==='high'?(role==='roof'?0.65:26):0);
   if(previous===0&&pixels>=a*.9)return 0;
   if(previous>0&&pixels>a*1.1)return 0;
   if(b&&(previous===2?pixels<b*1.1:pixels<b*.9))return 2;
   return 1;
  }
  function attach(bucket,resources){
-  bucket.lodViews=[bucket,...resources.map(resource=>Object.assign(Object.create(bucket),{resource,vertexCount:resource.vertexCount,passes:new Map(),rangeBounds:null,lodViews:null}))];
+  bucket.lodViews=[bucket,...resources.map(resource=>Object.assign(Object.create(bucket),{resource,vertexCount:resource.vertexCount,passes:new Map(),rangeBounds:null,lodViews:null,_staticEntry:null,_staticRecord:bucket._staticRecord?{offset:bucket._staticRecord.offset,count:bucket._staticRecord.count,staticBuffer:bucket._staticRecord.staticBuffer,vao:null}:null}))];
  }
- function partition(engine,b,context,stream,count){
-  const size=count*28,offset=stream.used;
+ function reorderByLod(engine,b,stream,count,levels,totals){
+  const views=b.lodViews;
+  for(let lod=0;lod<3;lod++)if(totals[lod]===count)return[{b:views[lod]||views[views.length-1],count}];
+  const size=count*28,offset=stream.used,data=stream.data;
   if(!engine.qualityScratch||engine.qualityScratch.length<size)engine.qualityScratch=new Float32Array(size);
-  if(!engine.qualityLevels||engine.qualityLevels.length<count)engine.qualityLevels=new Uint8Array(count);
-  const source=engine.qualityScratch,levels=engine.qualityLevels,state=context.state,preset=engine.qualityPreset;
-  source.set(stream.data.subarray(offset,offset+size));
-  engine.qualityHistory ||= new Map();let history=engine.qualityHistory.get(context.slot);
-  if(!history){history=new Map();engine.qualityHistory.set(context.slot,history);}
-  const totals=[0,0,0],eye=context.lodEye,vp=context.vp;
-  for(let k=0,i=0;k<count;k++,i+=28){
-   const id=source[i+21],height=Math.hypot(source[i+4],source[i+5],source[i+6])*(b.qualityMetric||1),historyKey=b.qualityRole==='roof'?b.qualityKey+':'+id:id;let value=0;
-   if(!state.isolate&&id!==state.selected&&state.detailLOD!==false){
-    let pixels;
-    if(context.slot===2)pixels=height*(b.qualityRole==='roof'?Math.max(Math.hypot(vp[0],vp[1]),Math.hypot(vp[4],vp[5]),Math.hypot(vp[8],vp[9])):Math.hypot(vp[4],vp[5]))*engine.shadowSize*.5;
-    else{const distance=Math.max(1,Math.hypot(source[i+12]-eye[0],source[i+13]+height*.5-(context.slot===3?2*context.waterLevel-eye[1]:eye[1]),source[i+14]-eye[2]));pixels=height*context.focal/distance;if(context.slot===3)pixels*=Math.min(1,engine.reflectTarget.h/engine.canvas.clientHeight);}
-    value=level(pixels,preset,history.get(historyKey)||0,b.qualityRole);history.set(historyKey,value);
-   }
-   levels[k]=value;totals[value]++;
-  }
+  const source=engine.qualityScratch;
+  source.set(data.subarray(offset,offset+size));
   let write=offset;const parts=[];
   for(let lod=0;lod<3;lod++){
    if(!totals[lod])continue;
-   for(let k=0;k<count;k++)if(levels[k]===lod){stream.data.set(source.subarray(k*28,k*28+28),write);write+=28;}
-   parts.push({b:b.lodViews[lod],count:totals[lod]});
+   for(let k=0;k<count;){
+    if(levels[k]!==lod){k++;continue;}
+    let end=k+1;while(end<count&&levels[end]===lod)end++;
+    const runLen=(end-k)*28;
+    data.set(source.subarray(k*28,k*28+runLen),write);
+    write+=runLen;k=end;
+   }
+   parts.push({b:views[lod]||views[views.length-1],count:totals[lod]});
   }
   return parts;
+ }
+ function partition(engine,b,context,stream,count){
+  const offset=stream.used,data=stream.data;
+  if(!engine.qualityLevels||engine.qualityLevels.length<count)engine.qualityLevels=new Uint8Array(count);
+  const levels=engine.qualityLevels,state=context.state,preset=engine.qualityPreset,isRoof=b.qualityRole==='roof';
+  engine.qualityHistory ||= new Map();let history=engine.qualityHistory.get(context.slot);
+  if(!history){history=new Map();engine.qualityHistory.set(context.slot,history);}
+  let roofHistory=isRoof?history.get(b.qualityKey):null;
+  if(isRoof&&!roofHistory){roofHistory=new Map();history.set(b.qualityKey,roofHistory);}
+  const idHistory=isRoof?roofHistory:history;
+  const totals=[0,0,0],eye=context.lodEye,vp=context.vp;
+  const roofScale=context.slot===2?(isRoof?Math.max(Math.hypot(vp[0],vp[1]),Math.hypot(vp[4],vp[5]),Math.hypot(vp[8],vp[9])):Math.hypot(vp[4],vp[5])):0;
+  const reflectScale=context.slot===3?Math.min(1,engine.reflectTarget.h/engine.canvas.clientHeight):1;
+  const eyeY=context.slot===3?2*context.waterLevel-eye[1]:eye[1];
+  for(let k=0,i=offset;k<count;k++,i+=28){
+   const id=data[i+21],height=Math.hypot(data[i+4],data[i+5],data[i+6])*(b.qualityMetric||1);let value=0;
+   if(!state.isolate&&id!==state.selected&&state.detailLOD!==false){
+    let pixels;
+    if(context.slot===2)pixels=height*roofScale*engine.shadowSize*.28;
+    else{const distance=Math.max(1,Math.hypot(data[i+12]-eye[0],data[i+13]+height*.5-eyeY,data[i+14]-eye[2]));pixels=height*context.focal/distance;if(context.slot===3)pixels*=reflectScale*.65;}
+    value=level(pixels,preset,idHistory.get(id)||0,b.qualityRole);idHistory.set(id,value);
+   }
+   levels[k]=value;totals[value]++;
+  }
+  return reorderByLod(engine,b,stream,count,levels,totals);
+ }
+ function partitionDensity(engine,b,context,stream,count){
+  if(!b.lodViews||!b.lodViews.length||count<=0)return null;
+  const state=context.state,density=state.vegetationDensity;
+  if(density!=='medium'&&density!=='low')return null;
+  if(state.isolate||state.explode)return[{b:b.lodViews[0],count}];
+  const offset=stream.used,data=stream.data;
+  if(!engine.qualityLevels||engine.qualityLevels.length<count)engine.qualityLevels=new Uint8Array(count);
+  const levels=engine.qualityLevels,totals=[0,0,0],eye=context.lodEye;
+  const eyeY=context.slot===3?2*(context.waterLevel||0)-eye[1]:eye[1];
+  const lowMode=density==='low';
+  for(let k=0,i=offset;k<count;k++,i+=28){
+   const id=data[i+21];let value=0;
+   if(id!==state.selected){
+    const dx=data[i+12]-eye[0],dy=data[i+13]-eyeY,dz=data[i+14]-eye[2],d2=dx*dx+dy*dy+dz*dz;
+    value=lowMode?(d2<18*18?1:2):(d2<28*28?0:(d2<75*75?1:2));
+   }
+   levels[k]=value;totals[value]++;
+  }
+  return reorderByLod(engine,b,stream,count,levels,totals);
+ }
+ function filterDensity(b,state,stream,result){
+  const vd=state.vegetationDensity;
+  if((vd!=='medium'&&vd!=='low')||!result.count)return 0;
+  const only=b.uniformId;
+  if(only!==null&&(only<800000||only>=900000))return 0;
+  const limit=vd==='low'?64:128,sel=state.selected,iso=state.isolate,offset=stream.used,data=stream.data;
+  let kept=0,dropped=0;
+  for(let k=0;k<result.count;k++){
+   const src=offset+k*28,id=data[src+21];
+   if(id>=800000&&id<900000&&id!==sel&&id!==iso&&((Math.imul(id|0,2654435761)>>>24)>=limit)){dropped++;continue;}
+   if(kept!==k)data.set(data.subarray(src,src+28),offset+kept*28);
+   kept++;
+  }
+  result.count=kept;result.culled+=dropped;
+  return dropped;
  }
  // Optional High mode uses only the authored ordinary deciduous tree families.
  const eligible=/^tree46-(?:broad|upright|spreading)-[0-5]-(?:wood|light|shade)$/;
@@ -171,5 +227,5 @@
   }
   return counts.flatMap((n,tier)=>n?[{b:setup.views[tier],count:n}]:[]);
  }
- Y.QualityLOD={level,attach,partition,distant:{eligible:key=>eligible.test(key),prepare,partition:partitionDistant}};
+ Y.QualityLOD={level,attach,partition,partitionDensity,filterDensity,distant:{eligible:key=>eligible.test(key),prepare,partition:partitionDistant}};
 })(YY);

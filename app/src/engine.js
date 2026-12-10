@@ -1,395 +1,7 @@
 /* Yanyuan WebGL2 renderer; original scene assets remain local. */
-(function(Y){'use strict';const M=Y.M;const wasmFrustum195=M?.frustum,packedMapValues206=Map.prototype.values;
- function packedIdleState206(engine){const state=Object.getOwnPropertyDescriptor(engine,'state')?.value;if(!state||(Object.getPrototypeOf(state)!==Object.prototype&&Object.getPrototypeOf(state)!==null))return false;const d=Object.getOwnPropertyDescriptor(state,'bucketSpatialIndex');return d?'value'in d&&d.value!==false:!('bucketSpatialIndex'in state);}
-// High-only byte-exact visibility compaction. No GL work or mesh changes.
-const originalVisibilitySelect=Y.Visibility?.select,originalSphereVisible=Y.Visibility?.sphereVisible;
-// Project large ordered instance batches a group at a time. Children only
-// test planes cutting their enclosing sphere. Kept records retain source order.
-function groupRunProof(b){
- if(b.count<512||b.data.length!==b.count*28||b.spatial.length!==b.count*5||
-    !b.groups||!b.groupDetail||!b.groupRoutes||b.essentialFlags?.length!==b.count)return false;
- for(let n=0;n<b.count;n++){
-  const i=n*28,j=n*5,id=b.data[i+21],width=b.surfaceWidths?.[n]||0;
-  if(!Number.isFinite(id)||id>=950000&&id<960000||!Number.isFinite(b.data[i+23])||
-     !Number.isFinite(width)||width<0||!(b.spatial[j+3]>=0)||!(b.spatial[j+4]>=0)||
-     !Number.isFinite(b.spatial[j+4])||Math.max(Math.abs(b.spatial[j]),Math.abs(b.spatial[j+1]),Math.abs(b.spatial[j+2]),b.spatial[j+3])>=8192)return false;
- }
- for(let q=3;q<b.groups.length;q+=5)if(!(b.groups[q]>=0&&b.groups[q]<8192))return false;
- return true;
-}
-function gatherGroups(b,planes,eye,focal,state,stream,result,cut){
- const data=b.data,sp=b.spatial,groups=b.groups,detail=b.groupDetail,flags=b.essentialFlags,selected=state.selected;
- const offset=stream.used;let out=stream.data;
- if(data.buffer===out.buffer)return null;
- result.count=0;result.culled=0;
- if(!Y.Visibility.sphereVisible(planes,b.coarse[0],b.coarse[1],b.coarse[2],b.coarse[3]))return result;
- const enabled=state.detailLOD!==false,ownsSelected=b.ids.has(selected);
- let kept=0,culled=0,run=-1,end=0,written=0;
- const flush=()=>{
-  if(run<0)return;
-  const n=end-run,needed=offset+(written+n)*28;
-  if(needed>out.length){
-   const length=Math.max(needed,Math.ceil(out.length*1.25));
-   if(typeof out.buffer.transfer==='function'&&!out.byteOffset&&out.byteLength===out.buffer.byteLength)out=new Float32Array(out.buffer.transfer(length*4));
-   else{const grown=new Float32Array(length);grown.set(out);out=grown;}
-   stream.data=out;
-  }
-  out.set(data.subarray(run*28,end*28),offset+written*28);written+=n;run=-1;
- };
- for(let k=0,q=0,d=0;k<b.count;k+=64,q+=5,d+=4){
-  const gx=groups[q],gy=groups[q+1],gz=groups[q+2],r=groups[q+3];
-  let planeCount=0,outside=false;
-  for(let i=0;i<planes.length;i++){
-   const p=planes[i],dist=p[0]*gx+p[1]*gy+p[2]*gz+p[3];
-   if(dist< -r){outside=true;break;}
-   // The scalar comparison uses the full group when fully inside. A small
-   // margin retains near-tangent planes for partially intersecting groups.
-   if(dist<r+.002)cut[planeCount++]=p;
-  }
-  if(outside)continue;
-  const stop=Math.min(k+64,b.count),distance=Math.hypot(gx-eye[0],gy-eye[1],gz-eye[2]),far=distance+r,near=Math.max(0,distance-r);
-  const fullDetail=!enabled||((far<260||far<detail[d]*focal/1.6)&&Math.max(1,far)<detail[d+1]*focal/.85);
-  if(!planeCount){
-   if(enabled&&((near>=260&&!ownsSelected&&near>detail[d+2]*focal/1.6)||Math.max(1,near)>detail[d+3]*focal/.85)){culled+=stop-k;continue;}
-   if(fullDetail){if(run>=0&&end!==k)flush();if(run<0)run=k;end=stop;kept+=stop-k;continue;}
-  }
-  for(let n=k;n<stop;n++){
-   const i=n*28,j=n*5,x=sp[j],y=sp[j+1],z=sp[j+2],radius=sp[j+3];let shown=true;
-   for(let c=0;c<planeCount;c++){const a=cut[c];if(a[0]*x+a[1]*y+a[2]*z+a[3]<-radius){shown=false;break;}}
-   if(!shown)continue;
-   if(!fullDetail){
-    const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],ds=dx*dx+dy*dy+dz*dz;
-    const width=data[i+20]===38?sp[j+4]:(b.surfaceWidths?b.surfaceWidths[n]:0),surface=width*focal/.85;
-    if(width&&Math.max(1,ds)>surface*surface){culled++;continue;}
-    if(data[i+21]!==selected&&!flags[n]&&ds>=260*260){const limit=sp[j+4]*focal/1.6;if(ds>limit*limit){culled++;continue;}}
-   }
-   if(run>=0&&end!==n)flush();if(run<0)run=n;end=n+1;kept++;
-  }
- }
- flush();result.count=kept;result.culled=culled;return result;
-}
-const HighVisibilityBatch=(()=>{
- const kernelBytes=new Uint8Array([0,97,115,109,1,0,0,0,1,47,5,96,7,127,127,127,127,127,127,127,1,127,96,3,124,124,124,1,124,96,4,127,127,127,127,1,127,96,8,127,127,127,127,127,127,127,127,1,127,96,5,127,127,127,127,127,0,2,14,1,3,101,110,118,6,104,121,112,111,116,51,0,1,3,5,4,0,2,3,4,5,6,1,1,128,2,128,2,7,37,4,6,109,101,109,111,114,121,2,0,5,103,114,111,117,112,0,1,5,98,97,116,99,104,0,3,8,99,108,97,115,115,105,102,121,0,4,10,130,12,4,239,4,2,9,127,11,123,2,64,3,64,32,7,32,3,79,13,1,32,0,32,2,32,7,106,65,2,116,106,33,8,32,0,32,1,65,6,108,106,32,2,32,7,106,65,3,116,106,33,9,32,8,253,93,2,0,253,95,33,16,32,8,32,1,106,253,93,2,0,253,95,33,17,32,8,32,1,65,2,108,106,253,93,2,0,253,95,33,18,32,8,32,1,65,3,108,106,253,93,2,0,253,95,33,19,253,12,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,33,20,32,7,65,1,106,32,3,79,4,64,253,12,255,255,255,255,255,255,255,255,0,0,0,0,0,0,0,0,33,20,11,32,4,69,4,64,65,0,33,10,2,64,3,64,32,10,32,6,65,5,116,79,13,1,32,20,32,10,43,3,0,253,20,32,16,253,242,1,32,10,43,3,8,253,20,32,17,253,242,1,253,240,1,32,10,43,3,16,253,20,32,18,253,242,1,253,240,1,32,10,43,3,24,253,20,253,240,1,32,19,253,237,1,253,73,253,79,33,20,32,20,253,83,69,13,1,32,10,65,32,106,33,10,12,0,11,11,11,32,20,253,196,1,33,12,32,5,32,12,65,0,71,113,4,64,32,16,65,128,8,43,3,0,253,20,253,241,1,33,21,32,17,65,136,8,43,3,0,253,20,253,241,1,33,22,32,18,65,144,8,43,3,0,253,20,253,241,1,33,23,32,21,32,21,253,242,1,32,22,32,22,253,242,1,253,240,1,32,23,32,23,253,242,1,253,240,1,33,24,32,9,253,0,3,0,33,25,32,25,65,152,8,43,3,0,253,20,253,242,1,68,51,51,51,51,51,51,235,63,253,20,253,243,1,33,26,32,20,32,25,68,0,0,0,0,0,0,0,0,253,20,253,72,68,0,0,0,0,0,0,240,63,253,20,32,24,253,245,1,32,26,32,26,253,242,1,253,74,253,78,253,79,33,20,32,8,32,1,65,4,108,106,253,93,2,0,253,95,65,152,8,43,3,0,253,20,253,242,1,68,154,153,153,153,153,153,249,63,253,20,253,243,1,33,26,32,20,32,8,32,1,65,5,108,106,253,93,2,0,253,95,68,0,0,0,0,0,0,0,0,253,20,253,71,32,24,68,0,0,0,0,0,129,240,64,253,20,253,76,32,24,32,26,32,26,253,242,1,253,74,253,78,253,78,253,79,33,20,11,32,20,253,196,1,33,11,32,15,32,12,105,32,11,105,107,106,33,15,32,7,65,32,73,4,64,32,13,32,11,32,7,116,114,33,13,5,32,14,32,11,32,7,65,32,107,116,114,33,14,11,32,7,65,2,106,33,7,12,0,11,11,65,128,16,32,13,54,2,0,65,132,16,32,14,54,2,0,32,15,11,84,1,1,127,32,1,4,64,32,0,32,1,65,1,107,65,3,116,106,33,4,32,4,40,2,0,32,4,40,2,4,106,32,2,70,4,64,32,4,32,4,40,2,4,32,3,106,54,2,4,32,1,15,11,11,32,0,32,1,65,3,116,106,33,4,32,4,32,2,54,2,0,32,4,32,3,54,2,4,32,1,65,1,106,11,223,2,1,13,127,2,64,3,64,32,8,32,3,79,13,1,32,3,32,8,107,33,10,32,10,65,192,0,75,4,64,65,192,0,33,10,11,32,6,32,9,65,2,116,106,40,2,0,33,11,65,0,33,12,65,0,33,13,32,11,65,2,70,4,64,32,20,32,10,106,33,20,11,32,11,65,1,70,4,64,32,10,65,32,79,4,64,65,127,33,12,5,65,1,32,10,116,65,1,107,33,12,11,32,10,65,32,75,4,64,32,10,65,192,0,70,4,64,65,127,33,13,5,65,1,32,10,65,32,107,116,65,1,107,33,13,11,11,11,32,11,65,3,79,4,64,32,20,32,0,32,1,32,2,32,8,106,32,10,32,11,65,3,70,32,4,32,5,16,1,106,33,20,65,128,16,40,2,0,33,12,65,132,16,40,2,0,33,13,11,65,0,33,14,2,64,3,64,32,14,65,2,79,13,1,32,14,4,127,32,13,5,32,12,11,33,15,2,64,3,64,32,15,69,13,1,32,15,104,33,16,32,15,32,16,118,65,127,115,104,33,17,32,7,32,18,32,2,32,8,106,32,14,65,5,116,32,16,106,106,32,17,16,2,33,18,32,19,32,17,106,33,19,32,16,32,17,106,65,32,79,4,127,65,0,5,32,15,65,127,32,16,32,17,106,116,113,11,33,15,12,0,11,11,32,14,65,1,106,33,14,12,0,11,11,32,8,65,192,0,106,33,8,32,9,65,1,106,33,9,12,0,11,11,65,136,16,32,18,54,2,0,65,140,16,32,19,54,2,0,32,20,11,216,3,2,7,127,9,124,65,152,8,43,3,0,33,20,2,64,3,64,32,5,32,0,79,13,1,65,128,192,16,32,5,65,40,108,106,33,7,32,7,43,3,0,33,12,32,7,43,3,8,33,13,32,7,43,3,16,33,14,32,7,43,3,24,68,0,0,0,0,0,0,0,0,32,7,43,3,32,162,160,33,15,65,1,33,9,65,0,33,10,65,0,33,6,2,64,3,64,32,6,32,1,79,13,1,32,6,65,32,108,33,7,32,7,43,3,0,32,12,162,32,7,43,3,8,32,13,162,160,32,7,43,3,16,32,14,162,160,32,7,43,3,24,160,33,16,32,16,32,15,154,99,4,64,65,1,33,10,12,2,11,32,16,32,15,99,4,64,65,0,33,9,11,32,6,65,1,106,33,6,12,0,11,11,65,3,65,4,32,9,27,33,11,32,10,4,64,65,0,33,11,5,32,9,32,3,113,65,128,128,21,32,5,106,45,0,0,69,113,4,64,65,128,128,19,32,5,65,32,108,106,33,8,32,12,65,128,8,43,3,0,161,32,13,65,136,8,43,3,0,161,32,14,65,144,8,43,3,0,161,16,0,33,17,32,17,32,15,160,33,19,68,0,0,0,0,0,0,0,0,32,17,32,15,161,165,33,18,32,2,32,18,68,0,0,0,0,0,64,112,64,102,32,4,69,113,32,18,32,8,43,3,16,32,20,162,68,154,153,153,153,153,153,249,63,163,100,113,68,0,0,0,0,0,0,240,63,32,18,165,32,8,43,3,24,32,20,162,68,51,51,51,51,51,51,235,63,163,100,114,113,4,64,65,2,33,11,5,32,2,69,32,19,68,0,0,0,0,0,64,112,64,99,32,19,32,8,43,3,0,32,20,162,68,154,153,153,153,153,153,249,63,163,99,114,68,0,0,0,0,0,0,240,63,32,19,165,32,8,43,3,8,32,20,162,68,51,51,51,51,51,51,235,63,163,99,113,114,4,64,65,1,33,11,11,11,11,11,65,128,32,32,5,65,4,108,106,32,11,54,2,0,32,5,65,1,106,33,5,12,0,11,11,11]);
- const jobs=new WeakMap(),wasmProofs195=new WeakMap(),wasmContexts195=new WeakSet();
- const wasmArrayIterator195=Array.prototype[Symbol.iterator],wasmMapIterator195=Map.prototype[Symbol.iterator];
- let module,wasmEngineMethods195;
- const little=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
- const values=Map.prototype.values,visibility=Y.Visibility||{},scalarSelect=visibility.select,indexed=visibility.indexedBuckets,sphereVisible=visibility.sphereVisible;
- function* prepareWasm195(bucket,epoch,arena){
-  wasmProofs195.delete(bucket);
-  const count=Object.getOwnPropertyDescriptor(bucket,'count')?.value;
-  if(!epoch||!Number.isInteger(count)||count<128)return;
-  const own=k=>Object.getOwnPropertyDescriptor(bucket,k)?.value;
-  const data=own('data'),sp=own('spatial'),groups=own('groups'),flags=own('essentialFlags'),surface=own('surfaceWidths'),n=count;
-  if(!(data instanceof Float32Array)||!(sp instanceof Float32Array)||!(groups instanceof Float64Array)||!(flags instanceof Uint8Array)||(surface!==null&&!(surface instanceof Float64Array))||data.length!==n*28||sp.length!==n*5||flags.length!==n||surface&&surface.length!==n||groups.length!==Math.ceil(n/64)*5)return;
-  if([data,sp,groups,flags,surface].some(a=>a&&(Object.getPrototypeOf(a.buffer)!==ArrayBuffer.prototype||a.buffer.resizable)))return;
-  if(!arena||arena.failed)return;
-  const padded=(n+1)&~1,stride=padded*4,base=arena.used,next=base+stride*8;
-  if(!Number.isSafeInteger(next)||next>arena.buffer.byteLength)return;
-  // Reserve before yielding. Invalid records leave a bounded unused reservation;
-  // they never rewind past another concurrent builder's published allocation.
-  arena.used=next;const f=arena.f32,offset=base/4,widthOffset=(base+stride*6)/8;
-  try{for(let k=0;k<n;k++){
-   const j=k*5,i=k*28,id=data[i+21],x=sp[j],y=sp[j+1]+(id===0?0*data[i+23]:0),z=sp[j+2],r=sp[j+3],size=sp[j+4],width=data[i+20]===38?size:(surface?surface[k]:0);
-   // Hundreds of thousands of instances pass through here during idle warm-up.
-   if(!Number.isFinite(id)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||
-      !Number.isFinite(r)||!Number.isFinite(size)||!Number.isFinite(width)||r<0||(id>=950000&&id<960000))return;
-   f[offset+k]=x;f[offset+padded+k]=y;f[offset+padded*2+k]=z;f[offset+padded*3+k]=r;f[offset+padded*4+k]=size;f[offset+padded*5+k]=flags[k]||id===0?1:0;arena.f64[widthOffset+k]=width;
-    // Original binary32 fields and Boolean only; width stays binary64.
-    // Effective Y includes the original signed-zero addition.
-    if(!Object.is(f[offset+padded+k],y))return;
-   if((k&63)===63){yield;if(arena.failed)return;}
-  }}catch{return;}
-  wasmProofs195.set(bucket,{epoch,data,sp,groups,flags,surface,count:n,arena,base,stride,lo:0,hi:0});arena.buckets++;arena.instances+=n;
- }
-
- function enabled(e){const state=Object.getOwnPropertyDescriptor(e,'state')?.value,d=state&&Object.getOwnPropertyDescriptor(state,'highVisibilityBatch');return !!d&&'value'in d&&d.value===true;}
- function context(planes,eye,focal,state,scratch,epoch,engine){
-  if(!enabled(engine)||state.highVisibilityBatch!==true)return null;
-  const j=jobs.get(engine),arena=j?.arena,trusted=wasmEngineMethods195;if(typeof scalarSelect!=="function"||!j||j.epoch!==epoch||j.failed||!packedIdleState206(engine))return null;
-  if(!trusted||Y.Visibility.preparePacked206!==trusted.prepare||!arena||arena.failed||Object.getPrototypeOf(engine)!==trusted.proto||Object.getOwnPropertyDescriptor(Y.Visibility,'select')?.value!==trusted.select||Object.getOwnPropertyDescriptor(Y.Visibility,'packedSelect195')?.value!==trusted.packed||Object.getOwnPropertyDescriptor(Y.Visibility,'indexedBuckets')?.value!==trusted.indexed||!Number.isFinite(focal))return null;
-  for(const[k,v]of Object.entries(trusted.methods)){const d=Object.getOwnPropertyDescriptor(engine,k)||Object.getOwnPropertyDescriptor(trusted.proto,k);if(d?.value!==v)return null;}
-  const buckets=Object.getOwnPropertyDescriptor(engine,'buckets')?.value,data=Object.getOwnPropertyDescriptor(scratch,'data')?.value;
-  if(!(buckets instanceof Map)||Object.getPrototypeOf(buckets)!==Map.prototype||Object.getOwnPropertyDescriptor(buckets,Symbol.iterator)||Map.prototype[Symbol.iterator]!==wasmMapIterator195||Array.prototype[Symbol.iterator]!==wasmArrayIterator195||!(data instanceof Float32Array)||Object.getPrototypeOf(scratch)!==Object.prototype)return null;
-  const stateKeys=['selected','isolate','explode','vegetation','detailLOD'];
-  if(Object.getPrototypeOf(state)!==Object.prototype&&Object.getPrototypeOf(state)!==null)return null;
-  const values={};for(const k of stateKeys){const d=Object.getOwnPropertyDescriptor(state,k);if(d&&!('value'in d)||!d&&k in state)return null;values[k]=d?.value;}
-  if(values.selected!==0||values.isolate!==0||values.explode!==0||values.vegetation!==true||![undefined,true,false].includes(values.detailLOD))return null;
-  if(!Array.isArray(eye)||Object.getPrototypeOf(eye)!==Array.prototype||eye.length!==3)return null;
-  const xyz=[];for(let k=0;k<3;k++){const x=Object.getOwnPropertyDescriptor(eye,String(k))?.value;if(!Number.isFinite(x))return null;xyz.push(x);}
-  if(!Array.isArray(planes)||Object.getPrototypeOf(planes)!==Array.prototype||planes.length<1||planes.length>32||Object.getOwnPropertyDescriptor(planes,Symbol.iterator))return null;
-  const coefficients=[];for(let k=0;k<planes.length;k++){
-   const p=Object.getOwnPropertyDescriptor(planes,String(k))?.value;
-   if(!Array.isArray(p)||Object.getPrototypeOf(p)!==Array.prototype||p.length!==4)return null;
-   for(let j=0;j<4;j++){const value=Object.getOwnPropertyDescriptor(p,String(j))?.value;if(!Number.isFinite(value))return null;coefficients.push(value);}
-  }
-  const token={planes,eye,focal,state,scratch,epoch,arena,xyz,coefficients,detailLOD:values.detailLOD,enabled:values.detailLOD!==false};wasmContexts195.add(token);return token;
- }
-
- function wasmProof195(bucket,data,sp,groups,planes,eye,focal,state,out,epoch,token){
-  if(!token||!wasmContexts195.has(token)||token.epoch!==epoch||token.planes!==planes||token.eye!==eye||token.focal!==focal||token.state!==state||token.scratch.data!==out||token.arena.failed)return null;
-  if(state.selected!==0||state.isolate!==0||state.explode!==0||state.vegetation!==true||state.detailLOD!==token.detailLOD)return null;
-  const proof=wasmProofs195.get(bucket);
-  if(!proof||proof.epoch!==epoch||proof.arena!==token.arena||proof.data!==data||proof.sp!==sp||proof.groups!==groups||proof.flags!==bucket.essentialFlags||proof.surface!==bucket.surfaceWidths||proof.count!==bucket.count||data.length!==proof.count*28||sp.length!==proof.count*5||groups.length!==Math.ceil(proof.count/64)*5||proof.flags.length!==proof.count||proof.surface&&proof.surface.length!==proof.count)return null;
-  if(data.buffer===out.buffer||sp.buffer===out.buffer||groups.buffer===out.buffer||proof.flags.buffer===out.buffer||proof.surface&&proof.surface.buffer===out.buffer)return null;
-  return proof;
- }
-
- function register(proto){
-  const names=['buildVisiblePlan','visibleRanges','instanceCache','groupDraws','mergePage208','schedulePackedVisibility206','cancelPackedVisibility206','scheduleHighVisibilityBatch','cancelHighVisibilityBatch'];
-  wasmEngineMethods195={proto,methods:Object.fromEntries(names.map(k=>[k,proto[k]])),select:scalarSelect,packed:visibility.packedSelect195,indexed,prepare:visibility.preparePacked206};
- }
- function close(e){const j=jobs.get(e);if(!j)return;j.failed=true;if(j.idle!==undefined&&typeof cancelIdleCallback==='function')cancelIdleCallback(j.idle);j.steps?.return();j.entries?.return?.();if(j.arena){j.arena.failed=true;j.arena.token=null;j.arena.instance=j.arena.buffer=j.arena.f32=j.arena.f64=j.arena.u32=j.arena.u8=null;}jobs.delete(e);}
- function schedule(e){
-  if(!enabled(e)){close(e);return;}
-  if(typeof scalarSelect!=='function'||e.disposed||e.qualityPreset!=='high'||!packedIdleState206(e)||!e.bucketIndex||!e.bucketIndexEpoch||typeof requestIdleCallback!=='function'||!little)return;
-  const existing=jobs.get(e);if(existing?.epoch===e.bucketIndexEpoch)return;if(existing)close(e);
-  const buckets=e.buckets;if(!(buckets instanceof Map)||Object.getPrototypeOf(buckets)!==Map.prototype||Object.hasOwn(buckets,'values')||Map.prototype.values!==values)return;
-  const j={epoch:e.bucketIndexEpoch,index:e.bucketIndex,buckets,entries:values.call(buckets),steps:null,idle:undefined,ready:false,failed:false,arena:null};jobs.set(e,j);
-  const tick=deadline=>{
-   if(jobs.get(e)!==j)return;j.idle=undefined;
-   if(typeof scalarSelect!=='function'||e.disposed||!enabled(e)||e.qualityPreset!=='high'||!packedIdleState206(e)||e.bucketIndexEpoch!==j.epoch||e.bucketIndex!==j.index||e.buckets!==buckets){close(e);return;}
-   const end=performance.now()+2;
-   try{
-    if(!j.arena){if(module===undefined){try{module=new WebAssembly.Module(kernelBytes);}catch{module=false;}}if(!module){j.failed=true;return;}const instance=new WebAssembly.Instance(module,{env:{hypot3:Math.hypot}}),buffer=instance.exports.memory.buffer;if(buffer.byteLength!==16777216)throw Error('High visibility arena size');j.arena={instance,buffer,f32:new Float32Array(buffer),f64:new Float64Array(buffer),u32:new Uint32Array(buffer),u8:new Uint8Array(buffer),classifyCalls:0,used:528384,buckets:0,instances:0,failed:false,token:null,batchCalls:0,spans:0};}
-    while(deadline.timeRemaining()>.5&&performance.now()<end){if(!j.steps){const next=j.entries.next();if(next.done){j.ready=true;j.entries=null;return;}j.steps=prepareWasm195(next.value,j.epoch,j.arena);}if(j.steps.next().done)j.steps=null;}
-    j.idle=requestIdleCallback(tick);
-   }catch{if(j.arena)j.arena.failed=true;j.failed=true;}
-  };j.idle=requestIdleCallback(tick);
- }
- function status(e){const j=jobs.get(e);if(!j)return null;const a=j.arena;return{memoryBytes:a?.buffer?.byteLength||0,usedBytes:a?.used||0,buckets:a?.buckets||0,instances:a?.instances||0,ready:j.ready,preparing:!j.ready&&!j.failed,failed:j.failed||!!a?.failed,batchCalls:a?.batchCalls||0,classifyCalls:a?.classifyCalls||0,spans:a?.spans||0};}
- function select(bucket,planes,eye,focal,state,scratch,ownedScratch,appendToStream,result={count:0,culled:0},epoch,token){
-  const data=bucket.data,sp=bucket.spatial,groups=bucket.groups,out=scratch?.data,proof=ownedScratch&&appendToStream&&groups&&wasmProof195(bucket,data,sp,groups,planes,eye,focal,state,out,epoch,token);
-  if(!proof)return scalarSelect(bucket,planes,eye,focal,state,scratch,ownedScratch,appendToStream,result,epoch);
-  result.count=0;result.culled=0;const coarse=bucket.coarse;
-  if(!sphereVisible(planes,coarse[0],coarse[1],coarse[2],coarse[3]+Math.abs(state.explode||0)*bucket.maxPart))return result;
-  const a=proof.arena,enabled=state.detailLOD!==false,offset=scratch.used,n=data.length/28;let output=out,count=0,culled=0;
-  try{
-   if(a.token!==token){a.f64.set(token.coefficients,0);a.f64.set([...token.xyz,token.focal],128);a.token=token;}
-   for(let start=0;start<n;start+=65536){
-    const length=Math.min(65536,n-start),ng=Math.ceil(length/64);
-    if(bucket.groupDetail instanceof Float64Array&&bucket.groupDetail.length===Math.ceil(n/64)*4&&bucket.groupRoutes instanceof Uint8Array&&bucket.groupRoutes.length===Math.ceil(n/64)){
-     // Most buckets fit one batch. Keep the original views and their byte offsets.
-     const first=start>>6,end=first+ng,whole=start===0&&length===n;
-     a.f64.set(whole?groups:groups.subarray(first*5,end*5),33792);
-     a.f64.set(whole?bucket.groupDetail:bucket.groupDetail.subarray(first*4,end*4),38912);
-     a.u8.set(whole?bucket.groupRoutes:bucket.groupRoutes.subarray(first,end),344064);
-     a.instance.exports.classify(ng,planes.length,enabled?1:0,1,bucket.ids.has(state.selected)?1:0);a.classifyCalls++;
-    }else{
-    for(let g=0;g<ng;g++){
-     const k=start+g*64,q=(k>>6)*5,r=groups[q+3]+Math.abs(state.explode||0)*groups[q+4];let outside=false,inside=true,classification;
-     for(const p of planes){const distance=p[0]*groups[q]+p[1]*groups[q+1]+p[2]*groups[q+2]+p[3];if(distance< -r){outside=true;break;}if(distance<r)inside=false;}
-     if(outside)classification=0;
-     else{
-      classification=inside?3:4;
-      if(inside&&!state.isolate&&state.vegetation!==false&&bucket.groupDetail&&!bucket.groupRoutes[k>>6]){
-       const d=(k>>6)*4,distance=Math.hypot(groups[q]-eye[0],groups[q+1]-eye[1],groups[q+2]-eye[2]),far=distance+r,near=Math.max(0,distance-r);
-       if(enabled&&((near>=260&&!bucket.ids.has(state.selected)&&near>bucket.groupDetail[d+2]*focal/1.6)||Math.max(1,near)>bucket.groupDetail[d+3]*focal/.85))classification=2;
-       else if(!enabled||((far<260||far<bucket.groupDetail[d]*focal/1.6)&&Math.max(1,far)<bucket.groupDetail[d+1]*focal/.85))classification=1;
-      }
-     }a.u32[1024+g]=classification;
-    }
-    }
-    culled+=a.instance.exports.batch(proof.base,proof.stride,start,length,enabled?1:0,planes.length,4096,8192);a.batchCalls++;
-    const runs=a.u32[514],selected=a.u32[515],needed=offset+(count+selected)*28;if(runs>32768||selected>length)throw Error('High visibility span bounds');
-    if(needed>output.length){const capacity=Math.max(needed,Math.ceil(output.length*1.25));if(output.byteOffset===0&&output.byteLength===output.buffer.byteLength&&typeof output.buffer.transfer==='function')output=new Float32Array(output.buffer.transfer(capacity*4));else{const next=new Float32Array(capacity);next.set(output);output=next;}scratch.data=output;}
-    const before=count;for(let i=0;i<runs;i++){const first=a.u32[2048+i*2],size=a.u32[2049+i*2];if(!size||first<start||first+size>start+length)throw Error('High visibility span range');output.set(data.subarray(first*28,(first+size)*28),offset+count*28);count+=size;}if(count-before!==selected)throw Error('High visibility selected count');a.spans+=runs;
-   }
-   result.count=count;result.culled=culled;return result;
-  }catch{a.failed=true;return scalarSelect(bucket,planes,eye,focal,state,scratch,ownedScratch,appendToStream,result,epoch);}
- }
- function end(token){if(token)wasmContexts195.delete(token);}
- return{register,schedule,close,status,context,select,end};
-})();
-
-const pickR5Reference=(()=>{const module={exports:{}};
-'use strict';
-// PRIVATE conditional arithmetic only. This module does not authorize a GL skip.
-const TAU=2**-126,CAP=2**20,U=2**-23,N=256;
-const bits=new DataView(new ArrayBuffer(8));
-function step(x,up){
- if(typeof x!=='number'||Number.isNaN(x))return NaN;
- if(x===(up?Infinity:-Infinity))return x;
- if(x===0)return up?Number.MIN_VALUE:-Number.MIN_VALUE;
- bits.setFloat64(0,x,false);let hi=bits.getUint32(0,false),lo=bits.getUint32(4,false);
- if((x>0)===up){lo=(lo+1)>>>0;if(lo===0)hi=(hi+1)>>>0;}
- else{if(lo===0)hi=(hi-1)>>>0;lo=(lo-1)>>>0;}
- bits.setUint32(0,hi,false);bits.setUint32(4,lo,false);return bits.getFloat64(0,false);
-}
-const up=x=>step(x,true),down=x=>step(x,false),point=x=>[x,x];
-const add=(a,b)=>[down(a[0]+b[0]),up(a[1]+b[1])],neg=a=>[-a[1],-a[0]],sub=(a,b)=>add(a,neg(b));
-function mul(a,b){const xs=[a[0]*b[0],a[0]*b[1],a[1]*b[0],a[1]*b[1]];return[down(Math.min(...xs)),up(Math.max(...xs))];}
-function divpositive(a,b){if(!(b[0]>0))throw RangeError('positive interval required');return mul(a,[down(1/b[1]),up(1/b[0])]);}
-function isum(xs){let r=point(0);for(const x of xs)r=add(r,x);return r;}
-function matvec(m,x){return Array.from({length:4},(_,k)=>isum(Array.from({length:4},(_,j)=>mul(point(m[j*4+k]),x[j]))));}
-function envelope(box,m,vp){
- const x=[...box.map(v=>[...v]),point(1)],c=matvec(vp,matvec(m,x)),a=x.map(v=>Math.max(...v.map(Math.abs)));
- const p=Array.from({length:4},(_,k)=>isum(Array.from({length:16},(_,n)=>{const j=Math.floor(n/4),i=n%4;return mul(mul(point(Math.abs(vp[j*4+k])),point(Math.abs(m[i*4+j]))),point(a[i]));})));
- const g=mul(mul(add(point(1),isum(vp.map(y=>point(Math.abs(y))))),add(point(1),isum(m.map(y=>point(Math.abs(y)))))),add(point(1),isum(a.map(point))));
- const den=sub(point(1),point(N*U)),gamma=divpositive(point(N*U),den),ftz=divpositive(mul(point(N*TAU),g),den),e=p.map(y=>add(mul(gamma,y),ftz)[1]);
- return {q:c.map((v,k)=>[down(v[0]-e[k]),up(v[1]+e[k])]),e};
-}
-function vector(v,n){return (Array.isArray(v)||v instanceof Float32Array||v instanceof Float64Array)&&v.length===n&&Array.from(v).every(x=>typeof x==='number'&&Number.isFinite(x));}
-function validate(box,m,vp,width,height,px,py){
- if(!Array.isArray(box)||box.length!==3||!box.every(v=>vector(v,2)&&v[0]<=v[1])||!vector(m,16)||!vector(vp,16))return 'keep_input';
- if(m[3]!==0||m[7]!==0||m[11]!==0||m[15]!==1)return 'keep_affine';
- if([...box.flatMap(v=>Array.from(v)),...m,...vp].some(y=>Math.abs(y)>CAP||(0<Math.abs(y)&&Math.abs(y)<TAU)))return 'keep_cap_or_subnormal';
- if(![width,height,px,py].every(Number.isSafeInteger)||!(width>0&&width<=32768&&height>0&&height<=32768&&px>=0&&px<width&&py>=0&&py<height))return 'keep_viewport';
- return null;
-}
-function pixels(q,width,height,px,py){const ndc=(n,size)=>sub(divpositive(point(2*n),point(size)),point(1)),l=ndc(px-1,width),r=ndc(px+2,width),b=ndc(py-1,height),t=ndc(py+2,height);return[sub(q[0],mul(l,q[3])),sub(mul(r,q[3]),q[0]),sub(q[1],mul(b,q[3])),sub(mul(t,q[3]),q[1])];}
-function classify(box,m,vp,width,height,px,py){
- try{
- const invalid=validate(box,m,vp,width,height,px,py);if(invalid)return{stage:invalid};
- // Normalize typed-array inputs to avoid TypedArray.map coercing interval arrays.
- m=Array.from(m);vp=Array.from(vp);const {q,e}=envelope(box,m,vp);
- if(![...q.flat(),...e].every(Number.isFinite))return{stage:'keep_envelope'};
- const out={stage:'numeric',q,e};
- if(q[3][0]<2**-10||!q.slice(0,3).every(v=>-q[3][0]<v[0]&&v[1]<q[3][0]))return{...out,reason:'clipping_or_w'};
- out.stage='no_clipping';out.planeUpper=pixels(q,width,height,px,py).map(p=>p[1]);
- if(!out.planeUpper.every(Number.isFinite))return{stage:'keep_envelope'};
- if(out.planeUpper.some(x=>x<0))out.stage='conditional_skip';return out;
- }catch{return{stage:'keep_input'};}
-}
-const names=['w+x','w-x','w+y','w-y','w+z','w-z'];
-function clippingPlanes(box,m,vp,e){const x=[...box.map(v=>[...v]),point(1)],planes=[];for(let k=0;k<3;k++)for(const sign of [1,-1]){const row=Array.from({length:4},(_,j)=>add(point(vp[j*4+3]),point(sign*vp[j*4+k]))),coef=Array.from({length:4},(_,i)=>isum(Array.from({length:4},(_,j)=>mul(row[j],point(m[i*4+j]))))),exact=isum(coef.map((v,i)=>mul(v,x[i]))),err=up(e[3]+e[k]);planes.push([down(exact[0]-err),up(exact[1]+err)]);}return planes;}
-function classifyV2(box,m,vp,width,height,px,py){
- try{const old=classify(box,m,vp,width,height,px,py);if(old.stage.startsWith('keep_'))return old;const {q,e}=old,planes=clippingPlanes(box,m,vp,e);
- if(!planes.flat().every(Number.isFinite))return{stage:'keep_envelope'};
- const out={stage:'numeric',q,e,clipPlaneLower:planes.map(p=>p[0]),v1FailedPlanes:names.filter((name,i)=>(i%2===0?q[3][0]+q[Math.floor(i/2)][0]:q[3][0]-q[Math.floor(i/2)][1])<=0),failedPlanes:names.filter((name,i)=>planes[i][0]<=0)};
- if(q[3][0]<2**-10||out.failedPlanes.length)return{...out,reason:'clipping_or_w'};
- out.stage='no_clipping';out.planeUpper=pixels(q,width,height,px,py).map(p=>p[1]);if(!out.planeUpper.every(Number.isFinite))return{stage:'keep_envelope'};
- if(out.planeUpper.some(x=>x<0))out.stage='conditional_skip';return out;
- }catch{return{stage:'keep_input'};}
-}
-function localBox(mesh,first,count){try{if(!mesh||!Number.isSafeInteger(mesh.vertexCount)||!Array.isArray(mesh.ranges)||!mesh.ranges.length||![first,count].every(Number.isSafeInteger))return null;let end=0;for(const r of mesh.ranges){if(!vector(r,8)||!Number.isSafeInteger(r[0])||!Number.isSafeInteger(r[1])||r[0]!==end||r[0]%3||r[1]<=0||r[1]%3||[0,1,2].some(i=>r[i+2]>r[i+5]))return null;end+=r[1];if(!Number.isSafeInteger(end))return null;}if(end!==mesh.vertexCount||first<0||count<=0||first%3||count%3||first+count>end)return null;const rr=mesh.ranges.filter(r=>r[0]>=first&&r[0]+r[1]<=first+count);if(!rr.length||rr[0][0]!==first||rr.at(-1)[0]+rr.at(-1)[1]!==first+count)return null;return[0,1,2].map(i=>[Math.min(...rr.map(r=>r[i+2])),Math.max(...rr.map(r=>r[i+5]))]);}catch{return null;}}
-module.exports={TAU,CAP,U,N,up,down,point,add,neg,sub,mul,divpositive,isum,matvec,envelope,clippingPlanes,classify,classifyV2,localBox};
-
-return module.exports;})();
-const pickR5Arithmetic=(()=>{const module={exports:{}};const require=name=>{if(name==='../pick-classifier-js/classifier.cjs')return pickR5Reference;throw Error('Unknown private dependency');};
-'use strict';
-// Private per-call arithmetic optimization. All original numerical contracts remain conditional.
-const reference=require('../pick-classifier-js/classifier.cjs');
-const {up,down,TAU,CAP,U,N}=reference;
-const names=['w+x','w-x','w+y','w-y','w+z','w-z'];
-// Per-active-call scratch frames protect against reentrant input accessors.
-const pool=[];let depth=0;
-const B=0,M=6,V=22,W=38,C=46,A=54,P=58,DEN=66,INV=68,GAMMA=70,FTZ=72,G=74,T=76,ROW=78,COEF=86,CLIP=94,Q=106,E=114,NDC=118,PIX=126;
-function mul(s,o,al,ah,bl,bh){const a=al*bl,b=al*bh,c=ah*bl,d=ah*bh;s[o]=down(Math.min(a,b,c,d));s[o+1]=up(Math.max(a,b,c,d));}
-function sumAbs(s,o,base,n){let lo=0,hi=0;for(let i=0;i<n;i++){const x=Math.abs(s[base+i]);lo=down(lo+x);hi=up(hi+x);}s[o]=down(1+lo);s[o+1]=up(1+hi);}
-function matvec(s,o,mat,x,xyz){for(let k=0;k<4;k++){let lo=0,hi=0;for(let j=0;j<4;j++){const a=s[mat+j*4+k],xl=xyz&&j===3?1:s[x+j*2],xh=xyz&&j===3?1:s[x+j*2+1];mul(s,T,a,a,xl,xh);lo=down(lo+s[T]);hi=up(hi+s[T+1]);}s[o+k*2]=lo;s[o+k*2+1]=hi;}}
-function arrayLike(x,n){return(Array.isArray(x)||x instanceof Float32Array||x instanceof Float64Array)&&x.length===n;}
-function snapshot(s,box,m,vp,width,height,px,py){
- if(!Array.isArray(box)||box.length!==3||!arrayLike(m,16)||!arrayLike(vp,16))return'keep_input';
- for(let i=0;i<3;i++){const v=box[i];if(!arrayLike(v,2))return'keep_input';const lo=v[0],hi=v[1];if(typeof lo!=='number'||typeof hi!=='number'||!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi)return'keep_input';s[B+i*2]=lo;s[B+i*2+1]=hi;}
- for(let i=0;i<16;i++){const a=m[i],b=vp[i];if(typeof a!=='number'||typeof b!=='number'||!Number.isFinite(a)||!Number.isFinite(b))return'keep_input';s[M+i]=a;s[V+i]=b;}
- if(s[M+3]!==0||s[M+7]!==0||s[M+11]!==0||s[M+15]!==1)return'keep_affine';
- for(let i=B;i<V+16;i++){const a=Math.abs(s[i]);if(a>CAP||(a>0&&a<TAU))return'keep_cap_or_subnormal';}
- if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||!Number.isSafeInteger(px)||!Number.isSafeInteger(py)||!(width>0&&width<=32768&&height>0&&height<=32768&&px>=0&&px<width&&py>=0&&py<height))return'keep_viewport';
- return null;
-}
-function envelope(s){
- matvec(s,W,M,B,true);matvec(s,C,V,W,false);
- for(let i=0;i<3;i++)s[A+i]=Math.max(Math.abs(s[B+i*2]),Math.abs(s[B+i*2+1]));s[A+3]=1;
- for(let k=0;k<4;k++){let lo=0,hi=0;for(let j=0;j<4;j++)for(let i=0;i<4;i++){
-  const a=Math.abs(s[V+j*4+k]),b=Math.abs(s[M+i*4+j]);mul(s,T,a,a,b,b);mul(s,T,s[T],s[T+1],s[A+i],s[A+i]);lo=down(lo+s[T]);hi=up(hi+s[T+1]);
- }s[P+k*2]=lo;s[P+k*2+1]=hi;}
- sumAbs(s,G,V,16);sumAbs(s,T,M,16);mul(s,G,s[G],s[G+1],s[T],s[T+1]);sumAbs(s,T,A,4);mul(s,G,s[G],s[G+1],s[T],s[T+1]);
- s[DEN]=down(1-N*U);s[DEN+1]=up(1-N*U);s[INV]=down(1/s[DEN+1]);s[INV+1]=up(1/s[DEN]);
- mul(s,GAMMA,N*U,N*U,s[INV],s[INV+1]);mul(s,FTZ,N*TAU,N*TAU,s[G],s[G+1]);mul(s,FTZ,s[FTZ],s[FTZ+1],s[INV],s[INV+1]);
- for(let k=0;k<4;k++){mul(s,T,s[GAMMA],s[GAMMA+1],s[P+k*2],s[P+k*2+1]);s[E+k]=up(s[T+1]+s[FTZ+1]);s[Q+k*2]=down(s[C+k*2]-s[E+k]);s[Q+k*2+1]=up(s[C+k*2+1]+s[E+k]);}
-}
-function clip(s){for(let k=0;k<3;k++)for(let n=0;n<2;n++){const sign=n===0?1:-1;
- for(let j=0;j<4;j++){const a=s[V+j*4+3],b=sign*s[V+j*4+k];s[ROW+j*2]=down(a+b);s[ROW+j*2+1]=up(a+b);}
- for(let i=0;i<4;i++){let lo=0,hi=0;for(let j=0;j<4;j++){const m=s[M+i*4+j];mul(s,T,s[ROW+j*2],s[ROW+j*2+1],m,m);lo=down(lo+s[T]);hi=up(hi+s[T+1]);}s[COEF+i*2]=lo;s[COEF+i*2+1]=hi;}
- let lo=0,hi=0;for(let i=0;i<4;i++){mul(s,T,s[COEF+i*2],s[COEF+i*2+1],i===3?1:s[B+i*2],i===3?1:s[B+i*2+1]);lo=down(lo+s[T]);hi=up(hi+s[T+1]);}
- const err=up(s[E+3]+s[E+k]),o=CLIP+(k*2+n)*2;s[o]=down(lo-err);s[o+1]=up(hi+err);
-}}
-function ndc(s,o,n,size){mul(s,T,2*n,2*n,down(1/size),up(1/size));s[o]=down(s[T]-1);s[o+1]=up(s[T+1]-1);}
-function pixel(s,width,height,px,py){ndc(s,NDC,px-1,width);ndc(s,NDC+2,px+2,width);ndc(s,NDC+4,py-1,height);ndc(s,NDC+6,py+2,height);
- for(let i=0;i<4;i++){mul(s,T,s[NDC+i*2],s[NDC+i*2+1],s[Q+6],s[Q+7]);const q=Q+Math.floor(i/2)*2;let lo,hi;if(i%2===0){lo=s[q]+(-s[T+1]);hi=s[q+1]+(-s[T]);}else{lo=s[T]+(-s[q+1]);hi=s[T+1]+(-s[q]);}s[PIX+i*2]=down(lo);s[PIX+i*2+1]=up(hi);}
-}
-function classifyV2(box,m,vp,width,height,px,py){
- const index=depth++;let s=pool[index];if(!s)s=pool[index]=new Float64Array(134);
- try{const invalid=snapshot(s,box,m,vp,width,height,px,py);if(invalid)return{stage:invalid};envelope(s);
- for(let i=Q;i<E+4;i++)if(!Number.isFinite(s[i]))return{stage:'keep_envelope'};
- clip(s);for(let i=CLIP;i<CLIP+12;i++)if(!Number.isFinite(s[i]))return{stage:'keep_envelope'};
- const q=[[s[Q],s[Q+1]],[s[Q+2],s[Q+3]],[s[Q+4],s[Q+5]],[s[Q+6],s[Q+7]]],e=[s[E],s[E+1],s[E+2],s[E+3]],clipPlaneLower=[],v1FailedPlanes=[],failedPlanes=[];
- for(let i=0;i<6;i++){const lower=s[CLIP+i*2];clipPlaneLower.push(lower);if((i%2===0?s[Q+6]+s[Q+Math.floor(i/2)*2]:s[Q+6]-s[Q+Math.floor(i/2)*2+1])<=0)v1FailedPlanes.push(names[i]);if(lower<=0)failedPlanes.push(names[i]);}
- const out={stage:'numeric',q,e,clipPlaneLower,v1FailedPlanes,failedPlanes};if(s[Q+6]<2**-10||failedPlanes.length)return{...out,reason:'clipping_or_w'};
- pixel(s,width,height,px,py);out.stage='no_clipping';out.planeUpper=[];for(let i=0;i<4;i++){const upper=s[PIX+i*2+1];if(!Number.isFinite(upper))return{stage:'keep_envelope'};out.planeUpper.push(upper);if(upper<0)out.stage='conditional_skip';}return out;
- }catch{return{stage:'keep_input'};}finally{depth--;}
-}
-module.exports={...reference,classifyV2};
-
-return module.exports;})();
-// Engine-owned prepared-scene range qualification; ordinary picking is the fallback.
-const pickR5States=new WeakMap(),pickR5Prepared=new WeakMap(),pickR5Ready=new WeakSet(),pickR5Sources=new WeakMap(),pickR5Epoch=new WeakMap(),pickR5Jobs=new WeakMap();
-function pickR5Invalidate(e,reason){pickR5Epoch.set(e,(pickR5Epoch.get(e)||0)+1);e.pickCullNeedsFrame=false;const job=pickR5Jobs.get(e);if(job){cancelIdleCallback(job.id);job.resolve(false);pickR5Jobs.delete(e);}const s=pickR5States.get(e);if(s){s.enabled=false;s.active=null;s.reason=reason;}return false;}
-function pickR5Publication(e,reason){if(pickR5Ready.has(e))pickR5Prepared.delete(e);pickR5Ready.delete(e);return pickR5Invalidate(e,reason);}
-function pickR5Prepare(e,manifest){pickR5Publication(e,'scene-publication');pickR5Prepared.set(e,manifest);}
-function pickR5AfterFrame(e){if(pickR5Ready.has(e)&&e.programsReady&&!e.disposed)e.pickCullNeedsFrame=true;}
-function pickR5Idle(e,epoch){return new Promise(resolve=>{if(typeof requestIdleCallback!=='function'||pickR5Epoch.get(e)!==epoch){resolve(false);return;}const job={resolve,id:0};const tick=deadline=>{if(pickR5Epoch.get(e)!==epoch||e.disposed){pickR5Jobs.delete(e);resolve(false);return;}if(deadline.timeRemaining()<3){job.id=requestIdleCallback(tick);return;}pickR5Jobs.delete(e);resolve(true);};job.id=requestIdleCallback(tick);pickR5Jobs.set(e,job);});}
-async function pickR5Hash(text){const bytes=new TextEncoder().encode(text);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');}
-function pickR5EqualRanges(a,b){return Array.isArray(a)&&a.length===b.length&&a.every((r,i)=>Array.isArray(r)&&r.length===8&&r.every((v,k)=>Number.isFinite(v)&&v===b[i][k]));}
-function pickR5MatchResource(m,c){return !!m&&!m.page208&&m.hash===c.hash&&m.vertexCount===c.vertexCount&&m.uniqueVertexCount===c.uniqueVertexCount&&m.indexType===c.indexType&&JSON.stringify(m.buffer)===JSON.stringify(c.buffer)&&JSON.stringify(m.indices||null)===JSON.stringify(c.indices||null)&&pickR5EqualRanges(m.ranges,c.ranges);}
-function pickR5MeshDescriptor(m,meshIndex){return{meshIndex,hash:m.hash,vertexCount:m.vertexCount,uniqueVertexCount:m.uniqueVertexCount,indexType:m.indexType??null,buffer:{...m.buffer},indices:m.indices?{...m.indices}:null,ranges:m.ranges.map(r=>r.slice())};}
-async function pickR5Qualify(e){
- pickR5Invalidate(e,'qualification-pending');const epoch=pickR5Epoch.get(e),current=()=>pickR5Epoch.get(e)===epoch&&!e.disposed;
- const started=performance.now();let descriptorCpuMs=0;pickR5States.set(e,{enabled:false,reason:'not-qualified',certified:new Map(),active:null,last:null});
- try{
-  if(!await pickR5Idle(e,epoch))return false;
-  const policy=Y.PICK_RANGE_CULL;if(!policy||policy.version!==1||!globalThis.isSecureContext||!globalThis.crypto?.subtle||!navigator.userAgentData?.getHighEntropyValues||!pickR5Ready.has(e)||!e.programsReady)return false;
-  const c=JSON.parse(JSON.stringify(policy)),g=e.gl,manifest=pickR5Prepared.get(e),main=e.main?.p,source=pickR5Sources.get(main);
-  if(!manifest||manifest!==Y.SCENE_PACKAGE46||manifest.sourceHash!==c.sourceHash||manifest.chunks.length!==c.chunkCount||!source||!g.getProgramParameter(main,g.LINK_STATUS)||g.isContextLost())return false;
-  const ua=await navigator.userAgentData.getHighEntropyValues(['fullVersionList']);if(!current()||!ua.fullVersionList?.some(b=>b.brand==='Google Chrome'&&b.version===c.backend.browserVersion))return false;
-  const ext=g.getExtension('WEBGL_debug_renderer_info'),high=g.getShaderPrecisionFormat(g.VERTEX_SHADER,g.HIGH_FLOAT);
-  if(!ext||g.getParameter(ext.UNMASKED_RENDERER_WEBGL)!==c.backend.renderer||g.getParameter(ext.UNMASKED_VENDOR_WEBGL)!==c.backend.vendor||g.getParameter(g.VERSION)!==c.backend.version||g.getParameter(g.SHADING_LANGUAGE_VERSION)!==c.backend.shadingLanguage||!high||high.precision<23||high.rangeMin<127||high.rangeMax<127||g.getParameter(g.SUBPIXEL_BITS)<4)return false;
-  const vertexHash=await pickR5Hash(source.vertex);if(!current()||vertexHash!==c.shaders.vertex)return false;const fragmentHash=await pickR5Hash(source.fragment);if(!current()||fragmentHash!==c.shaders.fragment)return false;
-  // Copy only qualified descriptors; never freeze or trust mutable public range arrays.
-  const meshes=[],chunkIds=new Set();let checkpoint=performance.now();for(const meshIndex of c.meshIndices){if(!current())return false;const m=manifest.meshes[meshIndex];if(!m?.ranges)return false;const begin=performance.now(),copy=pickR5MeshDescriptor(m,meshIndex);meshes.push(copy);chunkIds.add(m.buffer.chunk);if(m.indices)chunkIds.add(m.indices.chunk);descriptorCpuMs+=performance.now()-begin;if(performance.now()-checkpoint>=2){if(!await pickR5Idle(e,epoch))return false;checkpoint=performance.now();}}
-  const chunks=[...chunkIds].sort((a,b)=>a-b).map(index=>{const x=manifest.chunks[index];return{index,sha256:x.sha256,rawBytes:x.rawBytes};});
-  if(!await pickR5Idle(e,epoch))return false;const begin=performance.now(),encoded=JSON.stringify({sourceHash:manifest.sourceHash,chunks,meshes});descriptorCpuMs+=performance.now()-begin;const descriptorHash=await pickR5Hash(encoded);if(!current()||descriptorHash!==c.descriptorSHA256)return false;
-  for(const m of meshes){Object.freeze(m.buffer);if(m.indices)Object.freeze(m.indices);for(const r of m.ranges)Object.freeze(r);Object.freeze(m.ranges);Object.freeze(m);}
-  const t=e.pickTarget;if(!t||!Number.isSafeInteger(t.w)||!Number.isSafeInteger(t.h)||t.w<=0||t.h<=0||t.w>32768||t.h>32768||!t.f||!t.tex||!t.depth)return false;
-  const oldDraw=g.getParameter(g.DRAW_FRAMEBUFFER_BINDING);let targetOK=false;
-  try{g.bindFramebuffer(g.DRAW_FRAMEBUFFER,t.f);targetOK=g.checkFramebufferStatus(g.DRAW_FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE&&g.getParameter(g.SAMPLES)===0&&g.getFramebufferAttachmentParameter(g.DRAW_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)===g.TEXTURE&&g.getFramebufferAttachmentParameter(g.DRAW_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)===t.tex&&g.getFramebufferAttachmentParameter(g.DRAW_FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)===g.RENDERBUFFER&&g.getFramebufferAttachmentParameter(g.DRAW_FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)===t.depth;}finally{g.bindFramebuffer(g.DRAW_FRAMEBUFFER,oldDraw);}
-  if(!targetOK)return false;
-  const certified=new Map();for(const item of meshes){const m=e.meshResources[item.meshIndex];if(!pickR5MatchResource(m,item)||!m.vertexBuffer||!m.vertexPublication||(m.indexType&&!m.indexBuffer))continue;certified.set(m,{certificate:item,meshIndex:item.meshIndex,vertexBuffer:m.vertexBuffer,indexBuffer:m.indexBuffer,vertexPublication:m.vertexPublication,ranges:m.ranges});}
-  if(!current()||!certified.size||e.main?.p!==main||e.pickTarget!==t||pickR5Prepared.get(e)!==manifest||!pickR5Ready.has(e))return false;
-  pickR5States.set(e,{enabled:true,main,manifest,target:t,targetFrame:t.f,targetTexture:t.tex,targetDepth:t.depth,width:t.w,height:t.h,certified,active:null,last:null,reason:null});return true;
- }catch{return false;}finally{if(current())e.stats.pickQualification={wallMs:performance.now()-started,descriptorCpuMs,enabled:!!pickR5States.get(e)?.enabled};}
-}
-function pickR5Begin(e,t,px,py){
- const s=pickR5States.get(e),previous=s?.active||null;if(!s)return null;s.active=null;
- try{
-  const state=e.state;if(state.pickRangeCull===false||!s.enabled||e.disposed||e.main?.p!==s.main||pickR5Prepared.get(e)!==s.manifest||!pickR5Ready.has(e)||t!==s.target||t.f!==s.targetFrame||t.tex!==s.targetTexture||t.depth!==s.targetDepth||t.w!==s.width||t.h!==s.height||![px,py].every(Number.isSafeInteger)||px<0||py<0||px>=t.w||py>=t.h)return previous;
-  if(state.selected!==0||state.isolate!==0||!Number.isFinite(state.explode)||Math.fround(state.explode)!==0||state.inspectionMask||!e.vp||e.vp.length!==16)return previous;
-  const vp=Array.from(new Float32Array(e.vp));if(!vp.every(Number.isFinite))return previous;
-  s.active={vp,px,py,width:t.w,height:t.h,cache:null,logical:null,validated:new Map(),tested:0,skipped:0,skippedElements:0,kept:0};
- }catch{s.active=null;}return previous;
-}
-function pickR5End(e,previous){const s=pickR5States.get(e);if(!s)return;if(s.active)s.last={tested:s.active.tested,skipped:s.active.skipped,skippedElements:s.active.skippedElements,kept:s.active.kept};s.active=previous;}
-function pickR5ShouldSkip(e,p,vp,cached,b,record,ranges,first,count){
- const s=pickR5States.get(e),q=s?.active;if(!s?.enabled||!q||p!==e.main||p.p!==s.main)return false;
- const keep=()=>{q.kept++;return false;};
- try{
-  if(e.state.selected!==0||e.state.isolate!==0||Math.fround(e.state.explode)!==0||e.state.inspectionMask||b.count!==1||record.count!==1||!ranges||b.resource?.page208||!Number.isSafeInteger(first)||!Number.isSafeInteger(count)||first<0||count<=0||first%3||count%3)return keep();
-  const uploaded=e.main.values?.uVP;if(e.main.values?.uPass!==1||!uploaded||uploaded.length!==16||vp.length!==16||q.vp.some((v,i)=>!Object.is(v,Math.fround(uploaded[i]))||!Object.is(v,Math.fround(vp[i]))))return keep();
-  if(q.cache!==cached){q.cache=cached;q.logical=new Map(cached.items.map(item=>[item.record,item]));}
-  const item=q.logical.get(record);if(!item||item.b!==b||item.ranges!==ranges||item.pageRange208)return keep();
-  const m=b.resource,cert=s.certified.get(m);if(!cert||e.meshResources[cert.meshIndex]!==m||m.vertexBuffer!==cert.vertexBuffer||m.indexBuffer!==cert.indexBuffer||m.vertexPublication!==cert.vertexPublication||m.ranges!==cert.ranges||m.page208)return keep();
-  if(!q.validated.has(m))q.validated.set(m,pickR5MatchResource(m,cert.certificate));if(!q.validated.get(m))return keep();
-  const d=b.data,stream=e.instanceStreams.get(0);if(!(d instanceof Float32Array)||d.length!==28||!stream||!(stream.data instanceof Float32Array)||!Number.isSafeInteger(record.offset)||record.offset<0||!Number.isSafeInteger(stream.used)||record.offset+28>stream.used||stream.used>stream.data.length)return keep();
-  const words=new Uint32Array(d.buffer,d.byteOffset,28),actual=new Uint32Array(stream.data.buffer,stream.data.byteOffset+record.offset*4,28);
-  for(let i=0;i<28;i++)if(!Number.isFinite(d[i])||words[i]!==actual[i])return keep();
-  if(d[22]!==0||d[3]!==0||d[7]!==0||d[11]!==0||d[15]!==1)return keep();
-  const box=pickR5Arithmetic.localBox(cert.certificate,first,count);if(!box)return keep();q.tested++;
-  const decision=pickR5Arithmetic.classifyV2(box,Array.from(d.subarray(0,16)),q.vp,q.width,q.height,q.px,q.py);
-  if(decision.stage!=='conditional_skip')return keep(decision.reason||decision.stage);q.skipped++;q.skippedElements+=count;return true;
- }catch{return keep();}
-}
-
+(function(Y){
+ 'use strict';
+ const M=Y.M,Core=Y.YanyuanCore||(Y.YanyuanCore={});
 // Representative seasonal sun paths at the latitude of Yanyuan. East is +X,
 // south is +Z. Times and irradiance are an art-directed campus simulation.
 const campusLatitude=40*Math.PI/180;
@@ -420,1938 +32,37 @@ function campusLight(state){
  const day=lightRamp(-.12,.24,height);
  const twilight=lightRamp(-.19,-.035,height)*(1-lightRamp(.02,.36,height));
  const overcast=[0,.86,.57,.78][weather]??0;
- const direct=lightRamp(-.035,.125,height)*(1-overcast*.93);
- const warmth=1-lightRamp(.05,.58,height);
+ const direct=lightRamp(-.042,.095,height)*(1-overcast*.93);
+ const warmth=1-lightRamp(.04,.55,height);
+ const highSun=lightRamp(.32,.94,height);
  // The horizon is shared by the sky, distant surfaces and wet reflections.
- const clearHorizon=lightMix(lightMix([.115,.165,.25],[.78,.85,.89],day),[.80,.64,.58],twilight*.82);
- const skyColor=lightMix(clearHorizon,lightMix([.115,.15,.205],[.72,.77,.78],day),overcast);
- const clearZenith=lightMix(lightMix([.037,.075,.16],[.30,.54,.78],day),[.22,.35,.57],twilight*.62);
- const zenith=lightMix(clearZenith,lightMix([.071,.10,.155],[.53,.61,.69],day),overcast);
- const sunTint=lightMix([1,.94,.81],[1,.53,.235],warmth);
- const sunColor=sunTint.map((v,i)=>v*direct*(2.25+1.55*(1-warmth))+[.015,.023,.046][i]*(1-day));
- const ambientSky=lightMix([.060,.089,.165],[.34,.43,.57],day);
- const ambientGround=lightMix([.029,.036,.056],[.14,.125,.098],day);
+ const clearHorizon=lightMix(lightMix([.085,.132,.215],[.70,.80,.87],day),[.84,.61,.50],twilight*.85);
+ const skyColor=lightMix(clearHorizon,lightMix([.11,.145,.20],[.72,.77,.78],day),overcast);
+ const clearZenith=lightMix(lightMix([.028,.060,.14],[.27,.51,.79],day),[.19,.30,.54],twilight*.66);
+ const zenith=lightMix(clearZenith,lightMix([.068,.096,.15],[.53,.61,.69],day),overcast);
+ const sunTint=lightMix([1,.935,.80],[1,.46,.16],warmth);
+ const sunPower=(3.55+1.15*(1-warmth))*(1-.36*highSun);
+ const sunColor=sunTint.map((v,i)=>v*direct*sunPower+[.018,.028,.058][i]*(1-day));
+ const clearAmbientSky=lightMix(lightMix([.046,.074,.152],[.19,.30,.50],day),[.17,.22,.39],twilight*(1-overcast)*.55);
+ const ambientGround=lightMix([.022,.028,.045],[.135,.112,.080],day);
  // Diffuse light from the cloud deck fills recesses when the direct beam fades.
  const diffuse=overcast*day;
- const skyFill=lightMix(ambientSky,[.46,.50,.53],diffuse);
+ const skyFill=lightMix(clearAmbientSky,[.46,.50,.53],diffuse);
  const groundFill=lightMix(ambientGround,[.20,.21,.205],diffuse);
  const grade=Number.isFinite(state.daylightGrade)?Math.max(0,Math.min(1,state.daylightGrade)):1;
  const shape=state.isolate?0:grade*(1-.68*overcast)*(.30+.70*day);
- const horizonGlow=[.54,.185,.047].map(v=>v*twilight*(1-overcast));
+ const horizonGlow=[.76,.26,.065].map(v=>v*twilight*(1-overcast));
  return {hour,season,weather,isolate:state.isolate,grade:state.daylightGrade,solar,sun,day,twilight,
   overcast,direct,skyColor,zenith:sceneRadiance(zenith),fogSky:sceneRadiance(skyColor),
   horizonGlow,sunTint,sunColor,ambientSky:skyFill,ambientGround:groundFill,shape};
 }
-// A reflection is sampled only by visible water. Preserve the disjoint support
-// of individual water triangles instead of filling the land between ponds.
-const ReflectionCoverage=(()=>{
- const step=7,columns=96,rows=64,epsilon=2**-23;
- function patches(xz,indices){
-  const count=indices?indices.length:xz.length/2;
-  if(!count||count%3)return null;
-  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
-  for(let i=0;i<xz.length;i+=2){
-   x0=Math.min(x0,xz[i]);x1=Math.max(x1,xz[i]);z0=Math.min(z0,xz[i+1]);z1=Math.max(z1,xz[i+1]);
-  }
-  if(!(x1>x0&&z1>z0)||![x0,x1,z0,z1].every(Number.isFinite))return null;
-  const nx=Math.min(96,Math.ceil((x1-x0)/step)),nz=Math.min(96,Math.ceil((z1-z0)/step));
-  const sx=(x1-x0)/nx,sz=(z1-z0)/nz,used=new Uint8Array(nx*nz);
-  for(let i=0;i<count;i+=3){
-   const a=2*(indices?indices[i]:i),b=2*(indices?indices[i+1]:i+1),c=2*(indices?indices[i+2]:i+2);
-   if(a+1>=xz.length||b+1>=xz.length||c+1>=xz.length)return null;
-   const ax=xz[a],az=xz[a+1],bx=xz[b],bz=xz[b+1],cx=xz[c],cz=xz[c+1];
-   const xmin=Math.max(0,Math.floor((Math.min(ax,bx,cx)-x0)/sx)-1),xmax=Math.min(nx-1,Math.floor((Math.max(ax,bx,cx)-x0)/sx)+1);
-   const zmin=Math.max(0,Math.floor((Math.min(az,bz,cz)-z0)/sz)-1),zmax=Math.min(nz-1,Math.floor((Math.max(az,bz,cz)-z0)/sz)+1);
-   // A separating edge must exclude the whole slightly enlarged cell.
-   const winding=(bx-ax)*(cz-az)-(bz-az)*(cx-ax),sign=winding>=0?1:-1;
-   const edges=[[ax,az,bx,bz],[bx,bz,cx,cz],[cx,cz,ax,az]].map(([x,z,X,Z])=>{
-    const dx=-(Z-z)*sign,dz=(X-x)*sign;
-    return [dx,dz,-dx*x-dz*z+Math.abs(dx)*(sx*.5+.01)+Math.abs(dz)*(sz*.5+.01)];
-   });
-   for(let z=zmin;z<=zmax;z++)for(let x=xmin;x<=xmax;x++){
-    const idx=z*nx+x;if(used[idx])continue;
-    const px=x0+(x+.5)*sx,pz=z0+(z+.5)*sz;
-    if(edges.every(edge=>edge[0]*px+edge[1]*pz+edge[2]>=-.00001))used[idx]=1;
-   }
-  }
-  // Keep the shore cells narrow, then combine filled neighbours into disjoint
-  // rectangles. A patch never spans an empty cell. Bound its side length so
-  // projecting its box still follows inlets when seen at an oblique angle.
-  const result=[];
-  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
-   if(!used[z*nx+x])continue;
-   let width=Math.min(8,nx-x),bestWidth=1,bestHeight=1,bestArea=1;
-   for(let zz=z;zz<Math.min(z+8,nz);zz++){
-    let w=0;while(w<width&&used[zz*nx+x+w])w++;
-    if(!w)break;
-    width=w;
-    const height=zz-z+1,area=width*height;
-    if(area>bestArea){bestArea=area;bestWidth=width;bestHeight=height;}
-   }
-   for(let zz=z;zz<z+bestHeight;zz++)used.fill(0,zz*nx+x,zz*nx+x+bestWidth);
-   result.push([x0+x*sx,z0+z*sz,x0+(x+bestWidth)*sx,z0+(z+bestHeight)*sz]);
-  }
-  return result.length?result:null;
- }
- function publish(resource,vertices,indices){
-  if(!resource.waterBounds)return;
-  if(vertices){
-   resource.waterXZ=null;
-   if(resource.reflectionFootprint){
-    const xz=new Float32Array(vertices.length/4);
-    for(let i=0;i<vertices.length;i+=8){xz[i/4]=vertices[i];xz[i/4+1]=vertices[i+2];}
-    resource.waterXZ=xz;
-   }
-  }
-  if(indices)resource.waterIndices=indices.slice();
-  resource.waterPatches=null;
-  if(resource.waterXZ&&(!(resource.page208?resource.originalIndexed208:resource.indexType)||resource.waterIndices))
-   resource.waterPatches=patches(resource.waterXZ,resource.waterIndices);
- }
- // Matrices on a horizontal plane map (world x,z,1) to (clip x,y,w).
- function plane(m,y){return [m[0],m[8],m[4]*y+m[12],m[1],m[9],m[5]*y+m[13],m[3],m[11],m[7]*y+m[15]];}
- function transfer(main,mirror,y){
-  const [a,b,c,d,e,f,g,h,i]=plane(main,y),r=plane(mirror,y);
-  const adj=[e*i-f*h,c*h-b*i,b*f-c*e,f*g-d*i,a*i-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d];
-  const det=a*adj[0]+b*adj[3]+c*adj[6],scale=Math.max(...plane(main,y).map(Math.abs));
-  if(!Number.isFinite(det)||Math.abs(det)<=1e-13*Math.max(1,scale**3))return null;
-  // Keep the adjugate's common scale. Each resulting coefficient is affine
-  // in y, including between the two outward-rounded water heights.
-  return r.map((_,n)=>{const row=n-n%3,k=n%3;return r[row]*adj[k]+r[row+1]*adj[3+k]+r[row+2]*adj[6+k];});
- }
- function worldPieces(b){
-  const r=b.resource,m=b.data;
-  if(!r||!m||b.count!==1||b.uniformMaterial!==4||m.length!==28||m[22]!==0||
-     m[1]||m[9]||m[3]||m[7]||m[11]||m[15]!==1)return null;
-  // Late site meshes and procedural uploads may only have bounds measured from
-  // the submitted vertices. Zero vertical extent proves a horizontal surface.
-  const footprint=r.reflectionFootprint,box=footprint?null:r.waterLocalBox;
-  if(!footprint&&(!b.waterMaterial||m[20]!==4||!box||box[4]!==0||!(box[3]>0&&box[5]>0)))return null;
-  const source=footprint||box,localY=footprint?footprint.y:box[1],patches=footprint?r.waterPatches:null;
-  if(!Number.isFinite(localY))return null;
-  let saved=b.waterPieceCache;
-  if(saved&&saved.source===source&&saved.patches===patches&&saved.matrix.every((v,k)=>v===m[k]))return saved;
-  if(!m.every(Number.isFinite))return null;
-  let pieces=box?[[box[0]-box[3],box[2]-box[5],box[0]+box[3],box[2]+box[5]]]:patches;
-  if(!pieces){
-   if(!footprint.polygon?.length)return null;
-   const xs=footprint.polygon.map(p=>p[0]),zs=footprint.polygon.map(p=>p[1]);
-   pieces=[[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]];
-  }
-  const y=m[5]*localY+m[13],padY=.05+32*epsilon*(Math.abs(m[5]*localY)+Math.abs(m[13])+1),rects=[];
-  for(const [x0,z0,x1,z1] of pieces){
-   const x=(x0+x1)*.5,z=(z0+z1)*.5,ex=(x1-x0)*.5,ez=(z1-z0)*.5;
-   const X=m[0]*x+m[8]*z+m[4]*localY+m[12],Z=m[2]*x+m[10]*z+m[6]*localY+m[14];
-   const px=.05+32*epsilon*(Math.abs(m[0])*(Math.abs(x)+ex)+Math.abs(m[8])*(Math.abs(z)+ez)+Math.abs(m[4]*localY)+Math.abs(m[12])+1);
-   const pz=.05+32*epsilon*(Math.abs(m[2])*(Math.abs(x)+ex)+Math.abs(m[10])*(Math.abs(z)+ez)+Math.abs(m[6]*localY)+Math.abs(m[14])+1);
-   rects.push([X,y,Z,Math.abs(m[0])*ex+Math.abs(m[8])*ez+px,padY,Math.abs(m[2])*ex+Math.abs(m[10])*ez+pz]);
-  }
-  if(!rects.every(r=>r.every(Number.isFinite)))return null;
-  saved={source,patches,matrix:m.slice(0,16),rects,y,padY};b.waterPieceCache=saved;return saved;
- }
- // Clip source boxes crossing the eye before perspective division. Target
- // boxes with ambiguous depth keep the full screen as a conservative bound.
- function crossingBox(m,b,out){
-  const corners=[];
-  for(let n=0;n<8;n++){
-   const x=b[0]+(n&1?b[3]:-b[3]),y=b[1]+(n&2?b[4]:-b[4]),z=b[2]+(n&4?b[5]:-b[5]);
-   corners.push([m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[3]*x+m[7]*y+m[11]*z+m[15]]);
-  }
-  out[0]=out[1]=Infinity;out[2]=out[3]=-Infinity;
-  // Every forward ray intersecting a finite box exits through an original
-  // face. Clip those six faces in homogeneous coordinates before dividing.
-  const faces=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
-  for(const face of faces){
-   let polygon=face.map(n=>corners[n]);
-   for(let k=0;k<5&&polygon.length;k++){
-    const distance=k===0?p=>p[2]-.0001:k===1?p=>2*p[2]+p[0]:k===2?p=>2*p[2]-p[0]:k===3?p=>2*p[2]+p[1]:p=>2*p[2]-p[1];
-    const next=[];let previous=polygon[polygon.length-1],d0=distance(previous);
-    for(const v of polygon){const d1=distance(v);
-     if((d0>=0)!==(d1>=0)){const t=d0/(d0-d1);next.push(previous.map((a,i)=>a+t*(v[i]-a)));}
-     if(d1>=0)next.push(v);previous=v;d0=d1;
-    }polygon=next;
-   }
-   for(const v of polygon){const x=v[0]/v[2],y=v[1]/v[2];out[0]=Math.min(out[0],x);out[1]=Math.min(out[1],y);out[2]=Math.max(out[2],x);out[3]=Math.max(out[3],y);}
-  }
-  return out[0]<=out[2];
- }
- function project(m,b,out,clipEye=false){
-  const x=b[0],y=b[1],z=b[2],ex=b[3],ey=b[4],ez=b[5];
-  const w=m[3]*x+m[7]*y+m[11]*z+m[15],dw=Math.abs(m[3])*ex+Math.abs(m[7])*ey+Math.abs(m[11])*ez;
-  if(w-dw<.01){if(clipEye)return crossingBox(m,b,out);out[0]=out[1]=-1.01;out[2]=out[3]=1.01;return w+dw>=.00001;}
-  for(let k=0;k<2;k++){
-   const mid=m[k]*x+m[4+k]*y+m[8+k]*z+m[12+k],r=Math.abs(m[k])*ex+Math.abs(m[4+k])*ey+Math.abs(m[8+k])*ez;
-   const low=mid-r,high=mid+r;
-   out[k]=low/(low<0?w-dw:w+dw);out[k+2]=high/(high>0?w-dw:w+dw);
-  }
-  return true;
- }
- function fillUV(field,xmin,ymin,xmax,ymax,padX,padY){
-  const clamp=x=>Math.min(.999,Math.max(.001,x));
-  const x0=Math.max(0,Math.floor((clamp(xmin)-padX)*columns)),x1=Math.min(columns,1+Math.floor((clamp(xmax)+padX)*columns));
-  const y0=Math.max(0,Math.floor((clamp(ymin)-padY)*rows)),y1=Math.min(rows,1+Math.floor((clamp(ymax)+padY)*rows));
-  for(let y=y0;y<y1;y++)field.fill(1,y*columns+x0,y*columns+x1);
- }
- // A stepped pool spans several heights and has almost vertical spill faces.
- // Project its complete decoded mesh box. The water program also binds this
- // window, so extrapolation at an MSAA edge cannot read an unwritten texel.
- function gardenWindow(visible,mirror,target,state,calmId){
-  if(state.reflectionCoverage===false||state.specializedWater===false||state.isolate||state.explode||
-     !(target?.w>0&&target.h>0)||!Number.isFinite(calmId)||!visible.water?.length)return null;
-  let pool=null;
-  for(const b of visible.water)if(b.uniformId===calmId){if(pool)return null;pool=b;}
-  if(!pool?.waterMaterial||pool.resource?.reflectionFootprint||!pool.resource?.waterLocalBox||pool.count!==1||
-     !visible.drawItems?.some(item=>item.b===pool&&!item.combinedBuckets&&!item.pageRange208))return null;
-  if(visible.items.some(({b})=>b.materials.has(4)&&(b.uniformMaterial!==4||b.count!==1)))return null;
-  const m=pool.data,local=pool.resource.waterLocalBox;
-  if(m?.length!==28||m[21]!==calmId||m[22]!==0||m[3]||m[7]||m[11]||m[15]!==1||local.length!==6)return null;
-  // Use the current instance transform even if the scene has republished it.
-  const box=new Float64Array(6);
-  for(let k=0;k<3;k++){
-   const x=m[k]*local[0],y=m[4+k]*local[1],z=m[8+k]*local[2];
-   const radius=Math.abs(m[k])*local[3]+Math.abs(m[4+k])*local[4]+Math.abs(m[8+k])*local[5];
-   const rounding=32*epsilon*(Math.abs(x)+Math.abs(y)+Math.abs(z)+Math.abs(m[12+k])+radius+1);
-   box[k]=x+y+z+m[12+k];box[3+k]=radius+rounding+.10;
-  }
-  if(!box.every(Number.isFinite))return null;
-  const w=mirror[3]*box[0]+mirror[7]*box[1]+mirror[11]*box[2]+mirror[15];
-  const radius=Math.abs(mirror[3])*box[3]+Math.abs(mirror[7])*box[4]+Math.abs(mirror[11])*box[5];
-  if(!(w-radius>.01))return null;
-  const clip=new Float64Array(4);
-  if(!project(mirror,box,clip)||!clip.every(Number.isFinite))return null;
-  // Include all physically projected samples, ripple distortion and a generous
-  // edge apron for interpolation. The mask adds a separate filter footprint.
-  const padX=.003+8/target.w,padY=.003+8/target.h,clamp=x=>Math.max(.001,Math.min(.999,x));
-  const uv=new Float32Array([clamp(clip[0]*.5+.5-padX),clamp(clip[1]*.5+.5-padY),
-   clamp(clip[2]*.5+.5+padX),clamp(clip[3]*.5+.5+padY)]);
-  return {bucket:pool,uv};
- }
- function mark(field,rect,left,right,padX,padY){
-  let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity,sign=0;
-  for(const h of [left,right])for(let j=0;j<4;j++){
-   const x=rect[(j&1)*2],y=rect[1+(j&2)];
-   const w=h[6]*x+h[7]*y+h[8],margin=64*epsilon*(Math.abs(h[6]*x)+Math.abs(h[7]*y)+Math.abs(h[8]));
-   if(!Number.isFinite(w)||Math.abs(w)<=margin||sign&&Math.sign(w)!==sign)return false;
-   sign=Math.sign(w);const u=(h[0]*x+h[1]*y+h[2])/w*.5+.5,v=(h[3]*x+h[4]*y+h[5])/w*.5+.5;
-   if(!Number.isFinite(u)||!Number.isFinite(v))return false;
-   xmin=Math.min(xmin,u);xmax=Math.max(xmax,u);ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);
-  }
-  fillUV(field,xmin,ymin,xmax,ymax,padX,padY);
-  return true;
- }
- function build(visible,main,mirror,canvas,target,state,store,garden=null){
-  if(state.reflectionCoverage===false||state.isolate||state.explode||!visible.water?.length||
-     !(canvas.width>=8&&canvas.height>=8&&target.w>0&&target.h>0))return null;
-  const sources=[];
-  if(visible.items.some(({b})=>b.materials.has(4)&&(b.uniformMaterial!==4||b.count!==1)))return null;
-  for(const b of visible.water){if(b===garden?.bucket)continue;const s=worldPieces(b);if(!s)return null;sources.push(s);}
-  if(store.last&&store.last.visible===visible&&store.last.sources.length===sources.length&&
-     store.last.garden?.bucket===garden?.bucket&&(!garden||garden.uv.every((n,i)=>n===store.last.garden.uv[i]))&&
-     sources.every((s,i)=>s===store.last.sources[i])&&store.last.main.every((n,i)=>n===main[i])&&
-     store.last.mirror.every((n,i)=>n===mirror[i])&&store.last.dimensions===canvas.width+','+canvas.height+','+target.w+','+target.h)return store.last.mask;
-  const field=store.field||(store.field=new Uint8Array(columns*rows));field.fill(0);
-  const rx=4/canvas.width+64*epsilon,ry=4/canvas.height+64*epsilon,rect=new Float64Array(4);
-  const padX=.003+3/target.w+64*epsilon,padY=.003+3/target.h+64*epsilon;
-  const transfers=new Map();store.last=null;
-  if(garden)fillUV(field,...garden.uv,3/target.w+64*epsilon,3/target.h+64*epsilon);
-  for(const s of sources){
-   let h=transfers.get(s.y);
-   if(!h||h.padY!==s.padY){
-    h={lo:transfer(main,mirror,s.y-s.padY),hi:transfer(main,mirror,s.y+s.padY),padY:s.padY};
-    if(!h.lo||!h.hi)return null;transfers.set(s.y,h);
-   }
-   for(const b of s.rects){
-    if(!project(main,b,rect,true))continue;
-    rect[0]=Math.max(-1-rx,rect[0]-rx);rect[1]=Math.max(-1-ry,rect[1]-ry);
-    rect[2]=Math.min(1+rx,rect[2]+rx);rect[3]=Math.min(1+ry,rect[3]+ry);
-    if(rect[0]>rect[2]||rect[1]>rect[3])continue;
-    if(!mark(field,rect,h.lo,h.hi,padX,padY))return null;
-   }
-  }
-  const stride=columns+1,table=store.table||(store.table=new Uint16Array(stride*(rows+1)));
-  for(let y=0;y<rows;y++){let n=0;for(let x=0;x<columns;x++){n+=field[y*columns+x];table[(y+1)*stride+x+1]=table[y*stride+x+1]+n;}}
-  const occupied=table[table.length-1],mask=occupied<columns*rows?{table,occupied,padX:3/target.w,padY:3/target.h}:null;
-  store.last={visible,sources,garden,main:Array.from(main),mirror:Array.from(mirror),dimensions:canvas.width+','+canvas.height+','+target.w+','+target.h,mask};
-  return mask;
- }
- // Tighten the original scissor and reject large holes before fragment shading.
- // The prefix table certifies whole 4x4-cell tiles as empty. Clearing depth
- // only inside those tiles leaves every possible water sample untouched.
- function rasterWindow(mask,scissor,target){
-  if(!mask)return null;
-  const t=mask.table,stride=columns+1,width=target.w,height=target.h;
-  const sum=(x,y,X,Y)=>t[Y*stride+X]-t[y*stride+X]-t[Y*stride+x]+t[y*stride+x];
-  const sx=scissor||[0,0,width,height];
-  let l=0,r=columns,u=rows,d=0;
-  while(l<r&&!sum(l,0,l+1,rows))l++;
-  while(r>l&&!sum(r-1,0,r,rows))r--;
-  while(d<u&&!sum(0,d,columns,d+1))d++;
-  while(u>d&&!sum(0,u-1,columns,u))u--;
-  const x=Math.max(sx[0],Math.floor(l*width/columns)),y=Math.max(sx[1],Math.floor(d*height/rows));
-  const X=Math.min(sx[0]+sx[2],Math.ceil(r*width/columns)),Y=Math.min(sx[1]+sx[3],Math.ceil(u*height/rows));
-  const rect=[x,y,Math.max(0,X-x),Math.max(0,Y-y)],holes=[];
-  let previous=new Map();
-  for(let j=d;j<u;j+=4){
-   const end=Math.min(j+4,u),next=new Map();
-   for(let i=l;i<r;){
-    if(sum(i,j,Math.min(i+4,r),end)){i+=4;continue;}
-    const first=i;
-    do{i=Math.min(i+4,r);}while(i<r&&!sum(i,j,Math.min(i+4,r),end));
-    const key=first*stride+i;
-    let hole=previous.get(key);
-    if(hole)hole[3]=end;else{hole=[first,j,i,end];holes.push(hole);}
-    next.set(key,hole);
-   }
-   previous=next;
-  }
-  const clipped=[];
-  for(const h of holes){
-   const left=Math.max(x,Math.ceil(h[0]*width/columns)),bottom=Math.max(y,Math.ceil(h[1]*height/rows));
-   const right=Math.min(X,Math.floor(h[2]*width/columns)),top=Math.min(Y,Math.floor(h[3]*height/rows));
-   if(right>left&&top>bottom&&(right-left)*(top-bottom)>rect[2]*rect[3]*.018)
-    clipped.push([left,bottom,right-left,top-bottom]);
-  }
-  clipped.sort((a,b)=>b[2]*b[3]-a[2]*a[3]);
-  return {rect,holes:clipped.slice(0,8)};
- }
- function meshBounds(vertices,resource){
-  let xmin=Infinity,ymin=Infinity,zmin=Infinity,xmax=-Infinity,ymax=-Infinity,zmax=-Infinity;
-  let rootWeight=1;
-  for(let i=0;i<vertices.length;i+=8){
-   const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
-   xmin=Math.min(xmin,x);ymin=Math.min(ymin,y);zmin=Math.min(zmin,z);xmax=Math.max(xmax,x);ymax=Math.max(ymax,y);zmax=Math.max(zmax,z);
-   // Collar vertices blend two root shifts with fract(U) and V. The outer
-   // buttress ring uses one shift. Read the actual submitted mesh at each LOD.
-   if(vertices[i+6]>=16)rootWeight=Math.max(rootWeight,Math.abs(vertices[i+6]%1)+Math.abs(vertices[i+7]));
-  }
-  resource.rootWeight=rootWeight;
-  const a=[(xmin+xmax)*.5,(ymin+ymax)*.5,(zmin+zmax)*.5,(xmax-xmin)*.5,(ymax-ymin)*.5,(zmax-zmin)*.5];
-  return a.every(Number.isFinite)?a:null;
- }
- function boundsFromRows(m,offset,count,resource,s,range,groupSize,includeWind=false){
-  const local=resource?.waterLocalBox;
-  const all=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],block=all.slice(),blocks=[];
-  const box=a=>[(a[0]+a[3])*.5,(a[1]+a[4])*.5,(a[2]+a[5])*.5,(a[3]-a[0])*.5+.10,(a[4]-a[1])*.5+.10,(a[5]-a[2])*.5+.10];
-  for(let n=0;n<count;n++){
-   const i=offset+n*28,j=n*5,staticBark=m[i+20]===6&&m[i+22]===6;
-   // VERT adds wind in world space after transforming the leaf vertex. Its
-   // complete orbit fits this envelope for every time and instance scale.
-   const crown=includeWind&&local&&m[i+22]===1&&(m[i+20]===45||m[i+20]===46);
-   const tip=crown?Math.max(0,local[1]+local[4]+.5):0;
-   if(crown)range=null;
-   if((m[i+22]!==0&&!staticBark&&!crown)||m[i+3]!==0||m[i+7]!==0||m[i+11]!==0||m[i+15]!==1)return null;
-   let rootReach=0;
-   if(local&&m[i+20]===6&&m[i+19]<-32){
-    const w=m[i+27],packed=w>4095;
-    const shifts=Math.max(Math.abs(m[i+24]),Math.abs(m[i+25]),Math.abs(m[i+26]),
-     Math.abs(packed?(w%8192-4096)*.001:w),Math.abs(m[i+19]+(m[i+19]<-96?128:64)));
-    rootReach=shifts*resource.rootWeight+(packed?Math.floor(w/8192)*.001:0);
-    if(!Number.isFinite(rootReach))return null;
-    if(rootReach)range=null;
-   }
-   for(let k=0;k<3;k++){
-    const c=local?m[i+k]*local[0]+m[i+4+k]*local[1]+m[i+8+k]*local[2]+m[i+12+k]:s[j+k];
-    const r=local?Math.abs(m[i+k])*local[3]+Math.abs(m[i+4+k])*local[4]+Math.abs(m[i+8+k])*local[5]+(k===1?rootReach:tip*(k===0?.4:.25))*(1+32*epsilon):s[j+3];
-    const safety=local?32*epsilon*(Math.abs(m[i+k])*(Math.abs(local[0])+local[3])+Math.abs(m[i+4+k])*(Math.abs(local[1])+local[4])+Math.abs(m[i+8+k])*(Math.abs(local[2])+local[5])+Math.abs(m[i+12+k])+1):.05;
-    const lo=c-r-safety,hi=c+r+safety;
-    all[k]=Math.min(all[k],lo);all[k+3]=Math.max(all[k+3],hi);
-    if(local){block[k]=Math.min(block[k],lo);block[k+3]=Math.max(block[k+3],hi);}
-   }
-   if(local&&((n+1)%groupSize===0||n===count-1)){
-    const first=n-n%groupSize;
-    blocks.push({first,count:n-first+1,bounds:box(block)});
-    for(let k=0;k<3;k++){block[k]=Infinity;block[k+3]=-Infinity;}
-   }
-  }
-  const a=range||all;
-  if(!all.every(Number.isFinite)||!a.every(Number.isFinite)||all.slice(0,3).some((v,k)=>v>all[k+3]))return null;
-  return {bounds:box(a),blocks:blocks.length>1?blocks:null};
- }
- function staticBounds(b){
-  const local=b.resource?.waterLocalBox;
-  if(b.waterDrawBounds!==undefined&&b.waterBoundSource===local)return b.waterDrawBounds;
-  if(!b.data||!b.spatial||b.data.length!==28*b.count||b.spatial.length!==5*b.count)return null;
-  const measured=boundsFromRows(b.data,0,b.count,b.resource,b.spatial,b.rangeAccept?.bounds,8);
-  b.waterBoundSource=local;b.waterDrawBlocks=measured?.blocks||null;
-  return b.waterDrawBounds=measured?.bounds||null;
- }
- function submittedBounds(item,stream,ground=false){
-  const local=item.b.resource.waterLocalBox,{offset,count}=item.record;
-  if(!local||!stream||!Number.isInteger(count)||count<2||offset<0||!Number.isInteger(offset)||
-     offset+count*28>Math.min(stream.used,stream.data.length))return null;
-  // The compact stream contains the exact matrices bound for this draw, even
-  // after frustum selection or merging adjacent buckets sharing the same mesh.
-  // Each visibility plan owns its draw items; a new plan has new offsets.
-  const key=ground?'groundSubmission':'waterSubmission';
-  let saved=item[key];
-  if(!saved||saved.local!==local||saved.data!==stream.data||saved.offset!==offset||saved.count!==count){
-   const group=ground&&count>256?8:1;
-   const measured=boundsFromRows(stream.data,offset,count,item.b.resource,null,null,group,ground);
-   saved=item[key]={local,data:stream.data,offset,count,measured};
-  }
-  return saved.measured;
- }
- function submittedRuns(mask,vp,item,stream,rect){
-  const measured=submittedBounds(item,stream);
-  if(!measured)return null;
-  if(misses(mask,vp,measured.bounds,rect))return {kept:[],removed:item.record.count};
-  return runs(mask,vp,measured.blocks,rect);
- }
- function misses(mask,m,bounds,rect){
-  if(!bounds||!project(m,bounds,rect))return false;
-  const x0=Math.max(0,Math.min(columns,Math.floor(((rect[0]+1)*.5-mask.padX)*columns)));
-  const x1=Math.max(0,Math.min(columns,1+Math.floor(((rect[2]+1)*.5+mask.padX)*columns)));
-  const y0=Math.max(0,Math.min(rows,Math.floor(((rect[1]+1)*.5-mask.padY)*rows)));
-  const y1=Math.max(0,Math.min(rows,1+Math.floor(((rect[3]+1)*.5+mask.padY)*rows)));
-  const t=mask.table,w=columns+1;
-  return t[y1*w+x1]-t[y0*w+x1]-t[y1*w+x0]+t[y0*w+x0]===0;
- }
- function runs(mask,m,blocks,rect){
-  const kept=[];let removed=0;
-  for(const part of blocks){
-   if(misses(mask,m,part.bounds,rect)){removed+=part.count;continue;}
-   const last=kept[kept.length-1];if(last&&last[0]+last[1]===part.first)last[1]+=part.count;else kept.push([part.first,part.count]);
-  }
-  return removed&&kept.length<=8?{kept,removed}:null;
- }
- function ranges(mask,m,b,original,rect){
-  const result=[],spans=original||[[0,b.vertexCount]],bounds=new Float64Array(6);
-  const expected=spans.reduce((n,r)=>n+r[1],0);
-  let cursor=0,removed=0,covered=0,end=-1;
-  for(const r of b.worldRanges){
-   if(r[0]<end||r[1]<0)return null;
-   end=r[0]+r[1];
-   while(cursor<spans.length&&spans[cursor][0]+spans[cursor][1]<=r[0])cursor++;
-   if(cursor===spans.length)break;
-   if(spans[cursor][0]>=end)continue;
-   for(let k=0;k<6;k++)bounds[k]=r[k+2];
-   const omit=misses(mask,m,bounds,rect);
-   for(let i=cursor;i<spans.length&&spans[i][0]<end;i++){
-    const first=Math.max(r[0],spans[i][0]),count=Math.min(end,spans[i][0]+spans[i][1])-first;
-    if(count<=0)continue;
-    covered+=count;
-    if(omit){removed+=count;continue;}
-    const last=result[result.length-1];
-    if(last&&last[0]+last[1]===first)last[1]+=count;else result.push([first,count]);
-   }
-  }
-  return covered===expected&&removed>=3072&&result.length<=(original?.length||1)+10?{kept:result,removed}:null;
- }
- function actorVisible(mask,scissor,matrix,target,bounds,rect){
-  if(!bounds||(!mask&&!scissor))return true;
-  if(mask&&misses(mask,matrix,bounds,rect))return false;
-  if(!scissor||!target||!(target.w>0&&target.h>0))return true;
-  if(!project(matrix,bounds,rect))return false;
-  // GL clips the mirror at this exact pixel rectangle. Include an additional
-  // pixel on every edge for raster sample positions and projection rounding.
-  const [x,y,w,h]=scissor,halfW=target.w*.5,halfH=target.h*.5;
-  return (rect[2]+1)*halfW>=x-1&&(rect[0]+1)*halfW<=x+w+1&&
-         (rect[3]+1)*halfH>=y-1&&(rect[1]+1)*halfH<=y+h+1;
- }
- function completeWindow(visible,m,target){
-   let x0=1,y0=1,x1=-1,y1=-1;
-   const q=new Float64Array(4);
-   for(const b of visible.water){const source=worldPieces(b);
-    if(!source)return [0,0,target.w,target.h];
-    for(const box of source.rects){
-     if(!project(m,box,q)||q.some(n=>!Number.isFinite(n)))return [0,0,target.w,target.h];
-     x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[2]);y1=Math.max(y1,q[3]);
-    }
-   }
-   const edge=(n,dim)=>Math.max(0,Math.min(dim,(.5+n*.5)*dim));
-   const px=4+Math.ceil(.012*target.w),py=4+Math.ceil(.012*target.h);
-   const x=Math.max(0,Math.floor(edge(x0,target.w))-px),y=Math.max(0,Math.floor(edge(y0,target.h))-py);
-   return [x,y,Math.min(target.w,Math.ceil(edge(x1,target.w))+px)-x,Math.min(target.h,Math.ceil(edge(y1,target.h))+py)-y];
-  }
-  return {actorVisible,completeWindow,build,misses,runs,submittedBounds,submittedRuns,ranges,rasterWindow,staticBounds,meshBounds,publish,patches,gardenWindow,columns,rows};
-})();
-
-const horizonGLSL=`
-uniform vec3 uSolarDirection;
-uniform vec3 uHorizonGlow;
-uniform highp sampler2D uCloudField;
-uniform highp sampler2D uWaveSlope;
-uniform float uPhotoSky;
-vec3 cloudPlate(vec3 d,float time,float mip){
- // Top row is zenith. Filtering across azimuth wraps while altitude clamps.
- float azimuth=atan(d.z,d.x)*.1591549431+.48+time*.000022;
- float altitude=acos(clamp(d.y,0.,1.))*.6366197724;
- return textureLod(uCloudField,vec2(azimuth,altitude),mip).rgb;
-}
-vec3 cloudRadiance(vec3 sky,vec3 horizon,vec3 zenith,vec3 tint,float direct,float cover,
-                   vec3 plate,float height,float sunward){
- float above=smoothstep(.008,.135,height);
- vec3 fill=mix(zenith,horizon,.48);
- vec3 lit=mix(fill*1.18,tint*vec3(1.52,1.48,1.42),direct*(.50+.23*sunward));
- vec3 cloud=mix(fill*.71,lit,smoothstep(.17,.90,plate.g));
- vec3 clear=mix(sky,cloud,clamp(plate.r*1.35,0.,1.)*above);
- vec3 deck=mix(horizon,fill*(.70+.55*plate.b),above);
- deck*=mix(vec3(1.),vec3(.81,.91,1.04),above*(1.-plate.b)*.65);
- return mix(clear,deck,cover*above);
-}
-
-vec3 horizonLight(vec3 direction){
- float alignment=dot(direction.xz,uSolarDirection.xz);
- float facing=clamp(alignment*.5+.5,0.,1.);
- return uFogSky+uHorizonGlow*facing*facing*facing;
-}`;
-// Certify occlusion of the recessed teaching court using the actual submitted
-// wall triangles. A clipped, masked, moving or incomplete wall supplies no proof.
-const courtWalls=new Set(['026-north-body-0','026-west-core-2','shouren43-grey-brick-416','shouren43-plinth-416']);
-function courtDetail(name){return name.startsWith('teaching-court-')||name==='site-walk-teaching-court';}
-function wallPanels(b){
- const r=b.resource,v=r.wallVertices,ix=r.wallIndices,m=b.data;
- if(!v||(r.indexType&&!ix)||b.count!==1||m[22]!==0||!b.primaryOpaque||
-    (b.uniformMaterial!==10&&b.uniformMaterial!==18&&b.uniformMaterial!==24))return [];
- const cache=b.wallPanelCache;
- if(cache&&cache.v===v&&cache.ix===ix&&cache.m===m)return cache.panels;
- const panels=[],vertex=j=>{const i=(ix?ix[j]:j)*8;return M.apply(m,[v[i],v[i+1],v[i+2],1]).slice(0,3);};
- const same=(p,q)=>p.every((x,k)=>x===q[k]);
- for(let i=0;i+5<r.vertexCount;i+=6){
-  const a=vertex(i),b=vertex(i+1),c=vertex(i+2),d=vertex(i+5);
-  if(!same(a,vertex(i+3))||!same(c,vertex(i+4)))continue;
-  // Two triangles with a common diagonal must form one unbroken vertical rectangle.
-  if(a[1]!==b[1]||c[1]!==d[1]||c[1]<=a[1]||a[0]!==d[0]||a[2]!==d[2]||b[0]!==c[0]||b[2]!==c[2])continue;
-  panels.push([a,b,c,d]);
- }
- b.wallPanelCache={v,ix,m,panels};return panels;
-}
-function wallCone(points,eye,vp,clipFloor){
- const [a,b,c]=points,normal=M.norm(M.cross(M.sub(b,a),M.sub(c,a)));
- // Only a front face entirely beyond the near plane and above the reflection
- // discard plane can cover samples in this pass. Stay clear of coplanar depth.
- if(M.dot(normal,M.sub(eye,a))<=.50||points.some(p=>p[1]<clipFloor+.10||
-    (vp[2]+vp[3])*p[0]+(vp[6]+vp[7])*p[1]+(vp[10]+vp[11])*p[2]+vp[14]+vp[15]<.20))return null;
- const centre=M.mul(M.add(a,c),.5),planes=[[-normal[0],-normal[1],-normal[2],M.dot(normal,a)-.50]];
- for(let i=0;i<4;i++){
-  const s=M.sub(points[i],eye),t=M.sub(points[(i+1)%4],eye),n=M.norm(M.cross(s,t));
-  if(M.dot(n,M.sub(centre,eye))<0)for(let k=0;k<3;k++)n[k]*=-1;
-  planes.push([n[0],n[1],n[2],-M.dot(n,eye)-.08]);
- }
- return planes;
-}
-function behindWall(box,cone){
- return cone.every(([x,y,z,d])=>x*box[0]+y*box[1]+z*box[2]+d>
-  Math.abs(x)*box[3]+Math.abs(y)*box[4]+Math.abs(z)*box[5]);
-}
-// Broad, closed masonry bodies resolve the sightlines along Wusi Road and
-// the lake path. A name identifies a possible witness, never a hidden draw.
-const landmarkWalls=new Map([['v30-box',45],['studentcenter46-atrium-rear-support-box',195],
- ['065-face-south-box',226],['v37-nong-main-wall',133]]);
-const opaqueWallMaterials=new Set([2,14,18,21,24]);
-function markLandmarkWall(b,name){
- const owner=landmarkWalls.get(name);
- if(owner){b.landmarkWallOwner=owner;b.resource.roofSource=true;b.resource.measureWaterBounds=true;}
-}
-function landmarkWallCones(item,stream,eye,vp,clipFloor,cones){
- const {b,record}=item,data=stream.data,limit=record.offset+28*record.count;
- if(item.ranges||!Number.isSafeInteger(record.offset)||record.offset<0||!Number.isSafeInteger(record.count)||record.count<=0||
-    !Number.isSafeInteger(stream.used)||limit>Math.min(data.length,stream.used)||!Y.RoofCourses?.closedCube(b.resource))return;
- const cube=Y.Geo.box().v;
- for(let i=record.offset;i<limit;i+=28){
-  if(data[i+21]!==b.landmarkWallOwner||!opaqueWallMaterials.has(data[i+20])||data[i+22]||
-     data[i+3]||data[i+7]||data[i+11]||data[i+15]!==1||data[i+1]||data[i+4]||data[i+6]||data[i+9]||
-     data[i+5]<2.35||data[i]*data[i+10]-data[i+2]*data[i+8]<=0)continue;
-  const width=Math.hypot(data[i],data[i+2]),depth=Math.hypot(data[i+8],data[i+10]);
-  const area=Math.max(width,depth)*data[i+5],distance2=(data[i+12]-eye[0])**2+(data[i+13]-eye[1])**2+(data[i+14]-eye[2])**2;
-  if(area<100||area<.0006*distance2)continue;
-  const m=data.subarray(i,i+16);
-  for(let face=0;face<6;face++){
-   const points=[0,1,2,5].map(j=>{const k=(6*face+j)*8;return M.apply(m,[cube[k],cube[k+1],cube[k+2],1]).slice(0,3);});
-   const cone=wallCone(points,eye,vp,clipFloor);if(cone)cones.push(cone);
-  }
- }
-}
-function hideBehindLandmarks(walls,items,stream,eye,vp,clipFloor){
- const cones=[];
- for(const wall of walls)landmarkWallCones(wall,stream,eye,vp,clipFloor,cones);
- let count=0,triangles=0,kept=0;
- if(cones.length){
-  for(const item of items){
-   const {b,record}=item,work=record.count*b.vertexCount/3;
-   // staticBounds encloses every original instance, including rows left out
-   // of the submitted stream. Only complete, stationary opaque draws qualify.
-   if(work>=4800&&!item.ranges&&!b.landmarkWallOwner&&!b.animated&&b.primaryOpaque&&b.resource.waterLocalBox){
-    const box=ReflectionCoverage.staticBounds(b);
-    if(box&&cones.some(cone=>behindWall(box,cone))){count+=record.count;triangles+=work;continue;}
-   }
-   items[kept++]=item;
-  }
-  items.length=kept;
- }
- return {count,triangles};
-}
-function courtBounds(b){
- const tight=b.resource?.waterLocalBox&&ReflectionCoverage.staticBounds(b);
- if(tight)return tight;
- // Animated foliage uses the per-instance spheres with their wind allowance.
- const s=b.spatial;if(!s||s.length!==5*b.count)return null;
- if(b.courtSphereSource===s)return b.courtSphereBox;
- const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
- for(let j=0;j<s.length;j+=5)for(let k=0;k<3;k++){
-  lo[k]=Math.min(lo[k],s[j+k]-s[j+3]);hi[k]=Math.max(hi[k],s[j+k]+s[j+3]);
- }
- b.courtSphereSource=s;
- return b.courtSphereBox=[...lo.map((x,k)=>(x+hi[k])/2),...lo.map((x,k)=>(hi[k]-x)/2+.10)];
-}
-function surfaceVertex(paving){return `#version 300 es
-precision highp float;
-layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(location=2) in vec3 aEncodedUV;
-layout(location=3) in mat4 iMatrix;layout(location=7) in vec4 iColor;layout(location=8) in vec4 iMeta;layout(location=9) in vec4 iUV;
-uniform mat4 uVP;uniform mat4 uLightVP;uniform mat4 uReflectionVP;uniform float uTime;uniform float uSelected;uniform float uExplode;
-out vec3 vWorld;out vec3 vNormal;out vec4 vColor;out vec2 vUV;out vec2 vSurfaceUV;out vec4 vShadow;out vec4 vReflection;
-flat out float vId;flat out float vMat;
-float rootShift(int k){
- if(k==4)return iColor.a+(iColor.a< -96.?128.:64.);
- if(k==3&&iUV.w>4095.)return (mod(iUV.w,8192.)-4096.)*.001;
- return iUV[clamp(k,0,3)];
-}
-void main(){
- // Ordinary two-component attributes receive zero for Z. Projected meshes
- // supply the same one-byte selector to every instance and every vertex.
- vec3 av=abs(aNormal);
- vec2 faceUV=av.x>=av.y&&av.x>=av.z?aPosition.zy:(av.y>=av.z?aPosition.xz:aPosition.xy);
- vec2 aUV=aEncodedUV.z==0.?aEncodedUV.xy:(aEncodedUV.z==1.?aPosition.xz:faceUV);
- vec4 w=iMatrix*vec4(aPosition,1.0);
- if(iMeta.z>0.5&&iMeta.z<1.5){float tip=max(0.0,aPosition.y+.5);w.x+=sin(uTime*1.35+iMatrix[3].x*.21+iMatrix[3].z*.09)*tip*.4;w.z+=cos(uTime*.8+iMatrix[3].z*.1)*tip*.25;}
- // Unrouted ambient bicycles remain parked; do not move through walls.
- if(iMeta.z>4.5&&iMeta.z<5.5){w.y+=sin(uTime*1.5+iMeta.y)*.018;}
- if(abs(iMeta.y-uSelected)<.1&&uSelected>.5){w.y+=uExplode*iMeta.w;}
- vec3 nx=iMatrix[0].xyz,ny=iMatrix[1].xyz,nz=iMatrix[2].xyz;
- vNormal=normalize(nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz));
- if(iMeta.x==6.&&iColor.a< -32.&&aUV.x>.5){
-  if(aUV.x>=16.){
-   int sector=int(floor(aUV.x))-16;
-   w.y+=fract(aUV.x)*rootShift(sector)+aUV.y*rootShift((sector+1)%5);
-   if(iUV.w>4095.)w.y-=floor(iUV.w/8192.)*.001;
-  }else{
-  // Each tapered buttress has two rings. Its upper junction stays at the
-  // trunk. Slide the outer ring vertically to the sampled soil, in metres.
-  int root=int(floor(aUV.x+.5));
-  float dy=rootShift(root-1);
-  bool outer=aUV.y>0.;
-  if(outer)w.y+=dy;
-  vec3 axis=vec3(aUV.x-float(root),-.030,aUV.y-(outer?2.:-2.));
-  vec3 gradient=(nx*axis.x/dot(nx,nx)+ny*axis.y/dot(ny,ny)+nz*axis.z/dot(nz,nz))/dot(axis,axis);
-  // Cofactor of the shear along the original stem, including its end cap.
-  vNormal=normalize(vNormal*(1.+dy*gradient.y)-gradient*(dy*vNormal.y));
-  }
- }
- float normalCode=0.;bool encodedProjection=false;
- if(iMeta.y==54.&&(iMeta.x==9.||iMeta.x==20.)){
-  normalCode=dot(aNormal,aNormal);encodedProjection=normalCode>1024.&&normalCode<147456.;
-  if(encodedProjection){vec3 decodedNormal=aNormal/(normalCode<9216.?64.:(normalCode<36864.?128.:256.));vNormal=normalize(nx*decodedNormal.x/dot(nx,nx)+ny*decodedNormal.y/dot(ny,ny)+nz*decodedNormal.z/dot(nz,nz));}
- }
- // Format2 marks only the registered Qiu and economics source-owned dome ribs.
- vec3 surfaceNormal=aNormal;
- if(iMeta.z==0.&&((iMeta.y==40.&&iMeta.x==37.&&iMeta.w==2.6)||(iMeta.y==249.&&iMeta.x==29.&&iMeta.w==2.83))){
-  float domeCode=dot(aNormal,aNormal);
-  if(domeCode>1000000.&&domeCode<1100000.){
-   surfaceNormal=aNormal*(1./1024.);
-   vec3 cx=cross(ny,nz),cy=cross(nz,nx),cz=cross(nx,ny);
-   float determinant=dot(nx,cx);
-   // CPU producer rejects singular transforms; retain finite legacy behavior
-   // if a malformed external package nevertheless reaches this branch.
-   if(abs(determinant)>1e-12)vNormal=normalize((cx*surfaceNormal.x+cy*surfaceNormal.y+cz*surfaceNormal.z)*sign(determinant));
-  }
- }
- vec3 metric=aPosition*vec3(length(nx),length(ny),length(nz));
- vec3 an=abs(surfaceNormal);vSurfaceUV=an.y>.55?metric.xz:(an.z>an.x?metric.xy:metric.zy);
- if(encodedProjection)vSurfaceUV=normalCode<9216.?metric.xz:(normalCode<36864.?metric.xy:metric.zy);
- ${paving?'if(iMeta.x==7.&&iMeta.y==0.&&aUV.y>2048.)vSurfaceUV=aUV-vec2(0.,4096.);\n ':''}vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;
- // The two Beigong carvings store their local sky exposure in the spare authored UV.
- // Their stone texture still uses the metric projection in vSurfaceUV.
- if(iMeta.x==22.&&iMeta.y==105.)vColor.a=aUV.y==-105.?clamp(aUV.x,0.,1.):1.;
- if(iMeta.x==6.&&iColor.a< -32.)vUV=vec2(iMeta.z,w.y-iMatrix[3].y);
- if(iMeta.x==45.||iMeta.x==46.){
-  float crown=smoothstep(.18,.96,aPosition.y);
-  vColor.rgb*=mix(vec3(.76,.85,.83),vec3(1.02,1.02,.92),crown);
- }
- vId=iMeta.y;vMat=iMeta.x;vShadow=uLightVP*w;vReflection=iMeta.x==4.?uReflectionVP*w:vec4(0.);gl_Position=uVP*w;
-}`;}
-const VERT=surfaceVertex(false),PAVING_VERT=surfaceVertex(true);
-// Signed silhouettes of connected sprays on the existing two-sided foliage cards.
-// All cameras, picking and the depth pass execute the same cutout.
-const CANOPY_SPRAY=`
-uniform highp sampler2D uCanopyMask;
-bool willowCurtain(vec2 uv){
- float t=clamp(uv.y+8.,0.,1.),x=fract(uv.x);
- float edge=abs(2.*x-1.);if(edge>1.-.29*t*t)return false;
- float u=x*15.+.32*sin(4.7*t+9.*x)+.13*sin(t*13.-x*6.),strand=floor(u);
- float branch=fract(strand*.618+.29);
- if(t>.72+.28*branch)return false;
- float across=fract(u)-.5,side=step(0.,across),reach=abs(across)*2.;
- // Alternating lanceolate blades grow from a thin common shoot. The space
- // between successive leaves stays open even on tall, close-up curtain cards.
- float rows=t*(23.+7.*branch)+branch+.47*side-.63*reach;
- float y=abs(fract(rows+.5)-.5),shape=4.*reach*(1.-reach);
- return reach<.036*(1.-.46*t)||y<.205*shape*(1.-.24*t);
-
-}
-bool canopySpray(float form,vec2 uv){
- vec2 q=clamp(fract(uv),0.,1.)-vec2(.5,0.);
- float t=q.y;
- float axis=.045*t*(1.-t)*4.+.017*(2.*t-1.);
- float x=q.x-axis;
- bool pine=form==4.,scale=form==5.,willow=form==6.,maple=form==7.,ginkgo=form==8.,ash=form==9.;
- float pairs=pine?7.:scale?6.:willow?5.:ash?4.:form==3.?4.:3.;
- float span=willow?.245:pine?.355:scale?.30:.49;
- float reach=span*(.56+.44*(1.-abs(t*1.76-.83)));
- float u=abs(x)/reach;
- if(abs(x)<.014*(1.19-.63*t)&&t>.04&&t<.97)return true;
- if(u>1.)return false;
- float signSide=x<0.?0.:1.;
- float sweep=willow?-.13:pine?.10:scale?.115:.155;
- float rows=(t-sweep*u)*pairs-.39-signSide*(ash?.045:.34);
- float row=floor(rows+.5);
- if(row<0.||row>=pairs)return false;
- float taper=max(0.,4.*u*(1.-u));
- float width=pine?.102:scale?.245:willow?.21:form==3.?.35:.45;
- float edge=width*taper;
- if(ginkgo){
-  float across=abs(rows-row);
-  float tip=.996-.19*pow(across/.455,2.)-.108*(1.-smoothstep(0.,.11,across));
-  return across<.023*(1.-u)||(u<tip&&across<.455*smoothstep(.15,.84,u));
- }
- if(maple)edge*=.79+.21*cos(u*18.);
- return abs(rows-row)<edge;
-}
-bool leafSilhouette(float form,vec2 uv){
- bool curtain=uv.y< -5.;vec2 q=curtain?vec2(fract(uv.x),clamp(uv.y+8.,0.,1.)):fract(uv);
- // The analytic shape remains available on very close leaf cards and on
- // missing assets. The prefiltered lookup is shared by all ordinary views.
- float footprint=max(fwidth(uv.x),fwidth(uv.y))*512.;
- if(textureSize(uCanopyMask,0).x==2064&&footprint>.6144){
-  float id=curtain?9.:form-1.;vec2 tile=vec2(mod(id,4.),floor(id*.25));
-  // Four levels resolve a 32-sample spray. Keep the filter inside this tile.
-  float lod=clamp(log2(footprint),0.,4.),inset=.5*exp2(ceil(lod));
-  vec2 at=(tile*516.+2.+clamp(q*512.,vec2(inset),vec2(512.-inset)))/vec2(2064.,1548.);
-  // Area-matched thresholds for the thin pine needles and willow curtain.
-  float cutoff=curtain?mix(.45,.30,smoothstep(0.,4.,lod)):
-   mix(.5,form==4.?.40:form==8.?.45:.49,smoothstep(2.,4.,lod));
-  return textureLod(uCanopyMask,at,lod).r>cutoff;
- }
- return curtain?willowCurtain(uv):canopySpray(form,uv);
-}
-// The older conifer cards hold nine short sprays. Show their lateral scales
-// while they subtend pixels and integrate the fringe when it becomes subpixel.
-bool coniferScale(vec2 r,vec2 uv){
- float rows=(r.y-.64*abs(r.x))*7.5+.37*step(0.,r.x);
- float fringe=4.*abs(fract(rows)-.5)-1.;
- float visible=1.-smoothstep(.10,.60,max(fwidth(uv.x),fwidth(uv.y))*22.5);
- vec2 shape=r*vec2(5.2/(1.+.24*fringe*visible),1.60);
- return dot(shape,shape)<=1.;
-}
-`;
-const pavingAtlasFinish=`
-   else if(paving){
-    // The 512px tile has four stones across and eight courses. Its dark
-    // joint (about 155/255) and lighter faces share one opaque JPEG channel.
-    vec2 span=(abs(dx)+abs(dy))/vec2(.60,.30);
-    float courses=max(span.x,span.y);
-    float face=smoothstep(166./255.,194./255.,t.r);
-    t.a=.24*mix(face,1.,smoothstep(.10,.30,courses));
-    // Each block selects a different atlas region. Its mip cannot include
-    // those neighbours. At a grazing angle one axis can still resolve the
-    // longitudinal joint, so retain most of its anisotropic atlas sample.
-    vec2 covered=smoothstep(vec2(.65),vec2(2.4),span);
-    float unresolved=mix(min(covered.x,covered.y),max(covered.x,covered.y),.30);
-    t.rgb=mix(t.rgb,vec3(222./255.),unresolved);
-   }`;
-// Assemble only the new finishes reachable by a route. Unrelated fixed
-// materials keep the identical shader source used by the driver cache.
-function surfaceFragment({soil=false,asphalt=false,paving=false}={}){
- return `#version 300 es
-precision highp float;
-in vec3 vWorld;in vec3 vNormal;in vec4 vColor;in vec2 vUV;in vec2 vSurfaceUV;in vec4 vShadow;in vec4 vReflection;flat in float vId;flat in float vMat;
-uniform vec3 uEye;uniform vec3 uSun;uniform vec3 uSky;uniform vec3 uFogSky;uniform vec3 uAmbientSky;uniform vec3 uAmbientGround;uniform vec3 uSunColor;uniform vec4 uShoreBounds;uniform float uShoreId;uniform float uShoreRange;uniform float uCalmWaterId;uniform float uDay;uniform float uTime;uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;uniform float uFog;uniform float uWaterLevel;uniform float uHDR;uniform float uDaylightShape;uniform float uExplode;uniform int uPass;uniform vec4 uSelection;
-uniform highp sampler2DShadow uShadowMap;uniform highp sampler2D uReflectionMap;uniform highp sampler2D uShoreDistance;uniform highp sampler2D uAtlas;uniform highp sampler2DArray uMaterials;
-uniform highp sampler2DArray uScan1119;
-out vec4 frag;
-const float PI=3.14159265;
-${horizonGLSL}
-// The model-derived atlas stores sky visibility at 0/12 m and overhead
-// structural height. Look just outside a facade to sample its exterior.
-uniform highp sampler2D uCampusShelter;
-uniform highp sampler2D uFacadeEnvironment;
-uniform highp sampler2D uBarkBroad;uniform highp sampler2D uBarkWillow;
-// Per-building azimuth profiles at three real heights. The repeated endpoint
-// makes the north seam continuous; each sample stays within its owner's row.
-vec3 facadeEnvironment(vec3 incoming,vec3 ray,vec3 p,float id,float season,vec3 diffuse){
- ivec2 size=textureSize(uFacadeEnvironment,0);
- if(size.x!=99||id<.5||id>=float(size.y))return incoming;
- float a=fract(atan(ray.z,ray.x)*.1591549431+1.)*32.+.5;
- vec2 floorUV=(p.xz+vec2(768.,896.))/vec2(2048.,2560.);
- float localY=p.y-(1.-textureLod(uCampusShelter,clamp(floorUV,vec2(0.),vec2(1.)),0.).a)*31.875;
- float band=localY<11.?0.:1.,t=band==0.?clamp((localY-2.)/9.,0.,1.):clamp((localY-11.)/16.,0.,1.);
- float row=(floor(id+.5)+.5)/float(size.y);
- vec4 lo=textureLod(uFacadeEnvironment,vec2((band*33.+a)/99.,row),0.);
- vec4 hi=textureLod(uFacadeEnvironment,vec2(((band+1.)*33.+a)/99.,row),0.);
- vec4 hit=mix(lo,hi,t);float elev=atan(ray.y,max(.0001,length(ray.xz)))*.63661977;
- float cover=smoothstep(.005,.055,hit.a)*(1.-smoothstep(hit.a-.040,hit.a+.040,elev));
- if(cover<=0.)return incoming;
- vec3 colour=hit.rgb;if(colour.g>colour.r*1.12&&colour.g>colour.b*1.30){if(season>1.5&&season<2.5)colour=mix(colour,vec3(.51,.38,.20),.65);if(season>2.5)cover*=.35;}
- return mix(incoming,pow(colour,vec3(2.2))*diffuse,cover*.78);
-}
-vec2 campusShelterAt(vec3 p,vec3 normal){
- vec2 uv=(p.xz+normal.xz*.85+vec2(768.,896.))/vec2(2048.,2560.);
- if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return vec2(1.);
- // The base level preserves the two-metre spacing of the model grid
- // when a screen quad crosses a material or the ground meets a wall.
- vec4 field=textureLod(uCampusShelter,uv,0.);
- float localY=p.y-(1.-field.a)*31.875;
- float openSky=mix(field.r,field.g,smoothstep(0.,12.,localY));
- openSky=mix(openSky,1.,smoothstep(12.,36.,localY));
- float cover=smoothstep(1.25,4.,field.b*96.-p.y);
- return vec2(openSky,1.-cover);
-}
-uniform vec3 uZenith;uniform float uSkyCover;uniform highp sampler2D uSurfaceRelief;uniform highp sampler2D uCentennialCarving;uniform highp sampler2D uSpringStone;uniform mat4 uReflectionVP;
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-// Equal-frequency foliage grain without four per-fragment sine evaluations.
-float leafHash(vec2 p){uvec2 q=uvec2(ivec2(p));uint h=q.x*1664525u+q.y*1013904223u;h^=h>>16;h*=2246822519u;h^=h>>13;return float(h&16777215u)/16777216.;}
-float leafNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(leafHash(i),leafHash(i+vec2(1,0)),f.x),mix(leafHash(i+vec2(0,1)),leafHash(i+vec2(1,1)),f.x),f.y);}
-vec4 material(float m,vec2 uv,vec2 offset){
- float layer=clamp(floor(m+.2),0.,15.);
- return textureGrad(uMaterials,vec3(uv+offset,layer),dFdx(uv),dFdy(uv));
-}
-// Both pieces of asphalt at an intersection must give the same light return
-// where their plan footprints overlap. Nearby stretches of the twelve side
-// streets taper back into their ordinary surfacing outside the teaching road.
-float teachingRoadBed(vec2 p){
- if(p.x<185.||p.x>233.||p.y<30.||p.y>512.)return 0.;
- float z=clamp(p.y,42.326,500.110);
- float x=197.676+dot(clamp(vec3(z)-vec3(42.326,192.456,369.356),vec3(0.),vec3(150.130,176.900,130.754)),
-                       vec3(.03658,.06735,.04507));
- vec2 edge=p-vec2(x,z);
- return 1.-smoothstep(4.8*4.8,11.*11.,dot(edge,edge));
-}
-// Explicit tent weights interpolate coverage across shadow texel centers.
-// Receiver-plane derivatives retain sloped roof self-shadow protection.
-float shadow(vec3 n,float directLight){
- vec3 p=vShadow.xyz/vShadow.w*.5+.5;
- // Derivatives must be formed before the per-fragment direct-light branch.
- vec3 dx=dFdx(p),dy=dFdy(p);
- if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.)return 1.;
- // No direct radiance reaches a backlit surface. Water and the inspection
- // floor use coverage independently of N.L and retain their queries.
- if(directLight<=0.&&vMat!=4.&&!(uIsolate>.5&&vId>999998.))return 1.;
- float det=dx.x*dy.y-dx.y*dy.x;
- vec2 slope=abs(det)>1e-12?vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det:vec2(0.);
- float bias=.00013+.00020*(1.-max(0.,dot(n,uSun))),s=0.;
- // Preserve the same separable tent and 4x4 footprint, evaluating each
- // texel at its own receiver depth. Bilinear comparison taps cannot share
- // one receiver depth when the receiver-plane gradient is nonzero.
- vec2 size=vec2(textureSize(uShadowMap,0)),texel=1./size;
- vec2 f=fract(p.xy*size-.5);
- for(int x=0;x<4;x++)for(int y=0;y<4;y++){
-  vec2 off=(vec2(float(x),float(y))-1.-f)*texel;
-  float wx=x==0?1.-f.x:x==1?2.-f.x:x==2?1.+f.x:f.x;
-  float wy=y==0?1.-f.y:y==1?2.-f.y:y==2?1.+f.y:f.y;
-  s+=texture(uShadowMap,vec3(p.xy+off,p.z+dot(slope,off)-bias))*wx*wy;
- }return s/16.;
-}
-vec3 bumpWithDerivatives(vec3 n,vec3 p1,vec3 p2,vec2 dh){vec3 r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);return normalize(abs(det)*n-sign(det)*(dh.x*r1+dh.y*r2));}
-vec3 bump(vec3 n,float height){vec3 p1=dFdx(vWorld),p2=dFdy(vWorld),r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);return normalize(abs(det)*n-sign(det)*(dFdx(height)*r1+dFdy(height)*r2));}
-vec3 fresnel(float cosT,vec3 f0){return f0+(1.-f0)*pow(1.-cosT,5.);}
-// Average procedural microtexture once a pixel covers several texture cells.
-float filteredNoise(vec2 p){float footprint=max(length(dFdx(p)),length(dFdy(p)));if(footprint>=1.5)return .5;return mix(noise(p),.5,smoothstep(.35,1.5,footprint));}
-${Y.materialDetailSource?Y.materialDetailSource({soil,asphalt}):(Y.MATERIAL_DETAIL_GLSL||'')}
-vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-
-vec3 acesInput(vec3 display){
- vec3 y=min(pow(max(display,vec3(0.)),vec3(2.2)),vec3(.995));
- vec3 a=2.51-2.43*y,b=.03-.59*y;
- return (-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);
-}
-${CANOPY_SPRAY}
-bool vegetation46Visible(float mat,vec2 uv,float season){
- if(uv.y< -5.)return (mat!=45.||season<=2.5)&&leafSilhouette(6.,uv);
- if(uv.y<-.5)return mat!=45.||season<=2.5;
- float form=floor(uv.x*.5);
- if(form>=1.)return (mat!=45.||season<=2.5)&&leafSilhouette(form,uv);
- vec2 q=fract(uv*3.)-.5;
- float cell=floor(fract(uv.x)*3.)+floor(fract(uv.y)*3.)*3.;
- // Only nine leaf orientations exist; evaluate their trigonometry at compile time.
- const vec2 turns[9]=vec2[9](vec2(cos(0.*2.399),sin(0.*2.399)),vec2(cos(1.*2.399),sin(1.*2.399)),vec2(cos(2.*2.399),sin(2.*2.399)),vec2(cos(3.*2.399),sin(3.*2.399)),vec2(cos(4.*2.399),sin(4.*2.399)),vec2(cos(5.*2.399),sin(5.*2.399)),vec2(cos(6.*2.399),sin(6.*2.399)),vec2(cos(7.*2.399),sin(7.*2.399)),vec2(cos(8.*2.399),sin(8.*2.399)));
- vec2 turn=turns[int(cell)];vec2 r=mat2(turn.x,-turn.y,turn.y,turn.x)*q;
- if(mat==46.)return coniferScale(r,uv);
- vec2 shape=r*vec2(3.1,2.05);
- if(dot(shape,shape)>1.)return false;
- if(mat==45.&&season>2.5)return false;
- return true;
-}
-void main(){
- if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.0)discard;
- if(uPass==3&&(vWorld.y<uWaterLevel-.025||abs(vMat-4.0)<.1))discard;
- if(vMat==8. && texture(uAtlas,vUV).a<.38)discard;
- if(vMat==16.){vec2 q=fract(vUV*3.)-.5;float cell=floor(vUV.x*3.)+floor(vUV.y*3.)*3.;float a=cell*2.399;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q;if(dot(r*vec2(3.1,2.05),r*vec2(3.1,2.05))>1.)discard;if(uSeason>2.5&&hash(vec2(cell,vId))>.22)discard;}
- if((vMat==45.||vMat==46.)&&!vegetation46Visible(vMat,vUV,uSeason))discard;
- if(uPass==1){int id=int(vId+.5);frag=vec4(float(id&255)/255.0,float((id>>8)&255)/255.0,float((id>>16)&255)/255.0,1);return;}
- vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;vec3 n=gn,V=normalize(uEye-vWorld),base=vColor.rgb;float mat=vMat,dist=length(uEye-vWorld);float rough=.83,metal=0.;vec2 st=vSurfaceUV;vec2 shelter=vec2(1.);
- // Atlas derivatives must precede the nonuniform distance branch. Keep its
- // cross products and normalization conditional, with the same near detail.
- if(mat<18.&&mat!=4.&&mat!=5.&&mat!=8.&&mat!=12.&&mat!=3.&&mat!=16.){
-  float scale=2.4;if(mat==14.)scale=4.8;if(mat==0.)scale=3.6;if(mat==2.)scale=2.;if(mat==6.)scale=2.1;
-  vec2 dx=dFdx(st),dy=dFdy(st);vec4 t;
-  // These two original road tints identify the merged campus surfaces. The
-  // surveyed west-gate asphalt and the entrance courts have their own finishes.
-  bool asphalt=mat==15.&&vId==0.&&abs(vColor.g-159./255.)<.001;
-  bool paving=mat==7.&&vId==0.&&abs(vColor.g-199./255.)<.001;
-  bool concrete=paving&&vUV.y< -159.5;
-  bool bark=mat==6.&&vColor.a< -32.,willow=vColor.a< -96.;
-  if(bark&&(willow?textureSize(uBarkWillow,0).x:textureSize(uBarkBroad,0).x)>1){
-   // Both scans cover one metre. Offset each tree within the repeating
-   // sample and keep the photographed grooves aligned with the trunk.
-   vec2 dir=vec2(1.,-1.),uv=st*dir+vec2(mod(vId,37.)/37.,mod(vId,23.)/23.);
-   t=willow?textureGrad(uBarkWillow,uv,dx*dir,dy*dir):textureGrad(uBarkBroad,uv,dx*dir,dy*dir);
-   t.rgb*=2.04;
-  }else{
-   vec2 uv=st/scale,offset=vec2(0.);float layer=mat;
-   if(asphalt||concrete){
-    // Change aggregate phase slowly without breaking its metric gradients.
-    vec2 phase=abs(fract(st.yx*vec2(.083,.067))*2.-1.);
-    uv=st/${asphalt?'(asphalt?.84:1.26)':'1.26'}+.76*phase*phase*(3.-2.*phase);
-    layer=15.;
-    float teaching=asphalt?max(clamp(-vUV.y/36.,0.,1.),teachingRoadBed(vWorld.xz)):0.;
-    base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722))),.82)*(asphalt?mix(.84,.80,teaching):.91);
-   }else if(paving){
-    // The array upload flips the photo: the first row has a half stone at
-    // its origin. Offset whole blocks and even courses, preserving the joints.
-    vec2 course=uv*vec2(4.,8.);
-    vec2 cell=floor(vec2(course.x+.5*(1.-mod(floor(course.y),2.)),course.y));
-    float stone=floor(hash(cell)*16.);
-    offset=vec2(mod(stone,4.),floor(stone*.25))*.25;
-    base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722))),.64)*.93;
-    rough=.89;
-   }
-   // One original atlas lookup in every path. The per-block offset must not
-   // enter the gradients, or each grout line would choose the wrong mip.
-   t=material(layer,uv,offset);
-   if(concrete)t.rgb=mix(vec3(.88),t.rgb,.42);
-   if(asphalt||concrete)t.a=t.r; // RGB JPEG, sub-millimetre mineral relief.${paving?pavingAtlasFinish:''}
-  }
-  if(bark&&vUV.x>5.5){
-   // Limewash follows the bark relief and the local foot of this trunk.
-   float edge=1.19+.027*noise(vWorld.xz*19.)+.015*mod(vId,5.);
-   float aa=max(.012,fwidth(vUV.y)),wash=1.-smoothstep(edge-aa,edge+aa,vUV.y);
-   base=mix(base,vec3(.82,.80,.72),wash*.91);
-   t.rgb=mix(t.rgb,mix(vec3(.79),vec3(1.05),clamp(t.a,0.,1.)),wash*.56);
-  }
-  float footprint=max(length(dx),length(dy));${asphalt||paving?`
-  // Mineral mip chains already integrate the original aggregate. Blending
-  // them toward the generic light finish produces a pale band down the road.
-  base*=(asphalt||paving)?t.rgb:`:'base*='}mix(t.rgb,vec3(.95),smoothstep(.55,2.5,footprint));
-  float relief=bark?.011:.023;if(mat==13.||mat==9.||mat==0.)relief=.006;if(mat==7.||mat==10.||mat==14.)relief=.006;if(mat==2.)relief=.04;if(asphalt||concrete)relief=.0025;vec3 surfaceDx=dFdx(vWorld),surfaceDy=dFdy(vWorld);float height=t.a*relief;vec2 heightGradient=vec2(dFdx(height),dFdy(height));if(dist<260.)n=bumpWithDerivatives(n,surfaceDx,surfaceDy,heightGradient);}
-
- campusMaterialDetail(mat,st,dist,base,n,rough);
- // Existing road atlas stays full-resolution; separate its mineral body from
- // pale wall/paving without adding a texture lookup or synthetic markings.
- if(mat==15.)base*=.95;
- // v13FacadeMaterial: dedicated fine dark masonry, blue glazing and aluminium.
- // v14ArcMasonry: flat brick uses metric surface UV; curved brick uses the
- // constructor's physical arc-length UV. Avoids triplanar seams on round wings.
- if(mat==10.&&vId==143.){
-  float grain=filteredNoise(st*vec2(11.,19.)),patina=filteredNoise(vWorld.xz*2.1+vWorld.y*.61);
-  base*=.94+.09*grain+.06*patina;
-  float damp=(1.-smoothstep(.04,.39,vWorld.y-uWaterLevel+.06*patina))*(1.-smoothstep(.55,.9,gn.y));
-  base=mix(base,base*vec3(.61,.65,.60),damp);rough=mix(.89,.65,damp);
- }
- if(mat==32.){rough=.52;metal=.32;base*=.97+.022*filteredNoise(st*vec2(12.,77.));}
- if(mat==30.){vec2 b=st/vec2(.24,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,q)*smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.4,1.8,max(fw.x,fw.y));base*=.97+.045*(hash(floor(b))-.5)*fade;base*=mix(.80,1.,mix(1.,mortar,fade));rough=.95;if(dist<50.)n=bump(n,mortar*.0013*fade);}
- if(mat==31.){
-  bool tabletWing=vId==195.&&vColor.a==8.;
-  // A median 33-by-11-pixel brick in the photograph, registered to the
-  // adjoining tablet. Keep the stronger fired-brick variation on these bays.
-  vec2 b=vUV/(tabletWing?vec2(.21,.070):vec2(.24,.060));
-  bool northDoor=vId==133.&&vColor.a==9.;
-  vec2 grid=b;
-  float stagger=mod(floor(b.y),2.)*.5;
-  b.x+=stagger;
-  vec2 q=fract(b),fw,sx,sy,pairSign;
-  if(northDoor){
-   // A cropped brick extrapolates its UV into the neighbouring helper pixel.
-   // Reconstruct that local derivative without differentiating the UV wrap.
-   const vec2 inset=vec2(.058,.116),scale=1.-2.*inset;
-   q=inset+scale*q;
-   pairSign=1.-2.*mod(floor(gl_FragCoord.xy),2.);
-   sx=dFdx(grid)*scale*pairSign.x;sy=dFdy(grid)*scale*pairSign.y;
-   float fittedY=floor(b.y)+q.y;
-   sx.x+=mod(floor(fittedY+sx.y),2.)*.5-stagger;
-   sy.x+=mod(floor(fittedY+sy.y),2.)*.5-stagger;
-   fw=abs(sx)+abs(sy);
-  }else fw=fwidth(b);
-  vec2 aa=smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,q)*smoothstep(vec2(.015,.020),vec2(.035,.055)+fw,1.-q);
-  float mortar=aa.x*aa.y,fade=1.-smoothstep(.4,1.8,max(fw.x,fw.y)),tone=hash(floor(b))-.5;
-  base*=.97+(tabletWing?.27:.045)*tone*fade;base*=mix(.80,1.,mix(1.,mortar,fade));rough=.95;
-  if(dist<50.&&northDoor){
-   vec4 neighbour=fract(vec4(q+sx,q+sy));
-   vec4 lo=vec4(.015,.020,.015,.020),hi=vec4(.035,.055,.035,.055)+fw.xyxy;
-   vec4 edge=smoothstep(lo,hi,neighbour)*smoothstep(lo,hi,1.-neighbour);
-   vec2 gradient=(edge.xz*edge.yw-mortar)*pairSign*(.0013*fade);
-   n=bumpWithDerivatives(n,dFdx(vWorld),dFdy(vWorld),gradient);
-  }else if(dist<50.)n=bump(n,mortar*.0013*fade);
- }
- if(mat==27.){vec2 b=st/vec2(.255,.060);b.x+=mod(floor(b.y),2.)*.5;vec2 q=fract(b),fw=fwidth(b);vec2 aa=smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,q)*smoothstep(vec2(.010,.018),vec2(.024,.048)+fw,1.-q);float mortar=aa.x*aa.y,fade=1.-smoothstep(.32,1.7,max(fw.x,fw.y));vec3 brick=base*(.97+.045*(hash(floor(b))-.5)*fade);base=mix(brick*1.10,brick,mix(1.,mortar,fade));rough=.91;if(dist<60.)n=bump(n,mortar*.0014*fade+noise(st*37.)*.00025);}
- if(mat==28.){rough=.10;metal=.08;base*=.88+.07*noise(st*.47);}
- if(mat==38.){rough=.94;base*=.96;}
- if(mat==29.||mat==37.||mat==43.){
-  rough=mat==29.?.28:.64;metal=mat==29.?.62:.25;
-  if(mat==37.&&vId==1109.&&dist<35.){
-   // The under-eave photograph shows broken olive patina on a brown casting.
-   // World-space patches cross mesh and sector boundaries without a UV seam.
-   vec2 p=vec2(dot(vWorld.xz,vec2(.79,.61))+.07*vWorld.y,vWorld.y+dot(vWorld.xz,vec2(-.24,.28)));
-   vec2 q=vec2(vWorld.x+.43*vWorld.z,vWorld.y-.37*vWorld.z);
-   float cloud=leafNoise(p*5.3);
-   float bloom=leafNoise(q*21.+vec2(3.7,-2.9)*cloud);
-   vec2 pores=mat2(.83,-.56,.56,.83)*p*.83;
-   float grain=textureGrad(uSurfaceRelief,pores,dFdx(pores),dFdy(pores)).r;
-   float cover=clamp(.5+1.20*(cloud*.48+bloom*.52-.5),0.,1.),near=1.-smoothstep(18.,35.,dist);
-   vec3 deposit=mix(vec3(.74,.74,.68),vec3(1.065,1.10,1.035),cover)*(1.+.10*(grain-.5));
-   base*=mix(vec3(.94+.04*filteredNoise(st*vec2(4.,130.))),deposit,near);
-   rough=mix(rough,.64+.09*cover,near);metal=mix(metal,.27-.08*cover,near);
-   n=bump(n,(bloom*.00034+grain*.00016)*near);
-  }else base*=.94+.04*filteredNoise(st*vec2(4.,130.));
- }
- // v9: lime-plaster and physical clay-tile meshes, with subtle microtexture only.
- // Zhihua: subtle antialiased plaster joints and square stone panels, no relief strips.
- if(mat==35.||mat==36.){vec2 pitch=mat==36.?vec2(1.08):vec2(2.45,100.);vec2 q=fract(st/pitch),fw=max(fwidth(st/pitch),vec2(.0001));vec2 edge=min(q,1.-q);vec2 line=1.-smoothstep(vec2(.002),vec2(.006)+fw,edge);float joint=mat==35.?line.x:max(line.x,line.y);base*=.985-joint*.095;rough=.92;}
- // Qiu roof standing seams: world-space spacing with pixel filtering.
- if(mat==43.){float u=(vWorld.x*.9989-vWorld.z*.0467)/.66;float fw=max(fwidth(u),.0001);float edge=abs(fract(u+.5)-.5);float seam=1.-smoothstep(.025-fw*.5,.025+fw*.5,edge);float fade=1.-smoothstep(.45,1.2,fw);base*=1.-.15*seam*fade;}
- // Evergreen needles use 33; 26 remains the library paving material.
- if(mat==33.){base*=.88+.17*noise(vWorld.xz*2.3+vWorld.y*.6);rough=.93;if(uSeason>2.5)base=mix(base,vec3(.86,.89,.87),smoothstep(.60,.98,gn.y)*.62);}
- // The New Sun court's square pavers follow the wing. The library forecourt
- // uses the mapped axes and its larger rectangular flagstones.
- if(mat==26.){
-  if(vId==105.){
-   // Local U follows the facade, V the west entrance. Resolve a shallow
-   // 2.6 mm joint in metres and fade it once an entire flag is subpixel.
-   vec2 pitch=vec2(.53,.79),metric=vUV/pitch;
-   vec2 edge=abs(fract(metric+.5)-.5)*pitch;
-   vec2 footprint=max(fwidth(metric)*pitch,vec2(.0001));
-   vec2 line=clamp((min(edge+.5*footprint,vec2(.0013))-max(edge-.5*footprint,vec2(-.0013)))/footprint,0.,1.);
-   float fade=1.-smoothstep(.13,.50,max(footprint.x,footprint.y));
-   base*=.958+.018*(noise(floor(metric))-.5)*fade+.010*filteredNoise(vUV*30.);
-   base*=1.-max(line.x,line.y)*.20*fade;rough=.94;
-  }else{
-   vec2 t=vId==195.?vUV/.60:st/vec2(1.25,.85),q=fract(t),fw=fwidth(t);
-   vec2 a=smoothstep(vec2(.004),vec2(.010)+fw,q)*smoothstep(vec2(.004),vec2(.010)+fw,1.-q);
-   float joint=a.x*a.y,fade=1.-smoothstep(.16,.70,max(fw.x,fw.y));
-   base*=.9425+.045*(noise(floor(t))-.5)*fade+.020*filteredNoise(st*27.);
-   base*=1.-(1.-joint)*.34*fade;rough=.93;if(dist<65.)n=bump(n,joint*.0015*fade);
-  }
- }
- if(mat==23.){base*=.92+.08*noise(vWorld.xz*4.);rough=.94;if(uSeason>2.5)base=mix(base,vec3(.84,.87,.84),smoothstep(.4,.95,gn.y)*.50);}
- if(mat==22.){
-  bool crossingStone=(vId==527.||vId==710.)&&vUV.y< -20.;
-  float grain=crossingStone?.5+(leafNoise(st*31.)-.5)*(1.-smoothstep(4.,20.,dist)):filteredNoise(st*31.);
-  base*=.89+.12*grain;rough=.94;
-  if(vId==1102.){
-   float damp=1.-smoothstep(.014,.19,vUV.y+.022*filteredNoise(st*5.));
-   base*=mix(vec3(1.),vec3(.64,.68,.64),damp);rough=mix(rough,.72,damp);
-  }else if(crossingStone){
-   // A stable world-space grain keeps the damp band continuous on the small
-   // facets at the waterline, including partially covered MSAA pixels.
-   vec2 face=vWorld.xz+vec2(.31,-.49)*vWorld.y;
-   float mineral=.5+(leafNoise(face*3.8)-.5)*(1.-smoothstep(14.,60.,dist));
-   float wet=1.-smoothstep(.025,.24,vWorld.y-uWaterLevel+.055*(mineral-.5));
-   base*=(.80+.31*mineral+.08*(grain-.5))*mix(vec3(1.),vec3(.53,.60,.57),wet);
-   rough=mix(.91,.62,wet);
-  }else if(vId==252.&&vUV.y< -20.){
-   vec2 rock=vWorld.xz+vec2(.31,-.49)*vWorld.y;
-   float mineral=filteredNoise(rock*3.8),wet=1.-smoothstep(.025,.24,vWorld.y-uWaterLevel+.055*(mineral-.5));
-   base*=(.76+.31*mineral+.08*filteredNoise(rock*37.))*mix(vec3(1.),vec3(.53,.60,.57),wet);
-   rough=mix(.91,.62,wet);
-  }else if(vId==842.){
-   // This dry porous hillside uses distance-filtered pigment. Keep derivative
-   // operations outside the material-specific control flow at silhouette pixels.
-   vec2 face=vec2(dot(vWorld.xz-vec2(47.,-505.),vec2(.89,-.45)),vWorld.y+.18*(vWorld.x-47.));
-   float vein=(leafNoise(face*3.8)-.5)*(1.-smoothstep(22.,72.,dist));
-   float grain=(leafNoise(face*31.)-.5)*(1.-smoothstep(4.,20.,dist));
-   base*=vec3(.96,.96,.93)+vec3(.21,.18,.14)*vein+.12*grain;
-  }}
- if(mat==34.){vec2 q=st/1.15,cell=floor(q);float first=100.,second=100.,tone=.5;for(int ix=-1;ix<=1;ix++){for(int iz=-1;iz<=1;iz++){vec2 c=cell+vec2(float(ix),float(iz)),site=c+vec2(.20)+.60*vec2(hash(c),hash(c+vec2(17.7)));float dd=length(q-site);if(dd<first){second=first;first=dd;tone=hash(c+vec2(9.1));}else second=min(second,dd);}}float aa=max(.008,length(fwidth(q))),edge=smoothstep(.025-aa,.025+aa,second-first);base*=mix(.69,.94+tone*.09,edge);rough=.96;}
- if(mat==21.){float footprint=max(length(dFdx(st)),length(dFdy(st)));float fine=1.-smoothstep(.006,.035,footprint);float grain=mix(.5,filteredNoise(st*55.),fine),big=mix(.5,noise(st*1.7),1.-smoothstep(.25,.8,footprint));base*=.88+.12*grain+.05*big;rough=.98;vec3 roofDx=dFdx(vWorld),roofDy=dFdy(vWorld);float roofHeight=grain*.0012;vec2 roofGradient=vec2(dFdx(roofHeight),dFdy(roofHeight));if(dist<65.&&fine>.01)n=bumpWithDerivatives(n,roofDx,roofDy,roofGradient);}
- // The mapped ground keeps its existing texture, relief and two noise scales.
- // Softer, differently oriented colour variation avoids large square patches.
- if(mat==40.)base*=vec3(.94,.94,.925);
- if(mat==0.){
-  // Feather the island path verge and the west bank into mapped grass. Use the
-  // original grass colour at its outside edge and the same seasonal lighting.
-  if(vUV.y< -14.&&(vId==849.||vId==252.||vId==842.||(vId==0.&&vUV.y< -16000.))){
-   float fleck=filteredNoise(vWorld.xz*3.3),mottle=noise(vWorld.xz*.63);
-   float cover=smoothstep(.05,.95,vUV.x+(mottle-.5)*.38);
-   vec3 soil=mix(vec3(.37,.33,.23),vec3(.53,.47,.32),.56*fleck+.44*mottle);
-   base=mix(base,soil,cover);
-  }
-  if(vId==390.&&vUV.y< -100.){
-   vec2 local=vec2(vUV.x,vUV.y+128.);
-   // The northern photograph shows dark humus among loose stone at the toe.
-   // Confine this band to the stonework, up the slope from the public path.
-   if(vWorld.z< -334.3&&vWorld.z> -337.5&&abs(vWorld.x+296.36)<4.1){
-    vec2 delta=vWorld.xz-vec2(-296.3645,-330.4495);
-    vec2 terrace=vec2(dot(delta,vec2(.999800,-.019999)),dot(delta,vec2(-.019999,-.999800)));
-    float speck=filteredNoise(terrace*6.8),pocket=filteredNoise(terrace*2.0+vec2(2.,7.));
-    float edge=abs(terrace.y-4.50)+.34*(pocket-.5);
-    float soil=(1.-smoothstep(.40,1.24,edge))*(1.-smoothstep(2.80,3.35,abs(terrace.x+.10)));
-    base=mix(base,mix(vec3(.36,.315,.225),vec3(.55,.50,.35),.48*speck+.52*pocket),soil*.89);
-   }
-   if(local.x> -2.&&local.x<4.3&&abs(local.y)<3.5){
-    // Work in the stair frame. Sub-metre irregularity follows the soil edge
-    // continuously across triangle boundaries on the native mound.
-    float fleck=filteredNoise(local*4.17+vec2(2.3,7.8)),mottle=noise(local*1.27+vec2(4.,8.9));
-    vec2 edge=local+vec2(.15*(fleck-.5),.53*(mottle-.5)+.17*(fleck-.5));
-    vec2 left=(edge-vec2(1.,-1.50))/vec2(2.65,1.50);
-    vec2 right=(edge-vec2(2.03,1.04))/vec2(1.65,.77);
-    float soilCover=max(smoothstep(0.,.54,1.-dot(left,left)),.74*smoothstep(0.,.54,1.-dot(right,right)));
-    vec3 soil=mix(vec3(.34,.31,.245),vec3(.51,.47,.355),.46*fleck+.54*mottle);
-    base=mix(base,soil,soilCover*(.82+.14*fleck));
-   }
-  }
-  vec2 groundA=mat2(.8,-.6,.6,.8)*vWorld.xz,groundB=mat2(.9238795,.3826834,-.3826834,.9238795)*vWorld.xz;base*=.76+.09*noise(groundA*.035)+.045*noise(groundB*.21);if(uSeason>2.5)base=vec3(.86,.89,.88);if(uSeason>1.5&&uSeason<2.5)base*=vec3(1.05,1.,.92);}
- if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float tone=hash(vec2(vId,vId*.41));base*=.91+.13*noise(vWorld.xz*1.7);if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(mat==3.&&(vId==849.||vId==842.||vId==390.)&&vUV.y< -2.){
-   float dry=filteredNoise(vWorld.xz*4.1);
-   if(vUV.y< -6.)base=mix(vec3(.37,.31,.19),vec3(.72,.56,.26),dry)*(uSeason==2.?1.:.82);
-   else if(uSeason>1.5)base=mix(vec3(.43,.40,.27),vec3(.67,.61,.41),dry);
-  }
-  if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));
-  if(mat==3.&&vId==179.&&vUV.y< -3.){
-   if(vUV.y> -6.){
-    // Fine feather grass turns pale towards its arching tips.
-    base*=mix(.66,1.12,vUV.x);
-    base=mix(base,vec3(.67,.65,.40),.28*smoothstep(.57,1.,vUV.x));
-   }else if(vUV.y> -10.){
-    // Each small allium floret has a darker centre and pale petal tips.
-    // Fade the pattern once a cell projects below a pixel.
-    vec2 uv=vec2(vUV.x*35.,(-8.-vUV.y)*18.);
-    float row=floor(uv.y);uv.x+=.5*mod(row,2.);
-    vec2 cell=fract(uv)-.5;
-    float r=length(cell),angle=atan(cell.y,cell.x+1e-6);
-    float lobes=.29+.13*cos(5.*angle+hash(floor(uv))*6.28);
-    float petal=(1.-smoothstep(lobes-.08,lobes+.04,r))*smoothstep(.025,.18,r);
-    float detail=1.-smoothstep(.24,.78,max(fwidth(uv.x),fwidth(uv.y)));
-    base*=mix(.89,.63+.50*petal+.12*hash(floor(uv)),detail);
-   }
-  }
-  if(mat==3.&&vId==252.&&vUV.y< -3.){
-   bool head=vUV.y> -6.,blade=vUV.y> -10.&&!head;
-   float height=clamp(vUV.x,0.,1.),dry=uSeason>2.5?1.:uSeason>1.5?.47+.51*height:.08;
-   vec3 green=head?vec3(.46,.40,.35):(blade?vec3(.28,.40,.16):vec3(.44,.48,.23));
-   vec3 plume=mix(vec3(.51,.37,.31),vec3(.82,.71,.63),smoothstep(-5.,-4.,vUV.y));
-   vec3 straw=head?plume:(blade?vec3(.73,.44,.16):vec3(.75,.53,.25));
-   base=mix(green,straw,dry)*(.92+.13*noise(vWorld.xz*1.7));
-  }
-  if(mat==3.&&vId==154.){
-   float leafLight=.91+.12*filteredNoise(vWorld.xz*2.1);
-   base=vColor.rgb*leafLight*(uSeason>2.5?vec3(.88,.93,.82):vec3(1.));
-  }
-  if(mat==3.&&vId==1342.){
-   // Leaf-scale surface variation on the trimmed evergreen garden. This
-   // remains visible between the individual modelled leaves and twigs.
-   vec2 face=abs(gn.y)>.57?vWorld.xz:(abs(gn.x)>abs(gn.z)?vWorld.zy:vWorld.xy);
-   float pocket=filteredNoise(face*vec2(32.,43.)),spray=filteredNoise(face*8.1);
-   base=vColor.rgb*(.68+.41*pocket+.25*spray)*(uSeason>2.5?vec3(.89,.91,.76):vec3(1.));
-  }
-  rough=.88;}
- // Trees46: evergreen needles stay green, deciduous crowns reveal the branch hierarchy in winter.
- if(mat==45.||mat==46.){float tone=leafHash(vec2(vId,41.));
-  // One coherent shoot tone follows each bough through height as well as plan.
-  float shoot=leafNoise(vWorld.xz*.91+vWorld.y*vec2(.39,-.52));
-  base*=mix(vec3(.79,.85,.73),vec3(1.,1.02,.91),tone)*mix(.88,1.085,shoot);rough=.89;
-  if(vUV.y< -5.){float tuft=fract(floor(fract(vUV.x)*15.)*.618+tone);base*=mix(vec3(.73,.79,.72),vec3(.99,.95,.80),tuft);}
-  if(mat==45.){if(uSeason>1.5&&uSeason<2.5){
-   vec3 greenLeaf=base;
-   float branch=shoot;
-   float form=floor(vUV.x*.5);
-   if(form==6.){float fringe=smoothstep(.53,.91,branch*.74+tone*.26);
-    if(vId==800249.||vId==850252.){
-     // At the inscription inlet the autumn outer sprays warm before the shaded interior.
-     // Crown lighting preserves a gap between shaded blue (at most 71/255) and outer blue (at least 73/255).
-     bool inner=vColor.b<72./255.;
-     vec3 leafRGB=vId==800249.?(inner?vec3(101.,116.,73.):vec3(146.,146.,80.)):
-                               (inner?vec3(106.,120.,80.):vec3(141.,145.,84.));
-     greenLeaf*=leafRGB/(inner?vec3(106.,135.,77.):vec3(128.,155.,89.));
-    }
-    base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);
-    if(vId==800011.)base=mix(base,mix(vec3(.52,.49,.14),vec3(.88,.77,.21),branch),.69+.20*fringe);
-    if(vId==800200.||vId==800422.){
-     // The gate-side crowns carry ochre outer shoots and olive interior boughs.
-     float spray=vUV.y< -5.?fract(floor(fract(vUV.x)*15.)*.618+tone):branch;
-     float gold=smoothstep(.22,.82,.67*branch+.33*spray);
-     base=mix(greenLeaf*vec3(.84,.86,.68),mix(vec3(.47,.32,.10),vec3(.80,.56,.16),branch),.25+.70*gold);
-    }
-   }else{
-    vec3 ochre=mix(vec3(.45,.23,.078),vec3(.82,.59,.17),clamp(tone*.66+branch*.46,0.,1.));
-    base=mix(base,ochre*(.76+.30*branch),smoothstep(.09,.78,tone+(branch-.5)*.24));
-   }
-   if(form==8.)base=mix(base,mix(vec3(.59,.36,.055),vec3(.96,.78,.17),branch),.88);
-   if(form==9.)base=mix(base,mix(vec3(.48,.42,.092),vec3(.82,.75,.22),branch),.83);
-   if(form==7.)base=mix(base,mix(vec3(.41,.085,.035),vec3(.79,.27,.065),branch),.85);
-  }if(uSeason<.5)base=mix(base,vec3(.50,.66,.25),.13+.18*shoot);
-   if(floor(vUV.x*.5)==8.&&dist<38.&&vUV.y>=0.){
-    // Fan veins diverge from the petiole. Use the same blade axes as the cutout.
-    vec2 q=fract(vUV);
-    float x=q.x-.5-(.18*q.y*(1.-q.y)+.017*(2.*q.y-1.));
-    float radial=abs(x)/(.49*(.56+.44*(1.-abs(q.y*1.76-.83))));
-    float row=(q.y-.155*radial)*3.-.39-step(0.,x)*.34;
-    float across=fract(row+.5)-.5;
-    float veinPhase=across/max(.18,radial)*13.;
-    float resolve=(1.-smoothstep(.14,.48,fwidth(veinPhase)))*(1.-smoothstep(20.,38.,dist));
-    float vein=1.-smoothstep(.04,.24,abs(fract(veinPhase+.5)-.5));
-    base*=1.+resolve*(.095*vein-.025);
-   }
-  }
-  else{
-   // Sunlit tips stay olive, inner foliage stays cool. Clear winter crowns
-   // retain their needles; fresh snow rests on upward-facing sprays.
-   base*=mix(vec3(.85,.94,.97),vec3(1.10,1.025,.90),shoot);
-   float neutral=dot(base,vec3(.25,.60,.15));
-   base=mix(base,vec3(neutral),uSeason>2.5?.40:.12);
-   if(uSeason>2.5)base*=vec3(1.06,.965,.94);
-   if(uWeather==3.)base=mix(base,vec3(.83,.87,.86),smoothstep(.72,.98,gn.y)*.22);
-  }
- }
- if(mat==8.){base=texture(uAtlas,vUV).rgb;rough=.8;}
- if(mat>=48.&&mat<=53.&&abs(vId-1119.)<.1){base=texture(uScan1119,vec3(vUV,mat-48.)).rgb;rough=.8;}
- if(mat==54.&&abs(vId-124.)<.1){base=texture(uScan1119,vec3(vUV,6.)).rgb;rough=.8;}
- if(mat==59.&&vId==45.&&textureSize(uCentennialCarving,0).x>1){
-  vec3 stone=texture(uCentennialCarving,vec2(vUV.x,1.-vUV.y)).rgb;
-  vec2 slope=(stone.rg*255.-128.)*(1.7/127.);
-  vec3 right=normalize(cross(vec3(0.,1.,0.),gn)),up=cross(gn,right);
-  n=normalize(gn+right*slope.x+up*slope.y);
-  base*=mix(.82,1.,stone.b);rough=.82;
- }
- if(mat==9.){rough=.30;metal=.72;}
- if(mat==10.||mat==14.)rough=.62;
- if(mat==5.){
-  rough=.115;metal=.05;
-  base=vColor.a>4.5?mix(vec3(.24,.32,.35),vColor.rgb*.72,.74):vec3(.24,.32,.35);
-  if(vColor.a>5.5&&abs(gn.y)<.18){
-   // The photographed sash surrounds an existing pane. The contact shadow
-   // follows that pane's actual UV boundary and vanishes below pixel scale.
-   vec2 fw=max(fwidth(vUV),vec2(.0001)),edge=min(vUV,1.-vUV);
-   vec2 inner=smoothstep(vec2(.002)-fw*.5,vec2(.022)+fw*.5,edge);
-   base*=1.-.20*(1.-inner.x*inner.y)*(1.-smoothstep(.06,.25,max(fw.x,fw.y)));
-  }
- }
- if(mat==18.||mat==21.||mat==29.)campusBoundaryFinish(st,dist,base,n,rough);
- // Restrict the atlas fetch to architectural receivers and mapped ground.
- // The ceramic roof only needs precipitation exposure in wet weather.
- if(uIsolate<.5&&uExplode==0.&&vWorld.y<96.&&
-    (mat==0.||mat==1.||mat==2.||mat==6.||mat==7.||mat==10.||mat==14.||mat==15.||
-     (mat>=18.&&mat<=22.)||mat==24.||(mat==25.&&(uWeather==1.||uWeather==3.))||
-     mat==26.||mat==34.||mat==35.||mat==36.||mat==40.||mat==62.)){
-  shelter=campusShelterAt(vWorld,gn);
- }
- if(uSeason>2.5&&(mat==2.||mat==7.))base=mix(base,vec3(.89,.93,.94),smoothstep(.10,.8,gn.y)*shelter.y);
- if(uWeather==3.&&(mat==18.||mat==19.||mat==21.||mat==24.||mat==25.||mat==26.||mat==40.)){
-  float wind=filteredNoise(vWorld.xz*.70);
-  float settled=smoothstep(.38+wind*.13,.86,gn.y)*(.70+.18*wind)*shelter.y;
-  base=mix(base,vec3(.83,.865,.90),settled);rough=mix(rough,.90,settled);
- }
- if(uWeather>.5&&uWeather<1.5){
-  vec3 dry=base;float dryRough=rough;campusRainResponse(mat,gn.y,base,rough);
-  base=mix(dry,base,shelter.y);rough=mix(dryRough,rough,shelter.y);
- }
- base=pow(max(base,vec3(.0)),vec3(2.2));
- // Clear-day ground reflectance fit; preserve snow and the original color ratios.
- if(mat==0.&&uSeason<=2.5)base*=mix(1.,.65,uDaylightShape);
- float ndl=max(0.,dot(n,uSun)),ndv=max(.001,dot(n,V)),sh=shadow(gn,ndl);vec3 H=normalize(V+uSun);float ndh=max(0.,dot(n,H)),hdv=max(0.,dot(H,V));
- float a=rough*rough,a2=a*a,den=ndh*ndh*(a2-1.)+1.;float D=a2/(PI*den*den+.0001);float k=(rough+1.)*(rough+1.)/8.;float G=ndv/(ndv*(1.-k)+k)*ndl/(ndl*(1.-k)+k);
- vec3 F=vec3(.04),spec=vec3(0.);if(mat==5.||mat==9.||mat==4.||mat==10.||mat==28.||mat==29.||mat==32.||mat==37.||mat==43.||mat==18.||mat==19.||mat==20.||mat==24.||mat==25.||mat==62.){float dielectric=mat==24.?.025:mat==18.?.030:(mat==19.||mat==25.)?.032:.04;F=fresnel(hdv,mix(vec3(dielectric),base,metal));spec=D*G*F/(4.*ndv*ndl+.001);}vec3 kd=(1.-F)*(1.-metal);
- float ao=mix(.78,1.,smoothstep(.0,6.,vWorld.y));vec3 amb=mix(uAmbientGround,uAmbientSky,clamp(n.y*.5+.5,0.,1.));vec3 sunCol=uSunColor;
- // Uniform sky is only the broad lobe; zenith sky and ground bounce face
- // different directions. This shades form without a screen-space contrast filter.
- float skyHemisphere=clamp(n.y*.5+.5,0.,1.);
- float skyView=.72*skyHemisphere+.28*max(n.y,0.);
- float groundView=.70*(1.-skyHemisphere)+.30*max(-n.y,0.);
- vec3 directionalAmbient=uAmbientSky*skyView+uAmbientGround*groundView;
- amb=mix(amb,directionalAmbient,uDaylightShape);
- float obscured=(1.-shelter.x)*.78;
- amb+=obscured*(uAmbientGround*.12-uAmbientSky*mix(skyHemisphere,skyView,uDaylightShape));
- if(mat==22.&&vId==105.)amb-=uAmbientSky*mix(skyHemisphere,skyView,uDaylightShape)*(1.-obscured)*(1.-vColor.a);
- vec3 col=base*amb*ao+(kd*base/PI+spec)*sunCol*ndl*sh;
-
- if(mat==3.||mat==16.||mat==45.||mat==46.){
-  float through=pow(max(0.,dot(-uSun,V)),3.);
-  // Broad blades transmit light through the lamina. Dense evergreen sprays
-  // transmit less, especially within already-shadowed boughs.
-  vec3 transmission=vec3(.83,1.09,.55)*(.052+.27*through);
-  if(mat==45.)transmission=vec3(1.05,1.02,.60)*(.060+.38*through);
-  if(mat==46.)transmission=vec3(.79,.91,.61)*(.028+.13*through);
-  col+=base*transmission*sunCol*(1.-ndl)*mix(.42,1.,sh);
- }
- if(mat==5.||mat==28.){
-  vec3 R=reflect(-V,n);
-  float towardSky=smoothstep(-.18,.62,R.y);
-  vec3 sky=mix(horizonLight(R),uZenith,smoothstep(.0,.92,R.y));
-  if(uPhotoSky>.5&&R.y>0.){
-   vec3 plate=cloudPlate(R,uTime,3.2+rough*2.);
-   vec3 tint=mix(vec3(1.,.94,.84),vec3(1.,.63,.37),1.-smoothstep(.08,.5,uSun.y));
-   sky=cloudRadiance(sky,horizonLight(R),uZenith,tint,clamp(max(max(uSunColor.r,uSunColor.g),uSunColor.b)*.34,0.,1.),uSkyCover,plate,R.y,max(0.,dot(R,uSolarDirection)));
-  }
-  vec3 env=mix(uAmbientGround*.36,sky,towardSky);
-  if(uIsolate<.5&&uExplode==0.)env=facadeEnvironment(env,R,vWorld,vId,uSeason,uAmbientSky*.70+uAmbientGround*.42);
-  float fresnelGlass=pow(1.-ndv,4.);
-  col=mix(col,env*(mat==28.?vec3(.82,.93,1.):vec3(.88,.95,.98)),
-          (mat==28.?.26:.21)+.62*fresnelGlass);
-  if((vMat==5.||vMat==28.)&&uDay<.99){
-   float along=abs(gn.x)>.60?vWorld.z:vWorld.x;
-   vec2 bay=floor(vec2(along*.27+vId*.37,(vWorld.y+.45)*.29));
-   float room=leafHash(bay+vec2(vId,13.));
-   vec3 interior=mix(vec3(.58,.27,.092),vec3(.72,.54,.33),leafHash(bay.yx+9.));
-   col+=interior*(.03+.55*smoothstep(.48,.73,room))*(1.-uDay)*(1.-.76*fresnelGlass);
-  }
- }
- if(mat==12.)col=base*(.75+(1.-uDay)*3.8);
- // Keep the existing sunken garden pool waves; lake ripples use metre-space phases.
- // Pixel filtering removes unresolved ripple frequencies, not reflection detail.
- if(mat==4.){
-  bool gardenPool=vId==uCalmWaterId,inkstone=vId==1343.;vec2 w;
-  vec2 mappedBank=vec2(1.);
-  if(vId==uShoreId)mappedBank=texture(uShoreDistance,(vWorld.xz-uShoreBounds.xy)*uShoreBounds.zw).rg;
-  float bankDistance=mappedBank.r*uShoreRange;
-  float openWater=smoothstep(.25,3.0,bankDistance);
-  if(inkstone){
-   // The shallow running sheet is bounded by its stone lip. Keep the still
-   // image of the portico outside the gentle disturbance at the central outlet.
-   float r=length(vUV),phase=20.*r-2.2*uTime;
-   w=.012*cos(phase)*exp(-1.48*r)*(1.-smoothstep(.5,2.2,fwidth(phase)))*vUV/max(.06,r);
-  }else if(gardenPool){
-   w=vec2(sin(vWorld.x*.37+vWorld.z*.22+uTime*.63)+.43*sin(vWorld.x*1.27-vWorld.z*.43-uTime*.91)+.17*sin(vWorld.x*2.13+vWorld.z*1.90+uTime*.24),cos(vWorld.z*.31-vWorld.x*.24+uTime*.44)+.40*cos(vWorld.z*1.60+vWorld.x*.21-uTime*.80)+.14*cos(vWorld.x*2.31-vWorld.z*.63+uTime*.53))*.018;
-  }else{
-   vec2 p=vWorld.xz;
-   // Two independent periodic wind spectra advect in metre space. Sample the
-   // surface gradient at the actual projected footprint on grazing-angle water.
-   const mat2 turn=mat2(.80,-.60,.60,.80);
-   vec2 dx=dFdx(p),dy=dFdy(p);
-   vec2 broad=textureGrad(uWaveSlope,p/12.+vec2(-.024,-.009)*uTime,dx/12.,dy/12.).rg*2.-1.;
-   vec2 fine=textureGrad(uWaveSlope,turn*p/7.7+vec2(-.031,.015)*uTime,turn*dx/7.7,turn*dy/7.7).ba*2.-1.;
-   // Mapped fetch provides the slowly varying wind envelope, in the same
-   // direction as broad. Short, sheltered reaches retain a clearer reflection.
-   float gust=.88+.12*sin(dot(p,vec2(.033,-.016))-uTime*.073);
-   if(vId==uShoreId)gust*=mix(.24,.83,smoothstep(.02,.94,mappedBank.g));
-   float swell=dot(p,vec2(1.91,.79))-uTime*1.22;
-   w=(.115*broad+.064*transpose(turn)*fine+vec2(.006,.002)*cos(swell)*(1.-smoothstep(.7,2.5,fwidth(swell))))*gust;
-   if(uWeather==1.){
-    w*=1.24;
-    // A short radial wave packet at each seeded raindrop. Its footprint and
-    // lifetime vanish at cell boundaries and when a pixel spans the rings.
-    vec2 grid=p*1.70,cell=floor(grid);
-    vec2 centre=.32+.36*vec2(leafHash(cell),leafHash(cell+27.));
-    vec2 offset=fract(grid)-centre;float r=length(offset);
-    float age=fract(uTime*.91+leafHash(cell+71.)),radius=.035+.245*age;
-    float ring=exp(-620.*(r-radius)*(r-radius))*sin((r-radius)*102.);
-    float filterRing=1.-smoothstep(.018,.085,max(length(dFdx(grid)),length(dFdy(grid))));
-    w+=offset/max(r,.012)*ring*.052*filterRing*(1.-age)*smoothstep(.0,.12,age)*(1.-smoothstep(.29,.32,r));
-   }
-  }
-  w*=mix(.45,1.,openWater);
-  n=normalize(vec3(w.x,1.,w.y));
-  bool spilling=gardenPool&&abs(gn.y)<.85;
-  if(spilling){
-   vec3 tangent=normalize(vec3(-gn.z,0.,gn.x));
-   float line=dot(vWorld,tangent)*48.,pulse=vWorld.y*25.+uTime*4.8;
-   float filterWidth=1.-smoothstep(.65,3.14,fwidth(line));
-   n=normalize(gn+tangent*(.045*sin(line+.5*sin(pulse))*filterWidth)+vec3(0.,.025*sin(pulse),0.));
-  }
-  vec2 uv=vReflection.xy/vReflection.w*.5+.5;
-  vec2 inset=min(uv,1.-uv);
-  float edge=gardenPool?1.:smoothstep(.002,.025,min(inset.x,inset.y));
-  vec2 offset=w*.09;
-  if(!gardenPool){
-   // Differential of reflect(-V,N), projected into the reflected camera.
-   // Bound the final UV displacement to the clip hull and scissor allowance.
-   vec3 bend=2.*vec3(V.y*w.x,dot(V.xz,w),V.y*w.y);
-   vec4 q=uReflectionVP*vec4(bend,0.);
-   vec2 slope=(q.xy-(uv*2.-1.)*q.w)*.105;
-   offset=slope*(.0029/(.0029+length(slope)))*edge;
-  }
-  vec2 reflectionUV=clamp(uv+offset,vec2(.001),vec2(.999));
-  vec3 reflected=texture(uReflectionMap,reflectionUV).rgb;
-  vec3 ref=uHDR>.5?reflected:acesInput(reflected);
-  float viewFacing=max(0.,dot(n,V));
-  float f;vec3 water;
-  if(inkstone){
-   f=.07+.92*pow(1.-viewFacing,3.);
-   water=mix(vec3(.009,.012,.012),vec3(.039,.044,.043),uDay)*(.78+.22*sh);
-  }else if(gardenPool){
-   f=.10+.82*pow(1.-viewFacing,3.);
-   water=mix(vec3(.005,.014,.012),vec3(.014,.044,.033),uDay);
-   water*=mix(1.,.66+.34*sh,uDay)*mix(.82,1.,openWater);
-  }else{
-   float facing=clamp(viewFacing,0.,1.);
-   // Air/water Schlick reflectance (IOR 1.333); preserve planar image detail.
-   f=.0204+.9796*pow(1.-facing,5.);
-   // Optical thickness follows distance to the exposed lake banks, including
-   // the island bridge channel and the west shoal. It is a shading estimate.
-   float opticalThickness=mix(.25,2.8,smoothstep(.15,7.,bankDistance));
-   // Snell's transmitted cosine stays >= .661; no grazing-angle singularity.
-   float transmittedCos=sqrt(max(.4375,1.-.5625*(1.-facing*facing)));
-   vec3 transmission=exp(-vec3(1.65,.62,.42)*(opticalThickness/transmittedCos));
-   water=mix(vec3(.014,.050,.035),vec3(.075,.095,.054),transmission);
-   vec3 skyIrradiance=uAmbientSky+uSunColor*.13*max(uSun.y,0.);
-   water*=vec3(.21)+skyIrradiance*1.48;
-   water*=mix(1.,.74+.26*sh,uDay);
-  }
-  if(spilling){
-   // A vertical film reflects its local sky and stone, not the horizontal
-   // pool mirror. Thin streams retain faint transmitted bed colour.
-   vec3 direction=reflect(-V,n);
-   ref=mix(vec3(.095,.088,.068)*uDay,horizonLight(direction),smoothstep(-.24,.28,direction.y));
-   water+=vec3(.026,.030,.025)*uDay;
-  }
-  col=mix(water,ref,f);
-  float glint=pow(max(0.,dot(n,normalize(V+uSun))),gardenPool?230.:350.);
-  col+=glint*uSunColor*(gardenPool?.39:.66)*sh;
-  if(uSeason>2.5)col=mix(col,vec3(.40,.55,.61),.79);
- }
- if(mat==17.)col=pow(vec3(.22,.64,.57),vec3(2.2))*.8;
- if(mat==62.&&uDay<1.){
-  // Station is normalized to the spacing between the recessed wall uplights.
-  float dx=abs(fract(vUV.x)-.5)*6.,h=max(0.,vUV.y),spread=.32+.31*h;
-  float wash=exp(-dx*dx/(spread*spread))/(1.+.63*h*h);
-  col+=base*vec3(1.12,.74,.40)*wash*(1.-uDay);
- }
- if(mat==63.)col+=vec3(2.1,1.43,.84)*(1.-uDay);
- if(uWeather>1.5&&uWeather<2.5)col*=.88;
- if(abs(vId-uSelected)<.1&&uSelected>.5){float rim=pow(1.-abs(dot(n,V)),3.);col=mix(col,vec3(.73,.80,.71),rim*.16);}
- if(false){float ring=1.-smoothstep(.15,.8,abs(length(vWorld.xz-uSelection.xy)-uSelection.z));col=mix(col,vec3(.39,.45,.36),ring*.20);}
- if(uIsolate>.5&&vId>999998.)col=vec3(.82,.86,.89)*(.65+.35*sh);
- // Polished wet stone reflects more sky at grazing angles. Apertures and
- // foliage keep their own response. No extra texture or screen-space pass.
- if(uWeather==1.&&(mat==6.||mat==10.||mat==15.||mat==21.||mat==26.||mat==34.||mat==40.)){
-  float wet=smoothstep(.32,.9,gn.y)*(.025+.23*pow(1.-ndv,4.));
-  vec3 r=reflect(-V,n);
-  vec3 h=horizonLight(r),wetSky=mix(h,uZenith,smoothstep(.0,.82,r.y));
-  if(uPhotoSky>.5)wetSky=cloudRadiance(wetSky,h,uZenith,vec3(1.),.12,uSkyCover,cloudPlate(r,uTime,4.),max(0.,r.y),0.);
-  col=mix(col,wetSky,wet*shelter.y*(mat==40.?1.16:1.));
- }
- float fog=min(.96,1.-exp(-pow(dist*uFog,1.55)));
- col=mix(col,horizonLight(-V),fog);
- if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
- frag=vec4(col,1.);
-}`;
-}
-const FRAG=surfaceFragment();
-const MIXED_SURFACE_FRAG=surfaceFragment({soil:true,asphalt:true,paving:true});
-// Material 44 is an explicitly ordered, single-pane glass surface. Keep the
-// existing opaque shader unchanged so previous materials retain their appearance.
-// Specialize the existing surface shader for leaf-card draws. Keep the exact
-// foliage/lighting expressions; omit only unreachable stone, glass and water
-// branches. Vertex UVs used by masonry/reflections are dead on these materials.
-// These routes validate every instance material before drawing. Preserve its
-// actual varying while folding only predicates with the same result throughout
-// the routed family. Wind, normal transforms and explode offsets stay dynamic.
-function materialPredicates(source,representative){return source.replace(/\biMeta\.x(?===)/g,representative);}
-// The mapped wood program uses VERT, since only tree bark can move its roots.
-// Other opaque families and foliage can discard the complete deformation.
-const COMMON_OPAQUE_VERT=materialPredicates(VERT,'25.0'); // ceramic, masonry and ground
-// Reuse only the source equations reachable in the two leaf materials.
-function shaderSection(source,begin,end){
- const first=source.indexOf(begin),last=source.indexOf(end,first+begin.length);
- if(first<0||last<0)throw Error('Missing shader section '+begin);
- return source.slice(first,last);
-}
-// Colour and reflection use these programs. Picking and the shadow camera
-// keep VERT and their original cutout paths. Source spans deliberately share
-// the authoritative wind, cutout, autumn/snow, shadow and lighting equations.
-const FOLIAGEVERT=`#version 300 es
-precision highp float;
-`+shaderSection(VERT,'layout(location=0)','uniform mat4 uVP;')+`
-uniform mat4 uVP;uniform mat4 uLightVP;uniform float uTime;uniform float uSelected;
-uniform float uExplode;uniform float uGeneralCrownNormal;
-out vec3 vWorld;out vec3 vNormal;out vec3 vColor;out vec2 vUV;out vec4 vShadow;
-flat out float vId;flat out float vMat;
-`+shaderSection(VERT,'void main(){',' vNormal=normalize(')+`
- if(uGeneralCrownNormal>.5||iColor.a==7.)
-  vNormal=normalize(nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz));
- else vNormal=normalize(mat3(iMatrix)*aNormal);
- vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;
- float crown=smoothstep(.18,.96,aPosition.y);
- vColor=iColor.rgb*mix(vec3(.76,.85,.83),vec3(1.02,1.02,.92),crown);
- vId=iMeta.y;vMat=iMeta.x;vShadow=uLightVP*w;gl_Position=uVP*w;
-}`;
-const FOLIAGEFRAG=`#version 300 es
-precision highp float;
-in vec3 vWorld;in vec3 vNormal;in vec3 vColor;in vec2 vUV;in vec4 vShadow;
-flat in float vId;flat in float vMat;out vec4 frag;
-uniform highp sampler2DShadow uShadowMap;uniform vec3 uEye;uniform vec3 uSun;
-uniform vec3 uFogSky;uniform vec3 uHorizonGlow;uniform vec3 uSolarDirection;
-uniform vec3 uAmbientSky;uniform vec3 uAmbientGround;uniform vec3 uSunColor;
-uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;
-uniform float uFog;uniform float uWaterLevel;uniform float uHDR;uniform float uDaylightShape;
-uniform int uPass;const float PI=3.14159265;
-`+shaderSection(FRAG,'vec3 horizonLight(','// The model-derived atlas')
- +shaderSection(FRAG,'float leafHash(','vec4 material(')
- +shaderSection(FRAG,'float shadow(','vec3 bumpWithDerivatives(')
- +shaderSection(FRAG,'vec3 aces(','vec3 acesInput(')
- +CANOPY_SPRAY+shaderSection(FRAG,'bool vegetation46Visible(','void main(){')+`
-void main(){
- if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.0)discard;
- if(uPass==3&&vWorld.y<uWaterLevel-.025)discard;
- if(!vegetation46Visible(vMat,vUV,uSeason))discard;
- vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;
- vec3 n=gn,V=normalize(uEye-vWorld),base=vColor;float mat=vMat,dist=length(uEye-vWorld);
- `+shaderSection(FRAG,' // Trees46:',' if(mat==8.){base=texture').replace('rough=.89;','')+`
- if(uWeather>.5&&uWeather<1.5)base*=.94;
- base=pow(max(base,vec3(.0)),vec3(2.2));
- float ndl=max(0.,dot(n,uSun)),sh=shadow(gn,ndl);
- vec3 kd=vec3(.96),spec=vec3(0.);
-`+shaderSection(FRAG,' float ao=mix(.78',' float obscured=')+
- shaderSection(FRAG,' vec3 col=base*amb*ao',' if(mat==5.||mat==28.){')+
- shaderSection(FRAG,' if(uWeather>1.5&&uWeather<2.5)col*=.88;',' if(false){float ring=')+
- shaderSection(FRAG,' if(uIsolate>.5&&vId>999998.)col=',' // Polished wet stone')+
- shaderSection(FRAG,' float fog=min(.96',' frag=vec4(col,1.);')+' frag=vec4(col,1.);\n}';
-// Keep the same wind, canopy mask, normals, daylight and shadow equations.
-const SUMMER_FOLIAGE_FRAG=FOLIAGEFRAG
- .replace('uniform float uSelected;uniform float uIsolate;uniform float uSeason;uniform float uWeather;',
-          'const float uSelected=0.;const float uIsolate=0.;const float uSeason=1.;const float uWeather=0.;')
- .replace('uniform int uPass;','const int uPass=0;')
- .replace('uniform float uHDR;','const float uHDR=1.;');
-
-// Same ceramic equations, with a compile-time material ID so unreachable branches
-// and their vertex varyings can be removed by the GPU compiler.
-// Ceramic route guarantees material 25 for every original instance.
-const CERAMICFRAG=FRAG.replace(/\bvMat\b/g,'25.').replace('flat in float 25.;','')
- .replace(/\n if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/,'\n');
-// Beyond the existing fine-relief endpoint, the original surface equations
-// are constant in their distance input. Preserve the original vertex shader
-// including its transformation order and all original primitive boundaries.
-const surfaceDetailEnd=Y.SURFACE_DETAIL_END||125;
-const DISTANT_CERAMIC_FRAG=CERAMICFRAG.replace('campusMaterialDetail(mat,st,dist,base,n,rough);',
- 'campusMaterialDetail(mat,st,'+(surfaceDetailEnd+1)+'.0,base,n,rough);');
-function distantCeramic(b,eye){
- const box=b.waterDrawBounds;
- if(b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox){
-  const dx=Math.max(0,Math.abs(eye[0]-box[0])-box[3]),dy=Math.max(0,Math.abs(eye[1]-box[1])-box[4]),dz=Math.max(0,Math.abs(eye[2]-box[2])-box[5]);
-  return dx*dx+dy*dy+dz*dz>(surfaceDetailEnd+1)**2;
- }
- const a=b.ceramicExtent;
- if(!a)return false;
- const dx=Math.max(0,a[0]-eye[0],eye[0]-a[3]),dy=Math.max(0,a[1]-eye[1],eye[1]-a[4]),dz=Math.max(0,a[2]-eye[2],eye[2]-a[5]);
- return dx*dx+dy*dy+dz*dz>(surfaceDetailEnd+1)**2;
-}
-// Bound ordinary specialization to the two highest-coverage opaque materials
-// after ceramic/foliage. Keep every equation and derivative in its original
-// control-flow position; a literal material lets the linker remove dead paths.
-const STONEFRAG=FRAG.replace(/\bvMat\b/g,'21.').replace('flat in float 21.;','');
-const MAPPEDFRAG=FRAG.replace(/\bvMat\b/g,'6.').replace('flat in float 6.;','');
-// Ground retains its original atlas, relief, two noise scales and season response.
-// All vertices in a certified water bucket carry material 4. Constant folding
-// removes the general surface branches from large foreground water fragments.
-const REFLECTION_PROBE_GLSL=`uniform highp mat4 uProbeFromLive;
-uniform float uProbeMode;
-
-vec3 movingReflection(vec2 liveUV){
- // Start at the actual water surface. The ray may reach an opaque object or
- // continue to the unobstructed sky. Its capture-space homogeneous point is
- // a + t*b, with t in the live depth interval [0,1].
- vec4 a=uProbeFromLive*vec4(liveUV*2.-1.,-1.,1.);
- vec4 b=uProbeFromLive[2]*2.;
- float waterT=clamp(.5*vReflection.z/vReflection.w+.5,0.,1.);
- vec4 along=a+waterT*b;
- vec2 captureUV=along.xy/along.w*.5+.5;
- if(uProbeMode>1.5&&uProbeMode<2.5)return texture(uSpringStone,captureUV).rgb;
- vec3 sky=texture(uReflectionMap,liveUV).rgb;bool extended=uProbeMode>2.5;bool displaced=false;vec2 size=vec2(textureSize(uCentennialCarving,0));
- for(int step=0;step<3;step++){
-  if(any(lessThanEqual(captureUV,vec2(0.)))||any(greaterThanEqual(captureUV,vec2(1.))))return sky;
-  float sampled=texture(uCentennialCarving,captureUV).r;
-  // A ray with no foreground at the water-plane projection can disocclude
-  // into sky even when a more distant reprojection lands behind an old wall.
-  if(sampled>=.999998){if(!extended||displaced)return sky;
- vec2 axis=(b.xy*along.w-along.xy*b.w)*size;float length2=dot(axis,axis);if(length2<1.e-14)return sky;
- // Search just one neighbour along the true projected ray, and only accept
- // it if reprojection falls inside the same physical depth texel below.
- captureUV+=axis*inversesqrt(length2)*.92/size;displaced=true;continue;}
-  float z=sampled*2.-1.,den=b.z-z*b.w;
-  if(abs(den)<1.e-7)return sky;
-  float t=(z*a.w-a.z)/den;
-  if(t<waterT-.00015||t>1.)return sky;
-  along=a+t*b;
-  if(along.w<=0.)return sky;
-  vec2 nextUV=along.xy/along.w*.5+.5;
-  vec2 residual=(nextUV-captureUV)*vec2(textureSize(uCentennialCarving,0));
-  if(dot(residual,residual)<1.44){
-  if(!extended)return texture(uSpringStone,captureUV).rgb;
-  bool same=all(equal(ivec2(floor(nextUV*size)),ivec2(floor(captureUV*size))));
-  if(same)return texture(uSpringStone,nextUV).rgb;
-  if(!displaced&&step==2)return texture(uSpringStone,captureUV).rgb;
- }
-  captureUV=nextUV;
- }
- return sky;
-}
-`;
-const WATERFRAG=FRAG.replace(/\bvMat\b/g,'4.').replace('flat in float 4.;','')
- .replace('in vec3 vWorld;','uniform vec4 uGardenReflectionBounds;in vec3 vWorld;')
- .replace('vec3 reflected=texture(uReflectionMap,reflectionUV).rgb;',
-  'if(gardenPool)reflectionUV=clamp(reflectionUV,uGardenReflectionBounds.xy,uGardenReflectionBounds.zw);vec3 reflected=uProbeMode>.5?movingReflection(reflectionUV):texture(uReflectionMap,reflectionUV).rgb;')
- .replace('void main(){',REFLECTION_PROBE_GLSL+'void main(){');
-const fullWaterUV=new Float32Array([.001,.001,.999,.999]);
-const GROUNDFRAG=surfaceFragment({soil:true}).replace(/\bvMat\b/g,'0.').replace('flat in float 0.;','');
-// The ordinary main view has no isolation or water-plane clipping. Proved
-// opaque geometry can perform early depth rejection without fragment kills.
-// These opaque finishes retain the lighting and texture expressions of the main
-// surface shader. A single material across the submitted rows lets the compiler
-// remove branches for other finishes, without changing the vertex stream.
-const specializedMaterials=[2,3,5,7,9,10,14,15,17,18,19,20,22,24,26,27,28,29,30,34,37,40,41];
-function primaryOpaque(fragment){
- // Every routed instance was checked to exclude water; no water fragment,
- // reflection sample, or screen derivative can execute in this program.
- return fragment.replace(/ if\(uIsolate>\.5&&abs\(vId-uIsolate\)[\s\S]*?(?= vec3 gn=normalize)/, '')
-  .replace(/ if\(mat==4\.\)\{\n  bool gardenPool=[\s\S]*?(?= if\(mat==17\.\))/, '');
-}
-const MIXED_PRIMARY_FRAG=primaryOpaque(MIXED_SURFACE_FRAG);
-const sharedPrimary=primaryOpaque(FRAG);
-const overviewFragments=new Map(specializedMaterials.map(material=>[material,sharedPrimary]));
-overviewFragments.set(7,primaryOpaque(surfaceFragment({paving:true})));
-overviewFragments.set(15,primaryOpaque(surfaceFragment({asphalt:true})));
-const GLASSFRAG=FRAG.replace('float mat=vMat,','float mat=28.,')
- .replace('frag=vec4(col,1.);','frag=vec4(col,.13+.65*pow(1.-ndv,4.));');
-// Local historical greenhouse membrane; optical values are display fits.
-// Keep all pre-existing shader sources byte-identical.
-const MEMBRANEFRAG=FRAG.replace('float mat=vMat,','float mat=47.,')
- .replace(' if(mat==28.){rough=', ' if(mat==47.){rough=.76;metal=0.;float phase=vWorld.y*43.+noise(st*.6)*.8;float ripple=sin(phase)*(1.-smoothstep(.6,1.8,fwidth(phase)));base*=.94+.025*ripple;}\n if(mat==28.){rough=')
- .replace('if(mat==5.||mat==9.', 'if(mat==47.||mat==5.||mat==9.')
- .replace('if(mat==5.||mat==28.||mat==44.)','if(mat==5.||mat==28.||mat==44.||mat==47.)')
- .replace('frag=vec4(col,1.);','frag=vec4(col,.68+.20*pow(1.-ndv,4.));');
-const SHADOWF=`#version 300 es
-precision highp float;in vec3 vWorld;in vec2 vUV;flat in float vId;flat in float vMat;uniform float uIsolate;uniform float uSeason;uniform float uShadowFloor;
-${CANOPY_SPRAY}
-bool vegetation46Visible(float mat,vec2 uv,float season){
- if(uv.y< -5.)return (mat!=45.||season<=2.5)&&leafSilhouette(6.,uv);
- if(uv.y<-.5)return mat!=45.||season<=2.5;
- float form=floor(uv.x*.5);
- if(form>=1.)return (mat!=45.||season<=2.5)&&leafSilhouette(form,uv);
- vec2 q=fract(uv*3.)-.5;
- float cell=floor(fract(uv.x)*3.)+floor(fract(uv.y)*3.)*3.;
- // Only nine leaf orientations exist; evaluate their trigonometry at compile time.
- const vec2 turns[9]=vec2[9](vec2(cos(0.*2.399),sin(0.*2.399)),vec2(cos(1.*2.399),sin(1.*2.399)),vec2(cos(2.*2.399),sin(2.*2.399)),vec2(cos(3.*2.399),sin(3.*2.399)),vec2(cos(4.*2.399),sin(4.*2.399)),vec2(cos(5.*2.399),sin(5.*2.399)),vec2(cos(6.*2.399),sin(6.*2.399)),vec2(cos(7.*2.399),sin(7.*2.399)),vec2(cos(8.*2.399),sin(8.*2.399)));
- vec2 turn=turns[int(cell)];vec2 r=mat2(turn.x,-turn.y,turn.y,turn.x)*q;
- if(mat==46.)return coniferScale(r,uv);
- vec2 shape=r*vec2(3.1,2.05);
- if(dot(shape,shape)>1.)return false;
- if(mat==45.&&season>2.5)return false;
- return true;
-}
-void main(){if(vWorld.y<uShadowFloor)discard;if((vMat==45.||vMat==46.)&&!vegetation46Visible(vMat,vUV,uSeason))discard;if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.)discard;if(vMat==4.||vMat==8.||(vMat==54.&&abs(vId-124.)<.1))discard;if(vMat==16.){vec2 q=fract(vUV*3.)-.5;float cell=floor(vUV.x*3.)+floor(vUV.y*3.)*3.;float a=cell*2.399;vec2 r=mat2(cos(a),-sin(a),sin(a),cos(a))*q;if(dot(r*vec2(3.1,2.05),r*vec2(3.1,2.05))>1.)discard;if(uSeason>2.5)discard;}}`;
-// At a fixed clip depth the unnormalised world ray is affine across the screen.
-// Interpolate it from the three existing fullscreen vertices for both skies.
-const SKYV=`#version 300 es
-precision highp float;
-out vec2 vUV;out vec3 vSkyRay;uniform mat4 uInvVP;uniform vec3 uEye;
-void main(){
- vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUV=p;
- gl_Position=vec4(p*2.-1.,1.,1.);
- vec4 world=uInvVP*gl_Position;
- vSkyRay=world.xyz-world.w*uEye;
-}`;
-const SKYF=`#version 300 es
-precision highp float;
-in vec2 vUV;in vec3 vSkyRay;
-uniform vec3 uEye,uFogSky,uZenith,uSunTint;
-uniform float uDay,uTime,uIsolate,uHDR,uCloudCover,uDirect,uObserverHeight;
-uniform highp sampler2D uMountainProfile;
-out vec4 frag;
-${horizonGLSL}
-float cloudHash(vec2 cell){
- uvec2 q=uvec2(ivec2(cell));uint h=q.x*1664525u+q.y*1013904223u;
- h^=h>>16;h*=2246822519u;h^=h>>13;return float(h&16777215u)/16777216.;
-}
-float cloudNoise(vec2 p){
- vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- return mix(mix(cloudHash(i),cloudHash(i+vec2(1,0)),f.x),
-            mix(cloudHash(i+vec2(0,1)),cloudHash(i+1.),f.x),f.y);
-}
-vec3 skyDisplay(vec3 l){l*=1.10;return pow(clamp((l*(2.51*l+.03))/(l*(2.43*l+.59)+.14),0.,1.),vec3(1./2.2));}
-vec3 studioLight(vec3 c){
- vec3 y=pow(c,vec3(2.2)),a=2.51-2.43*y,b=.03-.59*y;
- return (-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);
-}
-vec3 terrainSample(float az,float heightRow,float slice){
- return textureLod(uMountainProfile,vec2(az,(heightRow*97.+slice+.5)/388.),0.).rgb;
-}
-void main(){
- if(uIsolate>.5){
-  vec3 c=mix(vec3(.83,.855,.85),vec3(.95,.96,.955),vUV.y);
-  frag=vec4(uHDR>.5?studioLight(c):c,1.);return;
- }
- vec3 d=normalize(vSkyRay);
- float up=max(0.,d.y),facing=max(0.,dot(d,uSolarDirection));
- vec3 horizon=horizonLight(d);
- // Extend the atmospheric foothill colour down to the edge of the finite
- // campus ground. A downward ray outside the model sees distant ground haze.
- vec3 plain=mix(horizon,uZenith*.52,.24*(1.-.65*uCloudCover));
- if(d.y<-.055){frag=vec4(uHDR>.5?plain:skyDisplay(plain),1.);return;}
- vec3 c=mix(horizon,uZenith,1.-exp(-up*3.8));
- float cloud;
- if(uPhotoSky>.5){
-  vec3 plate=cloudPlate(d,uTime,0.);
-  c=cloudRadiance(c,horizon,uZenith,uSunTint,uDirect,uCloudCover,plate,up,facing);
-  cloud=mix(plate.r,.65+.30*(1.-plate.b),uCloudCover)*smoothstep(.008,.12,up);
- }else{
-  vec2 p=d.xz/(.19+up)*vec2(1.7,2.5)+vec2(uTime*.0018,0.);
-  const mat2 turn=mat2(.80,-.60,.60,.80);
-  float density=.58*cloudNoise(p)+.29*cloudNoise(turn*p*2.12+7.)+.13*cloudNoise(p*4.37-11.);
-  cloud=smoothstep(.56-.24*uCloudCover,.78-.16*uCloudCover,density)*smoothstep(.012,.16,up);
-  c=mix(c,mix(uZenith,horizon,.64)*(1.15-.30*uCloudCover),cloud);
- }
- // Angular disc and forward scatter both vanish below the geometric horizon.
- float halo=pow(facing,15.)*.10+pow(facing,340.)*.32;
- float disc=smoothstep(.99993,.99998,facing)*4.8;
- c+=uSunTint*(halo+disc)*uDirect*(1.-cloud*.85)*smoothstep(-.009,.012,d.y);
- if(uDay<.25&&d.y>.04){
-  vec2 grid=d.xz/(.24+up)*210.;float star=step(.994,cloudHash(floor(grid)));
-  c+=vec3(.47,.57,.71)*star*(1.-smoothstep(0.,.17,length(fract(grid)-.5)))*(1.-4.*uDay)*(1.-cloud);
- }
- // Trace-derived distance and terrain slope distinguish gullies and ridges.
- // The mirrored eye uses the real observer height, shared with the main sky.
- if(d.y<.08){
-  float h=uObserverHeight;
-  float row=h<50.?h/50.:h<200.?1.+(h-50.)/150.:2.+clamp((h-200.)/400.,0.,1.);
-  float lo=floor(row),hi=min(3.,lo+1.),f=fract(row),az=atan(d.x,-d.z)*.1591549431;
-  float ridge=mix(terrainSample(az,lo,0.).r,terrainSample(az,hi,0.).r,f)*.16;
-  float aa=max(.00035,fwidth(d.y));
-  float inside=1.-smoothstep(ridge-aa,ridge+aa,d.y);
-  c=mix(plain,c,smoothstep(-.055,.0,d.y));
-  if(inside>0.&&ridge>.0001){
-   float slice=1.+95.*clamp((d.y+.055)/.135,0.,1.);
-   vec3 field=mix(terrainSample(az,lo,slice),terrainSample(az,hi,slice),f);
-   float km=100.*field.r*field.r;
-   vec2 slope=field.gb*2.-1.;
-   vec3 normal=normalize(vec3(-slope.x,1.,slope.y));
-   float light=clamp(.54+.92*(dot(normal,uSolarDirection)-uSolarDirection.y),0.,1.);
-   vec3 rock=mix(uZenith*.36,horizon*.84,.28+.49*light);
-   float clear=(1.-.82*uCloudCover)*(1.-smoothstep(600.,1050.,h));
-   float relief=smoothstep(.0002,.007,ridge)*smoothstep(-.055,-.021,d.y);
-   c=mix(c,rock,inside*clear*relief*exp(-.023*km)*.92);
-  }
- }
- frag=vec4(uHDR>.5?c:skyDisplay(c),1.);
-}`;
-const PARTICLEV=`#version 300 es
-precision highp float;
-layout(location=0) in vec4 aP;
-uniform mat4 uVP;uniform vec3 uEye;uniform float uTime;uniform float uWeather;uniform float uWeatherNear;
-out float vAlpha;
-void main(){
- float snow=step(2.5,uWeather),span=650.,range=max(170.,uEye.y+70.);
- vec2 wind=mix(vec2(3.4,.85),vec2(1.10,.54),snow);
- vec2 seed=aP.xz+wind*uTime;
- vec2 xz=uEye.xz+mod(seed-uEye.xz+span*.5,span)-span*.5;
- xz+=snow*.25*vec2(sin(aP.y*27.+uTime*.75),cos(aP.y*31.+uTime*.58));
- float y=mod(aP.y*range-uTime*mix(28.,4.3,snow),range);
- vec3 p=vec3(xz.x,y,xz.y);
- float trail=aP.w*mix(.75+.70*aP.y,0.,snow);
- p-=vec3(-.12,1.,-.032)*trail;
- float distanceToEye=length(p-uEye);
- gl_Position=uVP*vec4(p,1.);
- // Rain and snow can fall between the eye and the nearest campus surface.
- gl_Position.z=max(gl_Position.z,-gl_Position.w+min(0.,gl_Position.w-uWeatherNear));
- gl_PointSize=clamp(410./max(distanceToEye,1.),1.3,4.);
- vAlpha=mix(.145,.62,snow)*smoothstep(.8,5.,distanceToEye)*(1.-smoothstep(140.,325.,distanceToEye));
-}`;
-const PARTICLEF=`#version 300 es
-precision highp float;in float vAlpha;uniform float uWeather;uniform float uHDR;out vec4 frag;
-vec3 acesInput(vec3 display){
- vec3 y=min(pow(max(display,vec3(0.)),vec3(2.2)),vec3(.995));
- vec3 a=2.51-2.43*y,b=.03-.59*y;
- return (-b+sqrt(b*b+.56*y*a))/(2.*a*1.10);
-}
-void main(){if(uWeather>2.5&&length(gl_PointCoord-.5)>.5)discard;frag=vec4(uHDR>.5?acesInput(vec3(.88,.94,.98)):vec3(.88,.94,.98),vAlpha);}`;
-const POSTF=`#version 300 es
-precision highp float;
-in vec2 vUV;uniform sampler2D uSceneColor;uniform highp sampler2D uSceneDepth;
-uniform vec2 uResolution;uniform vec4 uProjectionDepth;uniform vec2 uProjectionOffset;uniform float uContact;uniform float uHDR;
-out vec4 frag;
-// Contact distances and angles are invariant under the camera's rigid transform.
-// Reconstruct directly in view space, retaining off-axis camera framing.
-vec3 contactPosition(vec2 uv,float depth){float z=uProjectionDepth.z/(depth*2.-1.+uProjectionDepth.w);return vec3((uv*2.-1.+uProjectionOffset)*uProjectionDepth.xy*z,-z);}
-float contactShade(vec2 uv,float depth){
- if(depth>.999995)return 1.;
- vec3 p=contactPosition(uv,depth);vec2 stepUV=1./uResolution;
- // v13: select the continuous side of a depth edge, instead of allowing a
- // text stroke / window-frame edge to tilt the normal of the whole wall.
- vec2 rightUV=uv+vec2(stepUV.x,0.),leftUV=uv-vec2(stepUV.x,0.);
- vec2 upUV=uv+vec2(0.,stepUV.y),downUV=uv-vec2(0.,stepUV.y);
- vec3 dxForward=contactPosition(rightUV,texture(uSceneDepth,rightUV).r)-p;
- vec3 dxBackward=p-contactPosition(leftUV,texture(uSceneDepth,leftUV).r);
- vec3 dyForward=contactPosition(upUV,texture(uSceneDepth,upUV).r)-p;
- vec3 dyBackward=p-contactPosition(downUV,texture(uSceneDepth,downUV).r);
- vec3 dx=dot(dxForward,dxForward)<dot(dxBackward,dxBackward)?dxForward:dxBackward;
- vec3 dy=dot(dyForward,dyForward)<dot(dyBackward,dyBackward)?dyForward:dyBackward;
- vec3 n=normalize(cross(dx,dy));if(dot(n,-p)<0.)n=-n;
- float viewDist=length(p),radius=clamp(viewDist*.0035,.32,2.1);
- float pix=clamp(radius*uResolution.y/(viewDist*.84),1.7,17.);float occ=0.,weight=0.;
- for(int i=0;i<12;i++){float a=float(i)*2.399963;float rr=sqrt((float(i)+.5)/12.);vec2 offset=vec2(cos(a),sin(a))*pix*rr/uResolution;
- vec2 uv2=clamp(uv+offset,vec2(.001),vec2(.999));float d=texture(uSceneDepth,uv2).r;
- if(d<.999995){
-  vec3 q=contactPosition(uv2,d)-p;float facingDot=dot(q,n),dist2=dot(q,q);
-  weight+=1.;
-  // A back-facing, tangent or out-of-radius tap contributes exactly zero.
-  // The conservative squared tests keep rounding at either endpoint in the
-  // original smooth kernel. Retain every valid depth sample in its denominator.
-  if(facingDot>0.&&facingDot*facingDot>=.0168*dist2&&dist2<=2.251*radius*radius){
-   float l=length(q),atten=1.-smoothstep(radius*.45,radius*1.5,l);
-   occ+=max(0.,facingDot/max(l,.001)-.13)*atten;
-  }
- }}
- return clamp(1.-occ/max(weight,1.)*1.5*uContact,.66,1.);
-}
-vec3 displayMap(vec3 c){c*=1.10;return pow(clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.),vec3(1./2.2));}
-float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
-void main(){vec2 px=1./uResolution;vec3 c=texture(uSceneColor,vUV).rgb;
- vec3 n=texture(uSceneColor,vUV+vec2(0,px.y)).rgb,s=texture(uSceneColor,vUV-vec2(0,px.y)).rgb;
- vec3 e=texture(uSceneColor,vUV+vec2(px.x,0)).rgb,w=texture(uSceneColor,vUV-vec2(px.x,0)).rgb;
- float lo=min(lum(c),min(min(lum(n),lum(s)),min(lum(e),lum(w)))),hi=max(lum(c),max(max(lum(n),lum(s)),max(lum(e),lum(w))));
- float contrast=hi-lo,edge=smoothstep(.035,.16,contrast);vec3 filtered=(n+s+e+w+c*4.)/8.;c=mix(c,filtered,edge*.28);
- if(uContact>.5)c*=contactShade(vUV,texture(uSceneDepth,vUV).r);if(uHDR>.5)c=displayMap(c);frag=vec4(c,1.);}`;
-// Winter deciduous fragments discard unconditionally in every supported pass.
-// Verify the complete live record before omitting its otherwise invisible draw.
-function canSkip45(engine,p,pass,b,record,ranges,pageRange208,blending){
- if(blending||pageRange208||ranges||b.uniformMaterial!==45)return false;
- if(!((p===engine.main&&(pass===0||pass===1||pass===3))||(p===engine.shadow&&pass===2)))return false;
- const season=typeof engine.state.season==='number'?Math.fround(engine.state.season):NaN;
- if(!Number.isFinite(season)||season<=2.5)return false;
- const stream=engine.instanceStreams?.get(pass===1?0:pass);
- if(!(stream?.data instanceof Float32Array))return false;
- const {offset,count}=record,end=offset+count*28;
- if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(count)||count<=0||!Number.isSafeInteger(end)||!Number.isSafeInteger(stream.used)||end>stream.used||end>stream.data.length)return false;
- for(let i=offset+20;i<end;i+=28)if(stream.data[i]!==45)return false;
- return true;
-}
-// Presets change render-target resolution only; scene detail and MSAA stay fixed.
-const qualityProfiles=Object.freeze({
- high:Object.freeze({renderScale:1,shadowSize:2048,reflectionCap:896,reflectionRatio:.72}),
- medium:Object.freeze({renderScale:.85,shadowSize:1536,reflectionCap:672,reflectionRatio:.60}),
- low:Object.freeze({renderScale:.70,shadowSize:1024,reflectionCap:448,reflectionRatio:.48})
-});
-function qualityProfile(name){if(typeof name!=='string'||!Object.hasOwn(qualityProfiles,name))throw RangeError('Unknown quality preset: '+String(name));return qualityProfiles[name];}
-// WebGL promotes normal binary16 vertex attributes to binary32 exactly.
-// Keep exceptional values and binary16 subnormals on the original layout.
-function exactHalfUV(word){
- const magnitude=word&0x7fffffff;
- return magnitude===0||magnitude>=0x38800000&&magnitude<=0x477fe000&&(word&0x1fff)===0;
-}
-function halfUVBits(word){
- const magnitude=word&0x7fffffff;
- return ((word>>>16)&0x8000)|(magnitude?(magnitude>>>13)-0x1c000:0);
-}
-const littleEndianUV=new Uint8Array(new Uint16Array([1]).buffer)[0]===1;
-function cornerUVPair(u,v){return (u===0||u===0x3f800000)&&(v===0||v===0x3f800000);}
-function vertexStride(resource,length){
- if(length%8)return 32;
- if(Y.VertexUV&&(resource.projectedUV===1||resource.projectedUV===2))return 24;
- return resource.halfUV===true?28:32;
-}
-function vertexBytes(length,stride){return length/8*stride+(stride===24?4:0);}
-// Each subdraw uses the already bound VAO and identical instance records.
-// Multi-draw element offsets are signed byte offsets; drawElements also
-// accepts larger pointer offsets, which must stay on the individual path.
-function multiDrawRanges(engine,resource,ranges,instances){
- const g=engine.gl,ext=engine.rangeDrawExtension??=(g.getExtension?.('WEBGL_multi_draw')||false);
- const indexed=!!resource.indexBuffer;
- if(typeof (indexed?ext.multiDrawElementsInstancedWEBGL:ext.multiDrawArraysInstancedWEBGL)!=='function'||instances>0x7fffffff)return false;
- const n=ranges.length,short=resource.indexType==='uint16',width=indexed?(short?2:4):1,base=indexed?(resource.indexByteOffset||0):0;
- let args=engine.rangeDrawArgs;
- if(!args||args.first.length<n){
-  const capacity=Math.max(32,n);
-  engine.rangeDrawArgs=args={first:new Int32Array(capacity),counts:new Int32Array(capacity),instances:new Int32Array(capacity)};
- }
- for(let i=0;i<n;i++){
-  const [first,count]=ranges[i],offset=base+first*width;
-  if(offset>0x7fffffff||count>0x7fffffff)return false;
-  args.first[i]=offset;args.counts[i]=count;args.instances[i]=instances;
- }
- if(indexed)ext.multiDrawElementsInstancedWEBGL(g.TRIANGLES,args.counts,0,short?g.UNSIGNED_SHORT:g.UNSIGNED_INT,args.first,0,args.instances,0,n);
- else ext.multiDrawArraysInstancedWEBGL(g.TRIANGLES,args.first,0,args.counts,0,args.instances,0,n);
- return true;
-}
-
 class Engine{
- static packVertexUV(vertices,storage=null,byteOffset=0){
-  if((!storage&&vertices.byteLength<=524288)||vertices.BYTES_PER_ELEMENT!==4||vertices.length%8)return null;
-  const words=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length);
-  // Qualify large buffers before allocating. Every positive zero or one
-  // is already exact; the remaining words still need the general check.
-  let allCorners=false;
-  if(!storage){
-   let k=6;
-   for(;k<words.length;k+=8)if(!cornerUVPair(words[k],words[k+1]))break;
-   allCorners=k>=words.length;
-   for(;k<words.length;k+=8)if(!exactHalfUV(words[k])||!exactHalfUV(words[k+1]))return null;
-  }
-  const length=words.length/8*7,packed=storage?new Uint32Array(storage,byteOffset,length):new Uint32Array(length);
-  let i=0,j=0;
-  // Shared buffers can alias through another wrapper after structured cloning.
-  if(littleEndianUV&&words.buffer instanceof ArrayBuffer&&storage!==words.buffer)for(;i<words.length;i+=8,j+=7){
-   const u=words[i+6],v=words[i+7];
-   if(!allCorners&&!cornerUVPair(u,v))break;
-   packed[j]=words[i];packed[j+1]=words[i+1];packed[j+2]=words[i+2];
-   packed[j+3]=words[i+3];packed[j+4]=words[i+4];packed[j+5]=words[i+5];
-   // For these two binary32 words the masks yield binary16 zero or 0x3c00.
-   packed[j+6]=((u>>>16)&0x3c00)|(v&0x3c000000);
-  }
-  if(i===words.length)return packed;
-  // Native halfword writes also preserve the original order for aliased storage.
-  const half=new Uint16Array(packed.buffer,packed.byteOffset,length*2);
-  for(;i<words.length;i+=8,j+=7){
-   if(storage&&(!exactHalfUV(words[i+6])||!exactHalfUV(words[i+7])))return null;
-   // Copy the fixed position and normal lanes as raw words, in source order.
-   packed[j]=words[i];packed[j+1]=words[i+1];packed[j+2]=words[i+2];
-   packed[j+3]=words[i+3];packed[j+4]=words[i+4];packed[j+5]=words[i+5];
-   half[(j+6)*2]=halfUVBits(words[i+6]);half[(j+6)*2+1]=halfUVBits(words[i+7]);
-  }
-  return packed;
- }
- vertexUploadStorage(){
-  // WebGL consumes the supplied range in bufferData or bufferSubData before
-  // returning. The next publication can reuse these bytes, including on retry.
-  return this.vertexUploadScratch||(this.vertexUploadScratch=new ArrayBuffer(524288));
- }
- uploadProjectedVertices(vertices,mode){
-  if(!Y.VertexUV||(mode!==1&&mode!==2))return false;
-  const gl=this.gl,storage=this.vertexUploadStorage(),count=vertices.length/8;
-  if(!Number.isInteger(count)||!count)return false;
-  if(vertexBytes(vertices.length,24)<=storage.byteLength){
-   const packed=Y.VertexUV.pack(vertices,mode,storage);if(!packed)return false;
-   gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);return true;
-  }
-  // Keep the decoded source available for bounds and recovery. Only the last
-  // slice contributes a marker to the single contiguous GPU vertex store.
-  const total=vertexBytes(vertices.length,24),perSlice=Math.floor((storage.byteLength-4)/24);
-  gl.bufferData(gl.ARRAY_BUFFER,total,gl.STATIC_DRAW);
-  if(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)!==total)return false;
-  for(let first=0;first<count;first+=perSlice){
-   const end=Math.min(first+perSlice,count);
-   const packed=Y.VertexUV.pack(vertices.subarray(8*first,8*end),mode,storage);
-   if(!packed)return false;
-   const length=(end-first)*24+(end===count?4:0);
-   gl.bufferSubData(gl.ARRAY_BUFFER,first*24,new Uint8Array(storage,0,length));
-  }
-  return true;
- }
- uploadMeshVertices(resource,vertices,inspectSource=false){
-  const mode=resource.projectedUV||(inspectSource&&vertices.length>=4096?Y.VertexUV?.projection(vertices):0);
-  const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,resource.vertexBuffer);
-  if(mode&&this.uploadProjectedVertices(vertices,mode)){
-   resource.vertexByteStride=24;resource.uvMarkerOffset=vertices.length/8*24;return;
-  }
-  const storage=resource.halfUV===true&&vertices.byteLength<=524288?this.vertexUploadStorage():null;
-  const half=Engine.packVertexUV(vertices,storage);
-  resource.vertexByteStride=half?28:32;resource.uvMarkerOffset=0;
-  try{
-   gl.bufferData(gl.ARRAY_BUFFER,half||vertices,gl.STATIC_DRAW);
-  }finally{
-   // The driver has consumed its copy. A dedicated half-UV conversion owns
-   // this backing store; source vertices and the shared scratch stay usable.
-   if(half&&!storage&&typeof half.buffer.transfer==='function')half.buffer.transfer(0);
-  }
- }
+ activeScenery(){return this.gameScenery||this.scenery||null;}
+ gameScenePublished(manifest){Core.VisibilityPlanner?.pickR5Prepare?.(this,manifest);this.preparedSceneComplete(manifest);}
  // Compile surface programs before scene loading; specialized leaf draws retain
  // the shared lighting equations, geometry, order and transparency boundary.
- constructor(canvas,{deferPrograms=false,qualityPreset='high'}={}){const profile=qualityProfile(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;
+ constructor(canvas,{deferPrograms=false,qualityPreset='high',defaultDepth}={}){const profile=(Core.PostPipeline?.qualityProfile??((n)=>({renderScale:n==='medium'?.85:n==='low'?.70:1,shadowSize:n==='medium'?1536:n==='low'?1024:2048})))(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const ctxOpts=Core.Hooks?Core.Hooks.contextOptions({defaultDepth}):{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'};const gl=canvas.getContext('webgl2',ctxOpts);if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;
+ this.caps=Y.YanyuanCore?.RHI?.probeCapabilities(gl)||null;
  // Query the context cap before compilePrograms submits work. A first
  // extension query from the image callback can wait behind the shader queue.
  const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic');
@@ -2362,10 +73,10 @@ class Engine{
  const provoking=gl.getExtension('WEBGL_provoking_vertex');if(provoking)provoking.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL);
  this.initShore();
  this.calmWaterId=Y.CAMPUS?.features.find(f=>f.properties.id==='way/880624074')?.properties.pickId??-1;
- this.msaaSamples=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
- const floatColor=gl.getExtension('EXT_color_buffer_float');
- const floatSamples=floatColor?gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES):[];
- this.hdr=!!floatColor&&Array.from(floatSamples).includes(this.msaaSamples);
+ const caps=this.caps;
+ this.msaaSamples=caps?caps.colorSamples:Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+ this.hdrSamples=caps?caps.hdrSamples:this.msaaSamples;
+ this.hdr=caps?(caps.hdr&&caps.hdrSamples>0):(!!gl.getExtension('EXT_color_buffer_float')&&Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)||[]).includes(this.msaaSamples));
  this.buckets=new Map();this.visibilityCaches=new Map();this.stats={instances:0,triangles:0,visibilityBuilds:0,instanceUploadBytes:0};this.dummy=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.dummy);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([115,150,145,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  this.shadowDirty=true;let dbg=gl.getExtension('WEBGL_debug_renderer_info');this.rendererName=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'WebGL 2';this.software=/swiftshader|llvmpipe|software/i.test(this.rendererName);this.quality=(this.software?.66:1)*profile.renderScale;this.shadowSize=this.software?Math.round(768*profile.shadowSize/2048):profile.shadowSize;this.reflectionTargetGeneration=0;this.shadowTarget=this.target(this.shadowSize,this.shadowSize,true);this.emptyVAO=gl.createVertexArray();let random=M.rng(23),arr=[];for(let i=0;i<550;i++){let p=[random()*650,random(),random()*650];arr.push(...p,0,...p,1)}this.particleVAO=gl.createVertexArray();gl.bindVertexArray(this.particleVAO);let pb=this.particleBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0);this.particleCount=arr.length/4;gl.bindVertexArray(null);this.lastReflection=-1;this.frame=0;if(!deferPrograms)this.compilePrograms();
  }
@@ -2400,253 +111,8 @@ class Engine{
   this.shoreTexture=g.createTexture();g.bindTexture(g.TEXTURE_2D,this.shoreTexture);g.texImage2D(g.TEXTURE_2D,0,g.RG8,width,height,0,g.RG,g.UNSIGNED_BYTE,bytes);
   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
  }
- // Share identical stage sources only during the initial program batch.
- // Linked programs own their executables; release all temporary stages afterward.
- compileCampusActors(){
-  Y.CampusActorRenderer?.compile(this,shaderSection(FRAG,'vec3 horizonLight(','// The model-derived atlas')+
-   shaderSection(FRAG,'float shadow(','vec3 bumpWithDerivatives(')+shaderSection(FRAG,'vec3 aces(','vec3 acesInput('));
- }
- compilePrograms(deferValidation=false,preparePeople=false){pickR5Invalidate(this,'program-recompile');
-  if(this.disposed||this.gl.isContextLost())throw Error('Scene loading was interrupted');
-  this.releaseProgramStages();
-  this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}
-  this.programError=null;this.programsReady=false;
-  this.rangeDrawExtension=undefined;
-  this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
-  this.shaderCache=new Map();this.programBatch=[];
-  try{this.main=this.program(PAVING_VERT,MIXED_SURFACE_FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,primaryOpaque(STONEFRAG));this.primaryMapped=this.program(VERT,primaryOpaque(MAPPEDFRAG));this.primaryGround=this.program(COMMON_OPAQUE_VERT,primaryOpaque(GROUNDFRAG));this.primaryOpaque=this.program(PAVING_VERT,MIXED_PRIMARY_FRAG);this.shadow=this.program(VERT,SHADOWF);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);
-   if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
-    const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
-    this.treads=this.program(v,t.fragmentShader(FRAG));this.treadShadow=this.program(v,SHADOWF);
-   }
-   if(preparePeople)this.compileCampusActors();
-   if(preparePeople&&Y.Pedestrians46?.createShadowProgram)this.peopleShadow=Y.Pedestrians46.createShadowProgram(this);
-   this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch};
-  }catch(error){
-   this.programError=error;
-   for(const shader of this.shaderCache.values())this.gl.deleteShader(shader);
-   this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
-  }finally{this.shaderCache=null;this.programBatch=null;}
-  // Submit compilation now, but allow texture and scene loading to overlap the
-  // driver work. Startup must call finishPrograms before publishing readiness.
-  if(!deferValidation)this.finishPrograms();
- }
- overviewMaterialView(eye){
-  const s=this.state;
-  return this.primaryOpaque&&s&&!s.isolate&&s.primaryDepth!==false&&!s.firstPerson&&!s.selected&&!s.explode&&eye&&eye[1]-this.waterLevel>180;
- }
- summerFoliageView(eye){
-  const s=this.state;
-  return this.qualityPreset==='high'&&this.hdr&&s.season===1&&s.weather===0&&
-   s.specializedFoliage!==false&&this.overviewMaterialView(eye);
- }
- createMaterialProgram(material,primary=overviewFragments.get(material)||MIXED_PRIMARY_FRAG){
-  const literal=material.toFixed(1);
-  const vertex=(material===7?PAVING_VERT:VERT).replace(/\biMeta\.x(?=[!=<>])/g,literal);
-  const fragment=primary.replace('flat in float vMat;','').replace(/\bvMat\b/g,literal);
-  const program=this.program(vertex,fragment,true);
-  program.singleMaterial=true;
-  return program;
- }
- // Driven by the existing visible 3D frame loop. There is at most one idle
- // callback and one outstanding link. Low views and hidden tabs never repoll.
- scheduleMaterialPrograms(){
-  if(!this.materialFrameReady||!this.programsReady||!this.parallelShaderCompile||
-     this.materialWarmupFailed||this.disposed||!this.overviewMaterialView(this.camera?.eye))return;
-  if(this.materialPrograms&&!this.materialWarmup&&
-     (this.summerFoliage||this.summerFoliageFailed||!this.summerFoliageView(this.camera.eye)))return;
-  const job=this.materialWarmup||(this.materialWarmup={staged:new Map(),nextPoll:0});
-  if(job.cancel||performance.now()<job.nextPoll)return;
-  const run=deadline=>{
-   if(this.materialWarmup!==job)return;
-   job.cancel=null;
-   const g=this.gl;
-   if(this.disposed||g.isContextLost()||globalThis.document?.hidden||!this.overviewMaterialView(this.camera?.eye))return;
-   if(deadline&&deadline.timeRemaining()<2)return;
-   try{
-    if(job.pending){
-     if(!g.getProgramParameter(job.pending.p,this.parallelShaderCompile.COMPLETION_STATUS_KHR)){
-      // Count only eligible polls. Inactive/hidden time cannot expire a suspended link.
-      if(++job.pendingPolls>=1875)throw Error('Overview program timed out');
-      job.nextPoll=performance.now()+32;return;
-     }
-     if(!g.getProgramParameter(job.pending.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(job.pending.p));
-     // The completion flag alone does not establish a successful link.
-     if(job.linkingFoliage)this.summerFoliage=job.pending;
-     else job.staged.set(specializedMaterials[job.staged.size],job.pending);
-     job.pending=null;
-    }
-    if(job.staged.size===specializedMaterials.length){
-     this.materialPrograms=job.staged;this.materialWarmup=null;return;
-    }
-    job.linkingFoliage=!this.summerFoliage&&!this.summerFoliageFailed&&this.summerFoliageView(this.camera.eye);
-    if(job.linkingFoliage)job.pending=this.program(FOLIAGEVERT,SUMMER_FOLIAGE_FRAG,true);
-    else if(!this.materialPrograms)job.pending=this.createMaterialProgram(specializedMaterials[job.staged.size]);
-    else {this.materialWarmup=null;return;}
-    job.pendingPolls=0;job.nextPoll=performance.now()+16;
-   }catch(error){
-    if(job.linkingFoliage){
-     if(job.pending)g.deleteProgram(job.pending.p);
-     job.pending=null;this.summerFoliageFailed=true;
-    }else{
-     this.releaseMaterialPrograms();
-     this.materialWarmupFailed=true;
-    }
-   }
-  };
-  if(typeof requestIdleCallback==='function'){
-   const id=requestIdleCallback(run);job.cancel=()=>cancelIdleCallback(id);
-  }else{
-   const id=setTimeout(run,16);job.cancel=()=>clearTimeout(id);
-  }
- }
- releaseMaterialPrograms(){
-  const job=this.materialWarmup;this.materialWarmup=null;
-  if(job){job.cancel?.();if(job.pending)this.gl.deleteProgram(job.pending.p);}
-  for(const programs of [job?.staged,this.materialPrograms])if(programs)for(const program of programs.values())this.gl.deleteProgram(program.p);
-  if(this.summerFoliage)this.gl.deleteProgram(this.summerFoliage.p);
-  this.summerFoliage=null;this.summerFoliageFailed=false;
-  this.materialPrograms=null;this.materialFrameReady=false;this.materialFrameFence=null;this.materialWarmupFailed=false;
- }
- // Completion queries do not force shader compilation to finish on the main
- // thread. Keep one timer for this finite startup batch, including hidden tabs.
- waitForPrograms({timeoutMs=60000,pollMs=16}={}){
-  if(this.programWait)return this.programWait.promise;
-  const interrupted=()=>{const error=Error('Scene loading was interrupted');error.name='AbortError';return error;};
-  if(this.disposed||this.gl.isContextLost())return Promise.reject(interrupted());
-  if(this.programError)return Promise.reject(this.programError);
-  if(!this.pendingPrograms)return this.programsReady?Promise.resolve():Promise.reject(Error('Shader programs have not been compiled'));
-  const pending=this.pendingPrograms,extension=this.parallelShaderCompile;
-  const deadline=performance.now()+Math.max(1,Math.min(60000,Number(timeoutMs)||60000));
-  const delay=Math.max(1,Math.min(100,Number(pollMs)||16));
-  let resolve,reject,timer=null,settled=false;
-  const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
-  const settle=(error)=>{
-   if(settled)return;settled=true;clearTimeout(timer);
-   if(this.programWait===wait)this.programWait=null;
-   if(error){this.programError=error;reject(error);}else resolve();
-  };
-  const wait={promise,cancel:()=>settle(interrupted())};this.programWait=wait;
-  const poll=()=>{
-   timer=null;
-   try{
-    if(this.disposed||this.gl.isContextLost()||this.pendingPrograms!==pending)throw interrupted();
-    if(extension){
-     const complete=pending.programs.every(p=>this.gl.getProgramParameter(p,extension.COMPLETION_STATUS_KHR));
-     if(!complete){
-      if(performance.now()>=deadline)throw Error('Shader compilation timed out');
-      timer=setTimeout(poll,delay);return;
-     }
-    }
-    // Unsupported contexts retain the existing synchronous validation. On the
-    // extension path all programs are complete before any compile/link query.
-    this.programWait=null;this.finishPrograms();settle();
-   }catch(error){
-    settle(error);this.releaseProgramStages();
-   }
-  };
-  timer=setTimeout(poll,0);
-  return promise;
- }
- finishPrograms(){
-  if(this.disposed||this.gl.isContextLost())throw Error('Scene loading was interrupted');
-  if(this.programError)throw this.programError;
-  const pending=this.pendingPrograms;if(!pending)return;
-  try{
-   for(const shader of pending.shaders)if(!this.gl.getShaderParameter(shader,this.gl.COMPILE_STATUS))throw Error(this.gl.getShaderInfoLog(shader));
-   for(const p of pending.programs)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
-   this.programsReady=true;pickR5AfterFrame(this);
-  }catch(error){this.programError=error;this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key]){this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
-  finally{this.releaseProgramStages();}
- }
- releaseProgramStages(){
-  this.programWait?.cancel();
-  if(!this.pendingPrograms)return;
-  if(!this.programsReady&&!this.programError){this.programError=Error('Scene loading was interrupted');this.programError.name='AbortError';}
-  for(const shader of this.pendingPrograms.shaders)this.gl.deleteShader(shader);
-  this.pendingPrograms=null;
- }
- program(v,f,deferStatus=false){
-  const gl=this.gl,cache=this.shaderCache;
-  const compile=(src,type)=>{const key=type+'\0'+src;if(cache?.has(key))return cache.get(key);
-   const shader=gl.createShader(type);gl.shaderSource(shader,src);gl.compileShader(shader);
-   if(!this.programBatch&&!deferStatus&&!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(shader);gl.deleteShader(shader);throw Error(message);}
-   cache?.set(key,shader);return shader;
-  };
-  const p=gl.createProgram();let vs,fs,attached=false;
-  try{vs=compile(v,gl.VERTEX_SHADER);fs=compile(f,gl.FRAGMENT_SHADER);gl.attachShader(p,vs);gl.attachShader(p,fs);attached=true;gl.linkProgram(p);
-   if(this.programBatch)this.programBatch.push(p);else if(!deferStatus&&!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
-   pickR5Sources.set(p,{vertex:v,fragment:f});return{p,u:{}};
-  }catch(error){if(attached){gl.detachShader(p,vs);gl.detachShader(p,fs);attached=false;}gl.deleteProgram(p);throw error;}
-  finally{if(attached){gl.detachShader(p,vs);gl.detachShader(p,fs);}if(!cache){if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);}}
- }
- // Uniform storage belongs to a linked program and survives switching programs.
- // Snapshot vector values because the camera and lighting arrays can mutate in place.
- uniform(p,name,value){let gl=this.gl;if(!(name in p.u))p.u[name]=gl.getUniformLocation(p.p,name);let u=p.u[name];if(u===null)return;
-  const cache=p.values||(p.values=Object.create(null)),old=cache[name];
-  if(typeof value==='number'){if(Object.is(old,value))return;cache[name]=value;if(name==='uPass')gl.uniform1i(u,value);else gl.uniform1f(u,value);return;}
-  const n=value.length;if(n!==16&&n!==4&&n!==3&&n!==2)return;
-  let same=old?.length===n;if(same)for(let i=0;i<n;i++)if(!Object.is(old[i],value[i])){same=false;break;}if(same)return;
-  const saved=old?.length===n?old:new Float64Array(n);for(let i=0;i<n;i++)saved[i]=value[i];cache[name]=saved;
-  if(n===16)gl.uniformMatrix4fv(u,false,value);else if(n===4)gl.uniform4fv(u,value);else if(n===3)gl.uniform3fv(u,value);else gl.uniform2fv(u,value);
- }
- sampler(p,name,unit,texture,textureState,activeOnly=false){let gl=this.gl;if(!(name in p.u))p.u[name]=gl.getUniformLocation(p.p,name);
-  if(activeOnly&&p.u[name]===null)return;
-  const target=(name==='uMaterials'||name==='uScan1119')?gl.TEXTURE_2D_ARRAY:gl.TEXTURE_2D,slot=unit*2;
-  // Preserve the active unit after every request, including cached bindings.
-  if(!textureState||textureState.activeUnit!==unit){gl.activeTexture(gl.TEXTURE0+unit);if(textureState)textureState.activeUnit=unit;}
-  if(!textureState||textureState[slot]!==target||textureState[slot+1]!==texture){gl.bindTexture(target,texture);if(textureState){textureState[slot]=target;textureState[slot+1]=texture;}}
-  const units=p.samplerUnits||(p.samplerUnits=Object.create(null));if(units[name]!==unit){gl.uniform1i(p.u[name],unit);units[name]=unit;}
- }
- target(w,h,depthOnly=false,hdr=false,sampleDepth=false){
-  const g=this.gl,t={f:null,tex:null,depth:null,w,h};
-  try{
-   t.f=g.createFramebuffer();if(!t.f)throw Error('Framebuffer allocation failed');g.bindFramebuffer(g.FRAMEBUFFER,t.f);
-   t.tex=g.createTexture();if(!t.tex)throw Error('Texture allocation failed');g.bindTexture(g.TEXTURE_2D,t.tex);
-   g.texImage2D(g.TEXTURE_2D,0,depthOnly?g.DEPTH_COMPONENT24:hdr?g.RGBA16F:g.RGBA8,w,h,0,depthOnly?g.DEPTH_COMPONENT:g.RGBA,depthOnly?g.UNSIGNED_INT:hdr?g.HALF_FLOAT:g.UNSIGNED_BYTE,null);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,depthOnly?g.NEAREST:g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,depthOnly?g.NEAREST:g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-   if(depthOnly){g.texParameteri(g.TEXTURE_2D,g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_COMPARE_FUNC,g.LEQUAL);}
-   g.framebufferTexture2D(g.FRAMEBUFFER,depthOnly?g.DEPTH_ATTACHMENT:g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t.tex,0);
-   if(depthOnly){g.drawBuffers([g.NONE]);g.readBuffer(g.NONE);}
-   else if(sampleDepth){
-    // The resolved scene samples depth in the contact shader. Install its final
-    // attachment directly so resize never allocates an unused full-size buffer.
-    t.depthTexture=true;t.depth=g.createTexture();if(!t.depth)throw Error('Depth-texture allocation failed');
-    g.bindTexture(g.TEXTURE_2D,t.depth);g.texImage2D(g.TEXTURE_2D,0,g.DEPTH_COMPONENT24,w,h,0,g.DEPTH_COMPONENT,g.UNSIGNED_INT,null);
-    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
-    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-    g.framebufferTexture2D(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.TEXTURE_2D,t.depth,0);
-   }else{
-    t.depth=g.createRenderbuffer();if(!t.depth)throw Error('Depth allocation failed');g.bindRenderbuffer(g.RENDERBUFFER,t.depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT24,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,t.depth);
-   }
-   if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Framebuffer initialization failed');
-   return t;
-  }catch(error){this.disposeTarget(t);throw error;}finally{g.bindFramebuffer(g.FRAMEBUFFER,null);}
- }
- colorDepthTarget(w,h){
-  const t=this.target(w,h,false,this.hdr,true),g=this.gl;
-  try{
-   t.msF=g.createFramebuffer();if(!t.msF)throw Error('Multisample framebuffer allocation failed');g.bindFramebuffer(g.FRAMEBUFFER,t.msF);
-   t.msColor=g.createRenderbuffer();if(!t.msColor)throw Error('Multisample color allocation failed');g.bindRenderbuffer(g.RENDERBUFFER,t.msColor);g.renderbufferStorageMultisample(g.RENDERBUFFER,this.msaaSamples,this.hdr?g.RGBA16F:g.RGBA8,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.RENDERBUFFER,t.msColor);
-   t.msDepth=g.createRenderbuffer();if(!t.msDepth)throw Error('Multisample depth allocation failed');g.bindRenderbuffer(g.RENDERBUFFER,t.msDepth);g.renderbufferStorageMultisample(g.RENDERBUFFER,this.msaaSamples,g.DEPTH_COMPONENT24,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,t.msDepth);
-   if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Multisample framebuffer incomplete');
-   return t;
-  }catch(error){this.disposeTarget(t);throw error;}finally{g.bindFramebuffer(g.FRAMEBUFFER,null);}
- }
- present(){const g=this.gl,p=this.post,t=this.sceneTarget,contact=this.state.contact!==false;
- // Contact shading is the sole reader of resolved scene depth. Color always
- // resolves with the original sample count, including when contact is off.
- g.bindFramebuffer(g.READ_FRAMEBUFFER,t.msF);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,t.f);
- g.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,contact?g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT:g.COLOR_BUFFER_BIT,g.NEAREST);
- // Only the resolved textures are read by post-processing. The next scene pass
- // clears depth and covers color with the sky, so transient MSAA storage can die.
- g.invalidateFramebuffer(g.READ_FRAMEBUFFER,[g.COLOR_ATTACHMENT0,g.DEPTH_ATTACHMENT]);g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,this.canvas.width,this.canvas.height);g.disable(g.DEPTH_TEST);g.depthMask(false);g.useProgram(p.p);this.sampler(p,'uSceneColor',0,this.sceneTarget.tex);this.sampler(p,'uSceneDepth',1,this.sceneTarget.depth);this.uniform(p,'uResolution',[this.canvas.width,this.canvas.height]);this.uniform(p,'uProjectionDepth',[1/this.projection[0],1/this.projection[5],this.projection[14],this.projection[10]]);this.uniform(p,'uProjectionOffset',[this.projection[8],this.projection[9]]);this.uniform(p,'uHDR',this.hdr?1:0);this.uniform(p,'uContact',contact?1:0);g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);g.depthMask(true);g.enable(g.DEPTH_TEST);}
- disposeTarget(t){if(!t)return;let g=this.gl;g.deleteFramebuffer(t.f);g.deleteTexture(t.tex);if(t.msF){g.deleteFramebuffer(t.msF);g.deleteRenderbuffer(t.msColor);g.deleteRenderbuffer(t.msDepth)}if(t.depth){if(t.depthTexture)g.deleteTexture(t.depth);else g.deleteRenderbuffer(t.depth)}}
- dispose(){pickR5Publication(this,'dispose');
-  if(this.disposed)return;this.disposed=true;this.vertexUploadScratch=null;this.sceneLoading46?.();this.cancelHighVisibilityBatch?.();this.releaseProgramStages();const g=this.gl;this.people?.dispose();this.people=null;
+ dispose(){Core.VisibilityPlanner?.pickR5Publication?.(this,'dispose');
+  if(this.disposed)return;this.disposed=true;this.vertexUploadScratch=null;this.sceneLoading46?.();this.cancelHighVisibilityBatch?.();this.releaseProgramStages();const g=this.gl;this.scenery?.dispose();this.scenery=null;this.people?.dispose();this.people=null;this.microDetail?.dispose();this.microDetail=null;
   for(const fence of this.frameFences||[])g.deleteSync(fence);this.frameFences=[];
   for(const b of this.buckets.values())for(const view of b.lodViews||[b])for(const p of view.passes?.values()||[])g.deleteVertexArray(p.vao);this.qualityHistory?.clear();this.qualityScratch=null;this.qualityLevels=null;
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
@@ -2654,47 +120,31 @@ class Engine{
   this.releaseInstancePool239?.();
   for(const stream of this.instanceStreams?.values()||[])g.deleteBuffer(stream.buffer);this.instanceStreams?.clear();
   if(this.staticInstanceBindings){g.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings.entries.clear();this.staticInstanceBindings=null;}
+  this.disposeMegaArena?.();
   const deleted208=new Set();for(const m of this.meshResources||[])for(const buffer of[m.vertexBuffer,m.indexBuffer])if(buffer&&!deleted208.has(buffer)){g.deleteBuffer(buffer);deleted208.add(buffer);}for(const page of this.geometryPages||[])if(!deleted208.has(page.buffer))g.deleteBuffer(page.buffer);
   this.geometryPages?.clear();this.pages208=[];this.pageIndexScratch208=null;
-  for(const key of ['probeTarget','pickTarget','reflectTarget','sceneTarget','shadowTarget']){this.disposeTarget(this[key]);this[key]=null;}
+  for(const key of ['probeTarget','pickTarget','reflectTarget','sceneTarget','shadowTarget','interactiveTarget','aoTarget']){this.disposeTarget(this[key]);this[key]=null;}
+  for(const m of this.bloomTargets?.mips||[])this.disposeTarget(m);this.bloomTargets=null;
   for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving','springStone'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   this.releaseMaterialPrograms();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','distantCeramic','foliage','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','shadow','skyProg','particles','post','peopleShadow','actorBody','actorShadow'])if(this[key])g.deleteProgram(this[key].p);
+  this.releaseCoreMaterialPrograms?.();
+  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)g.deleteProgram(this[key]._mega.p);g.deleteProgram(this[key].p);this[key]=null;}
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
-  this.buckets.clear();this.invalidateBucketIndex();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
+  this.buckets.clear();this.invalidateBucketIndex?.();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
  }
- setQualityPreset(name){
-  qualityProfile(name);if(this.disposed||name===this.qualityPreset)return false;
-  this.updateQualityTargets(name,this.viewportWidth??this.canvas.clientWidth,this.viewportHeight??this.canvas.clientHeight,!!this.sceneTarget);return true;
- }
- // Allocate first, publish together, then retire old targets. Failed allocations
- // preserve the complete previous preset, dimensions and renderable target set.
- updateQualityTargets(name,w,h,withViewport){
-  const profile=qualityProfile(name),quality=(this.software?.66:1)*profile.renderScale,shadowSize=this.software?Math.round(768*profile.shadowSize/2048):profile.shadowSize;
-  const d=Math.min(window.devicePixelRatio||1,1.5)*quality,w1=Math.max(1,Math.round(w*d)),h1=Math.max(1,Math.round(h*d));
-  const cap=this.software?512*profile.reflectionCap/896:profile.reflectionCap,rf=Math.min(cap,w1*profile.reflectionRatio)/w1,rw=Math.max(1,Math.round(w1*rf)),rh=Math.max(1,Math.round(h1*rf));
-  const pending={},old={},replace=(key,width,height,create)=>{const current=this[key];if(current&&current.w===width&&current.h===height)return;pending[key]=create();old[key]=current;};
-  try{
-   replace('shadowTarget',shadowSize,shadowSize,()=>this.target(shadowSize,shadowSize,true));
-   if(withViewport){replace('sceneTarget',w1,h1,()=>this.colorDepthTarget(w1,h1));replace('pickTarget',w1,h1,()=>this.target(w1,h1));replace('reflectTarget',rw,rh,()=>this.target(rw,rh,false,this.hdr));}
-  }catch(error){for(const t of Object.values(pending))this.disposeTarget(t);throw error;}
-  const changed=name!==this.qualityPreset||Object.keys(pending).length>0;
-  if(changed){this.qualityHistory?.clear();this.distantTreeHistory=null;pickR5Invalidate(this,'quality-targets');this.cancelInitialVisibility?.(true);this.visibilityCaches?.clear();}
-  this.qualityPreset=name;this.quality=quality;this.shadowSize=shadowSize;Object.assign(this,pending);
-  if(withViewport){this.viewportWidth=w;this.viewportHeight=h;if(this.canvas.width!==w1)this.canvas.width=w1;if(this.canvas.height!==h1)this.canvas.height=h1;this.aspect=w1/h1;}
-  if(changed){this.shadowDirty=true;this.lastReflection=-1;this.lastReflectKey=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;if(pending.reflectTarget){this.disposeTarget(this.probeTarget);this.probeTarget=null;this.reflectionProbeActive=false;this.reflectionProbeState=null;this.reflectionTargetGeneration=(this.reflectionTargetGeneration||0)+1;}}
-  for(const t of Object.values(old))this.disposeTarget(t);pickR5AfterFrame(this);
-  if(name==='low'||name==='medium')this.schedulePackedVisibility206();else if(this.packedWarmup206||this.packedWarmupReady206||this.packedWarmupFailed206)this.cancelPackedVisibility206();
-  if(name==='high')this.scheduleHighVisibilityBatch?.();else this.cancelHighVisibilityBatch?.();
- }
- resize(w,h){if(this.disposed)return;pickR5Invalidate(this,'resize');this.updateQualityTargets(this.qualityPreset||'high',w,h,true);}
- add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,plantSeasons:geometry.plantSeasons||0,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
- beginPrepared(manifest){pickR5Prepare(this,manifest);this.geometryUploadPlans=new WeakMap();this.geometryPagesDisabled=false;
+ add(key,geometry,matrix,color,meta=[0,0,0,0],uv=[0,0,1,1]){this.invalidateBucketIndex?.();let b=this.buckets.get(key);if(!b){b={geometry:{v:new Float32Array(geometry.v)},detailWidth:geometry.detailWidth||0,qualityRole:geometry.qualityRole||null,qualityMetric:geometry.qualityMetric||0,qualityLods:geometry.qualityLods,plantSeasons:geometry.plantSeasons||0,instances:[]};this.buckets.set(key,b)}if(typeof color==='string')color=M.color(color);b.instances.push(...matrix,...color.slice(0,3),1,...meta,...uv);this.stats.instances++}
+ beginPrepared(manifest){Core.VisibilityPlanner?.pickR5Prepare?.(this,manifest);this.geometryUploadPlans=new WeakMap();this.geometryPagesDisabled=false;this.disposeMegaArena?.();
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
   for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
   if(this.geometryPages?.size){for(const page of this.geometryPages)this.gl.deleteBuffer(page.buffer);this.geometryPages.clear();}
   if(manifest.version===3&&![1,2].includes(manifest.normalTransformFormat194))throw Error('Unsupported normal transform format194');
-  this.meshResources=manifest.meshes.map(m=>({...m,vertexBuffer:null,indexBuffer:null,vertexPublication:0}));this.buckets=new Map();this.invalidateBucketIndex();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
+  const lowV=!!this.caps?.lowVram,maxMegaVerts=lowV?2048:32768,maxMegaExpanded=lowV?16384:Infinity,megaUses=new Int32Array(manifest.meshes.length);
+  for(const r of manifest.buckets){megaUses[r.mesh]++;if(r.lods)for(const li of r.lods)megaUses[li]++;}
+  this._megaStaging=this.caps?.multiDraw&&(this.caps?.maxVertexTexUnits??16)>=2&&manifest===Y.SCENE_PACKAGE46?new Map():null;
+  this.meshResources=manifest.meshes.map((m,i)=>{
+   const megaEligible=!!(this._megaStaging&&m.uniqueVertexCount>0&&m.uniqueVertexCount<=maxMegaVerts&&(!lowV||megaUses[i]*m.uniqueVertexCount<=maxMegaExpanded));
+   return{...m,_megaIndex:i,megaEligible,vertexBuffer:null,indexBuffer:null,vertexPublication:0};
+  });this.buckets=new Map();this.invalidateBucketIndex?.();this.visibilityCaches.clear();this.preparedInstanceCount=0;this.initialVisibilityStats=null;
   Object.assign(this.stats,manifest.stats);
   for(const record of manifest.buckets){const resource=this.meshResources[record.mesh];if(record.count===1||record.count>=8&&resource.vertexCount*record.count>=18000)resource.measureWaterBounds=true;this.buckets.set(record.key,{resource,vertexCount:resource.vertexCount,detailWidth:resource.detailWidth||0,qualityRole:record.qualityRole||null,qualityMetric:record.qualityMetric||0,qualityKey:record.key,plantSeasons:record.plantSeasons||0,lodResources:record.lods?.map(i=>this.meshResources[i]),count:record.count,passes:new Map()});}
   for(const record of manifest.buckets){
@@ -2703,484 +153,9 @@ class Engine{
    }
   }
   if(Y.RoofCourses)for(const key of Y.RoofCourses.roles.keys()){const b=this.buckets.get(key);if(b)Y.RoofCourses.tag(b,key);}
-  for(const key of landmarkWalls.keys()){const b=this.buckets.get(key);if(b)markLandmarkWall(b,key);}
-  for(const key of courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
+  if(Core.VisibilityPlanner?.landmarkWalls)for(const key of Core.VisibilityPlanner.landmarkWalls.keys()){const b=this.buckets.get(key);if(b)Core.VisibilityPlanner.markLandmarkWall(b,key);}
+  if(Core.VisibilityPlanner?.courtWalls)for(const key of Core.VisibilityPlanner.courtWalls){const r=this.buckets.get(key)?.resource;if(r)r.courtWall=true;}
  }
- measureWaterMesh(resource,vertices,verifiedHash){
-  this.aerialCeiling=undefined;
-  // The worker authenticates the final decoded chunk. Its offset and word
-  // count identify the exact mesh, even when a page contains several meshes.
-  const hint=resource.bakedWaterBounds;
-  if(Array.isArray(hint)&&hint.length===10&&typeof verifiedHash==='string'&&verifiedHash.length===64&&
-     hint[0]===verifiedHash&&hint[1]===vertices.byteOffset&&hint[2]===vertices.length&&
-     hint[1]===resource.buffer?.offset&&hint[2]===resource.buffer?.length&&
-     hint[2]===resource.uniqueVertexCount*8&&!hint.includes(undefined)&&hint.slice(3).every(Number.isFinite)&&
-     hint[6]>=0&&hint[7]>=0&&hint[8]>=0&&hint[9]>=1){
-   resource.waterLocalBox=hint.slice(3,9);resource.rootWeight=hint[9];
-  }else resource.waterLocalBox=ReflectionCoverage.meshBounds(vertices,resource);
-  if(resource.roofSource){resource.roofVertices=vertices.slice();this.occluderPublished();}
-  if(resource.courtWall){resource.wallVertices=vertices.slice();this.occluderPublished();}
- }
- occluderPublished(){this.visibilityCaches.clear();this.cancelInitialVisibility(true);}
- preparedWaterVertices(resource,vertices){resource.reflectionFootprint=Y.ReflectionFootprint.prepare(vertices);ReflectionCoverage.publish(resource,vertices,null);}
- preparedWaterIndices(resource,indices){ReflectionCoverage.publish(resource,null,indices);}
- // Plan a bounded prefix of one verified decoder chunk. Consecutive source
- // bytes can travel in one upload. Separate runs share storage without copying
- // the padding, legacy meshes or oversized records between them into that store.
- geometryUploadPlan(records,first,bytes,indexed){
-  const key=indexed?'indices':'buffer',binding=indexed?'indexBuffer':'vertexBuffer';
-  const limit=Math.min(records.length,first+384),runs=new Map();let owner=null;
-  for(let i=first;i<limit;){
-   const start=records[i].mesh[key].offset,base=start-start%4;let end=start,next=i,compactBytes=0,compact=false;
-   while(next<limit&&next-i<96){
-    const item=records[next],m=this.meshResources[item.index],ref=item.mesh[key],offset=ref.offset;
-    const width=indexed?(m.indexType==='uint16'?2:4):4,size=indexed?m.vertexCount*width:ref.length*4;
-    if(m.page208||m[binding]||!Number.isSafeInteger(offset)||offset<0||offset%width||offset<end||offset-end>16||
-       !Number.isSafeInteger(size)||size<=0||offset+size>bytes.byteLength||offset+size-base>524288)break;
-    const stride=indexed?32:vertexStride(m,ref.length);
-    compactBytes+=stride===32?size:vertexBytes(ref.length,stride);compact||=stride!==32;
-    end=offset+size;next++;
-   }
-   if(next-i<2){i++;continue;}
-   const length=compact?compactBytes:end-base;
-   let dest=owner?Math.ceil(owner.bytes/4)*4:0;
-   if(!owner||dest+length>2097152){owner={buffer:null,users:0,bytes:0};dest=0;}
-   runs.set(i,{next,base,dest,length,owner,compact});owner.bytes=dest+length;i=next;
-  }
-  return {limit,runs};
- }
- publishGeometryPage(records,first,bytes,indexed,verifiedHash){
-  if(this.disposed)throw Error('Scene loading was interrupted');
-  if(this.geometryPagesDisabled||first+1>=records.length)return first;
-  const plans=this.geometryUploadPlans||(this.geometryUploadPlans=new WeakMap());
-  let plan=plans.get(records);
-  if(!plan||first>=plan.limit){plan=this.geometryUploadPlan(records,first,bytes,indexed);plans.set(records,plan);}
-  const run=plan.runs.get(first);if(!run)return first;plan.runs.delete(first);
-  const {next,base,dest,length,owner}=run,key=indexed?'indexBuffer':'vertexBuffer';
-  for(let n=first;n<next;n++)if(this.meshResources[records[n].index][key])return first;
-  const g=this.gl,target=indexed?g.ELEMENT_ARRAY_BUFFER:g.ARRAY_BUFFER;
-  const scratch=run.compact?this.vertexUploadStorage():null;
-  const source=scratch?new Uint8Array(scratch,0,length):new Uint8Array(bytes,base,length);
-  if(run.compact){
-   let offset=0;
-   for(let n=first;n<next;n++){
-    const {mesh,index}=records[n],ref=mesh.buffer,vertices=new Float32Array(bytes,ref.offset,ref.length);
-    const resource=this.meshResources[index],stride=vertexStride(resource,ref.length);
-    // Hints allow planning without touching future uploads. Validate each
-    // actual word before sharing the page, including after a republication.
-    if(stride!==32){
-     const packed=stride===24?Y.VertexUV.pack(vertices,resource.projectedUV,scratch,offset):Engine.packVertexUV(vertices,scratch,offset);
-     if(!packed)return first;
-     offset+=packed.byteLength;
-    }else{
-     source.set(new Uint8Array(bytes,ref.offset,ref.length*4),offset);offset+=ref.length*4;
-    }
-   }
-  }
-  const fresh=!owner.buffer,single=owner.bytes===length;
-  if(indexed)g.bindVertexArray(null);
-  try{
-   if(fresh){owner.buffer=g.createBuffer();if(!owner.buffer)throw Error('Geometry allocation failed');}
-   g.bindBuffer(target,owner.buffer);
-   if(fresh){
-    g.bufferData(target,single?source:owner.bytes,g.STATIC_DRAW);
-    if(g.getBufferParameter(target,g.BUFFER_SIZE)!==owner.bytes)throw Error('Incomplete geometry allocation');
-   }
-   if(!single)g.bufferSubData(target,dest,source);
-  }catch{
-   if(fresh&&owner.buffer){g.deleteBuffer(owner.buffer);owner.buffer=null;}
-   this.geometryPagesDisabled=true;return first;
-  }finally{if(indexed)g.bindBuffer(target,null);}
-  const stats=this.stats.geometryPages||(this.stats.geometryPages={buffers:0,records:0,bytes:0,largestUpload:0,largestAllocation:0});
-  if(fresh){(this.geometryPages||(this.geometryPages=new Set())).add(owner);stats.buffers++;stats.largestAllocation=Math.max(stats.largestAllocation,owner.bytes);}
-  stats.records+=next-first;stats.bytes+=length;stats.largestUpload=Math.max(stats.largestUpload,length);
-  const binding={owner,base:base-dest};let cursor=dest;
-  for(let n=first;n<next;n++){
-   const {mesh,index}=records[n];
-   if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;this.preparedIndices(index,new Type(bytes,mesh.indices.offset,mesh.vertexCount),binding);}
-   else{
-    const ref=mesh.buffer,vertices=new Float32Array(bytes,ref.offset,ref.length);
-    const stride=run.compact?vertexStride(this.meshResources[index],ref.length):32;
-    this.preparedVertices(index,vertices,run.compact?{owner,offset:cursor,stride}:binding,verifiedHash);
-    if(run.compact)cursor+=vertexBytes(ref.length,stride);
-   }
-  }
-  return next;
- }
- invalidateGeometryVAOs(m){
-  // A re-publication may occur after a view acquired its VAO. Each instance
-  // stream keeps its logical offset; the next draw binds the new geometry.
-  for(const b of this.buckets.values())for(const view of b.lodViews||[b]){
-   if(view.resource!==m||!view.passes)continue;
-   for(const stored of view.passes.values())this.gl.deleteVertexArray(stored.vao);
-   view.passes.clear();
-  }
-  this.visibilityCaches.clear();this.cancelInitialVisibility?.(true);
- }
- replaceGeometryBinding(m,indexed){
-  const owner=indexed?m.indexPage:m.vertexPage;
-  if(!owner)return;
-  this.invalidateGeometryVAOs(m);
-  if(--owner.users===0){this.gl.deleteBuffer(owner.buffer);owner.buffer=null;this.geometryPages.delete(owner);}
- }
- preparedVertices(index,vertices,page=null,verifiedHash){
-  pickR5Publication(this,'vertex-republication');if(this.disposed)throw Error('Scene loading was interrupted');
-  const g=this.gl,m=this.meshResources[index],verify=Y.GroundReflection?.publication?.(m,'vertex');
-  if(m.measureWaterBounds)this.measureWaterMesh(m,vertices,verifiedHash);
-  if(m.distantTree){
-   if(m.vertexBuffer)this.resetDistantTrees();
-   const bounds={rootWeight:m.rootWeight};
-   bounds.waterLocalBox=m.waterLocalBox||ReflectionCoverage.meshBounds(vertices,bounds);
-   m.distantTreeBounds=bounds;
-  }
-  if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,vertices);
-  const dedicated=!m.vertexPage&&m.vertexBuffer,oldStride=m.vertexByteStride||32,oldMarker=m.uvMarkerOffset||0;
-  this.replaceGeometryBinding(m,false);m.vertexPage=page?.owner||null;m.vertexByteOffset=page?(page.offset??(vertices.byteOffset-page.base)):0;
-  if(page){m.vertexBuffer=page.owner.buffer;m.vertexByteStride=page.stride||32;m.uvMarkerOffset=m.vertexByteStride===24?vertices.length/8*24:0;page.owner.users++;}
-  else{m.vertexBuffer=dedicated||g.createBuffer();this.uploadMeshVertices(m,vertices);}
-  if(dedicated&&(page||oldStride!==m.vertexByteStride||oldMarker!==m.uvMarkerOffset)){
-   this.invalidateGeometryVAOs(m);if(page)g.deleteBuffer(dedicated);
-  }
-  this.preparedVertexPublished?.(m);verify?.(vertices);Y.DistantRoofs?.published(g,m,'vertex',vertices);Y.OpticalCrowns?.vertices(this,m,vertices);
- }
- preparedIndices(index,indices,page=null){
-  pickR5Publication(this,'index-republication');if(this.disposed)throw Error('Scene loading was interrupted');
-  const g=this.gl,m=this.meshResources[index],verify=Y.GroundReflection?.publication?.(m,'index');
-  if(m.distantTree&&m.indexBuffer)this.resetDistantTrees();
-  if(m.waterBounds)this.preparedWaterIndices(m,indices);
-  if(m.roofSource){m.roofIndices=indices.slice();this.occluderPublished();}
-  if(m.courtWall){m.wallIndices=indices.slice();this.occluderPublished();}
-  this.replaceGeometryBinding(m,true);m.indexPage=page?.owner||null;m.indexByteOffset=page?indices.byteOffset-page.base:0;
-  if(page){m.indexBuffer=page.owner.buffer;page.owner.users++;}
-  else{m.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,m.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);}
-  verify?.(indices);Y.DistantRoofs?.published(g,m,'index',indices);Y.OpticalCrowns?.indices(this,m,indices);
- }
- preparedInstances(record,data,spatial,compiled,displayPrepared=false){pickR5Publication(this,'instance-republication');
-  if(this.disposed)throw Error('Scene loading was interrupted');const b=this.buckets.get(record.key);
-  if(!b||data.length!==b.count*28||spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
-  const firstPublication=!b.preparedCompiled;if(!displayPrepared)Y.SiteFabric?.paint(record.key,data);b.data=data;b.spatial=spatial;
-  if(record.key===Y.NongyuanTreads?.key)b.escalatorTreads=!!this.treads&&b.count===1&&data[20]===9&&data[21]===133;
-  // Prepared workers supply identical CPU visibility bounds; the uncached path
-  // still compiles locally. GPU setup keeps the loader's existing upload budget.
-  this.compileBucket(b,compiled);this.prepareRanges(b);if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.preparedCompiled=true;
-  Y.OpticalCrowns?.waterInstances(this,record.key,b);Y.OpticalStems?.instances(this,record.key,b);
-  if(firstPublication&&++this.preparedInstanceCount===this.buckets.size)this.onInstanceDataReady?.();
- }
- compileBucket(b,compiled){this.invalidateBucketIndex();delete b.waterDrawBounds;delete b.waterPieceCache;delete b.wallPanelCache;delete b.courtSphereSource;if(compiled){Object.assign(b,compiled);Y.Visibility.prepareSingle(b);}else Y.Visibility.compile(b);
-  b.distantRoofFit=Y.DistantRoofs?.fit(b);
-  b.groupRunEligible=groupRunProof(b);
-  // Validate original instance data rather than trusting prepared metadata.
-  // A mixed or malformed bucket always stays on the generic program.
-  // Each sphere encloses the full transformed mesh. A lower bound above
-  // the reflection plane admits the opaque shader without a fragment discard.
-  b.ceramicFloor=-Infinity;b.ceramicExtent=null;
-  if(b.uniformMaterial===25&&b.spatial?.length===b.count*5){
-   const extent=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
-   let fixed=b.count>0&&b.data?.length===b.count*28;
-   for(let n=0;n<b.count;n++){
-    const i=n*5,j=n*28,r=b.spatial[i+3];
-    fixed=fixed&&r>=0&&b.data[j+20]===25&&b.data[j+22]===0;
-    for(let k=0;k<3;k++){
-     extent[k]=Math.min(extent[k],b.spatial[i+k]-r);
-     extent[k+3]=Math.max(extent[k+3],b.spatial[i+k]+r);
-    }
-   }
-   b.ceramicFloor=extent[1]-.05;
-   if(fixed&&extent.every(v=>Number.isFinite(v)&&Math.abs(v)<100000))b.ceramicExtent=extent;
-  }
-  b.ordinaryMaterial=0;
-  if((b.uniformMaterial===6||b.uniformMaterial===21)&&b.data.length===b.count*28){
-   b.ordinaryMaterial=b.uniformMaterial;
-   for(let i=0;i<b.data.length;i+=28)if(b.data[i+20]!==b.ordinaryMaterial){b.ordinaryMaterial=0;break;}
-  }
-  // These materials use an alpha cutoff, water clipping, or a blending pass.
-  // Accept only finite material values from actual published instances.
-  // Only the complete surface program contains the two pebble walks' finish.
-  b.primaryOpaque=b.data.length===b.count*28;
-  b.singleMaterial=b.primaryOpaque&&b.count>0&&Number.isInteger(b.uniformMaterial)?b.uniformMaterial:null;
-  for(let i=20;b.primaryOpaque&&i<b.data.length;i+=28){
-   if(b.data[i]!==b.singleMaterial)b.singleMaterial=null;
-   const mat=b.data[i];b.primaryOpaque=Number.isFinite(mat)&&mat!==4&&mat!==8&&mat!==16&&mat!==44&&mat!==45&&mat!==46&&mat!==47&&!(mat===55&&(b.data[i+1]===154||b.data[i+1]===687));
-  }
-  b.waterMaterial=b.uniformMaterial===4&&b.data.length===b.count*28;
-  if(b.waterMaterial)for(let i=0;i<b.data.length;i+=28)if(b.data[i+20]!==4){b.waterMaterial=false;break;}
-  b.groundMaterial=b.uniformMaterial===0&&b.data.length===b.count*28;
-  if(b.groundMaterial)for(let i=0;i<b.data.length;i+=28)if(b.data[i+20]!==0){b.groundMaterial=false;break;}
-  // Fitted crown records opt into the exact orthogonal normal in FOLIAGEVERT.
-  b.foliageMaterial=(b.uniformMaterial===45||b.uniformMaterial===46)&&b.count>0&&b.data.length===b.count*28;
-  for(let i=20;b.foliageMaterial&&i<b.data.length;i+=28)if(b.data[i]!==b.uniformMaterial)b.foliageMaterial=false;
-  b.foliageIsotropic=b.foliageMaterial;
-  if(b.foliageIsotropic)for(let i=0;i<b.data.length;i+=28){const d=b.data,a=d[i]**2+d[i+1]**2+d[i+2]**2,c=d[i+4]**2+d[i+5]**2+d[i+6]**2,e=d[i+8]**2+d[i+9]**2+d[i+10]**2;
-   if(Math.min(a,c,e)<=0||(d[i+19]!==7&&Math.max(a,c,e)-Math.min(a,c,e)>Math.max(a,c,e)*1e-6)||Math.max(Math.abs(d[i]*d[i+4]+d[i+1]*d[i+5]+d[i+2]*d[i+6]),Math.abs(d[i]*d[i+8]+d[i+1]*d[i+9]+d[i+2]*d[i+10]),Math.abs(d[i+4]*d[i+8]+d[i+5]*d[i+9]+d[i+6]*d[i+10]))>Math.max(a,c,e)*1e-6){b.foliageIsotropic=false;break;}
-  }
- if((b.materials.has(44)||b.materials.has(47))&&(![44,47].includes(b.uniformMaterial)||b.count!==1))throw Error('Clear glass requires one pane per bucket');}
- async finishPrepared(yieldUI){this.vertexUploadScratch=null;let checkpoint=performance.now();for(const b of this.buckets.values()){
-  if(this.disposed)throw Error('Scene loading was interrupted');
-  if(!b.resource.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)||!b.data||b.data.length!==b.count*28||b.spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
-  if(!b.preparedCompiled){this.compileBucket(b);this.prepareRanges(b);b.preparedCompiled=true;}if(b.lodResources){if(b.lodResources.length!==2||b.lodResources.some(m=>!m?.vertexBuffer||(m.indexType&&!m.indexBuffer)))throw Error('Incomplete quality meshes');if(!b.lodViews)Y.QualityLOD.attach(b,b.lodResources);}if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
- }this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
- upload(){pickR5Publication(this,'fallback-upload');
-  this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
-  for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
-  const g=this.gl;this.stats.triangles=0;this.meshResources=[];
-  Y.SiteFabric?.registerGardenTrees?.(this.buckets.get('080-garden-trees-cyl7_0.58')?.instances);
-  if(Y.HonghuOfficeFront&&this.buckets.has('105-east-main-observed-box')){
-   for(const [key,rows] of Y.SiteFabric.honghuOfficeFrontRows(key=>this.buckets.get(key).instances)){
-    const bucket=this.buckets.get(key);
-    this.stats.instances+=(rows.length-bucket.instances.length)/28;
-    bucket.instances=rows;
-   }
-  }
-  const streetApproaches=this.buckets.get('roads-pond-junction-approaches')?.geometry;
-  const pathKey='footpaths-pond-ground-cut-6',paving=this.buckets.get(pathKey);
-  let gradedPath;
-  if(paving&&Y.CampusTerrain?.ready){
-   const rows=new Float32Array(paving.instances);
-   const fit=Y.SiteFabric?.fitCourtyard?.(pathKey,rows,paving.geometry,Y.Visibility.prepare(rows,paving.geometry));
-   gradedPath=Y.CampusTerrain.warp(pathKey,fit?.geometry||paving.geometry,streetApproaches);
-  }
-  const sharedColumns=Y.RoofCourses?.sharedColumnKeys?.(this.buckets);
-  for(const [key,b] of this.buckets){
-   Y.SiteFabric?.compiledFallback(b,key);
-   b.count=b.instances.length/28;b.data=new Float32Array(b.instances);b.instances=null;
-   const fit=Y.DiningSouthFacades?.fit(key,b.data,b.geometry)||Y.CijiGate?.fit(key,b.data,b.geometry)||Y.WestLakeFish?.fit(key,b.data,b.geometry)||Y.LinhuCourt?.fit(key,b.data,b.geometry)||Y.StoneBoat?.fit(key,b.data)||Y.SiteFabric?.fitMuseum?.(key,b.data,b.geometry)||Y.SiteFabric?.fitCourtyard?.(key,b.data,b.geometry);
-   if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}else b.spatial=Y.Visibility.prepare(b.data,b.geometry);
-   const bridgeFit=Y.AlumniBridgeSite?.fitShared(key,b.data,b.spatial,b.geometry);
-   if(bridgeFit){this.stats.instances+=bridgeFit.count-b.count;Object.assign(b,bridgeFit);}
-   const facadeFit=Y.ShaoyuanFourLobby?.fit(key,b.data,b.spatial,b.geometry)||Y.HerenEastEntry?.fit(key,b.data,b.spatial,b.geometry)||Y.DiningWestFacades?.fit(key,b.data,b.spatial,b.geometry);
-   if(facadeFit){this.stats.instances+=facadeFit.count-b.count;Object.assign(b,facadeFit);}
-   let originalGeometry=b.geometry;
-   if(this.canopyPlan){const fit=Y.CanopySurvey.fitBucket(this.canopyPlan,key,b.data,b.spatial);if(fit){this.stats.instances+=fit.count-b.count;Object.assign(b,fit);}}
-   const siteFit=Y.SiteFabric?.filterTrees(key,b.data,b.spatial)||Y.SiteFabric?.filterPosts(key,b.data,b.spatial);
-   if(siteFit){this.stats.instances+=siteFit.count-b.count;Object.assign(b,siteFit);}
-   const courtFence=key==='box'&&Y.WusiCourtFence?.fitBoxes(key,b.data,b.spatial,b.geometry);
-   if(courtFence){this.stats.instances+=courtFence.count-b.count;Object.assign(b,courtFence);}
-   const crownFit=Y.SiteFabric?.fitCrowns(key,b.data,b.spatial,b.geometry);
-   if(crownFit){this.stats.instances+=crownFit.count-b.count;Object.assign(b,crownFit);}
-   const diningFocus=Y.PublicBuildingDetails?.fit(key,b.data,b.spatial,b.geometry);
-   if(diningFocus){this.stats.instances+=diningFocus.count-b.count;Object.assign(b,diningFocus);originalGeometry=b.geometry;}
-   Y.SiteFabric?.paint(key,b.data);
-   if(Y.CampusTerrain?.ready){
-    let surface=key===pathKey&&gradedPath?gradedPath:Y.CampusTerrain.warp(key,originalGeometry,streetApproaches);
-    if(key==='roads-pond-ground-cut-5'&&surface&&gradedPath)surface=Y.CampusTerrain.trimAsphalt(surface,gradedPath);
-    const bark=Y.CanopyBranches?.metricBark(key,b.data);
-    const wood=Y.CanopyBranches?.wood(key,originalGeometry,0,bark);
-    const infield=key==='track40-infield'&&Y.CampusTerrain.stadiumInfield(originalGeometry,b.data);
-    const ramp=Y.ShaoyuanPortico.fitRamp(key,originalGeometry,b.data);
-    b.geometry=surface||wood||infield||ramp||(Y.CampusTerrain.usesMetricCorners(key,b.data)?Y.CampusTerrain.metricDrawMesh(originalGeometry,key):originalGeometry);
-    // The baked alternatives read their parent rings from Float32 storage.
-    // Use those same coordinates before selecting and extending a lower-tier fork.
-    if(wood&&b.qualityLods)b.qualityLods=b.qualityLods.map((g,i)=>Y.CanopyBranches.wood(key,{...g,v:new Float32Array(g.v)},i+1,bark));
-    Y.CanopyBranches?.appearance(key,b.data);
-    Y.CampusTerrain.place(key,b.data,b.spatial,b.geometry,!!surface,this.canopyPlan?.fenceRuns);
-    Y.CampusTerrain.fitFootings(key,b.data,b.spatial,b.geometry);
-    if(wood||infield||ramp)b.spatial=Y.Visibility.prepare(b.data,b.geometry);
-    if(bark)Y.CanopyBranches.fitRoots(b.data,b.spatial,Y.CanopyBranches.keyForm(key).type==='willow');
-   }
-   const tile=Y.CampusTerrain?.ready&&Y.CampusTerrain.metricRoof(key,b.data)?
-    Y.RoofCourses.indexDrawCorners(b.geometry.v):
-    Y.RoofCourses?.ceramicColumn?.(key,b.qualityRole,b.data,sharedColumns)&&Y.RoofCourses.indexColumn(b.geometry);
-   const vertices=tile?tile.vertices:b.geometry.v;
-   const resource={vertexCount:b.geometry.v.length/8,indexType:tile?.indexType||null,vertexBuffer:g.createBuffer(),indexBuffer:null};
-   if(courtWalls.has(key))resource.courtWall=true;
-   this.meshResources.push(resource);this.uploadMeshVertices(resource,vertices,true);
-   if(tile?.indices){
-    resource.indexBuffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,resource.indexBuffer);
-    g.bufferData(g.ELEMENT_ARRAY_BUFFER,tile.indices,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
-   }
-   if(Y.DistantRoofs?.describe(key)){b.roofColumnKey=key;Y.DistantRoofs.native(g,key,resource,vertices,tile?.indices);}
-   b.resource=resource;b.vertexCount=resource.vertexCount;Y.RoofCourses?.tag(b,key);markLandmarkWall(b,key);
-   if(resource.measureWaterBounds||b.count===1||b.count>=8&&b.count*b.vertexCount>=18000)this.measureWaterMesh(resource,vertices);
-   if(tile?.indices&&resource.roofSource)resource.roofIndices=tile.indices;
-   if(b.qualityLods){const alternatives=b.qualityLods.map(geometry=>{const m={vertexCount:geometry.v.length/8,indexType:null,vertexBuffer:g.createBuffer(),indexBuffer:null};this.meshResources.push(m);this.uploadMeshVertices(m,new Float32Array(geometry.v),true);return m;});b.lodResources=alternatives;}
-   if(key===Y.NongyuanTreads?.key)b.escalatorTreads=!!this.treads&&b.count===1&&b.data[20]===9&&b.data[21]===133;
-   b.geometry=null;b.passes=new Map();this.compileBucket(b);this.stats.triangles+=b.vertexCount/3*b.count;if(b.lodResources)Y.QualityLOD.attach(b,b.lodResources);b.qualityLods=null;
-  }
-  g.bindVertexArray(null);this.visibilityCaches.clear();
- }
- instanceStream(pass,initialData=null){
-  this.instanceStreams ||= new Map();let stream=this.instanceStreams.get(pass);
-  if(!stream){stream={buffer:this.gl.createBuffer(),data:initialData||new Float32Array(65536),used:0,capacity:0};this.instanceStreams.set(pass,stream);}
-  if(stream.baseBuffer239===undefined)stream.baseBuffer239=stream.buffer;
-  stream.buffer=stream.baseBuffer239;stream.poolEntry239=null;stream.poolPrepared239=false;stream.poolPass239=pass;
-  stream.used=0;return stream;
- }
- instanceCache(bucket,pass,count,stream,visible=bucket.visible,deferVAO=false){
-  const offset=stream.used,next=offset+count*28;
-  if(next>stream.data.length){
-   const length=Math.max(next,Math.ceil(stream.data.length*1.25)),buffer=stream.data.buffer;
-   // Keep 25% CPU headroom; GPU upload capacity still follows actual peak use.
-   // This CPU array belongs only to this stream; VAOs reference the GPU buffer.
-   // Transfer releases discarded backing storage immediately, keeping all bytes.
-   if(typeof buffer.transfer==='function')stream.data=new Float32Array(buffer.transfer(length*4));
-   else{const data=new Float32Array(length);data.set(stream.data.subarray(0,offset));stream.data=data;}
-  }
-  // A null source means Visibility already gathered this exact prefix into
-  // the owned stream. Other callers retain the original copying path.
-  if(visible)stream.data.set(visible.subarray(0,count*28),offset);stream.used=next;
-  if(deferVAO)return{offset,count};
-  const c=this.instanceVAO(bucket,pass,stream,offset);c.count=count;return c;
- }
- // A private immutable copy of original singleton records. The compact ordered
- // stream, draw grouping and every draw count remain the existing authorities.
- // Byte comparison against that live stream makes changed or unsupported records
- // fall back; raw source identity or an epoch alone never admits stale bytes.
- prepareStaticInstanceBindings(){
-  const g=this.gl,entries=new Map();let count=0,buffer=null;
-  for(const b of this.buckets.values())if(b.count===1&&b.data instanceof Float32Array&&b.data.length===28)count++;
-  if(!count)return this.staticInstanceBindings=null;
-  // Larger external scenes retain the ordinary path instead of adding an
-  // unbounded synchronous allocation. The complete maintained scene is 1 MiB.
-  if(count*112>4*1024*1024)return this.staticInstanceBindings=null;
-  try{
-   const words=new Uint32Array(count*28);let offset=0;
-   for(const b of this.buckets.values())if(b.count===1&&b.data instanceof Float32Array&&b.data.length===28){
-    words.set(new Uint32Array(b.data.buffer,b.data.byteOffset,28),offset);
-    entries.set(b,{offset,buffer:null});offset+=28;
-   }
-   buffer=g.createBuffer();if(!buffer)return this.staticInstanceBindings=null;
-   g.bindBuffer(g.ARRAY_BUFFER,buffer);g.bufferData(g.ARRAY_BUFFER,words,g.STATIC_DRAW);
-   // WebGL allocation failure need not throw. Query only this optional startup
-   // buffer's size, without consuming an unrelated gl.getError() flag.
-   if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==words.byteLength){g.deleteBuffer(buffer);return this.staticInstanceBindings=null;}
-   for(const entry of entries.values())entry.buffer=buffer;
-   return this.staticInstanceBindings={buffer,words,entries,count,bytes:words.byteLength};
-  }catch(error){if(buffer)g.deleteBuffer(buffer);this.staticInstanceBindingsError=String(error);return this.staticInstanceBindings=null;}
- }
- staticInstanceBindingSource(bucket,count,stream,offset){
-  if(count!==1||bucket.count!==1||this.state.deferredInstanceVAO===false||this.state.staticInstanceBindings===false)return null;
-  const arena=this.staticInstanceBindings===undefined?this.prepareStaticInstanceBindings():this.staticInstanceBindings;
-  if(!arena)return null;const entry=arena.entries.get(bucket);if(!entry)return null;
-  let words=stream.staticInstanceBindingWords;
-  if(!words||words.buffer!==stream.data.buffer||words.byteOffset!==stream.data.byteOffset||words.length!==stream.data.length)words=stream.staticInstanceBindingWords=new Uint32Array(stream.data.buffer,stream.data.byteOffset,stream.data.length);
-  if(!Number.isInteger(offset)||offset<0||offset+28>stream.used||offset+28>words.length)return null;
-  for(let i=0;i<28;i++)if(words[offset+i]!==arena.words[entry.offset+i])return null;
-  return entry;
- }
- instanceVAO(bucket,pass,stream,offset,count=0,bindForDraw=false){
-  const g=this.gl,source=this.staticInstanceBindingSource(bucket,count,stream,offset),buffer=source?source.buffer:stream.buffer,attributeOffset=source?source.offset:offset;let c=bucket.passes.get(pass);
-  if(!c){
-   c={vao:g.createVertexArray(),offset:-1};bucket.passes.set(pass,c);g.bindVertexArray(c.vao);g.bindBuffer(g.ARRAY_BUFFER,bucket.resource.vertexBuffer);
-   const stride=bucket.resource.vertexByteStride||32,base=bucket.resource.vertexByteOffset||0;
-   for(let a=0;a<2;a++){g.enableVertexAttribArray(a);g.vertexAttribPointer(a,3,g.FLOAT,false,stride,base+12*a);}
-   g.enableVertexAttribArray(2);
-   if(stride===24){
-    g.vertexAttribPointer(2,3,g.UNSIGNED_BYTE,false,0,base+bucket.resource.uvMarkerOffset);
-    g.vertexAttribDivisor(2,0x7fffffff);
-   }else g.vertexAttribPointer(2,2,stride===28?g.HALF_FLOAT:g.FLOAT,false,stride,base+24);
-   if(bucket.resource.indexBuffer)g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,bucket.resource.indexBuffer);
-   for(let a=3;a<=9;a++){g.enableVertexAttribArray(a);g.vertexAttribDivisor(a,1);}
-  }
-  if(c.instanceBuffer!==buffer||c.instanceOffset!==attributeOffset){g.bindVertexArray(c.vao);g.bindBuffer(g.ARRAY_BUFFER,buffer);for(let a=3;a<=9;a++)g.vertexAttribPointer(a,4,g.FLOAT,false,112,attributeOffset*4+(a-3)*16);c.instanceBuffer=buffer;c.instanceOffset=attributeOffset;}
-  else if(bindForDraw)g.bindVertexArray(c.vao);
-  // Public records and grouping always retain the logical compact-stream offset.
-  c.offset=offset;
-  return c;
- }
- // Lower-tier storage reuse has its own pass fences. It does not admit frames.
- // Keep at most two extra stores per pass, within one 64 MiB engine budget.
- prepareInstancePool239(stream,pass,state=this.state){
-  const g=this.gl,lower=this.qualityPreset==='medium'||this.qualityPreset==='low',bytes=stream.used*4;
-  if(!['fenceInstancePool239','recordInstancePoolPlan239','restoreInstanceBase239','releaseInstancePool239'].every(k=>typeof this[k]==='function'))return;
-  if(!lower||this.disposed||state?.deferredInstanceVAO===false||![0,2,3].includes(pass)||this.instanceStreams?.get(pass)!==stream||!stream.baseBuffer239||!Number.isSafeInteger(bytes)||bytes<=0||bytes>32*1024*1024||stream.used>stream.data.length)return;
-  if(!['createBuffer','bufferData','getBufferParameter','fenceSync','clientWaitSync','deleteSync'].every(k=>typeof g[k]==='function')||![g.ALREADY_SIGNALED,g.CONDITION_SATISFIED,g.TIMEOUT_EXPIRED,g.WAIT_FAILED].every(Number.isInteger)||g.isContextLost?.())return;
-  const owner=this.instancePool239||(this.instancePool239={passes:new Map(),plans:new WeakMap(),reservedBytes:0,allocations:0,reuseUploads:0,busyFallbacks:0,budgetFallbacks:0,allocationFailures:0,fenceFailures:0,externalFallbacks:0});
-  let pool=owner.passes.get(pass);if(!pool){pool={entries:[]};owner.passes.set(pass,pool);}
-  // Avoid a synchronous size check for optional shadow storage while a
-  // submitted frame is still pending. Fitted fenced stores stay eligible.
-  const queuedShadow=this.qualityPreset==='low'&&pass===2&&(this.frameFences?.length||0)>0;
-  let entry=null;
-  for(const item of pool.entries){
-   if(item.failed||(queuedShadow&&item.capacity<bytes))continue;
-   if(item.fence){
-    let status;try{status=g.clientWaitSync(item.fence,0,0);}catch{status=g.WAIT_FAILED;}
-    if(status===g.TIMEOUT_EXPIRED)continue;
-    if(status!==g.ALREADY_SIGNALED&&status!==g.CONDITION_SATISFIED){item.failed=true;owner.fenceFailures++;continue;}
-    g.deleteSync(item.fence);item.fence=null;
-   }
-   entry=item;break;
-  }
-  if(!entry&&queuedShadow){owner.busyFallbacks++;return;}
-  if(!entry&&pool.entries.length<2){
-   if(owner.reservedBytes+bytes>64*1024*1024){owner.budgetFallbacks++;return;}
-   const buffer=g.createBuffer();if(!buffer){owner.allocationFailures++;return;}
-   entry={buffer,capacity:0,fence:null,retiredFence:null,failed:false};pool.entries.push(entry);
-  }
-  if(!entry){owner.busyFallbacks++;return;}
-  if(entry.capacity<bytes){
-   const available=64*1024*1024-owner.reservedBytes+entry.capacity;
-   if(bytes>available){owner.budgetFallbacks++;return;}
-   const capacity=Math.min(available,Math.ceil(bytes*1.25/16)*16);
-   owner.reservedBytes+=capacity-entry.capacity;entry.capacity=capacity;owner.allocations++;
-   try{
-    g.bindBuffer(g.ARRAY_BUFFER,entry.buffer);g.bufferData(g.ARRAY_BUFFER,capacity,g.DYNAMIC_DRAW);
-    // Do not consume an unrelated error flag. A failed optional allocation keeps
-    // its reservation and retires this store, then uses the original base path.
-    if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==capacity)throw Error('Optional instance store allocation');
-   }catch{entry.failed=true;owner.allocationFailures++;return;}
-  }
-  stream.buffer=entry.buffer;stream.poolEntry239=entry;stream.poolPrepared239=true;
- }
- restoreInstanceBase239(stream){
-  const previous=stream.buffer,base=stream.baseBuffer239,g=this.gl;
-  if(!base||previous===base){stream.poolEntry239=null;stream.poolPrepared239=false;return;}
-  // Direct external uploads bypass deferred preparation. Rebind any cached
-  // dynamic heads to their original base before applying the legacy upload.
-  for(const b of this.buckets?.values()||[])for(const view of b.lodViews||[b]){
-   const record=view.passes?.get(stream.poolPass239);
-   if(!record||record.instanceBuffer!==previous)continue;
-   g.bindVertexArray(record.vao);g.bindBuffer(g.ARRAY_BUFFER,base);
-   for(let a=3;a<=9;a++)g.vertexAttribPointer(a,4,g.FLOAT,false,112,record.offset*4+(a-3)*16);
-   record.instanceBuffer=base;record.instanceOffset=record.offset;
-  }
-  stream.buffer=base;stream.poolEntry239=null;stream.poolPrepared239=false;
-  if(this.instancePool239)this.instancePool239.externalFallbacks++;
- }
- recordInstancePoolPlan239(cached,stream){
- if(stream.poolEntry239&&!stream.poolEntry239.failed&&this.instancePool239)this.instancePool239.plans.set(cached,stream.poolEntry239);
-}
-fenceInstancePool239(pass,cached=null){
-  if(this.qualityPreset!=='medium'&&this.qualityPreset!=='low')return;
-  const entry=cached?this.instancePool239?.plans.get(cached):this.instanceStreams?.get(pass===1?0:pass)?.poolEntry239;
-  if(!entry||entry.failed)return;
-  const g=this.gl,previous=entry.fence;
-  try{
-   const next=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);
-   if(!next)throw Error('Optional instance fence unavailable');
-   entry.fence=next;if(previous)g.deleteSync(previous);
-  }catch{entry.failed=true;if(previous&&previous!==entry.fence)entry.retiredFence=previous;this.instancePool239.fenceFailures++;}
- }
- releaseInstancePool239(){
-  const owner=this.instancePool239;if(!owner)return;
-  const g=this.gl;
-  for(const pool of owner.passes.values())for(const entry of pool.entries){
-   for(const fence of new Set([entry.fence,entry.retiredFence]))if(fence)g.deleteSync(fence);
-   g.deleteBuffer(entry.buffer);
-  }
-  for(const stream of this.instanceStreams?.values()||[]){if(stream.baseBuffer239!==undefined)stream.buffer=stream.baseBuffer239;stream.poolEntry239=null;stream.poolPrepared239=false;}
-  owner.passes.clear();owner.plans=null;this.instancePool239=null;
- }
- instancePoolStatus239(){
-  const owner=this.instancePool239,entries=[...(owner?.passes.values()||[])].flatMap(p=>p.entries);
-  return{reservedBytes:owner?.reservedBytes||0,buffers:entries.length,fences:entries.reduce((n,e)=>n+!!e.fence+!!e.retiredFence,0),
-   allocations:owner?.allocations||0,reuseUploads:owner?.reuseUploads||0,busyFallbacks:owner?.busyFallbacks||0,budgetFallbacks:owner?.budgetFallbacks||0,
-   allocationFailures:owner?.allocationFailures||0,fenceFailures:owner?.fenceFailures||0,externalFallbacks:owner?.externalFallbacks||0};
- }
- uploadInstances(stream){
-  // Clear stale CPU aliases even when this visibility rebuild has no eligible
-  // singleton. Fallback browsers may grow streams without buffer.transfer().
-  if(stream.staticInstanceBindingWords&&stream.staticInstanceBindingWords.buffer!==stream.data.buffer)stream.staticInstanceBindingWords=null;
-  if(!stream.used)return;const g=this.gl,bytes=stream.used*4,entry=stream.poolEntry239;
-  if(entry&&stream.poolPrepared239&&!entry.failed&&(this.qualityPreset==='medium'||this.qualityPreset==='low')&&bytes<=entry.capacity){
-   stream.poolPrepared239=false;stream.capacity=Math.max(stream.capacity,bytes);g.bindBuffer(g.ARRAY_BUFFER,stream.buffer);
-   g.bufferSubData(g.ARRAY_BUFFER,0,stream.data,0,stream.used);this.stats.instanceUploadBytes+=bytes;this.instancePool239.reuseUploads++;return;
-  }
-  if(entry)this.restoreInstanceBase239(stream);
-  g.bindBuffer(g.ARRAY_BUFFER,stream.buffer);
-  stream.capacity=Math.max(stream.capacity,bytes);g.bufferData(g.ARRAY_BUFFER,stream.capacity,g.DYNAMIC_DRAW);
-  g.bufferSubData(g.ARRAY_BUFFER,0,stream.data,0,stream.used);this.stats.instanceUploadBytes+=bytes;
- }
-
  setAtlas(canvas){let g=this.gl;this.atlas=this.atlas||g.createTexture();g.bindTexture(g.TEXTURE_2D,this.atlas);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,canvas);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);g.generateMipmap(g.TEXTURE_2D);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);}
  async loadScan1119(){
  const spec=Y.SCAN1119_TEXTURE315,g=this.gl;
@@ -3333,6 +308,20 @@ fenceInstancePool239(pass,cached=null){
  this.applyTextureAnisotropy(g.TEXTURE_2D_ARRAY);
  }
 
+ depthUniforms(p,vp){
+  this.gl.useProgram(p.p);const s=this.state;
+  this.uniform(p,'uVP',vp);this.uniform(p,'uTime',s.time);this.uniform(p,'uTreeSway',s.treeSway===false?0.:1.);
+  this.uniform(p,'uSelected',s.selected);this.uniform(p,'uExplode',s.explode);
+ }
+ inverseVP(vp){
+  let src=this._invVPSrc;
+  if(src&&this._invVPVal){
+   let same=true;for(let i=0;i<16;i++)if(!Object.is(src[i],vp[i])){same=false;break;}
+   if(same)return this._invVPVal;
+  }else src=this._invVPSrc=new Float64Array(16);
+  for(let i=0;i<16;i++)src[i]=vp[i];
+  return this._invVPVal=M.inverse(vp);
+ }
  stateUniforms(p,vp,eye,pass,textureState){
   let g=this.gl;g.useProgram(p.p);const s=this.state;
   this.uniform(p,'uVP',vp);
@@ -3342,13 +331,13 @@ fenceInstancePool239(pass,cached=null){
    this.uniform(p,'uProbeMode',this.reflectionProbeActive?this.probeMode:0);
    if(this.reflectionProbeActive)this.uniform(p,'uProbeFromLive',this.probeFromLive);
   }
-  this.uniform(p,'uTime',s.time);
+  this.uniform(p,'uTime',s.time);this.uniform(p,'uTreeSway',s.treeSway===false?0.:1.);
   this.uniform(p,'uEye',eye);
   this.uniform(p,'uSun',this.sun);
   this.uniform(p,'uSky',this.skyColor);
   this.uniform(p,'uDay',this.day);
   this.uniform(p,'uSeason',s.season);
-  if(this.canopyMask)this.sampler(p,'uCanopyMask',12,this.canopyMask,textureState,true);
+  if(this.canopyMask||(this.megaArena?.ready&&this.dummy))this.sampler(p,'uCanopyMask',12,this.canopyMask||this.dummy,textureState,true);
   this.uniform(p,'uWeather',s.weather);
   this.uniform(p,'uSelected',s.selected);
   this.uniform(p,'uIsolate',s.isolate);
@@ -3365,493 +354,115 @@ fenceInstancePool239(pass,cached=null){
   this.uniform(p,'uAmbientGround',this.ambientGround);
   this.uniform(p,'uSunColor',this.sunColor);
   this.uniform(p,'uDaylightShape',this.daylightGrade);
-  if(this.cloudField&&pass!==2){
+  if((this.cloudField||(this.megaArena?.ready&&this.dummy))&&pass!==2){
    this.uniform(p,'uPhotoSky',this.hasCloudField?1:0);
    this.uniform(p,'uSkyCover',this.lighting.overcast);
-   this.sampler(p,'uCloudField',6,this.cloudField,textureState,true);
-   this.sampler(p,'uSurfaceRelief',7,this.surfaceRelief,textureState,true);
+   this.sampler(p,'uCloudField',6,this.cloudField||this.dummy,textureState,true);
+   this.sampler(p,'uSurfaceRelief',7,this.surfaceRelief||this.dummy,textureState,true);
    // Unit nine holds the horizon only in the sky program. Every scene pass
    // binds its own stone texture, including the transition back from the sky.
-   if(p===this.water&&this.reflectionProbeActive)this.sampler(p,'uSpringStone',17,this.probeTarget.tex,textureState,true);
-   else if(this.springStone)this.sampler(p,'uSpringStone',9,this.springStone,textureState,true);
-   this.sampler(p,'uWaveSlope',8,this.waveSlope,textureState,true);
-   this.sampler(p,'uCampusShelter',10,this.campusShelter,textureState,true);
-   if(this.facadeEnvironment)this.sampler(p,'uFacadeEnvironment',11,this.facadeEnvironment,textureState,true);
-   if(this.barkBroad)this.sampler(p,'uBarkBroad',13,this.barkBroad,textureState,true);
-   if(this.barkWillow)this.sampler(p,'uBarkWillow',14,this.barkWillow,textureState,true);
-   if(p===this.water&&this.reflectionProbeActive)this.sampler(p,'uCentennialCarving',16,this.probeTarget.depth,textureState,true);
+   if(p===this.water&&this.reflectionProbeActive)this.sampler(p,'uSpringStone',9,this.probeTarget.tex,textureState,true);
+   else if(this.springStone||this.megaArena?.ready)this.sampler(p,'uSpringStone',9,this.springStone||this.dummy,textureState,true);
+   this.sampler(p,'uWaveSlope',8,this.waveSlope||this.dummy,textureState,true);
+   this.sampler(p,'uCampusShelter',10,this.campusShelter||this.dummy,textureState,true);
+   if(this.facadeEnvironment||this.megaArena?.ready)this.sampler(p,'uFacadeEnvironment',11,this.facadeEnvironment||this.dummy,textureState,true);
+   if(this.barkBroad||this.megaArena?.ready)this.sampler(p,'uBarkBroad',13,this.barkBroad||this.dummy,textureState,true);
+   if(this.barkWillow||this.megaArena?.ready)this.sampler(p,'uBarkWillow',14,this.barkWillow||this.dummy,textureState,true);
+   if(p===this.water&&this.reflectionProbeActive)this.sampler(p,'uCentennialCarving',15,this.probeTarget.depth,textureState,true);
    else this.sampler(p,'uCentennialCarving',15,this.centennialCarving||this.dummy,textureState,true);
   }
   this.uniform(p,'uShoreBounds',this.shoreBounds);
   this.uniform(p,'uShoreId',this.shoreId);
   this.uniform(p,'uShoreRange',this.shoreRange);
   this.uniform(p,'uCalmWaterId',this.calmWaterId);
-  if(p===this.water)this.uniform(p,'uGardenReflectionBounds',this.gardenReflectionWindow?.uv||fullWaterUV);
+  if(p===this.water)this.uniform(p,'uGardenReflectionBounds',this.gardenReflectionWindow?.uv||Core.Shaders.fullWaterUV);
   this.uniform(p,'uPass',pass);
   this.uniform(p,'uSelection',s.selection||[0,0,0,0]);
  }
- prepareRanges(b){
-  b.rangeAccept=null;
-  // Only static single-instance meshes qualify; moving vegetation remains unchanged.
-  if(b.count!==1||b.data[22]!==0||b.escalatorTreads)return;
-  const m=b.data;if(m[3]||m[7]||m[11]||m[15]!==1)return;
-  const transform=r=>{const c=[(r[2]+r[5])/2,(r[3]+r[6])/2,(r[4]+r[7])/2],e=[(r[5]-r[2])/2,(r[6]-r[3])/2,(r[7]-r[4])/2],out=[r[0],r[1]];
-   for(let k=0;k<3;k++)out.push(m[k]*c[0]+m[4+k]*c[1]+m[8+k]*c[2]+m[12+k]);
-   for(let k=0;k<3;k++)out.push(Math.abs(m[k])*e[0]+Math.abs(m[4+k])*e[1]+Math.abs(m[8+k])*e[2]+.05);
-   return out;
-  };
-  if(b.resource.ranges){
-   b.worldRanges=b.resource.ranges.map(transform);
-   // A full-range acceptance proof can reuse the exact original-order merges.
-   // Ambiguous planes still use the unchanged per-range tests below.
-   const bounds=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity],merged=[];
-   let valid=b.worldRanges.length>0;
-   for(const r of b.worldRanges){
-    if(!r.every(Number.isFinite)||r[5]<0||r[6]<0||r[7]<0)valid=false;
-    for(let k=0;k<3;k++){bounds[k]=Math.min(bounds[k],r[k+2]-r[k+5]);bounds[k+3]=Math.max(bounds[k+3],r[k+2]+r[k+5]);}
-    const last=merged[merged.length-1];if(last&&last[0]+last[1]===r[0])last[1]+=r[1];else merged.push([r[0],r[1]]);
-   }
-   if(valid&&bounds.every(Number.isFinite))b.rangeAccept={bounds,merged,scale:[0,1,2].map(k=>Math.max(Math.abs(bounds[k]),Math.abs(bounds[k+3])))};
+ rebindSurfaceSamplers(p,pass,textureState){
+  if(pass===2)return;
+  if(p===this.foliage||p===this.summerFoliage||(this.foliage?._mega===p)||(this.summerFoliage?._mega===p)){
+   this.sampler(p,'uShadowMap',0,this.shadowTarget.tex,textureState,true);
+   this.sampler(p,'uCanopyMask',12,this.canopyMask||this.dummy,textureState,true);
+   return;
   }
-  if(b.uniformMaterial===4&&b.resource.waterBounds)b.waterRanges=[transform([0,b.vertexCount,...b.resource.waterBounds])];
- }
- visibleRanges(b,planes,slot,state=this.state,waterLevel=this.waterLevel){
-  if(!b.worldRanges||state.meshCulling===false)return null;
-  const out=[],lift=b.data[21]===state.selected?state.explode*b.data[23]:0,clip=slot===2?(Y.CampusTerrain?.shadowFloor??.48):slot===3?waterLevel-.025:-Infinity;
-  const accept=b.rangeAccept;
-  if(accept){
-   const a=accept.bounds,scale=accept.scale,verticalScale=scale[1]+Math.abs(lift),roundoff=32*Number.EPSILON;
-   let inside=Number.isFinite(lift)&&(clip===-Infinity||(a[1]+lift-clip)>roundoff*(verticalScale+Math.abs(clip)));
-   if(inside)for(const p of planes){
-    const lower=p[0]*a[p[0]<0?3:0]+p[1]*(a[p[1]<0?4:1]+lift)+p[2]*a[p[2]<0?5:2]+p[3];
-    const error=roundoff*(Math.abs(p[0])*scale[0]+Math.abs(p[1])*verticalScale+Math.abs(p[2])*scale[2]+Math.abs(p[3]));
-    if(!(lower>error)){inside=false;break;}
-   }
-   if(inside)return accept.merged;
-  }
-  for(const r of b.worldRanges){const x=r[2],y=r[3]+lift,z=r[4];if(y+r[6]<clip)continue;
-   let visible=true;for(const p of planes)if(p[0]*x+p[1]*y+p[2]*z+p[3]+Math.abs(p[0])*r[5]+Math.abs(p[1])*r[6]+Math.abs(p[2])*r[7]<0){visible=false;break;}
-   if(!visible)continue;const last=out[out.length-1];if(last&&last[0]+last[1]===r[0])last[1]+=r[1];else out.push([r[0],r[1]]);
-  }return out;
- }
- // Merge only adjacent, opaque, full-mesh draws with byte-contiguous instances.
- // Keep original visibility records intact for inspection and later cache rebuilds.
- groupDraws(items,clearStart,water=null){
-  const drawItems=[];let drawClearStart=0;
-  // Main-plan reflection consumers only inspect buckets which contain water.
-  // Gather their final item order, including mixed-material fallback cases.
-  const waterItems=water?[]:null,waterIndices=water?[]:null;
-  for(let i=0;i<items.length;i++){
-   const item=items[i],last=drawItems[drawItems.length-1];
-   const pageCombined=i<clearStart&&last&&last.b.resource.page208&&this.mergePage208(last,item);
-   if(pageCombined)drawItems[drawItems.length-1]=pageCombined;
-   else if(i<clearStart&&last&&!last.pageRange208&&!!last.b.foliageIsotropic===!!item.b.foliageIsotropic&&!!last.b.groundMaterial===!!item.b.groundMaterial&&(last.b.ordinaryMaterial||0)===(item.b.ordinaryMaterial||0)&&(last.b.uniformMaterial===25)===(item.b.uniformMaterial===25)&&!last.ranges&&!item.ranges&&last.b.resource===item.b.resource&&last.b.plantSeasons===item.b.plantSeasons&&last.b.vertexCount===item.b.vertexCount&&last.record.offset+last.record.count*28===item.record.offset){
-    const combined=last===items[i-1]?{...last,combinedBuckets:true,record:{...last.record}}:last;
-    combined.record.count+=item.record.count;drawItems[drawItems.length-1]=combined;
-   }else drawItems.push(item);
-   if(water&&item.b.materials.has(4)){
-    waterItems.push(item);
-    const drawIndex=drawItems.length-1;
-    if(!waterIndices.length||waterIndices[waterIndices.length-1]!==drawIndex)waterIndices.push(drawIndex);
-   }
-   if(i+1===clearStart)drawClearStart=drawItems.length;
-  }
-  // A later merge may replace its group head. Resolve indices only after grouping.
-  const reflectionSources=water?{water,items:waterItems,drawItems:waterIndices.map(i=>drawItems[i])}:null;
-  return{drawItems,drawClearStart,reflectionSources};
- }
- reflectionPlanes(vp,rect,state=this.state,target=this.reflectTarget){
-  if(!rect||state.reflectionFrustum===false)return M.frustum(vp);
-  // Crop only the culling volume, never the raster projection. One extra
-  // texel protects coverage at the scissor edge from floating point error.
-  const {w,h}=target,left=Math.max(0,rect[0]-1)/w*2-1,right=Math.min(w,rect[0]+rect[2]+1)/w*2-1;
-  const bottom=Math.max(0,rect[1]-1)/h*2-1,top=Math.min(h,rect[1]+rect[3]+1)/h*2-1;
-  if(!(right>left&&top>bottom))return M.frustum(vp);
-  const crop=Array.from(vp),sx=2/(right-left),sy=2/(top-bottom),ox=(right+left)/(right-left),oy=(top+bottom)/(top-bottom);
-  for(let i=0;i<16;i+=4){crop[i]=vp[i]*sx-vp[i+3]*ox;crop[i+1]=vp[i+1]*sy-vp[i+3]*oy;}
-  return M.frustum(crop);
- }
- // Only this engine's compiled-scene epoch may use indexed traversal. Any
- // supported geometry or Map membership/order edit must invalidate it first.
- resetDistantTrees(){
-  if(!this.distantTreeFamilies)return;
-  this.distantTreeFamilies=null;this.distantTreeHistory=null;
-  if(this.distantTreeActive){
-   this.visibilityCaches?.delete(0);this.visibilityCaches?.delete(3);
-   this.cancelInitialVisibility?.(true);this.lastReflection=-1;
-  }
- }
- invalidateBucketIndex(){this.aerialCeiling=undefined;this.resetDistantTrees?.();pickR5Publication(this,'scene-mutation');this.cancelHighVisibilityBatch?.();this.cancelPackedVisibility206?.();
-  // CPU-only collectors also borrow this invalidation method.
-  this.cancelInitialVisibility?.(true);
-  this.bucketIndex=null;this.bucketIndexGeneration=(this.bucketIndexGeneration||0)+1;this.bucketIndexEpoch=null;
-  if(this.bucketIndexIdle!==undefined&&typeof cancelIdleCallback==='function')cancelIdleCallback(this.bucketIndexIdle);
-  this.bucketIndexIdle=undefined;this.bucketIndexJob=null;
- }
- // Private lower-tier metadata preparation. Original scene/index/GL work is unchanged.
- scheduleHighVisibilityBatch(){HighVisibilityBatch.schedule(this);}
- cancelHighVisibilityBatch(){HighVisibilityBatch.close(this);}
- highVisibilityBatchStatus(){return HighVisibilityBatch.status(this);}
- cancelPackedVisibility206(){
-  const job=this.packedWarmup206,ready=this.packedWarmupReady206,failed=this.packedWarmupFailed206;
-  if(!job&&!ready&&!failed)return;
-  this.packedWarmup206=null;this.packedWarmupReady206=null;this.packedWarmupFailed206=null;
-  if(job?.idle!==undefined&&typeof cancelIdleCallback==='function')cancelIdleCallback(job.idle);
-  job?.steps?.return();job?.entries?.return?.();
-  Y.Visibility.releaseWasm195(job?.epoch||ready||failed);
- }
- schedulePackedVisibility206(){
-  if(this.disposed||!['low','medium'].includes(this.qualityPreset)||!packedIdleState206(this)||!this.bucketIndex||!this.bucketIndexEpoch||typeof requestIdleCallback!=='function')return;
-  const visibility=Y.Visibility;
-  if(typeof visibility?.preparePacked206!=='function'||typeof visibility.releaseWasm195!=='function')return;
-  const epoch=this.bucketIndexEpoch,index=this.bucketIndex,buckets=this.buckets;
-  if(this.packedWarmup206||this.packedWarmupReady206===epoch||this.packedWarmupFailed206===epoch)return;
-  if(!(buckets instanceof Map)||Object.getPrototypeOf(buckets)!==Map.prototype||Object.hasOwn(buckets,'values')||Map.prototype.values!==packedMapValues206)return;
-  const job={epoch,index,buckets,entries:packedMapValues206.call(buckets),steps:null,idle:undefined};this.packedWarmup206=job;
-  const tick=deadline=>{
-   if(this.packedWarmup206!==job)return;
-   job.idle=undefined;
-   if(this.disposed||!['low','medium'].includes(this.qualityPreset)||!packedIdleState206(this)||this.bucketIndexEpoch!==epoch||this.bucketIndex!==index||this.buckets!==buckets){this.cancelPackedVisibility206();return;}
-   const end=performance.now()+2;
-   try{
-    while(deadline.timeRemaining()>.5&&performance.now()<end){
-     if(!job.steps){const next=job.entries.next();if(next.done){this.packedWarmup206=null;this.packedWarmupReady206=epoch;return;}job.steps=Y.Visibility.preparePacked206(next.value,epoch);}
-     if(job.steps.next().done)job.steps=null;
-    }
-    job.idle=requestIdleCallback(tick);
-   }catch(error){this.cancelPackedVisibility206();this.packedWarmupFailed206=epoch;}
-  };
-  job.idle=requestIdleCallback(tick);
- }
- scheduleBucketIndex(){
-  // No timer fallback: first frames and busy browsers retain original traversal.
-  if(this.bucketIndex||this.bucketIndexJob||typeof requestIdleCallback!=='function')return;
-  this.cancelPackedVisibility206?.();
-  const epoch=this.bucketIndexEpoch=Object.freeze({generation:this.bucketIndexGeneration||0}),buckets=this.buckets,job=this.bucketIndexJob=Y.Visibility.buildBucketIndexSteps(buckets,epoch);
-  const tick=deadline=>{
-   this.bucketIndexIdle=undefined;
-   if(this.disposed||this.bucketIndexEpoch!==epoch||this.buckets!==buckets||this.state.bucketSpatialIndex===false){if(this.bucketIndexJob===job)this.bucketIndexJob=null;return;}
-   const end=performance.now()+2;
-   while(deadline.timeRemaining()>.5&&performance.now()<end){const step=job.next();if(step.done){this.bucketIndex=step.value;this.bucketIndexJob=null;if(this.qualityPreset==='low'||this.qualityPreset==='medium')this.schedulePackedVisibility206();else if(this.qualityPreset==='high')this.scheduleHighVisibilityBatch?.();this.cancelInitialVisibility(true);for(const[slot,cache]of this.visibilityCaches)if(cache.generation!==epoch.generation)this.visibilityCaches.delete(slot);return;}}
-   this.bucketIndexIdle=requestIdleCallback(tick);
-  };
-  this.bucketIndexIdle=requestIdleCallback(tick);
- }
- // A plan owns only CPU arrays/records. Real drawing remains the sole GL owner.
- visibilityViewport(){return[this.aspect,this.canvas.width,this.canvas.height,this.canvas.clientWidth,this.canvas.clientHeight,this.reflectTarget?.w,this.reflectTarget?.h].join(',');}
- visiblePlanContext(vp,slot,state=this.state,camera=this.camera,reflection=null){
-  const hidden=state.inspectionMask?.objectId===state.isolate?state.inspectionMask.buckets:null;
-  const lodEye=camera.eye,focal=this.canvas.clientHeight/(2*Math.tan((camera.fov||.80)/2));
-  if(slot===3&&!reflection)reflection={mainVP:this.vp,refVP:vp,waterLevel:this.waterLevel,scissor:this.reflectionCullRect,footprintPlanes:this.reflectionFootprintPlanes,target:this.probeRasterTarget||{w:this.reflectTarget?.w,h:this.reflectTarget?.h}};
-  const waterLevel=slot===3?reflection.waterLevel:this.waterLevel;
-  let key=[this.qualityPreset,...vp,...lodEye,focal,state.selected,state.isolate,state.explode,state.detailLOD!==false,state.vegetation!==false,state.season>2.5,state.meshCulling!==false,state.deferredInstanceVAO!==false,state.bucketSpatialIndex!==false,slot===3?waterLevel:0,slot===3&&state.reflectionFrustum!==false?reflection.scissor:null,slot===3?reflection.footprintPlanes:null,[...(state.routeEdges||[])].join('/'),hidden?[...hidden].join('/'):null].join(',');
-  // Both paths bind the complete reflection descriptor, including null fallbacks.
-  if(this.qualityPreset==='high'&&state.distantDetail===true&&(slot===0||slot===3))key+='|distant-trees';
-  if(slot===0&&this.qualityPreset==='high'&&state.distantDetail!==true)key+='|optical-crowns:'+!!state.firstPerson+':'+!!this.opticalPicking+':'+this.canvas.width+'x'+this.canvas.height;
-  if(state.courtyardOcclusion===false)key+='|open-court';
-  if(state.roofCourseOcclusion===false)key+='|full-roofs';
-  if(state.landmarkOcclusion===false)key+='|open-landmarks';
-  if(slot===3)key+='|'+JSON.stringify([Array.from(reflection.mainVP||[]),Array.from(reflection.refVP),waterLevel,reflection.scissor,reflection.footprintPlanes,reflection.target.w,reflection.target.h,state.reflectionScissor!==false,state.reflectionFrustum!==false,state.reflectionFootprint!==false]);
-  return{vp,slot,state,hidden,lodEye,focal,key,waterLevel,reflection};
- }
- *buildVisiblePlan(context,stream,cooperative=false){
-  const{vp,slot,state,hidden,lodEye,focal,waterLevel,reflection}=context,planes=slot===3?[...this.reflectionPlanes(vp,reflection.scissor,state,reflection.target),...(reflection.footprintPlanes||[])]:M.frustum(vp),items=[],clear=[],water=[],selectionResult={count:0,culled:0};let submitted=0,triangles=0,culled=0,hasWater=false;
-   // Gather the original water buckets as the visible list is produced. The
-   // reflection plane uses only uniform, single-instance meshes in that order.
-   function recordWater(b){
-    if(b.uniformMaterial===4){hasWater=true;if(b.count===1)water.push(b);}
-    else if(!hasWater&&b.uniformMaterial==null&&b.materials.has(4))hasWater=true;
-   }
-   const fastContext195=!cooperative&&(this.qualityPreset==='low'||this.qualityPreset==='medium')&&M.frustum===wasmFrustum195?Y.Visibility.wasmContext195?.(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
-   const highContext=!cooperative&&this.qualityPreset==='high'&&M.frustum===wasmFrustum195?HighVisibilityBatch.context(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
-   const wholeRuns=state.compactGroupPlanes!==false&&!fastContext195&&!highContext&&state.explode===0&&!state.isolate&&state.vegetation!==false&&
-    Y.Visibility.select===originalVisibilitySelect&&Y.Visibility.sphereVisible===originalSphereVisible&&M.frustum===wasmFrustum195&&
-    Object.getPrototypeOf(this)===Engine.prototype&&Number.isFinite(focal)&&focal>0&&
-    planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
-   const crossingPlanes=[];
-   const courtCheck=state.courtyardOcclusion!==false&&state.meshCulling!==false&&!state.isolate&&!state.explode&&!hidden&&
-    this.qualityPreset==='high'&&(slot===0||slot===3);
-   const roofParts=Y.RoofCourses&&state.roofCourseOcclusion!==false&&state.meshCulling!==false&&
-    !state.isolate&&!state.explode&&!hidden&&this.qualityPreset==='high'&&(slot===0||slot===3)?new Map():null;
-   const sightWalls=Y.RoofCourses&&state.landmarkOcclusion!==false&&state.meshCulling!==false&&!hidden&&!state.isolate&&!state.explode&&
-    this.qualityPreset==='high'&&(slot===0||slot===3)&&Math.abs(lodEye?.[1])<65?[]:null;
-   const wallItems=[],courtItems=[];
-   const clipFloor=slot===3?waterLevel-.025:slot===2?(Y.CampusTerrain?.shadowFloor??.48):-Infinity;
-   let batch=0;try{
-   for(const[name,b]of (state.bucketSpatialIndex===false?this.buckets:Y.Visibility.indexedBuckets(this.bucketIndex,this.buckets,planes,state,this.bucketIndexEpoch))){
-    if(cooperative&&++batch%16===0)yield;
-    if(b.uniformId===1343){
-     if(b.uniformMaterial===4&&state.season>2.5)continue;
-     const local=b.resource?.waterLocalBox,m=b.data;
-     // The running film clears the stone by only 3 mm. Its underside must
-     // never fill the mirror through the lake shader's 25 mm clip tolerance.
-     if(slot===3&&local&&b.count===1&&!m[1]&&!m[9]&&!state.explode&&
-        m[13]+m[5]*local[1]+Math.abs(m[5])*local[4]+.0001<waterLevel)continue;
-    }
-    if(hidden?.has(name)||(slot===2&&(b.uniformMaterial===4||b.uniformMaterial===8||b.uniformMaterial===44||b.uniformMaterial===47))||(slot===3&&b.uniformMaterial===4))continue;
-    // The source box encloses the authored vertices after their actual instance
-    // transforms. Padding includes shader arithmetic error. An animated or
-    // alternate mesh retains its normal visibility and fragment clipping path.
-    const distant=state.distantDetail===true&&b.lodViews&&b.qualityRole==='tree'&&Y.QualityLOD?.distant?.prepare(this,b,context);
-    if(!distant&&!state.explode&&b.resource?.waterLocalBox&&(b.count<=256||b.waterDrawBounds)&&
-       (this.qualityPreset==='high'||!b.lodViews)){
-     const box=ReflectionCoverage.staticBounds(b);
-     if(box){
-      let outside=box[1]+box[4]<clipFloor;
-      for(let i=0;!outside&&i<planes.length;i++){
-       const p=planes[i];
-       outside=p[0]*box[0]+p[1]*box[1]+p[2]*box[2]+p[3]+
-        Math.abs(p[0])*box[3]+Math.abs(p[1])*box[4]+Math.abs(p[2])*box[5]<-.01;
-      }
-      if(outside){culled+=b.count;continue;}
-     }
-    }
-    const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));culled+=result.culled;if(!result.count)continue;
-    const optical=(b.resource?.opticalCrowns||b.resource?.opticalStems?.indices)&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count);
-    const parts=optical||(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
-     this.qualityPreset!=='high'&&b.lodViews?Y.QualityLOD.partition(this,b,context,stream,result.count):null);
-    if(parts){
-     for(const part of parts){recordWater(part.b);const record=this.instanceCache(part.b,slot,part.count,stream,null,state.deferredInstanceVAO!==false);items.push({b:part.b,record,ranges:null});submitted+=part.count;triangles+=part.b.vertexCount/3*part.count;}
-     continue;
-    }
-    const ranges=this.visibleRanges(b,planes,slot,state,waterLevel);if(ranges&&!ranges.length)continue;
-    const record=this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};recordWater(b);
-    if(sightWalls&&b.landmarkWallOwner&&!ranges)sightWalls.push(item);
-    if(roofParts&&b.roofRole&&!ranges)roofParts.set(name,item);
-    if(courtCheck&&!ranges){
-     if(b.resource?.courtWall&&record.count===1&&courtWalls.has(name))wallItems.push(b);
-     else if(b.uniformId===92&&b.uniformMaterial!==44&&b.uniformMaterial!==47&&courtDetail(name))courtItems.push(item);
-    }
-    if(b.uniformMaterial===44||b.uniformMaterial===47){
-     // One pane per bucket, sorted only when the visibility cache changes.
-     const x=b.spatial[0],y=b.spatial[1]+(b.data[21]===state.selected?(state.explode||0)*b.data[23]:0),z=b.spatial[2];
-     item.depth=(vp[2]*x+vp[6]*y+vp[10]*z+vp[14])/(vp[3]*x+vp[7]*y+vp[11]*z+vp[15]);clear.push(item);
-    }else items.push(item);
-    submitted+=result.count;triangles+=(ranges?ranges.reduce((s,r)=>s+r[1],0):b.vertexCount)/3*result.count;
-   }
-   const roofHidden=roofParts?.size?Y.RoofCourses.apply(roofParts,stream,
-    slot===3?[lodEye[0],2*waterLevel-lodEye[1],lodEye[2]]:lodEye,vp,clipFloor):0;
-   triangles-=roofHidden;
-   let courtHidden=0;
-   if(courtItems.length&&wallItems.length){
-    const eye=slot===3?[lodEye[0],2*waterLevel-lodEye[1],lodEye[2]]:lodEye;
-    const panels=wallItems.flatMap(wallPanels),cones=[];
-    // An opaque plinth and its brick wall can certify one continuous face
-    // only when both submitted quads share the complete horizontal edge.
-    const brick=this.buckets.get('shouren43-grey-brick-416'),plinth=this.buckets.get('shouren43-plinth-416');
-    if(wallItems.includes(brick)&&wallItems.includes(plinth)){
-     for(const low of wallPanels(plinth))for(const high of wallPanels(brick)){
-      if(low[3].every((x,k)=>x===high[0][k])&&low[2].every((x,k)=>x===high[1][k]))
-       panels.push([low[0],low[1],high[2],high[3]]);
-     }
-    }
-    for(const panel of panels){
-     const cone=wallCone(panel,eye,vp,clipFloor);if(cone)cones.push(cone);
-    }
-    const hiddenItems=new Set();
-    if(cones.length)for(const item of courtItems){
-     const box=courtBounds(item.b);
-     if(box&&cones.some(cone=>behindWall(box,cone))){
-      hiddenItems.add(item);const n=item.record.count;courtHidden+=n;culled+=n;submitted-=n;triangles-=n*item.b.vertexCount/3;
-     }
-    }
-    if(hiddenItems.size){
-     let kept=0;for(const item of items)if(!hiddenItems.has(item))items[kept++]=item;
-     items.length=kept;
-    }
-   }
-   let landmarkHidden=0;
-   if(sightWalls?.length){
-    const eye=slot===3?[lodEye[0],2*waterLevel-lodEye[1],lodEye[2]]:lodEye;
-    const result=hideBehindLandmarks(sightWalls,items,stream,eye,vp,clipFloor);
-    landmarkHidden=result.triangles;triangles-=landmarkHidden;culled+=result.count;submitted-=result.count;
-   }
-   const clearStart=items.length;clear.sort((a,b)=>b.depth-a.depth);items.push(...clear);
-   // The gallery is baked after the campus shell. From the north lane its
-   // opaque frontage covers most of the screen. Submit these visible records
-   // first so depth testing can reject the campus behind them. Keep the saved
-   // visibility records, instance-buffer offsets and sorted clear pass intact.
-   let drawOrder=items;
-   if(slot===0&&!state.isolate&&!state.explode&&lodEye?.[1]<24&&
-      lodEye[0]>-246&&lodEye[0]<-141&&lodEye[2]>469&&lodEye[2]<516){
-    const front=[],rest=[];
-    for(let i=0;i<clearStart;i++){
-     const item=items[i];
-     if(item.b.qualityKey?.startsWith('jiayuan181-focus-north-'))front.push(item);
-     else rest.push(item);
-    }
-    if(front.length)drawOrder=front.concat(rest,items.slice(clearStart));
-   }
-   const grouped=this.groupDraws(drawOrder,clearStart,slot===0&&hasWater?water:null);
-  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream};
-  }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
- }
- cancelInitialVisibility(clearPlans=false){
-  if(this.initialVisibilityIdle!==undefined&&typeof cancelIdleCallback==='function')cancelIdleCallback(this.initialVisibilityIdle);
-  this.initialVisibilityIdle=undefined;
-  if(this.initialVisibilityJob||this.initialReflectionWait){this.initialVisibilityJob?.steps?.return();this.initialVisibilityJob=null;this.initialReflectionWait=null;if(this.initialVisibilityStats)this.initialVisibilityStats.cancelled=true;}
-  if(clearPlans){this.initialVisibilityPlans=null;if(this.initialVisibilityStats)this.initialVisibilityStats.retainedBytes=0;}
- }
- cancelInitialReflection(){
-  const job=this.initialVisibilityJob;
-  if(job?.reflection){
-   if(this.initialVisibilityIdle!==undefined&&typeof cancelIdleCallback==='function')cancelIdleCallback(this.initialVisibilityIdle);
-   this.initialVisibilityIdle=undefined;job.steps?.return();this.initialVisibilityJob=null;
-  }
-  this.initialReflectionWait=null;this.initialVisibilityPlans?.delete(3);
-  if(this.initialVisibilityStats){this.initialVisibilityStats.reflectionCancelled=true;this.initialVisibilityStats.retainedBytes=(this.initialVisibilityJob?.stream?.data.byteLength||0)+[...(this.initialVisibilityPlans?.values()||[])].reduce((bytes,item)=>bytes+item.plan.stream.data.byteLength,0);}
- }
- preparedVertexPublished(resource){
-  // This runs only after the actual mesh publication succeeds, including page208.
-  resource.vertexPublication=(resource.vertexPublication||0)+1;
-  const wait=this.initialReflectionWait;
-  if(wait?.pending.delete(resource)){
-   if(this.initialVisibilityStats)this.initialVisibilityStats.reflectionWaitingResources=wait.pending.size;
-   try{if(!wait.pending.size)this.resumeInitialReflection();}catch(error){if(this.initialVisibilityStats)this.initialVisibilityStats.reflectionFailed=String(error);this.cancelInitialReflection();}
-  }
- }
- waitInitialReflection(job,main){
-  if(!main.hasWater)return;
-  const bindings=main.items.filter(({b})=>b.materials.has(4)).map(({b})=>({bucket:b,resource:b.resource})),resources=new Set(bindings.map(({resource})=>resource));
-  // Unknown resources are not a ready-null footprint. Ordinary render remains safe.
-  if(resources.has(undefined)||resources.has(null))return;
-  const pending=new Set([...resources].filter(m=>!m.vertexPublication));
-  this.initialReflectionWait={main,bindings,resources,pending,frame:job.frame,view:job.view,state:job.state,canvas:job.canvas,target:job.target,epoch:job.epoch,viewport:job.viewport,reflectionTarget:job.reflectionTarget};
-  this.initialVisibilityStats.reflectionWaitingResources=pending.size;
- }
- resumeInitialReflection(){
-  const wait=this.initialReflectionWait;
-  if(!wait||wait.pending.size||this.initialVisibilityJob)return;
-  if(this.disposed||wait.epoch!==(this.bucketIndexGeneration||0)||wait.viewport!==this.visibilityViewport()||wait.reflectionTarget!==this.reflectTarget){this.cancelInitialVisibility(true);return;}
-  if(!wait.bindings.every(({bucket,resource})=>bucket.resource===resource)){this.cancelInitialReflection();return;}
-  this.initialReflectionWait=null;
-  this.initialVisibilityStats.reflectionReadyAt=performance.now();
-  // No hull/scissor work in the loader callback; the idle slice owns setup too.
-  try{this.queueInitialVisibility({contexts:[],index:0,steps:null,epoch:wait.epoch,viewport:wait.viewport,reflectionTarget:wait.reflectionTarget,reflection:wait});}catch(error){this.initialVisibilityStats.reflectionFailed=String(error);this.cancelInitialReflection();}
- }
- prepareInitialVisibility(camera,state){
-  this.cancelInitialVisibility(true);
-  if(this.disposed||typeof requestIdleCallback!=='function'||state.deferredInstanceVAO===false||this.preparedInstanceCount!==this.buckets.size)return;
-  // Mutable UI sets/arrays cannot be shared with a job that yields.
-  const snapshot={...state,routeEdges:new Set(state.routeEdges||[]),inspectionMask:state.inspectionMask?{...state.inspectionMask,buckets:state.inspectionMask.buckets?new Set(state.inspectionMask.buckets):undefined}:undefined};
-  const view={...camera,eye:Array.from(camera.eye),target:Array.from(camera.target),up:camera.up?Array.from(camera.up):undefined};
-  const frame=this.frameMatrices(view,snapshot),epoch=this.bucketIndexGeneration||0,viewport=this.visibilityViewport();
-  const contexts=[this.visiblePlanContext(frame.vp,0,snapshot,view),this.visiblePlanContext(frame.lightVP,2,snapshot,view)];
-  this.initialVisibilityStats={startedAt:performance.now(),slices:0,cpuMs:0,maxSliceMs:0,retainedBytes:0,peakRetainedBytes:0,completed:0,adopted:0,discarded:0,adoptedMask:0,cancelled:false};
-  this.initialVisibilityPlans=new Map();
-  this.queueInitialVisibility({contexts,index:0,steps:null,epoch,viewport,reflectionTarget:this.reflectTarget,frame,view,state:snapshot,canvas:{width:this.canvas.width,height:this.canvas.height},target:{w:this.reflectTarget?.w,h:this.reflectTarget?.h}});
- }
- initialReflectionSourcesValid(sources){return !sources||sources.every(({bucket,resource,publication,footprint})=>bucket.resource===resource&&resource.vertexPublication===publication&&resource.reflectionFootprint===footprint);}
- queueInitialVisibility(job){
-  this.initialVisibilityJob=job;const stats=this.initialVisibilityStats;
-  const tick=deadline=>{
-   if(this.initialVisibilityJob!==job)return;
-   this.initialVisibilityIdle=undefined;
-   if(this.disposed||job.epoch!==(this.bucketIndexGeneration||0)||job.viewport!==this.visibilityViewport()||job.reflectionTarget!==this.reflectTarget){this.cancelInitialVisibility(true);return;}
-   if(!this.initialReflectionSourcesValid(job.reflectionSources)||(job.reflection&&!job.reflection.bindings.every(({bucket,resource})=>bucket.resource===resource))){this.cancelInitialReflection();return;}
-   const started=performance.now(),end=started+2;
-   try{
-    if(job.reflection&&!job.contexts.length){
-     if(deadline.timeRemaining()<=.5){this.initialVisibilityIdle=requestIdleCallback(tick);return;}
-     const r=job.reflection,view=this.reflectionView(r.main,r.view,r.state,r.frame.projection);
-     const descriptor=this.reflectionDescriptor(r.main,r.frame.vp,view.vp,view.waterLevel,r.canvas,r.target,r.state,new WeakMap());
-     job.reflectionSources=r.bindings.map(({bucket,resource})=>({bucket,resource,publication:resource.vertexPublication,footprint:resource.reflectionFootprint}));
-     job.contexts.push(this.visiblePlanContext(view.vp,3,r.state,r.view,descriptor));stats.reflectionStartedAt=started;
-    }
-    while(deadline.timeRemaining()>.5&&performance.now()<end){
-     const context=job.contexts[job.index];
-     if(!job.steps){job.stream={data:new Float32Array(65536),used:0};job.steps=this.buildVisiblePlan(context,job.stream,true);}
-     const step=job.steps.next();
-     if(step.done){
-      this.initialVisibilityPlans.set(context.slot,{key:context.key,epoch:job.epoch,viewport:job.viewport,reflectionTarget:job.reflectionTarget,reflectionSources:job.reflectionSources,plan:step.value});stats.completed++;job.steps=null;job.stream=null;
-      if(context.slot===0)this.waitInitialReflection(job,step.value);
-      if(++job.index===job.contexts.length){this.initialVisibilityJob=null;stats.completedAt=performance.now();if(job.reflection)stats.reflectionCompletedAt=stats.completedAt;else{stats.mainShadowCompletedAt=stats.completedAt;this.resumeInitialReflection();}return;}
-     }
-    }
-    this.initialVisibilityIdle=requestIdleCallback(tick);
-   }catch(error){if(job.reflection){stats.reflectionFailed=String(error);this.cancelInitialReflection();}else{stats.failed=String(error);this.cancelInitialVisibility(true);}}
-   finally{const duration=performance.now()-started;stats.slices++;stats.cpuMs+=duration;stats.maxSliceMs=Math.max(stats.maxSliceMs,duration);stats.retainedBytes=(this.initialVisibilityJob?.stream?.data.byteLength||0)+[...(this.initialVisibilityPlans?.values()||[])].reduce((bytes,item)=>bytes+item.plan.stream.data.byteLength,0);stats.peakRetainedBytes=Math.max(stats.peakRetainedBytes,stats.retainedBytes);}
-  };
-  this.initialVisibilityIdle=requestIdleCallback(tick);
- }
- visibleScene(vp,slot,deferDrawBindings=false){
-  if(this.qualityPreset==='high')this.scheduleHighVisibilityBatch?.();
-  const context=this.visiblePlanContext(vp,slot),{key,state}=context;let cached=this.visibilityCaches.get(slot);
-  if(!cached||cached.key!==key){
-   const pending=this.initialVisibilityPlans?.get(slot);let plan;
-   if(pending){this.initialVisibilityPlans.delete(slot);
-    if(pending.epoch===(this.bucketIndexGeneration||0)&&pending.key===key&&pending.viewport===this.visibilityViewport()&&pending.reflectionTarget===this.reflectTarget&&this.initialReflectionSourcesValid(pending.reflectionSources)){plan=pending.plan;this.initialVisibilityStats.adopted++;this.initialVisibilityStats.adoptedMask|=1<<slot;}
-    else this.initialVisibilityStats.discarded++;
-    this.initialVisibilityStats.retainedBytes=Math.max(0,this.initialVisibilityStats.retainedBytes-pending.plan.stream.data.byteLength);
-   }
-   const stream=this.instanceStream(slot,plan?.stream.data);
-   if(state.bucketSpatialIndex!==false)this.scheduleBucketIndex();
-   if(plan){stream.data=plan.stream.data;stream.used=plan.stream.used;}
-   else plan=this.buildVisiblePlan(context,stream).next().value;
-   const{stream:cpuStream,...records}=plan;
-   // Only emitted draw heads need VAOs; retain every logical stream segment.
-   // High can bind a head at its actual draw, after pass-specific culling.
-   // Other consumers receive the original immediately usable VAOs.
-   this.prepareInstancePool239?.(stream,slot,state);
-   if(state.deferredInstanceVAO!==false){
-    if(deferDrawBindings&&this.qualityPreset==='high'&&(slot===0||slot===3))
-     records.pendingDrawBindings=stream;
-    else for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.offset,item.record.count).vao;
-   }
-   this.uploadInstances(stream);cached={key,generation:this.bucketIndexGeneration||0,...records};this.recordInstancePoolPlan239?.(cached,stream);this.visibilityCaches.set(slot,cached);this.stats.visibilityBuilds++;
-  }
-  if(!deferDrawBindings&&cached.pendingDrawBindings){
-   const stream=cached.pendingDrawBindings;
-   for(const {b,record} of cached.drawItems)if(!record.vao)
-    record.vao=this.instanceVAO(b,slot,stream,record.offset,record.count).vao;
-   delete cached.pendingDrawBindings;
-  }
-  return cached;
- }
- reflectedActorVisible(vp,bounds){
-  const rect=this.actorScreenBounds||(this.actorScreenBounds=new Float64Array(4));
-  return ReflectionCoverage.actorVisible(this.activeWaterMask,this.reflectionCullRect,vp,this.probeRasterTarget||this.reflectTarget,bounds,rect);
+  Core.Shaders.bindSurfaceSamplers(this,p,pass,textureState);
+  this.sampler(p,'uCanopyMask',12,this.canopyMask||this.dummy,textureState,true);
+  this.sampler(p,'uCloudField',6,this.cloudField||this.dummy,textureState,true);
+  this.sampler(p,'uSurfaceRelief',7,this.surfaceRelief||this.dummy,textureState,true);
+  if(p===this.water&&this.reflectionProbeActive)this.sampler(p,'uSpringStone',9,this.probeTarget.tex,textureState,true);
+  else this.sampler(p,'uSpringStone',9,this.springStone||this.dummy,textureState,true);
+  this.sampler(p,'uWaveSlope',8,this.waveSlope||this.dummy,textureState,true);
+  this.sampler(p,'uCampusShelter',10,this.campusShelter||this.dummy,textureState,true);
+  this.sampler(p,'uFacadeEnvironment',11,this.facadeEnvironment||this.dummy,textureState,true);
+  this.sampler(p,'uBarkBroad',13,this.barkBroad||this.dummy,textureState,true);
+  this.sampler(p,'uBarkWillow',14,this.barkWillow||this.dummy,textureState,true);
+  if(p===this.water&&this.reflectionProbeActive)this.sampler(p,'uCentennialCarving',15,this.probeTarget.depth,textureState,true);
+  else this.sampler(p,'uCentennialCarving',15,this.centennialCarving||this.dummy,textureState,true);
  }
  draw(p,vp,eye,pass){
   // Texture bindings are local to this pass; external drawing uses no snapshot.
-  let textureState=[];
+  const textureState=this._textureState||(this._textureState=[]);textureState.length=0;textureState.activeUnit=undefined;
+  const ordinaryReady=this._ordinaryReady||(this._ordinaryReady=new Set());ordinaryReady.clear();
   const g=this.gl,foliage=p===this.main&&(pass===0||pass===3)&&this.state.specializedFoliage!==false;
   const leafProgram=foliage&&pass===0&&this.summerFoliage&&this.summerFoliageView(eye)?this.summerFoliage:this.foliage;
-  if(foliage){this.stateUniforms(leafProgram,vp,eye,pass,textureState);this.sampler(leafProgram,'uShadowMap',0,this.shadowTarget.tex,textureState);}
-  this.stateUniforms(p,vp,eye,pass,textureState);
-  if(p===this.main){this.sampler(p,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(p,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(p,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(p,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(p,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(p,'uScan1119',5,this.scan1119,textureState);}
   const ceramic=p===this.main&&(pass===0||pass===3)&&this.state.specializedCeramic!==false;
-  if(ceramic){this.stateUniforms(this.ceramic,vp,eye,pass,textureState);this.sampler(this.ceramic,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(this.ceramic,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(this.ceramic,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(this.ceramic,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(this.ceramic,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(this.ceramic,'uScan1119',5,this.scan1119,textureState);}
   const ordinary=p===this.main&&(pass===0||pass===3)&&this.state.specializedOrdinary!==false;
   const ground=p===this.main&&(pass===0||pass===3)&&this.state.specializedGround!==false;
   const water=p===this.main&&pass===0&&this.water&&this.state.specializedWater!==false;
   const primary=p===this.main&&pass===0&&!this.state.isolate&&this.state.primaryDepth!==false&&this.primaryOpaque;
+  const reflectPrimary=p===this.main&&pass===3&&!this.state.isolate&&!this.state.explode&&this.state.primaryDepth!==false&&this.primaryOpaque;
+  const shadowFast=pass===2&&!!this.depthOnly&&!this.state.isolate&&!this.state.explode&&this.state.shadowFastPath!==false;
+  if(foliage){this.stateUniforms(leafProgram,vp,eye,pass,textureState);this.sampler(leafProgram,'uShadowMap',0,this.shadowTarget.tex,textureState);ordinaryReady.add(leafProgram);}
+  if(!shadowFast){
+   this.stateUniforms(p,vp,eye,pass,textureState);
+   if(p===this.main)Core.Shaders.bindSurfaceSamplers(this,p,pass,textureState);
+   ordinaryReady.add(p);
+  }
+  if(ceramic){this.stateUniforms(this.ceramic,vp,eye,pass,textureState);Core.Shaders.bindSurfaceSamplers(this,this.ceramic,pass,textureState);ordinaryReady.add(this.ceramic);}
   // At eye height, sparse shoreline edge samples can vary between frames
   // across specialized programs on Metal. Keep one opaque program for close views.
   const linkedMaterials=this.materialPrograms||this.materialWarmup?.staged;
   const overviewMaterials=primary&&linkedMaterials&&this.overviewMaterialView(eye)?linkedMaterials:null;
-  const stoneProgram=primary?this.primaryStone:this.stone,mappedProgram=primary?this.primaryMapped:this.mapped,groundProgram=primary?this.primaryGround:this.ground;
-  const ordinaryReady=new Set();
   let cached;this.opticalPicking=pass===1;
   try{cached=this.visibleScene(vp,pass===1?0:pass,pass===0||pass===3);}finally{this.opticalPicking=false;}
-  const waterMask=pass===3&&this.activeWaterMask,rect=waterMask?new Float64Array(4):null;
+  if(pass===0)this.lastMainLodEye=cached.lodEye||eye;
+  const interactivePass=false;
+  const interactivePlan=null;
+  const drawItems=cached.drawItems;
+  const drawClearStart=cached.drawClearStart;
+  let shadowGroups=null;
+  if(shadowFast){
+   const shadowFloor=Y.CampusTerrain?.shadowFloor??.48;
+   if(cached.shadowFastFloor!==shadowFloor||!cached.shadowGroups){
+    const opaque=[],generic=[];
+    for(const item of drawItems){
+     const b=item.b;
+     if(!item.combinedBuckets&&!item.pageRange208&&!b.escalatorTreads&&b.shadowOpaqueSafe&&Core.VisibilityPlanner.staticAboveFloor(b,shadowFloor))opaque.push(item);
+     else generic.push(item);
+    }
+    opaque.sort((a,b)=>(a.b.megaCount>0?0:1)-(b.b.megaCount>0?0:1)||((a.b.cullBackSafe?1:0)-(b.b.cullBackSafe?1:0)));
+    cached.shadowFastFloor=shadowFloor;cached.shadowGroups={opaque,generic,total:opaque.length+generic.length};
+   }
+   shadowGroups=cached.shadowGroups;
+  }
+  const waterMask=pass===3&&this.activeWaterMask,rect=waterMask?(this._waterRect||(this._waterRect=new Float64Array(4))):null;
   let skippedDraws=0,skippedTriangles=0,splitDraws=0,roofTriangleSavings=0;
   const groundProof=pass===3&&p===this.main&&this.qualityPreset==='high'&&!this.state.isolate&&!this.state.explode&&this.state.reflectionGround!==false&&Y.GroundReflection;
   let groundWitness=null,groundDraws=0,groundTriangles=0;
   const plantSeason=1<<Math.min(3,Math.max(0,Math.round(this.state.season??1)));
-  // stateUniforms binds its program; ceramic setup was the last binding above.
   // The campus land mesh covers the map and plate below it. Prime the original
   // multisample depth using its own linked program, VAO and visible ranges.
   // The normal colour pass retains every draw and every LEQUAL tie in order.
-  const landDepth=primary&&ground&&this.qualityPreset==='high'&&!this.state.explode&&this.state.landDepth!==false&&
-    (cached.landDepthItem??=cached.drawItems.find(({b,record,ranges,pageRange208,combinedBuckets})=>
+  const landDepth=!interactivePass&&primary&&ground&&this.qualityPreset==='high'&&!this.state.explode&&this.state.landDepth!==false&&
+    (cached.landDepthItem??=drawItems.find(({b,record,ranges,pageRange208,combinedBuckets})=>
      b.qualityKey==='campus-land-pond-ground-cut-2'&&b.primaryOpaque&&b.groundMaterial&&!b.animated&&
      record.count===1&&ranges?.length&&!pageRange208&&!combinedBuckets)||false);
   // Roofs and paving cover the most earlier colour samples in a steep overview.
   // At walking height, keep the original land-only pre-fill.
   const overviewDepth=landDepth&&this.state.primarySurfaceDepth!==false&&eye[1]>65&&vp[7]<-Math.SQRT1_2;
-  const depthItems=overviewDepth&&(cached.surfaceDepthItems??=cached.drawItems.filter((item,index)=>{
-   if(index>=cached.drawClearStart||item===landDepth||item.pageRange208||item.combinedBuckets)return false;
+  const depthItems=overviewDepth&&(cached.surfaceDepthItems??=drawItems.filter((item,index)=>{
+   if(index>=drawClearStart||item===landDepth||item.pageRange208||item.combinedBuckets)return false;
    const {b,record}=item;
    if(b.animated||!b.primaryOpaque||record.count!==1)return false;
    const key=b.qualityKey||'';
@@ -3860,39 +471,291 @@ fenceInstancePool239(pass,cached=null){
    return paved||simpleRoof;
   }));
   const depthCount=landDepth?1+(depthItems?.length||0):0;
+  const depthOnlyPrepass=depthCount>0&&!!this.depthOnly&&this.state.depthOnlyPrepass!==false;
   let depthMasked=false,depthTriangles=0,depthInstances=0;
-  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,index=-depthCount,active=ceramic?this.ceramic:p;try{for(let at=index;at<cached.drawItems.length;at++){
+  const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,culling=false,index=-depthCount,active=shadowFast?null:(ceramic?this.ceramic:p);
+  const canCullPass=(pass===0||pass===3)&&this.state.backfaceCull!==false&&typeof g.cullFace==='function'&&typeof g.frontFace==='function';
+  if(canCullPass){g.cullFace(g.BACK);g.frontFace(pass===3?g.CW:g.CCW);}
+  const mega=this.megaArena,multiDraw=mega?.ready&&(pass===0||pass===3||pass===2)?(this.caps?.multiDraw||null):null;let megaClobbered=false;
+  const isReflMega=pass===3&&!!mega?.remapTex3;
+  const mRemapTex=mega?(isReflMega?mega.remapTex3:mega.remapTex):null;
+  const mRemapData=mega?(isReflMega?mega.remapData3:mega.remapData):null;
+  const mDirtySlots=mega?(isReflMega?mega.dirtySlots3:mega.dirtySlots):null;
+  const mDynBase=mega?(isReflMega?mega.dynBase3:(mega.dynBase0??mega.staticRows)):0;
+  const mDynCap=mega?(isReflMega?mega.dynCap3:(mega.dynCap0??mega.dynCap)):0;
+  const mActiveKey=isReflMega?'_activePlan3':'_activePlan',mPrevMinKey=isReflMega?'_prevMinY3':'_prevMinY',mPrevMaxKey=isReflMega?'_prevMaxY3':'_prevMaxY';
+  const defUnitCap=Math.min(16,this.caps?.maxVertexTexUnits??16,this.caps?.maxTexUnits??16);
+  const defTable=defUnitCap>7?6:(defUnitCap>4?4:Math.max(0,defUnitCap-2)),defRemap=defUnitCap>7?7:(defUnitCap>1?1:Math.max(0,defUnitCap-1));
+  const resolveOpaque=(item,b)=>{
+   if(shadowGroups)return this.depthOnly;
+   const {pageRange208,combinedBuckets}=item;
+   const usePrimary=primary||(reflectPrimary&&!combinedBuckets&&!pageRange208&&b.primaryOpaque&&Core.VisibilityPlanner.staticAboveFloor(b,this.waterLevel-.025));
+   const stoneProgram=usePrimary?this.primaryStone:this.stone,mappedProgram=usePrimary?this.primaryMapped:this.mapped,groundProgram=usePrimary?this.primaryGround:this.ground;
+   const box=b.waterDrawBounds;
+   const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
+   const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
+   const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,eye);
+   const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
+   const sm=b.singleMaterial,overviewAtlasLess=usePrimary&&b.primaryOpaque&&!pageRange208&&sm!==null&&(pass===3||eye[1]>100)&&sm>=18&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
+   const overviewArchNoGlass=usePrimary&&b.primaryOpaque&&!pageRange208&&!overviewAtlasLess&&sm!==null&&(pass===3||eye[1]>260)&&sm!==0&&sm!==3&&sm!==6&&sm!==15&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
+   const ovMat=overviewMaterials?.get(sm),useOvMat=ovMat&&(!multiDraw||!b.megaCount||b.resource!==b.megaResource||b.opticalCrown||!(b.megaSlot>=0)||ovMat._mega);
+   return water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?ceramicProg:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:(foliage&&b.uniformMaterial===16&&this.foliage16)?this.foliage16:
+    (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
+    ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
+    usePrimary&&b.primaryOpaque&&(!pageRange208||item.terrainOpaque)?
+     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&(this.coreMaterialPrograms?.get(sm)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
+  };
+  const totalItems=shadowGroups?shadowGroups.total:drawItems.length;
+  const opaqueLimit=shadowGroups?shadowGroups.opaque.length:drawClearStart;
+  const opaqueSolidEnd=(!shadowGroups&&(pass===0||pass===3)&&cached.opaqueSolidEnd!==undefined)?cached.opaqueSolidEnd:drawClearStart;
+  let districtsDrawn=false;
+  const drawDistrictsIfDue=()=>{if(districtsDrawn||(pass!==0&&pass!==3))return;if(culling){g.disable(g.CULL_FACE);culling=false;}const batches=this.activeScenery?.()?.batches;if(batches){batches.draw(vp,eye,pass);active=null;textureState.length=0;textureState.activeUnit=undefined;}districtsDrawn=true;};
+  const canPlanCache=!!(multiDraw&&p===this.main&&(pass===0||pass===3)&&!shadowGroups&&!waterMask&&!groundWitness);
+  let dcPlan=null;
+  if(canPlanCache){
+   let distKey='';
+   if(pass===0&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode){
+    let rList=cached._distRoofItems;
+    if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
+    for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,eye)?'1':'0';
+   }
+   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.backfaceCull!==false?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
+   const store=cached._dc||(cached._dc={});
+   dcPlan=store[pass];
+   if(dcPlan&&dcPlan.key===dcKey){
+    if(mega[mActiveKey]!==dcPlan){
+     for(const sl of mDirtySlots)mRemapData[sl]=mega.baseRemap[sl];
+     mDirtySlots.length=0;
+     if(dcPlan.dynUsed>0){
+      mega.dynScratch.set(dcPlan.dynData,0);
+      g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mega.tableTex);textureState[0]=undefined;textureState[1]=undefined;
+      g.texSubImage2D(g.TEXTURE_2D,0,0,mDynBase,1792,dcPlan.dynRows,g.RGBA,g.FLOAT,mega.dynScratch.subarray(0,dcPlan.dynRows*1792*4));
+      g.bindTexture(g.TEXTURE_2D,null);
+     }
+     for(let i=0;i<dcPlan.dirtySlots.length;i++){
+      const sl=dcPlan.dirtySlots[i];mRemapData[sl]=dcPlan.dirtyVals[i];mDirtySlots.push(sl);
+     }
+     const uMin=Math.min(dcPlan.minY,mega[mPrevMinKey]??256),uMax=Math.max(dcPlan.maxY,mega[mPrevMaxKey]??-1);
+     if(uMax>=uMin){
+      g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mRemapTex);textureState[0]=undefined;textureState[1]=undefined;
+      g.texSubImage2D(g.TEXTURE_2D,0,0,uMin,256,uMax-uMin+1,g.RED_INTEGER,g.INT,mRemapData.subarray(uMin*256,(uMax+1)*256));
+      g.bindTexture(g.TEXTURE_2D,null);
+      mega[mPrevMinKey]=dcPlan.minY;mega[mPrevMaxKey]=dcPlan.maxY;
+     }
+     textureState.activeUnit=0;
+     mega[mActiveKey]=dcPlan;
+    }
+   }else{
+    dcPlan=null;
+    const dynSlots=[],dynVals=[];
+    for(const sl of mDirtySlots)mRemapData[sl]=mega.baseRemap[sl];
+    mDirtySlots.length=0;
+    const usedSlots=this._megaUsedSlots||(this._megaUsedSlots=new Set());usedSlots.clear();
+    const dynStream=this.instanceStreams?.get(pass===1?0:pass);
+    let dynUsed=0,minY=256,maxY=-1;
+    for(let i=0;i<totalItems;i++){
+     const it=drawItems[i],nb=it.b;
+     if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&nb.count!==1)||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads){it._megaOkPass=-1;continue;}
+     it._megaProg=(i>=opaqueLimit)?(nb.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(it,nb);
+     const sl=nb.megaSlot,rc=it.record?.count||0;
+     if(usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
+     if(rc===(nb.megaInstCount||1)){usedSlots.add(sl);it._megaOkPass=pass;}
+     else if(!it.record.staticBuffer&&dynStream?.data&&it.record.offset+rc*28<=dynStream.used&&dynUsed+rc<=mDynCap){
+      mega.dynScratch.set(dynStream.data.subarray(it.record.offset,it.record.offset+rc*28),dynUsed*28);
+      const val=mDynBase*256+dynUsed;
+      mRemapData[sl]=val;mDirtySlots.push(sl);dynSlots.push(sl);dynVals.push(val);
+      const sy=sl>>8;if(sy<minY)minY=sy;if(sy>maxY)maxY=sy;
+      dynUsed+=rc;usedSlots.add(sl);it._megaOkPass=pass;
+     }else it._megaOkPass=-1;
+    }
+    const dynRows=dynUsed>0?Math.ceil(dynUsed/256):0;
+    if(dynUsed>0){
+     g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mega.tableTex);textureState[0]=undefined;textureState[1]=undefined;
+     g.texSubImage2D(g.TEXTURE_2D,0,0,mDynBase,1792,dynRows,g.RGBA,g.FLOAT,mega.dynScratch.subarray(0,dynRows*1792*4));
+     g.bindTexture(g.TEXTURE_2D,null);
+    }
+    const uMin=Math.min(minY,mega[mPrevMinKey]??256),uMax=Math.max(maxY,mega[mPrevMaxKey]??-1);
+    if(uMax>=uMin){
+     g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mRemapTex);textureState[0]=undefined;textureState[1]=undefined;
+     g.texSubImage2D(g.TEXTURE_2D,0,0,uMin,256,uMax-uMin+1,g.RED_INTEGER,g.INT,mRemapData.subarray(uMin*256,(uMax+1)*256));
+     g.bindTexture(g.TEXTURE_2D,null);
+     mega[mPrevMinKey]=minY;mega[mPrevMaxKey]=maxY;
+    }
+    textureState.activeUnit=0;
+    const steps=[];
+    let si=0;
+    while(si<totalItems){
+     if(si===opaqueSolidEnd){steps.push({kind:'districts'});}
+     if(si===drawClearStart){steps.push({kind:'clear',bindGlass:true});}
+     const it=drawItems[si],nb=it.b,isBlend=si>=drawClearStart;
+     if(it._megaOkPass===pass&&nb.megaCount>0&&nb.resource===nb.megaResource&&!nb.opticalCrown&&!it.pageRange208&&!it.combinedBuckets&&(!it.ranges||nb.count===1)&&!nb.escalatorTreads&&(!isBlend||(nb.uniformMaterial===44||nb.uniformMaterial===47))){
+      const baseProg=it._megaProg,megaProg=baseProg?._mega;
+      if(megaProg){
+       const batchEnd=isBlend?totalItems:(si<opaqueSolidEnd?opaqueSolidEnd:opaqueLimit);
+       const wantCull=!isBlend&&canCullPass&&!!nb.cullBackSafe,isLeafProg=!isBlend&&foliage&&(baseProg===leafProgram),wantGen=isLeafProg?(nb.foliageIsotropic?0:1):0;
+       const cList=[],oList=[],icList=[];let hasInst=false,end=si;
+       const pushItem=(xb,xit)=>{
+        if(xit.ranges){for(const r of xit.ranges){cList.push(r[1]);oList.push(xb.megaOffsetBytes+r[0]*4);icList.push(1);}}
+        else{cList.push(xb.megaCount);oList.push(xb.megaOffsetBytes);const ic=xit.record.count||1;icList.push(ic);if(ic>1)hasInst=true;}
+       };
+       pushItem(nb,it);end++;
+       while(end<batchEnd){
+        const nit=drawItems[end],nbb=nit.b;
+        if(nit._megaOkPass!==pass||!nbb.megaCount||nbb.resource!==nbb.megaResource||nbb.opticalCrown||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&nbb.count!==1)||nbb.escalatorTreads||(!isBlend&&canCullPass&&!!nbb.cullBackSafe!==wantCull)||nit._megaProg!==baseProg||(isLeafProg&&(nbb.foliageIsotropic?0:1)!==wantGen))break;
+        pushItem(nbb,nit);end++;
+       }
+       steps.push({kind:'mega',endAt:end,baseProg,megaProg,wantCull,isLeafProg,wantGen,isBlend,hasInst,nBatch:cList.length,counts:new Int32Array(cList),offsets:new Int32Array(oList),instCounts:new Int32Array(icList)});
+       si=end;continue;
+      }
+     }
+     steps.push({kind:'item',at:si});si++;
+    }
+    if(totalItems<=opaqueSolidEnd)steps.push({kind:'districts'});
+    if(totalItems<=drawClearStart)steps.push({kind:'clear',bindGlass:false});
+    dcPlan={key:dcKey,dynUsed,dynRows,dynData:dynUsed>0?new Float32Array(mega.dynScratch.subarray(0,dynUsed*28)):null,dirtySlots:Int32Array.from(dynSlots),dirtyVals:Int32Array.from(dynVals),minY,maxY,steps};
+    store[pass]=dcPlan;mega[mActiveKey]=dcPlan;
+   }
+  }else if(multiDraw&&(shadowGroups||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary)){
+   const fallbackCacheKey=!shadowGroups&&pass===3?`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.waterLevel}`:null;
+   if(fallbackCacheKey&&mega[mActiveKey]===cached&&cached._megaFallbackKey===fallbackCacheKey){
+   }else{
+   mega[mActiveKey]=null;
+   for(const sl of mDirtySlots)mRemapData[sl]=mega.baseRemap[sl];
+   mDirtySlots.length=0;
+   const usedSlots=this._megaUsedSlots||(this._megaUsedSlots=new Set());usedSlots.clear();
+   const dynStream=this.instanceStreams?.get(pass===1?0:pass);
+   let dynUsed=0,minY=256,maxY=-1;
+   for(let i=0;i<totalItems;i++){
+    const it=shadowGroups?(i<shadowGroups.opaque.length?shadowGroups.opaque[i]:shadowGroups.generic[i-shadowGroups.opaque.length]):drawItems[i],nb=it.b;
+    if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))){it._megaOkPass=-1;continue;}
+    it._megaProg=(i>=opaqueLimit)?(nb.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(it,nb);
+    const sl=nb.megaSlot,rc=it.record?.count||0;
+    if(usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
+    if(rc===(nb.megaInstCount||1)){usedSlots.add(sl);it._megaOkPass=pass;}
+    else if(!it.record.staticBuffer&&dynStream?.data&&it.record.offset+rc*28<=dynStream.used&&dynUsed+rc<=mDynCap){
+     mega.dynScratch.set(dynStream.data.subarray(it.record.offset,it.record.offset+rc*28),dynUsed*28);
+     mRemapData[sl]=mDynBase*256+dynUsed;mDirtySlots.push(sl);
+     const sy=sl>>8;if(sy<minY)minY=sy;if(sy>maxY)maxY=sy;
+     dynUsed+=rc;usedSlots.add(sl);it._megaOkPass=pass;
+    }else it._megaOkPass=-1;
+   }
+   if(dynUsed>0){
+    const dynRows=Math.ceil(dynUsed/256);
+    g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mega.tableTex);textureState[0]=undefined;textureState[1]=undefined;
+    g.texSubImage2D(g.TEXTURE_2D,0,0,mDynBase,1792,dynRows,g.RGBA,g.FLOAT,mega.dynScratch.subarray(0,dynRows*1792*4));
+    g.bindTexture(g.TEXTURE_2D,null);
+   }
+   const uMin=Math.min(minY,mega[mPrevMinKey]??256),uMax=Math.max(maxY,mega[mPrevMaxKey]??-1);
+   if(uMax>=uMin){
+    g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mRemapTex);textureState[0]=undefined;textureState[1]=undefined;
+    g.texSubImage2D(g.TEXTURE_2D,0,0,uMin,256,uMax-uMin+1,g.RED_INTEGER,g.INT,mRemapData.subarray(uMin*256,(uMax+1)*256));
+    g.bindTexture(g.TEXTURE_2D,null);
+    mega[mPrevMinKey]=minY;mega[mPrevMaxKey]=maxY;
+   }
+   textureState.activeUnit=0;
+   if(fallbackCacheKey){cached._megaFallbackKey=fallbackCacheKey;mega[mActiveKey]=cached;}
+   }
+  }
+  const megaPartialOk=(nit)=>nit._megaOkPass===pass;
+  const runFallbackRange=(startIdx,endIdx)=>{
+  for(let at=startIdx;at<endIdx;at++){
    if(at===0&&depthMasked){g.colorMask(true,true,true,true);depthMasked=false;}
-   const item=at<0?(at===-depthCount?landDepth:depthItems[at+depthCount-1]):cached.drawItems[at];
+   if(at===opaqueSolidEnd&&!blending&&(pass===0||pass===3))drawDistrictsIfDue();
+   if(at===drawClearStart&&!blending&&(pass===0||pass===3)){
+    if(culling){g.disable(g.CULL_FACE);culling=false;}
+    drawDistrictsIfDue();this.people?.draw(vp,eye,pass);if(pass===0)this.microDetail?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);active=null;textureState.length=0;textureState.activeUnit=undefined;
+    const glass=this.glass;this.stateUniforms(glass,vp,eye,pass,textureState);active=glass;
+    Core.Shaders.bindSurfaceSamplers(this,glass,pass,textureState);
+    g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);blending=true;
+   }
+   const item=at<0?(at===-depthCount?landDepth:depthItems[at+depthCount-1]):shadowGroups?(at<shadowGroups.opaque.length?shadowGroups.opaque[at]:shadowGroups.generic[at-shadowGroups.opaque.length]):drawItems[at];
    const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
-   if(waterMask&&index<cached.drawClearStart&&!pageRange208&&!combinedBuckets&&b.vertexCount*record.count>=900){
-    const bounds=ReflectionCoverage.staticBounds(b);
-    if(ReflectionCoverage.misses(waterMask,vp,bounds,rect)){
+   if(!dcPlan&&multiDraw&&at>=0&&at<totalItems&&!pageRange208&&!combinedBuckets&&(!ranges||(!waterMask&&!groundWitness&&b.count===1))&&b.megaCount>0&&b.resource===b.megaResource&&!b.opticalCrown&&megaPartialOk(item)&&!b.escalatorTreads&&!(pass===0&&b.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(b,eye))&&!(pass===3&&(waterMask||groundWitness)&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&(blending?(b.uniformMaterial===44||b.uniformMaterial===47):(at<opaqueLimit&&(shadowGroups||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary)))){
+    const baseProg=item._megaProg||(blending?(b.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(item,b)),megaProg=baseProg?._mega;
+    if(megaProg){
+     const batchEnd=blending?totalItems:(at<opaqueSolidEnd?opaqueSolidEnd:opaqueLimit);
+     const wantCull=!blending&&canCullPass&&!!b.cullBackSafe,isLeafProg=!blending&&foliage&&(baseProg===leafProgram),wantGen=isLeafProg?(b.foliageIsotropic?0:1):0;
+     const counts=mega.counts,offsets=mega.offsets,instCounts=mega.instCounts,maxBatch=counts.length;
+     let nBatch=0,hasInst=false,end=at;
+     const pushMega=(nb,nit)=>{
+      if(!blending&&waterMask&&nb.vertexCount*nit.record.count>=15000){
+       const bounds=Core.VisibilityPlanner.ReflectionCoverage.staticBounds(nb);
+       if(Core.VisibilityPlanner.ReflectionCoverage.misses(waterMask,vp,bounds,rect)){
+        skippedDraws++;skippedTriangles+=nb.vertexCount*nit.record.count/3;return;
+       }
+      }
+      if(!blending&&groundWitness&&nb.primaryOpaque&&!nb.animated&&nb.resource.waterLocalBox&&(nb.vertexCount*nit.record.count>=12000||(this.probeRasterTarget&&nb.count===1&&nit.record.count===1&&nb.data[22]===0&&nb.vertexCount>=1800))){
+       if(groundProof.hides(groundWitness,Core.VisibilityPlanner.ReflectionCoverage.staticBounds(nb))){
+        groundDraws++;groundTriangles+=nit.record.count*nb.vertexCount/3;return;
+       }
+      }
+      if(nit.ranges){
+       for(const r of nit.ranges){counts[nBatch]=r[1];offsets[nBatch]=nb.megaOffsetBytes+r[0]*4;instCounts[nBatch]=1;nBatch++;}
+      }else{
+       counts[nBatch]=nb.megaCount;offsets[nBatch]=nb.megaOffsetBytes;
+       const ic=nit.record.count||1;instCounts[nBatch]=ic;if(ic>1)hasInst=true;
+       nBatch++;
+      }
+     };
+     pushMega(b,item);end++;
+     while(end<batchEnd){
+      const nit=shadowGroups?shadowGroups.opaque[end]:drawItems[end],nb=nit.b;
+      if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!megaPartialOk(nit)||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))||(!blending&&canCullPass&&!!nb.cullBackSafe!==wantCull)||nBatch+(nit.ranges?.length||1)>maxBatch||nit._megaProg!==baseProg||(isLeafProg&&(nb.foliageIsotropic?0:1)!==wantGen))break;
+      pushMega(nb,nit);end++;
+     }
+     if(nBatch>0){
+      if(active!==megaProg){
+       if(!ordinaryReady.has(megaProg)){
+        if(baseProg===this.depthOnly)this.depthUniforms(megaProg,vp);
+        else{
+         this.stateUniforms(megaProg,vp,eye,pass,textureState);
+         if(isLeafProg)this.sampler(megaProg,'uShadowMap',0,this.shadowTarget.tex,textureState);
+         else if(pass!==2)Core.Shaders.bindSurfaceSamplers(this,megaProg,pass,textureState);
+        }
+        this.sampler(megaProg,'uMegaTable',megaProg.tableUnit??defTable,mega.tableTex,textureState,true);
+        this.sampler(megaProg,'uMegaRemap',megaProg.remapUnit??defRemap,mRemapTex,textureState,true);
+        megaClobbered=true;ordinaryReady.add(megaProg);
+       }else{g.useProgram(megaProg.p);if(megaClobbered&&baseProg!==this.depthOnly)this.rebindSurfaceSamplers(megaProg,pass,textureState);this.sampler(megaProg,'uMegaTable',megaProg.tableUnit??defTable,mega.tableTex,textureState,true);this.sampler(megaProg,'uMegaRemap',megaProg.remapUnit??defRemap,mRemapTex,textureState,true);megaClobbered=true;}
+       active=megaProg;
+      }
+      if(isLeafProg&&wantGen!==(megaProg.generalCrownNormal??0)){this.uniform(megaProg,'uGeneralCrownNormal',wantGen);megaProg.generalCrownNormal=wantGen;}
+      if(!blending&&canCullPass&&wantCull!==culling){if(wantCull)g.enable(g.CULL_FACE);else g.disable(g.CULL_FACE);culling=wantCull;}
+      g.bindVertexArray(mega.vao);
+      if(hasInst||!multiDraw.multiDrawElementsWEBGL)multiDraw.multiDrawElementsInstancedWEBGL(g.TRIANGLES,counts,0,g.UNSIGNED_INT,offsets,0,instCounts,0,nBatch);
+      else multiDraw.multiDrawElementsWEBGL(g.TRIANGLES,counts,0,g.UNSIGNED_INT,offsets,0,nBatch);
+      calls++;
+     }
+     at=end-1;index=end;continue;
+    }
+   }
+   if(waterMask&&index<drawClearStart&&!pageRange208&&!combinedBuckets&&b.vertexCount*record.count>=900){
+    const bounds=Core.VisibilityPlanner.ReflectionCoverage.staticBounds(b);
+    if(Core.VisibilityPlanner.ReflectionCoverage.misses(waterMask,vp,bounds,rect)){
      index++;skippedDraws+=ranges?ranges.length:1;skippedTriangles+=(ranges?ranges.reduce((n,r)=>n+r[1],0):b.vertexCount)*record.count/3;continue;
     }
     if(bounds&&b.vertexCount*record.count>=30000){
      if(b.count===record.count&&b.waterDrawBlocks&&(!ranges||item.roofIndices)){
-      const reduced=ReflectionCoverage.runs(waterMask,vp,b.waterDrawBlocks,rect);
+      const reduced=Core.VisibilityPlanner.ReflectionCoverage.runs(waterMask,vp,b.waterDrawBlocks,rect);
       if(reduced){instanceRuns=reduced.kept;skippedTriangles+=reduced.removed*(item.roofIndices||b.vertexCount)/3;if(!instanceRuns.length){index++;skippedDraws++;continue;}}
      }else if(b.count===1&&b.worldRanges&&!b.resource.page208){
-      const reduced=ReflectionCoverage.ranges(waterMask,vp,b,ranges,rect);
+      const reduced=Core.VisibilityPlanner.ReflectionCoverage.ranges(waterMask,vp,b,ranges,rect);
       if(reduced){ranges=reduced.kept;skippedTriangles+=reduced.removed/3;if(!ranges.length){index++;skippedDraws++;continue;}}
      }
     }
    }
-   if(waterMask&&index<cached.drawClearStart&&!pageRange208&&!b.resource.page208&&(!ranges||item.roofIndices)&&
+   if(waterMask&&index<drawClearStart&&!pageRange208&&!b.resource.page208&&(!ranges||item.roofIndices)&&
       (combinedBuckets||record.count!==b.count)&&b.vertexCount>=2000&&record.count>=2&&record.count<=256&&b.vertexCount*record.count>=60000){
-    const reduced=ReflectionCoverage.submittedRuns(waterMask,vp,item,this.instanceStreams.get(pass),rect);
+    const reduced=Core.VisibilityPlanner.ReflectionCoverage.submittedRuns(waterMask,vp,item,this.instanceStreams.get(pass),rect);
     if(reduced){instanceRuns=reduced.kept;skippedTriangles+=reduced.removed*(item.roofIndices||b.vertexCount)/3;if(!instanceRuns.length){index++;skippedDraws++;continue;}}
    }
-   if(groundWitness&&index<cached.drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&
+   if(groundWitness&&index<drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&
       (b.ceramicExtent||b.primaryOpaque&&!b.animated&&b.resource.waterLocalBox)&&
       (b.vertexCount*record.count>=12000||
        // The moving probe also submits many single static roofs and walls.
        // Reuse the witnessed ground depth before issuing their whole draw.
        this.probeRasterTarget&&b.count===1&&record.count===1&&b.primaryOpaque&&
        b.resource.waterLocalBox&&!b.animated&&!b.escalatorTreads&&b.data[22]===0&&b.vertexCount>=1800)){
-    if(groundProof.hides(groundWitness,ReflectionCoverage.staticBounds(b))){
+    if(groundProof.hides(groundWitness,Core.VisibilityPlanner.ReflectionCoverage.staticBounds(b))){
      const n=instanceRuns?instanceRuns.reduce((s,r)=>s+r[1],0):record.count;
      const vertices=ranges?ranges.reduce((s,r)=>s+r[1],0):b.vertexCount;
      groundDraws++;groundTriangles+=n*vertices/3;index++;continue;
@@ -3910,32 +773,54 @@ fenceInstancePool239(pass,cached=null){
      if(visible){groundTriangles+=visible.removed/3;ranges=visible.kept;if(!ranges.length){groundDraws++;index++;continue;}}
     }
    }
-   if(groundWitness&&index<cached.drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&
+   if(groundWitness&&index<drawClearStart&&!combinedBuckets&&!pageRange208&&!b.resource.page208&&
       (!ranges||item.roofIndices)&&record.count>=2&&record.count<=4096&&b.vertexCount*record.count>=85000&&
       (b.uniformMaterial===45||b.uniformMaterial===46||b.primaryOpaque&&!b.ceramicExtent&&record.count!==b.count)){
-    const measured=ReflectionCoverage.submittedBounds(item,this.instanceStreams.get(pass),true);
+    const measured=Core.VisibilityPlanner.ReflectionCoverage.submittedBounds(item,this.instanceStreams.get(pass),true);
     const vertices=item.roofIndices||b.vertexCount;
     const visible=groundProof.visibleInstances(groundWitness,measured?.blocks,record.count,instanceRuns,vertices);
     if(visible){instanceRuns=visible.kept;groundTriangles+=visible.removed*vertices/3;if(!instanceRuns.length){groundDraws++;index++;continue;}}
    }
-   if(index===cached.drawClearStart&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
-   if(index++===cached.drawClearStart&&(pass===0||pass===3)){
-    const glass=this.glass;this.stateUniforms(glass,vp,eye,pass,textureState);active=glass;
-    this.sampler(glass,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(glass,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(glass,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(glass,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(glass,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(glass,'uScan1119',5,this.scan1119,textureState);
-    g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);blending=true;
-   }
+   index++;
    // Skip an entire seasonal plant part in colour, shadow, reflection and picking.
-   if(b.plantSeasons&&(this.state.vegetation===false||!(b.plantSeasons&plantSeason)))continue;
-   if(blending){const next=b.uniformMaterial===47?this.membrane:this.glass;if(active!==next){this.stateUniforms(next,vp,eye,pass,textureState);this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(next,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(next,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(next,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(next,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(next,'uScan1119',5,this.scan1119,textureState);active=next;}}
-   if((foliage||ceramic||ordinary||ground||water||primary)&&!blending){
-    const box=b.waterDrawBounds;
-    const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
-    const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
-    const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&distantCeramic(b,eye);
-    const next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?this.ceramic:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:
-     ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
-     primary&&b.primaryOpaque&&!combinedBuckets&&(!pageRange208||item.terrainOpaque)?
-      (!pageRange208&&overviewMaterials?.get(b.singleMaterial)||this.primaryOpaque):p;
+   if(b.plantSeasons&&(this.state.vegetation===false||this.state.vegetationDensity==='off'||!(b.plantSeasons&plantSeason)))continue;
+   if(b.isVegetationBucket&&(this.state.vegetation===false||this.state.vegetationDensity==='off'))continue;
+   if(this.state.vegetationDensity==='low'&&b.isUnderstoryBucket)continue;
+   if(blending){const next=b.uniformMaterial===47?this.membrane:this.glass;if(active!==next){this.stateUniforms(next,vp,eye,pass,textureState);Core.Shaders.bindSurfaceSamplers(this,next,pass,textureState);active=next;}}
+   if(!blending&&(shadowGroups||(at<0&&depthOnlyPrepass)||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary||active!==p)){
+    let next;
+    if(at<0&&depthOnlyPrepass){
+     next=this.depthOnly;
+    }else if(shadowGroups){
+     next=at<shadowGroups.opaque.length?this.depthOnly:p;
+    }else{
+     const usePrimary=primary||(reflectPrimary&&!combinedBuckets&&!pageRange208&&b.primaryOpaque&&Core.VisibilityPlanner.staticAboveFloor(b,this.waterLevel-.025));
+     const stoneProgram=usePrimary?this.primaryStone:this.stone,mappedProgram=usePrimary?this.primaryMapped:this.mapped,groundProgram=usePrimary?this.primaryGround:this.ground;
+     const box=b.waterDrawBounds;
+     const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
+     const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
+     const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,eye);
+     const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
+     next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?ceramicProg:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:(foliage&&b.uniformMaterial===16&&this.foliage16)?this.foliage16:
+      (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
+      ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
+      usePrimary&&b.primaryOpaque&&(!pageRange208||item.terrainOpaque)?
+       ((!pageRange208&&(this.coreMaterialPrograms?.get(b.singleMaterial)||((!multiDraw||!b.megaCount||b.resource!==b.megaResource||b.opticalCrown||!(b.megaSlot>=0)||overviewMaterials?.get(b.singleMaterial)?._mega)?overviewMaterials?.get(b.singleMaterial):null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
+    }
+    if(active!==next){
+     // Set per-view uniforms only once and only when a visible draw needs the
+     // program. State changes do not reorder any opaque or transparent draw.
+     if(!ordinaryReady.has(next)){
+      if(next===this.depthOnly)this.depthUniforms(next,vp);
+      else{
+       this.stateUniforms(next,vp,eye,pass,textureState);
+       if(next===leafProgram)this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);
+       else if(pass!==2)Core.Shaders.bindSurfaceSamplers(this,next,pass,textureState);
+      }
+      ordinaryReady.add(next);
+     }else{g.useProgram(next.p);if(megaClobbered&&next!==this.depthOnly)this.rebindSurfaceSamplers(next,pass,textureState);}
+     active=next;
+    }
     if(next===leafProgram){
      const general=b.foliageIsotropic?0:1;
      // A newly linked program starts at zero, including after context recovery.
@@ -3944,20 +829,8 @@ fenceInstancePool239(pass,cached=null){
       active=next;this.uniform(next,'uGeneralCrownNormal',general);next.generalCrownNormal=general;
      }
     }
-    if(active!==next){
-     // Set per-view uniforms only once and only when a visible draw needs the
-     // program. State changes do not reorder any opaque or transparent draw.
-     if((next===this.distantCeramic||next===stoneProgram||next===mappedProgram||next===groundProgram||next===this.water||next===this.primaryOpaque||next.singleMaterial)&&!ordinaryReady.has(next)){
-      this.stateUniforms(next,vp,eye,pass,textureState);
-      // Assign every sampler its original unit even if its branch is constant
-      // dead: WebGL may retain the uniform, and sampler types cannot alias unit 0.
-      this.sampler(next,'uShadowMap',0,this.shadowTarget.tex,textureState);this.sampler(next,'uReflectionMap',1,pass===3?this.dummy:this.reflectTarget.tex,textureState);this.sampler(next,'uAtlas',2,this.atlas||this.dummy,textureState);this.sampler(next,'uMaterials',3,this.materials||this.dummy,textureState);this.sampler(next,'uShoreDistance',4,this.shoreTexture,textureState);this.sampler(next,'uScan1119',5,this.scan1119,textureState);
-      ordinaryReady.add(next);
-     }else g.useProgram(next.p);
-     active=next;
-    }
    }
-   if(winter45&&b.uniformMaterial===45&&canSkip45(this,p,pass,b,record,ranges,pageRange208,blending)){skipped45Instances+=record.count;skipped45Triangles+=b.vertexCount/3*record.count;continue;}
+   if(winter45&&b.uniformMaterial===45&&Core.Shaders.canSkip45(this,p,pass,b,record,ranges,pageRange208,blending)){skipped45Instances+=record.count;skipped45Triangles+=b.vertexCount/3*record.count;continue;}
    if(at<0){
     if(!depthMasked){g.colorMask(false,false,false,false);depthMasked=true;}
     depthInstances+=record.count;depthTriangles+=(ranges?ranges.reduce((n,r)=>n+r[1],0):b.vertexCount)*record.count/3;
@@ -3981,16 +854,20 @@ fenceInstancePool239(pass,cached=null){
     const n=Y.DistantRoofs.draw(this,b,record,vp,eye,ranges,instanceRuns);
     if(n){calls+=instanceRuns?instanceRuns.length:1;roofTriangleSavings+=n*(b.vertexCount-b.resource.roofColumnState.index.indices.length)/3;continue;}
    }
+   if(canCullPass){
+    const wantCull=!blending&&!pageRange208&&!!b.cullBackSafe;
+    if(wantCull!==culling){if(wantCull)g.enable(g.CULL_FACE);else g.disable(g.CULL_FACE);culling=wantCull;}
+   }
    const pending=cached.pendingDrawBindings;
    if(!pending)g.bindVertexArray(record.vao);
    else if(!instanceRuns){
     if(record.vao)g.bindVertexArray(record.vao);
-    else record.vao=this.instanceVAO(b,pass,pending,record.offset,record.count,true).vao;
+    else record.vao=this.instanceVAO(b,pass,pending,record.offset,record.count,true,record.staticBuffer).vao;
    }
    if(instanceRuns){
     const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
     for(const [first,count] of instanceRuns){
-     const head=this.instanceVAO(b,pass,stream,offset+first*28,count,!!pending);if(!pending)g.bindVertexArray(head.vao);
+     const head=this.instanceVAO(b,pass,stream,offset+first*28,count,!!pending,record.staticBuffer);if(!pending)g.bindVertexArray(head.vao);
      if(item.roofIndices){
       const width=b.resource.indexType==='uint16'?2:4;
       for(const [at,n] of ranges){
@@ -4004,10 +881,10 @@ fenceInstancePool239(pass,cached=null){
       calls++;
      }
     }
-    this.instanceVAO(b,pass,stream,offset,record.count);splitDraws+=instanceRuns.length;
+    this.instanceVAO(b,pass,stream,offset,record.count,false,record.staticBuffer);splitDraws+=instanceRuns.length;
    }else if(pageRange208){g.drawElementsInstanced(g.TRIANGLES,pageRange208[1],g.UNSIGNED_SHORT,pageRange208[0]*2,1);calls++;}
-   else if(pass!==1&&ranges?.length>1&&multiDrawRanges(this,b.resource,ranges,record.count)){calls++;}
-   else if(ranges){for(const[first,count]of ranges){if(pass===1&&pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
+   else if(pass!==1&&ranges?.length>1&&Core.GpuArena.multiDrawRanges(this,b.resource,ranges,record.count)){calls++;}
+   else if(ranges){for(const[first,count]of ranges){if(pass===1&&Core.VisibilityPlanner.pickR5ShouldSkip(this,p,vp,cached,b,record,ranges,first,count))continue;if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,count,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,(b.resource.indexByteOffset||0)+first*(b.resource.indexType==='uint16'?2:4),record.count);else g.drawArraysInstanced(g.TRIANGLES,first,count,record.count);calls++;}}
    else{if(b.resource.indexBuffer)g.drawElementsInstanced(g.TRIANGLES,b.vertexCount,b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT,b.resource.indexByteOffset208||b.resource.indexByteOffset||0,record.count);else g.drawArraysInstanced(g.TRIANGLES,0,b.vertexCount,record.count);calls++;}
    if(b.escalatorTreads)g.useProgram(active.p);
    if(groundProof&&!instanceRuns&&!blending&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||
@@ -4015,10 +892,55 @@ fenceInstancePool239(pass,cached=null){
     const witness=groundProof.witness(item,this.instanceStreams.get(pass),ranges,eye,vp,this.waterLevel,this.probeRasterTarget||this.reflectTarget,groundWitness);
     if(witness)groundWitness=witness;
    }
-  }if(cached.drawClearStart===cached.drawItems.length&&(pass===0||pass===3)){this.people?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);textureState=[];}
-  }finally{if(depthMasked)g.colorMask(true,true,true,true);if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);this.fenceInstancePool239?.(pass,cached);}
-  if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,groundDraws,groundTriangles,occupied:waterMask?waterMask.occupied:null,total:ReflectionCoverage.columns*ReflectionCoverage.rows};
-  if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;Object.assign(this.stats,{drawnInstances:cached.submitted+depthInstances-skipped45Instances+(people?.instances||0),drawnTriangles:cached.triangles+depthTriangles-skipped45Triangles-roofTriangleSavings+(people?.triangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0),people});}
+  }
+  };
+  try{
+  if(dcPlan){
+   if(index<0)runFallbackRange(index,0);
+   if(depthMasked){g.colorMask(true,true,true,true);depthMasked=false;}
+   index=0;
+   const steps=dcPlan.steps;
+   for(let si=0;si<steps.length;si++){
+    const st=steps[si];
+    if(st.kind==='districts'){drawDistrictsIfDue();}
+    else if(st.kind==='clear'){
+     if(!blending){
+      if(culling){g.disable(g.CULL_FACE);culling=false;}
+      drawDistrictsIfDue();this.people?.draw(vp,eye,pass);if(pass===0)this.microDetail?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);active=null;textureState.length=0;textureState.activeUnit=undefined;
+      if(st.bindGlass){
+       const glass=this.glass;this.stateUniforms(glass,vp,eye,pass,textureState);active=glass;
+       Core.Shaders.bindSurfaceSamplers(this,glass,pass,textureState);
+       g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);blending=true;
+      }
+     }
+    }else if(st.kind==='mega'){
+     const megaProg=st.megaProg;
+     if(active!==megaProg){
+      if(!ordinaryReady.has(megaProg)){
+       this.stateUniforms(megaProg,vp,eye,pass,textureState);
+       if(st.isLeafProg)this.sampler(megaProg,'uShadowMap',0,this.shadowTarget.tex,textureState);
+       else Core.Shaders.bindSurfaceSamplers(this,megaProg,pass,textureState);
+       this.sampler(megaProg,'uMegaTable',megaProg.tableUnit??defTable,mega.tableTex,textureState,true);
+       this.sampler(megaProg,'uMegaRemap',megaProg.remapUnit??defRemap,mRemapTex,textureState,true);
+       megaClobbered=true;ordinaryReady.add(megaProg);
+      }else{g.useProgram(megaProg.p);if(megaClobbered)this.rebindSurfaceSamplers(megaProg,pass,textureState);this.sampler(megaProg,'uMegaTable',megaProg.tableUnit??defTable,mega.tableTex,textureState,true);this.sampler(megaProg,'uMegaRemap',megaProg.remapUnit??defRemap,mRemapTex,textureState,true);megaClobbered=true;}
+      active=megaProg;
+     }
+     if(st.isLeafProg&&st.wantGen!==(megaProg.generalCrownNormal??0)){this.uniform(megaProg,'uGeneralCrownNormal',st.wantGen);megaProg.generalCrownNormal=st.wantGen;}
+     if(!st.isBlend&&canCullPass&&st.wantCull!==culling){if(st.wantCull)g.enable(g.CULL_FACE);else g.disable(g.CULL_FACE);culling=st.wantCull;}
+     g.bindVertexArray(mega.vao);
+     if(st.hasInst||!multiDraw.multiDrawElementsWEBGL)multiDraw.multiDrawElementsInstancedWEBGL(g.TRIANGLES,st.counts,0,g.UNSIGNED_INT,st.offsets,0,st.instCounts,0,st.nBatch);
+     else multiDraw.multiDrawElementsWEBGL(g.TRIANGLES,st.counts,0,g.UNSIGNED_INT,st.offsets,0,st.nBatch);
+     calls++;index=st.endAt;
+    }else{runFallbackRange(st.at,st.at+1);}
+   }
+  }else{
+   runFallbackRange(index,totalItems);
+   if(drawClearStart===drawItems.length&&!blending&&(pass===0||pass===3)){if(culling){g.disable(g.CULL_FACE);culling=false;}drawDistrictsIfDue();this.people?.draw(vp,eye,pass);if(pass===0)this.microDetail?.draw(vp,eye,pass);if(this.state.skyAfterOpaque!==false)this.sky(vp,eye,true);active=null;textureState.length=0;textureState.activeUnit=undefined;}
+  }
+  }finally{if(culling)g.disable(g.CULL_FACE);if(canCullPass)g.frontFace(g.CCW);if(depthMasked)g.colorMask(true,true,true,true);if(blending){g.depthMask(true);g.disable(g.BLEND);}g.bindVertexArray(null);textureState.length=0;textureState.activeUnit=undefined;ordinaryReady.clear();this.fenceInstancePool239?.(pass,cached);}
+  if(pass===3)this.stats.reflectionCoverage={skippedDraws,skippedTriangles,splitDraws,groundDraws,groundTriangles,occupied:waterMask?waterMask.occupied:null,total:Core.VisibilityPlanner.ReflectionCoverage.columns*Core.VisibilityPlanner.ReflectionCoverage.rows};
+  if(pass===0){const people=this.people?.active&&this.people.mask?this.people.metrics:null;const batches=this.activeScenery?.()?.batches;const sub=interactivePlan?interactivePlan.submitted:cached.submitted;const tri=interactivePlan?interactivePlan.triangles:cached.triangles;Object.assign(this.stats,{drawnInstances:sub+depthInstances-skipped45Instances+(people?.instances||0),drawnTriangles:tri+depthTriangles-skipped45Triangles-roofTriangleSavings+(people?.triangles||0)+(batches?.mainTriangles||0),detailCulled:cached.culled,drawCalls:calls+(people?.mainCalls||0)+(people?.shadowCalls||0)+(batches?.mainCalls||0),people});}
  }
 
  // Draw far-depth sky after opaque geometry so covered samples reject it,
@@ -4028,14 +950,21 @@ fenceInstancePool239(pass,cached=null){
   g.useProgram(p.p);
   if(behindOpaque)g.enable(g.DEPTH_TEST);else g.disable(g.DEPTH_TEST);
   g.depthMask(false);
-  const uniforms={
-   uInvVP:M.inverse(vp),uEye:eye,uFogSky:l.fogSky,uHorizonGlow:l.horizonGlow,
-   uZenith:l.zenith,uSunTint:l.sunTint,uSolarDirection:l.solar,uDay:l.day,
-   uCloudCover:l.overcast,uDirect:l.direct,uPhotoSky:this.hasCloudField?1:0,
-   uObserverHeight:Math.abs(eye[1]-(this.waterLevel||0)),uTime:this.state.time,
-   uIsolate:this.state.isolate,uHDR:this.hdr?1:0
-  };
-  for(const [name,value] of Object.entries(uniforms))this.uniform(p,name,value);
+  this.uniform(p,'uInvVP',this.inverseVP(vp));
+  this.uniform(p,'uEye',eye);
+  this.uniform(p,'uFogSky',l.fogSky);
+  this.uniform(p,'uHorizonGlow',l.horizonGlow);
+  this.uniform(p,'uZenith',l.zenith);
+  this.uniform(p,'uSunTint',l.sunTint);
+  this.uniform(p,'uSolarDirection',l.solar);
+  this.uniform(p,'uDay',l.day);
+  this.uniform(p,'uCloudCover',l.overcast);
+  this.uniform(p,'uDirect',l.direct);
+  this.uniform(p,'uPhotoSky',this.hasCloudField?1:0);
+  this.uniform(p,'uObserverHeight',Math.abs(eye[1]-(this.waterLevel||0)));
+  this.uniform(p,'uTime',this.state.time);
+  this.uniform(p,'uIsolate',this.state.isolate);
+  this.uniform(p,'uHDR',this.hdr?1:0);
   if(this.cloudField)this.sampler(p,'uCloudField',6,this.cloudField);
   if(this.mountainProfile)this.sampler(p,'uMountainProfile',9,this.mountainProfile);
   g.bindVertexArray(this.emptyVAO);g.drawArrays(g.TRIANGLES,0,3);g.bindVertexArray(null);
@@ -4050,156 +979,11 @@ fenceInstancePool239(pass,cached=null){
    }
    g.deleteSync(q.shift());
   }
-  if(q.length<2&&this.materialFrameReady&&!this.materialWarmupFailed&&
+  const ready=(typeof YY!=='undefined'&&YY.YanyuanCore?.Hooks)?YY.YanyuanCore.Hooks.canQueueFrame(this,q):q.length<2;
+  if(ready&&this.materialFrameReady&&!this.materialWarmupFailed&&
      (!this.materialPrograms||(!this.summerFoliage&&!this.summerFoliageFailed)))this.scheduleMaterialPrograms();
   // Bound GPU work in flight so buffer uploads never wait on an ever-growing queue.
-  return q.length<2;
- }
- // Material-4 meshes are horizontal water surfaces; their transformed bounds
- // store the plane height, including the existing sunken courtyard pool.
- reflectionLevel(water,camera,state){
-  let level=.5,best=Infinity;
-  for(const b of water){const sp=b.spatial,id=b.uniformId;
-   // A distant six-metre fountain cannot claim the campus-wide lake mirror.
-   // A plaza visit or an isolated fountain uses the inkstone's own level.
-   if(id===1343&&water.length>1&&id!==state.isolate&&
-      Math.hypot(camera.eye[0]-sp[0],camera.eye[2]-sp[2])>55)continue;
-   const selected=id===state.isolate||id===state.selected;
-   const score=selected?-1:Math.max(0,Math.hypot(camera.target[0]-sp[0],camera.target[2]-sp[2])-Math.max(0,sp[3]-1.2));
-   if(score<best){best=score;level=sp[1]+(id===state.selected?state.explode*b.data[23]:0);}
-  }return level;
- }
- reflectionScissor(visible,vp,state=this.state,target=this.reflectTarget){
-  if(state.reflectionScissor===false)return null;
-  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-  for(const {b} of visible.items){
-   if(!b.materials.has(4))continue;
-   // Unknown/mixed or animated water falls back to the full target. Only
-   // single-instance static meshes have conservative world-space range boxes.
-   if(b.uniformMaterial!==4||b.count!==1||!b.waterRanges?.length)return null;
-   const lift=b.data[21]===state.selected?(state.explode||0)*b.data[23]:0;
-   for(const r of b.waterRanges)for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){
-    const x=r[2]+sx*r[5],y=r[3]+lift+sy*r[6],z=r[4]+sz*r[7];
-    const w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
-    if(!(w>1e-5))return null; // Bounds cross the eye plane.
-    const u=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w*.5+.5;
-    const v=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w*.5+.5;
-    if(!Number.isFinite(u)||!Number.isFinite(v))return null;
-    x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);
-   }
-  }
-  if(!Number.isFinite(x0))return null;
-  // Lake ripples are bounded by .0029 UV; pool ripples stay below .002592.
-  // Pad by .003 plus two texels for linear filtering and roundoff. Clamp to
-  // the shader's sampling interval, including water projected off screen.
-  const {w,h}=target,padX=.003+2/w,padY=.003+2/h;
-  const clamp=v=>Math.max(.001,Math.min(.999,v));
-  const left=Math.max(0,Math.floor((clamp(x0)-padX)*w)),bottom=Math.max(0,Math.floor((clamp(y0)-padY)*h));
-  const right=Math.min(w,Math.ceil((clamp(x1)+padX)*w)),top=Math.min(h,Math.ceil((clamp(y1)+padY)*h));
-  return[left,bottom,right-left,top-bottom];
- }
- reflectionView(visible,camera,state,projection){
-  const waterLevel=this.reflectionLevel(visible.water,camera,state),eye=[camera.eye[0],waterLevel*2-camera.eye[1],camera.eye[2]],target=[camera.target[0],waterLevel*2-camera.target[1],camera.target[2]];
-  return{waterLevel,eye,vp:M.multiply(projection,M.lookAt(eye,target,[0,-1,0]))};
- }
- reflectionDescriptor(visible,mainVP,refVP,waterLevel,canvas,target,state,worldCache){
-  const scissor=this.reflectionScissor(visible,refVP,state,target),footprintPlanes=scissor&&Y.ReflectionFootprint?Y.ReflectionFootprint.planes(visible,mainVP,refVP,canvas,target,state,worldCache):null;
-  return{mainVP,refVP,waterLevel,scissor,footprintPlanes,target:{w:target.w,h:target.h}};
- }
- // Interactions can change protected LOD rows, displaced parts, and route ribbons.
- // Check all original caster buckets, including those omitted from the last draw.
- sceneOwnersInView(owners,vp,shadow,state){
-  if(!vp||state.explode||state.isolate||!this.buckets||Y.Visibility?.select!==originalVisibilitySelect||
-     !originalSphereVisible||M.frustum!==wasmFrustum195)return true;
-  const planes=M.frustum(vp),eye=this.camera?.eye,previous=this.shadowDetailView;
-  const focal=this.canvas?.clientHeight/(2*Math.tan((this.camera?.fov||.80)/2));
-  const keepsDetail=(x,y,z,size,eye,focal)=>{
-   const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],d2=dx*dx+dy*dy+dz*dz,limit=size*focal/1.6;
-   return d2<260*260||d2<=limit*limit;
-  };
-  for(const b of this.buckets.values()){
-   if(shadow&&(b.uniformMaterial===4||b.uniformMaterial===8||b.uniformMaterial===44||b.uniformMaterial===47))continue;
-   if(!b.ids||!b.coarse)return true;
-   let match=false;for(const id of owners)if(b.ids.has(id)){match=true;break;}
-   if(!match)continue;
-   const c=b.coarse;
-   if(c.length!==4||!Number.isFinite(c[0]+c[1]+c[2]+c[3])||c[3]<0)return true;
-   if(!originalSphereVisible(planes,c[0],c[1],c[2],c[3]+.01))continue;
-   // A shared mesh may contain rows on opposite sides of campus.
-   const data=b.data,sp=b.spatial;
-   if(!data||!sp||data.length!==28*b.count||sp.length!==5*b.count)return true;
-   for(let n=0;n<b.count;n++){
-    const id=data[n*28+21];
-    if(!owners.has(id))continue;
-    // Without explosion, selection cannot alter the depth of an essential,
-    // fixed-LOD row. Route membership still changes whether a ribbon exists.
-    const j=n*5,r=sp[j+3];
-    if(shadow&&!(id>=950000&&id<960000)&&!(this.qualityPreset!=='high'&&b.lodViews)){
-     if(state.detailLOD===false||b.essentialFlags?.[n]===1)continue;
-     // Check both the recorded and current view of the shadow visibility pass.
-     const x=sp[j],y=sp[j+1],z=sp[j+2],size=sp[j+4];
-     if(previous&&eye&&keepsDetail(x,y,z,size,previous,previous[3])&&keepsDetail(x,y,z,size,eye,focal))continue;
-    }
-    if(!(r>=0)||originalSphereVisible(planes,sp[j],sp[j+1],sp[j+2],r+.01))return true;
-   }
-  }
-  return false;
- }
- syncSceneOwners(state){
-  const selected=state.selected??0,routes=state.routeEdges,previous=this.drawnSceneOwners;
-  if(previous&&previous.selected===selected&&previous.routes.size===(routes?.size||0)){
-   let same=true;if(routes?.size)for(const id of routes)if(!previous.routes.has(id)){same=false;break;}
-   if(same)return;
-  }
-  const next=new Set(routes);
-  this.drawnSceneOwners={selected,routes:next};
-  if(!previous)return;
-  const owners=new Set();
-  if(previous.selected!==selected){owners.add(previous.selected);owners.add(selected);}
-  for(const id of previous.routes)if(!next.has(id))owners.add(950000+id);
-  for(const id of next)if(!previous.routes.has(id))owners.add(950000+id);
-  if(!this.shadowDirty&&this.sceneOwnersInView(owners,this.lightVP,true,state))this.shadowDirty=true;
-  // The old mirror may contain these casters, or show a changed shadow from them.
-  if(this.lastReflection>=0&&(this.shadowDirty||this.sceneOwnersInView(owners,this.refVP,false,state)))this.lastReflection=-1;
- }
- // Large horizontal terrain meshes have kilometre-wide culling spheres.
- // Use their transformed mesh boxes to bound vertical clearance independently.
- campusCeiling(){
-  if(this.aerialCeiling!==undefined)return this.aerialCeiling;
-  if(!this.buckets?.size)return Infinity;
-  let ceiling=96;
-  for(const b of this.buckets.values()){
-   if(b.vertexCount===0)continue;
-   if(!b.spatial||!b.data)return Infinity;
-   if(b.coarse&&b.coarse[1]+b.coarse[3]<=ceiling)continue;
-   const local=b.resource?.waterLocalBox;
-   for(let n=0;n<b.count;n++){
-    const j=n*5,i=n*28,m=b.data;
-    let top=b.spatial[j+1]+b.spatial[j+3];
-    if(top<=ceiling)continue;
-    if(local&&!b.lodResources&&m[i+22]===0&&m[i+19]>=-32){
-     const centre=m[i+13]+m[i+1]*local[0]+m[i+5]*local[1]+m[i+9]*local[2];
-     const extent=Math.abs(m[i+1])*local[3]+Math.abs(m[i+5])*local[4]+Math.abs(m[i+9])*local[5];
-     top=Math.min(top,centre+extent);
-    }
-    ceiling=Math.max(ceiling,top);
-   }
-  }
-  // Allow for moving people, foliage and fittings above the rigid bounds.
-  return this.aerialCeiling=ceiling+8;
- }
- cameraNear(camera,state,range){
-  const ordinary=M.clamp(range*.012,.15,18);
-  // A rig with independent foreground geometry supplies its own safe near plane.
-  if(camera.depthNear>0)return Math.max(ordinary,camera.depthNear);
-  if(camera.eye[1]<=104||state.explode)return ordinary;
-  const clearance=camera.eye[1]-this.campusCeiling();
-  if(!(clearance>0))return ordinary;
-  // The longest ray at unit view depth bounds every corner, including rolled,
-  // off-axis and wide landscape cameras.
-  const tangent=Math.tan((camera.fov||.80)*.5);
-  const ray=Math.hypot(1,tangent*this.aspect*(1+Math.abs(camera.offsetX||0)),tangent*(1+Math.abs(camera.offsetY||0)));
-  return Math.max(ordinary,Math.min(1600,clearance*.65/ray));
+  return ready;
  }
  frameMatrices(camera,state){
   const last=this.lighting;
@@ -4208,122 +992,147 @@ fenceInstancePool239(pass,cached=null){
   const sun=lighting.sun;
   const range=Math.hypot(...M.sub(camera.eye,camera.target));
   let proj=M.perspective(camera.fov||.80,this.aspect,this.cameraNear(camera,state,range),Math.max(6500,range*2.3));proj[8]=camera.offsetX||0;proj[9]=-(camera.offsetY||0);
-  const vp=M.multiply(proj,M.lookAt(camera.eye,camera.target,camera.up||[0,1,0]));
-  const radius=M.clamp(range*.73,95,1550),tc=[camera.target[0],0,camera.target[2]],shadowChanged=!this.shadowCenter||Math.hypot(tc[0]-this.shadowCenter[0],tc[2]-this.shadowCenter[2])>4||Math.abs(radius-(this.shadowRadius||0))>3;
+  const viewMat=M.lookAt(camera.eye,camera.target,camera.up||[0,1,0]);
+  const vp=M.multiply(proj,viewMat);
+  const sunView=[viewMat[0]*sun[0]+viewMat[4]*sun[1]+viewMat[8]*sun[2],viewMat[1]*sun[0]+viewMat[5]*sun[1]+viewMat[9]*sun[2],viewMat[2]*sun[0]+viewMat[6]*sun[1]+viewMat[10]*sun[2]];
+  const baseRadius=M.clamp(range*.73,44,1550),radius=state.gameShadowRadius?Math.max(baseRadius,state.gameShadowRadius):baseRadius,tc=[camera.target[0],0,camera.target[2]];
+  const interactShadow=!!state.interacting&&!!this.shadowCenter&&this.shadowRadius>0;
+  const distMoved=this.shadowCenter?Math.hypot(tc[0]-this.shadowCenter[0],tc[2]-this.shadowCenter[2]):Infinity;
+  const radDelta=Math.abs(radius-(this.shadowRadius||0));
+  const moveThresh=state.gameShadowRadius?Math.max(14,this.shadowRadius*.28):4;
+  const radThresh=state.gameShadowRadius?Math.max(8,this.shadowRadius*.22):3;
+  const shadowChanged=!this.shadowCenter||(interactShadow?(distMoved>this.shadowRadius*.35||radDelta>this.shadowRadius*.45):(distMoved>moveThresh||radDelta>radThresh));
   const shadowCenter=shadowChanged?tc:this.shadowCenter,shadowRadius=shadowChanged?radius:this.shadowRadius;
-  const lightView=M.lookAt(M.add(shadowCenter,M.mul(sun,2300)),shadowCenter),lightTexel=2*shadowRadius/this.shadowSize;
+  const horzSpan=Math.SQRT2*shadowRadius*Math.hypot(sun[0],sun[2]),vertSpan=160*Math.max(sun[1],.1),halfDepth=Math.min(2400,Math.max(260,horzSpan+vertSpan+120));
+  const lightView=M.lookAt(M.add(shadowCenter,M.mul(sun,halfDepth+100)),shadowCenter),lightTexel=2*shadowRadius/this.shadowSize;
   lightView[12]=Math.round(lightView[12]/lightTexel)*lightTexel;lightView[13]=Math.round(lightView[13]/lightTexel)*lightTexel;
-  return{sun,lighting,weatherNear:Math.max(camera.depthNear||0,M.clamp(range*.012,.15,18)),projection:proj,vp,shadowChanged,shadowCenter,shadowRadius,lightVP:M.multiply(M.ortho(-shadowRadius,shadowRadius,-shadowRadius,shadowRadius,10,5100),lightView)};
+  return{sun,sunView,lighting,weatherNear:Math.max(camera.depthNear||0,M.clamp(range*.012,.15,18)),projection:proj,view:viewMat,vp,shadowChanged,shadowCenter,shadowRadius,lightVP:M.multiply(M.ortho(-shadowRadius,shadowRadius,-shadowRadius,shadowRadius,50,2*halfDepth+150),lightView)};
  }
  render(camera,state){this.cancelInitialVisibility(false);this.state=state;this.camera=camera;const frame=this.frameMatrices(camera,state);const g=this.gl,light=frame.lighting;
  const distant=this.qualityPreset==='high'&&state.distantDetail===true;
  if(distant!==!!this.distantTreeActive){this.distantTreeActive=distant;this.distantTreeHistory=null;this.lastReflection=-1;}
  if(!this.lighting||this.lighting.hour!==light.hour||this.lighting.season!==light.season)this.shadowDirty=true;
- this.lighting=light;this.day=light.day;this.sun=frame.sun;this.skyColor=light.skyColor;
+ this.lighting=light;this.sunView=frame.sunView;this.day=light.day;this.sun=frame.sun;this.skyColor=light.skyColor;
  this.ambientSky=light.ambientSky;this.ambientGround=light.ambientGround;this.sunColor=light.sunColor;
  this.daylightGrade=light.shape;this.fogSky=light.fogSky;this.fog=Y.Atmosphere.fog(state,camera);
- const proj=frame.projection;this.projection=proj;this.vp=frame.vp;if(frame.shadowChanged){this.shadowDirty=true;this.shadowCenter=frame.shadowCenter;this.shadowRadius=frame.shadowRadius;}this.lightVP=frame.lightVP;const mainVisible=this.visibleScene(this.vp,0,true);const reflection=this.reflectionView(mainVisible,camera,state,proj);this.waterLevel=reflection.waterLevel;const refEye=reflection.eye,nextRefVP=reflection.vp;if(!this.refVP)this.refVP=nextRefVP;g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.disable(g.CULL_FACE);g.disable(g.BLEND);
+ const proj=frame.projection;this.projection=proj;this.view=frame.view;this.vp=frame.vp;if(frame.shadowChanged){this.shadowDirty=true;this.shadowCenter=frame.shadowCenter;this.shadowRadius=frame.shadowRadius;}this.lightVP=frame.lightVP;const mainVisible=this.visibleScene(this.vp,0,true);const reflection=this.reflectionView(mainVisible,camera,state,proj);this.waterLevel=reflection.waterLevel;const refEye=reflection.eye,nextRefVP=reflection.vp;if(!this.refVP)this.refVP=nextRefVP;g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.disable(g.CULL_FACE);g.disable(g.BLEND);
  const probe=Y.ReflectionProbe;
+ Core.Hooks?.mirror?.beginFrame(this);
+ const shore=Core.Hooks?.mirror?.resolveShore(this,camera,state,mainVisible)||null;
  const tracker=this.reflectionProbeState||(this.reflectionProbeState={});
  const previousEye=tracker.previous;
  const moving=!!previousEye&&Math.hypot(refEye[0]-previousEye[0],refEye[1]-previousEye[1],refEye[2]-previousEye[2])>.0001;
- const supported=probe&&probe.eligible(this,camera,state,mainVisible)&&state.specializedWater!==false&&
+ const supported=probe&&(shore||((Core.Hooks?.mirror?.canOverrideProbe(this,state)??true)&&probe.eligible(this,camera,state,mainVisible)))&&state.specializedWater!==false&&
    !!this.water&&mainVisible.reflectionSources?.drawItems.every(i=>i.b.waterMaterial&&!i.combinedBuckets&&!i.pageRange208);
- const key=supported?probe.sceneKey(this,camera,state):null;
+ const key=supported?(shore?shore.sceneKey(camera,state):probe.sceneKey(this,camera,state)):null;
  const wasActive=this.reflectionProbeActive;
  // A stop, change of scene/light/quality, or a jump uses the native mirror.
- const jump=previousEye&&Math.hypot(refEye[0]-previousEye[0],refEye[1]-previousEye[1],refEye[2]-previousEye[2])>12;
- let use=!!(supported&&moving&&!jump&&(!tracker.live||tracker.live.key===key));
+ const maxStep=Math.max(12,Math.abs(refEye[1]-this.waterLevel)*.85);
+ const jump=previousEye&&Math.hypot(refEye[0]-previousEye[0],refEye[1]-previousEye[1],refEye[2]-previousEye[2])>maxStep;
+ let use=!!(supported&&(shore||(moving&&!jump&&(!tracker.live||tracker.live.key===key))));
   // Prepare on a naturally idle, eligible view. Under continuous load the
  // first real movement also reaches this point, before this frame submits
  // any shadow or mirror draws. All draw targets and samplers bind per pass.
  const prepare=supported&&(!this.frameFences?.length||use);
  if(prepare&&!this.probeTarget&&tracker.failed!==this.reflectTarget){
   try{
-   const t=this.reflectTarget,padX=Math.ceil(t.w*.035),padY=Math.ceil(t.h*.035);
+   const t=this.reflectTarget,gb=Core.Hooks?.mirror?.guardScale(shore)??.035,padX=Math.ceil(t.w*gb),padY=Math.ceil(t.h*gb);
    this.probeTarget=this.target(t.w+2*padX,t.h+2*padY,false,this.hdr,true);
   }catch{tracker.failed=this.reflectTarget;}
  }
  use=use&&!!this.probeTarget;
  this.syncSceneOwners(state);
- this.people?.prepare(this.vp,nextRefVP,this.state);
+ this.people?.prepare(this.vp,nextRefVP,this.state);const shadowUpdated=this.shadowDirty;
  if(this.shadowDirty){g.bindFramebuffer(g.FRAMEBUFFER,this.shadowTarget.f);g.viewport(0,0,this.shadowSize,this.shadowSize);g.clear(g.DEPTH_BUFFER_BIT);this.draw(this.shadow,this.lightVP,camera.eye,2);this.shadowDetailView=[...camera.eye,this.canvas.clientHeight/(2*Math.tan((camera.fov||.80)/2))];this.shadowDirty=false}
 
- const reflectionSources=mainVisible.generation===(this.bucketIndexGeneration||0)&&mainVisible.reflectionSources||mainVisible;
- this.gardenReflectionWindow=this.qualityPreset==='high'&&this.water?
-  ReflectionCoverage.gardenWindow(reflectionSources,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
- const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',')+(distant?'|tree:'+state.selected+':'+(state.detailLOD!==false):'');
- const probeScene=use&&pickR5Ready.has(this)&&pickR5Prepared.get(this)===Y.SCENE_PACKAGE46?Y.SCENE_PACKAGE46:null;
- const refresh=use&&!probe.decide(tracker,key,state.time,refEye,this.reflectTarget,this.lastReflection<0,12,this,probeScene,nextRefVP);
- if(!use){tracker.previous=Array.from(refEye);tracker.live=null;if(wasActive)this.lastReflection=-1;}
- this.reflectionProbeActive=use;
- let captureVP=nextRefVP;
- if(refresh){
-  const padded=new Float32Array(proj),t=this.reflectTarget;
-  padded[0]*=t.w/this.probeTarget.w;padded[5]*=t.h/this.probeTarget.h;
-  const look=[camera.target[0],2*this.waterLevel-camera.target[1],camera.target[2]];
-  captureVP=M.multiply(padded,M.lookAt(refEye,look,[0,-1,0]));
- }
- if(mainVisible.hasWater&&(use?refresh:(reflectKey!==this.lastReflectKey||this.frame++%3===0||this.lastReflection<0))){
-  this.lastReflectKey=reflectKey;this.refVP=captureVP;
-  const t=use?this.probeTarget:this.reflectTarget;
-  g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
-  const descriptor=use?{scissor:ReflectionCoverage.completeWindow(reflectionSources,this.refVP,t),footprintPlanes:null}:this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state);
-  this.probeRasterTarget=use?t:null;
-  this.reflectionCullRect=descriptor.scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;
-  this.activeWaterMask=!use&&this.qualityPreset==='high'?ReflectionCoverage.build(reflectionSources,this.vp,this.refVP,this.canvas,t,state,this.waterCoverageStore||(this.waterCoverageStore={}),this.gardenReflectionWindow):null;
-  const raster=state.reflectionRasterMask===false?null:ReflectionCoverage.rasterWindow(this.activeWaterMask,descriptor.scissor,t);
-  const scissor=raster?.rect||descriptor.scissor;
-  if(this.gardenReflectionWindow&&raster)this.reflectionCullRect=scissor;
-  if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
-  try{
-   g.clear(g.DEPTH_BUFFER_BIT);
-   if(raster?.holes.length){
-    g.clearDepth(0);
-    try{for(const hole of raster.holes){g.scissor(...hole);g.clear(g.DEPTH_BUFFER_BIT);}}
-    finally{g.clearDepth(1);g.scissor(...scissor);}
-   }
-   if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);
-   this.draw(this.main,this.refVP,refEye,3);
-  }finally{
-   this.activeWaterMask=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;this.probeRasterTarget=null;
-   if(scissor)g.disable(g.SCISSOR_TEST);
+ {
+  const reflectionSources=mainVisible.generation===(this.bucketIndexGeneration||0)&&mainVisible.reflectionSources||mainVisible;
+  this.gardenReflectionWindow=this.qualityPreset==='high'&&this.water?
+   Core.VisibilityPlanner.ReflectionCoverage.gardenWindow(reflectionSources,nextRefVP,this.reflectTarget,state,this.calmWaterId):null;
+  const reflectKey=[...camera.eye,...camera.target,camera.fov??.8,...(camera.up||[0,1,0]),camera.offsetX||0,camera.offsetY||0,this.waterLevel,state.isolate,this.canvas.width,this.canvas.height,state.hour,state.season,state.weather,state.explode,this.daylightGrade,this.gardenReflectionWindow?.uv.join(',')].join(',')+(distant?'|tree:'+state.selected+':'+(state.detailLOD!==false):'')+(state.vegetationDensity&&state.vegetationDensity!=='full'?'|veg:'+state.vegetationDensity:'')+(state.treeSway===false?'|nosway':'');
+  const probeScene=use&&Core.VisibilityPlanner.pickR5Ready.has(this)&&Core.VisibilityPlanner.pickR5Prepared.get(this)===Y.SCENE_PACKAGE46?Y.SCENE_PACKAGE46:null;
+  const refresh=use&&(shore?shore.refresh(camera,state,tracker.live,key,shadowUpdated):!probe.decide(tracker,key,state.time,refEye,this.reflectTarget,this.lastReflection<0,maxStep,this,probeScene,nextRefVP));
+  if(!use){tracker.previous=Array.from(refEye);tracker.live=null;if(wasActive)this.lastReflection=-1;}
+  this.reflectionProbeActive=use;
+  let captureVP=nextRefVP;
+  if(refresh){
+   const padded=new Float32Array(proj),t=this.reflectTarget;
+   padded[0]*=t.w/this.probeTarget.w;padded[5]*=t.h/this.probeTarget.h;
+   const look=[camera.target[0],2*this.waterLevel-camera.target[1],camera.target[2]];
+   captureVP=M.multiply(padded,M.lookAt(refEye,look,[0,-1,0]));
   }
- // Reflection color is sampled later; its depth renderbuffer is only a pass-local
- // visibility aid and is cleared before every subsequent reflection render.
- if(use)probe.record(tracker,key,state.time,refEye,captureVP,this.reflectTarget,this,probeScene);
-  else g.invalidateFramebuffer(g.FRAMEBUFFER,[g.DEPTH_ATTACHMENT]);
-  this.lastReflection=state.time;
- }
- if(use){
-  this.refVP=nextRefVP;this.probeMode=refresh?2:((state.time-tracker.live.when>.25||Math.hypot(...refEye.map((x,i)=>x-tracker.live.eye[i]))>12)?3:1);
-  this.probeFromLive=M.multiply(tracker.live.vp,M.inverse(nextRefVP));
-  if(!refresh){
-   // Opaque occlusion comes from the captured geometry. Newly uncovered
-   // water rays see the current sky, using the original shader and time.
-   const t=this.reflectTarget,scissor=this.reflectionScissor(mainVisible,nextRefVP,state,t);
+  const calmReflAnim=state.treeSway!==false||state.people!==false;
+  if(mainVisible.hasWater&&(use||(Core.Hooks?.mirror?.needs(this,camera,state)??true))&&(use?refresh:(reflectKey!==this.lastReflectKey||(calmReflAnim&&this.frame++%30===0)||this.lastReflection<0))){
+   this.lastReflectKey=reflectKey;this.refVP=captureVP;
+   const t=use?this.probeTarget:this.reflectTarget;
    g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
+   const descriptor=use?{scissor:Core.VisibilityPlanner.ReflectionCoverage.completeWindow(reflectionSources,this.refVP,t),footprintPlanes:null}:this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state);
+   this.probeRasterTarget=use?t:null;
+   this.reflectionCullRect=descriptor.scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;
+   this.activeWaterMask=(!use||shore)&&this.qualityPreset==='high'?Core.VisibilityPlanner.ReflectionCoverage.build(reflectionSources,this.vp,this.refVP,this.canvas,t,state,Core.Hooks?.mirror?.coverageStore(this,shore)??(this.waterCoverageStore||(this.waterCoverageStore={})),this.gardenReflectionWindow):null;
+   const raster=state.reflectionRasterMask===false?null:Core.VisibilityPlanner.ReflectionCoverage.rasterWindow(this.activeWaterMask,descriptor.scissor,t);
+   const scissor=raster?.rect||descriptor.scissor;
+   if(this.gardenReflectionWindow&&raster)this.reflectionCullRect=scissor;
    if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
-   try{this.sky(nextRefVP,refEye,false);}finally{if(scissor)g.disable(g.SCISSOR_TEST);}
+   try{
+    g.clear(g.DEPTH_BUFFER_BIT);
+    if(raster?.holes.length){
+     g.clearDepth(0);
+     try{for(const hole of raster.holes){g.scissor(...hole);g.clear(g.DEPTH_BUFFER_BIT);}}
+     finally{g.clearDepth(1);g.scissor(...scissor);}
+    }
+    if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);
+    this.draw(this.main,this.refVP,refEye,3);
+   }finally{
+    this.activeWaterMask=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;this.probeRasterTarget=null;
+    if(scissor)g.disable(g.SCISSOR_TEST);
+   }
+  // Reflection color is sampled later; its depth renderbuffer is only a pass-local
+  // visibility aid and is cleared before every subsequent reflection render.
+  if(use)probe.record(tracker,key,state.time,refEye,captureVP,this.reflectTarget,this,probeScene);
+   else g.invalidateFramebuffer(g.FRAMEBUFFER,[g.DEPTH_ATTACHMENT]);
+   this.lastReflection=state.time;
+  }
+  if(use&&shore){
+   this.refVP=nextRefVP;this.probeMode=(refresh||shore.still)?5:4;
+   this.probeFromLive=M.multiply(tracker.live.vp,M.inverse(nextRefVP));
+  }else if(use){
+   this.refVP=nextRefVP;this.probeMode=refresh?2:((state.time-tracker.live.when>.25||Math.hypot(...refEye.map((x,i)=>x-tracker.live.eye[i]))>12)?3:1);
+   this.probeFromLive=M.multiply(tracker.live.vp,this.inverseVP(nextRefVP));
+   if(!refresh){
+    // Opaque occlusion comes from the captured geometry. Newly uncovered
+    // water rays see the current sky, using the original shader and time.
+    const t=this.reflectTarget,scissor=this.reflectionScissor(mainVisible,nextRefVP,state,t);
+    g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
+    if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
+    try{this.sky(nextRefVP,refEye,false);}finally{if(scissor)g.disable(g.SCISSOR_TEST);}
+   }
   }
  }
  // The opaque scene and far-depth sky replace every multisample colour each frame.
  // Clear both attachments at pass entry so a tile GPU can skip loading their old contents.
- g.bindFramebuffer(g.FRAMEBUFFER,this.sceneTarget.msF);g.viewport(0,0,this.canvas.width,this.canvas.height);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);if(state.skyAfterOpaque===false)this.sky(this.vp,camera.eye);this.draw(this.main,this.vp,camera.eye,0);
- if((state.weather===1||state.weather===3)&&!state.isolate){let p=this.particles;g.useProgram(p.p);this.uniform(p,'uWeatherNear',frame.weatherNear);this.uniform(p,'uVP',this.vp);this.uniform(p,'uEye',camera.eye);this.uniform(p,'uTime',state.time);this.uniform(p,'uWeather',state.weather);this.uniform(p,'uHDR',this.hdr?1:0);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);g.bindVertexArray(this.particleVAO);g.drawArrays(state.weather===3?g.POINTS:g.LINES,0,this.particleCount);g.bindVertexArray(null);g.depthMask(true);g.disable(g.BLEND)}
- this.present();
- this.frameAvailable();const presentedFence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);this.frameFences.push(presentedFence);g.flush();
+ this._interactiveFrame=null;
+ try{
+  Core.Hooks?.prepareGameShadows(this,camera);
+  g.bindFramebuffer(g.FRAMEBUFFER,this.sceneTarget.msF);g.viewport(0,0,this.canvas.width,this.canvas.height);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+  if(state.skyAfterOpaque===false)this.sky(this.vp,camera.eye);
+  this.draw(this.main,this.vp,camera.eye,0);Core.Hooks?.mirror?.observe(this,shore,use,camera,mainVisible);
+  if((state.weather===1||state.weather===3)&&!state.isolate){let p=this.particles;g.useProgram(p.p);this.uniform(p,'uWeatherNear',frame.weatherNear);this.uniform(p,'uVP',this.vp);this.uniform(p,'uEye',camera.eye);this.uniform(p,'uTime',state.time);this.uniform(p,'uWeather',state.weather);this.uniform(p,'uHDR',this.hdr?1:0);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);g.bindVertexArray(this.particleVAO);g.drawArrays(state.weather===3?g.POINTS:g.LINES,0,this.particleCount);g.bindVertexArray(null);g.depthMask(true);g.disable(g.BLEND)}
+ }catch(error){this._interactiveFrame=null;throw error;}
+ const sceneFence=Core.Hooks?.captureSceneFence(this,g)??null;this.present();
+ this.frameAvailable();const presentedFence=sceneFence||g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);this.frameFences.push(presentedFence);Core.Hooks?.recordFenceTime(this,presentedFence);g.flush();
  if(this.parallelShaderCompile&&!this.materialFrameReady&&!this.materialFrameFence)this.materialFrameFence=presentedFence;
  this.initialVisibilityPlans=null;if(this.initialVisibilityStats)this.initialVisibilityStats.retainedBytes=0;
- if(this.pickCullNeedsFrame){this.pickCullNeedsFrame=false;void pickR5Qualify(this);}
+ if(this.pickCullNeedsFrame){this.pickCullNeedsFrame=false;void Core.VisibilityPlanner.pickR5Qualify(this);}
  }
- preparedSceneComplete(manifest){if(pickR5Ready.has(this)||manifest!==pickR5Prepared.get(this)||manifest!==Y.SCENE_PACKAGE46||this.disposed)return;pickR5Ready.add(this);pickR5AfterFrame(this);}
- pickCullStatus(){const s=pickR5States.get(this);return{enabled:!!s?.enabled,reason:s?.reason||null,certifiedMeshes:s?.certified.size||0,last:s?.last?{...s.last}:null};}
+ preparedSceneComplete(manifest){if(Core.VisibilityPlanner.pickR5Ready.has(this)||manifest!==Core.VisibilityPlanner.pickR5Prepared.get(this)||manifest!==Y.SCENE_PACKAGE46||this.disposed)return;Core.VisibilityPlanner.pickR5Ready.add(this);Core.VisibilityPlanner.pickR5AfterFrame(this);}
+ pickCullStatus(){const s=Core.VisibilityPlanner.pickR5States.get(this);return{enabled:!!s?.enabled,reason:s?.reason||null,certifiedMeshes:s?.certified.size||0,last:s?.last?{...s.last}:null};}
  pick(x,y){
+  if(!this.pickTarget)this.pickTarget=this.target(this.canvas.width,this.canvas.height);
   const g=this.gl,t=this.pickTarget,rect=this.canvas.getBoundingClientRect(),px=M.clamp(Math.floor(x/rect.width*t.w),0,t.w-1),py=M.clamp(t.h-1-Math.floor(y/rect.height*t.h),0,t.h-1),pixel=new Uint8Array(4);
-  g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);g.disable(g.BLEND);g.enable(g.SCISSOR_TEST);g.scissor(px,py,1,1);const pickR5Previous=pickR5Begin(this,t,px,py);
+  g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);g.disable(g.BLEND);g.enable(g.SCISSOR_TEST);g.scissor(px,py,1,1);const pickR5Previous=Core.VisibilityPlanner.pickR5Begin(this,t,px,py);
   try{g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);this.draw(this.main,this.vp,this.camera.eye,1);g.readPixels(px,py,1,1,g.RGBA,g.UNSIGNED_BYTE,pixel);}
-  finally{pickR5End(this,pickR5Previous);g.disable(g.SCISSOR_TEST);g.bindFramebuffer(g.FRAMEBUFFER,null);}
+  finally{Core.VisibilityPlanner.pickR5End(this,pickR5Previous);g.disable(g.SCISSOR_TEST);g.bindFramebuffer(g.FRAMEBUFFER,null);}
   return pixel[0]+pixel[1]*256+pixel[2]*65536;
  }
 
@@ -4336,11 +1145,265 @@ fenceInstancePool239(pass,cached=null){
   return{x:(clipX/w+1)*.5*width,y:(1-clipY/w)*.5*height,visible:w>0&&clipZ/w<1};
  }
 }
-Engine.reflectionMeshBounds=ReflectionCoverage.meshBounds;
+Core.Shaders?.install?.(Engine);
+Core.GpuArena?.install?.(Engine);
+Core.PostPipeline?.install?.(Engine);
+Core.VisibilityPlanner?.install?.(Engine);
+if(!Engine.reflectionMeshBounds){
+ Engine.reflectionMeshBounds=function(vertices,resource){
+  if(!(vertices&&vertices.length>=8))return null;
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity;
+  for(let i=0;i<vertices.length;i+=8){
+   const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+   if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;
+  }
+  return[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,(x1-x0)/2,(y1-y0)/2,(z1-z0)/2];
+ };
+}
 Engine.normalProjectionFormat54=1;
 Engine.normalTransformFormat194=2;
-Object.defineProperty(Engine,'qualityProfiles',{value:qualityProfiles});
-Y.Engine=Engine;Y.Engine.__registerHighVisibilityBatch=()=>{HighVisibilityBatch.register(Engine.prototype);delete Engine.__registerHighVisibilityBatch;};
+/* Camera-ring 3D instanced lawn grass tufts; lazy spatial cell generation with zero scene cache changes. */
+(function(){
+ const CELL=16,RANGE=26,MAX_TUFTS=2400,PER_CELL=96;
+ function buildTuftMesh(){
+  const verts=[],push=(p,n)=>{verts.push(p[0],p[1],p[2],n[0],n[1],n[2]);};
+  for(let b=0;b<3;b++){
+   const ang=b*2.0943951,c=Math.cos(ang),s=Math.sin(ang);
+   const n=[-s,.42,c],nl=Math.hypot(n[0],n[1],n[2]);n[0]/=nl;n[1]/=nl;n[2]/=nl;
+   const pt=(u,v,arch)=>[u*c-arch*s,v,u*s+arch*c];
+   const bL=pt(-.25,0,0),bR=pt(.25,0,0),uL=pt(-.12,.55,.32),uR=pt(.12,.55,.32),tip=pt(0,1.0,.78);
+   push(bL,n);push(bR,n);push(uR,n);push(bL,n);push(uR,n);push(tip,n);
+  }
+  return new Float32Array(verts);
+ }
+ function hash2(x,z,k){
+  let h=Math.imul(x|0,374761393)^Math.imul(z|0,668265263)^Math.imul(k|0,2147483647);
+  h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;
+ }
+ function create(engine,data){
+  const F=Y.Footprints;
+  if(!engine?.gl||!data?.features||!F)return null;
+  const boundary=data.features.find(f=>f.properties?.kind==='boundary');
+  if(!boundary)return null;
+  const bBox=boundary.properties.bounds||[-512,-713,487,780];
+  const cuts=[Y.Building008,Y.Building080,Y.StudentCenterSouth46].filter(Boolean).map(q=>q.groundCut?.geometry||q.groundCut).filter(Boolean);
+  const exclusions=[];
+  for(const f of data.features){
+   const p=f.properties,g=f.geometry,k=p?.kind;
+   if(!p||!g||k==='boundary'||k==='landscape')continue;
+   if(g.type==='Point'){
+    const cx=p.centre?.[0],cz=p.centre?.[1];if(!Number.isFinite(cx)||!Number.isFinite(cz))continue;
+    const rad=k==='gate'?Math.max(11,(p.displayRadius||18)*.62):Math.max(6,...(p.envelopeMetres||[5]),2.5);
+    exclusions.push({type:'point',x:cx,z:cz,r:rad,bb:[cx-rad,cz-rad,cx+rad,cz+rad]});
+    continue;
+   }
+   const bb=p.bounds;if(!bb)continue;
+   if(g.type==='LineString'&&k==='road'){
+    const margin=(p.width||3)*.5+.70;
+    exclusions.push({type:'line',coords:g.coordinates,m:margin,bb:[bb[0]-margin,bb[1]-margin,bb[2]+margin,bb[3]+margin]});
+   }else{
+    const margin=k==='building'?1.15:k==='water'?1.15:k==='road'?.80:1.0;
+    const polys=F.polygons(g);if(!polys.length)continue;
+    exclusions.push({type:'poly',g,polys,m:margin,bb:[bb[0]-margin,bb[1]-margin,bb[2]+margin,bb[3]+margin]});
+   }
+  }
+  for(const cut of cuts){
+   const polys=F.polygons(cut);if(!polys.length)continue;
+   const pts=F.flat(cut.coordinates),xs=pts.map(q=>q[0]),zs=pts.map(q=>q[1]);
+   exclusions.push({type:'poly',g:cut,polys,m:.85,bb:[Math.min(...xs)-.85,Math.min(...zs)-.85,Math.max(...xs)+.85,Math.max(...zs)+.85]});
+  }
+  if(Y.StudentCenterSouth46?.world){
+   for(const [u0,v0,u1,v1] of [[60.8,-6.75,64.55,7.95],[60.8,7.85,70.2,49.60],[60.8,49.50,64.55,63.65]]){
+    const r=[[u0,v0],[u1,v0],[u1,v1],[u0,v1],[u0,v0]].map(Y.StudentCenterSouth46.world);
+    const g={type:'Polygon',coordinates:[r]},xs=r.map(q=>q[0]),zs=r.map(q=>q[1]);
+    exclusions.push({type:'poly',g,polys:[g.coordinates],m:.2,bb:[Math.min(...xs)-.2,Math.min(...zs)-.2,Math.max(...xs)+.2,Math.max(...zs)+.2]});
+   }
+  }
+  // Keep 3D grass tufts off Library East Stone Plaza, Wusi->Geology slope landing/steps, and Geology/Wenshi stone aprons.
+  for(const rect of [
+   [[37.0,147.5],[42.35,147.5],[42.35,114.5],[63.5,114.5],[74.5,125.0],[80.8,138.0],[89.2,138.0],[89.2,166.0],[80.8,166.0],[76.0,178.0],[66.5,192.5],[42.35,192.5],[42.35,157.5],[37.0,157.5],[37.0,147.5]],
+   [[94.4,146.0],[109.5,146.0],[109.5,155.5],[94.4,155.5],[94.4,146.0]],
+   [[113.4,162.5],[117.0,162.5],[117.0,184.2],[181.0,184.2],[181.0,194.5],[113.4,194.5],[113.4,162.5]],
+   [[141.5,149.8],[155.5,149.8],[155.5,163.5],[141.5,163.5],[141.5,149.8]],
+   [[140.5,134.0],[154.0,134.0],[154.0,147.5],[140.5,147.5],[140.5,134.0]]
+  ]){
+   const g={type:'Polygon',coordinates:[rect]},xs=rect.map(q=>q[0]),zs=rect.map(q=>q[1]);
+   exclusions.push({type:'poly',g,polys:[g.coordinates],m:.2,bb:[Math.min(...xs)-.2,Math.min(...zs)-.2,Math.max(...xs)+.2,Math.max(...zs)+.2]});
+  }
+  function blockedBy(item,p){
+   if(p[0]<item.bb[0]||p[0]>item.bb[2]||p[1]<item.bb[1]||p[1]>item.bb[3])return false;
+   if(item.type==='point'){const dx=p[0]-item.x,dz=p[1]-item.z;return dx*dx+dz*dz<=item.r*item.r;}
+   if(item.type==='line'){const c=item.coords;for(let i=1;i<c.length;i++)if(F.distSegment(p,c[i-1],c[i])<item.m)return true;return false;}
+   if(F.inside(p,item.g))return true;
+   for(const poly of item.polys)for(const ring of poly)for(let i=1;i<ring.length;i++)if(F.distSegment(p,ring[i-1],ring[i])<item.m)return true;
+   return false;
+  }
+  function inWestApron(x,z){
+   const gx=x+461.159,gz=z+142.3355;
+   return gx>=-36&&gx<=1&&Math.abs(gz+.045*gx)<=19.5;
+  }
+  const cache=new Map(),vertSrc=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec4 aInst;
+uniform mat4 uVP,uLightVP;uniform vec3 uEye;uniform float uTime;uniform float uTreeSway;uniform highp sampler2D uCampusShelter;
+out vec3 vWorld,vNormal;out vec4 vShadow;out float vTip,vSeed,vOpenSky;
+void main(){
+ float s=fract(aInst.w)*10.,scale=clamp(floor(aInst.w)*.01,.65,1.45);
+ float dist=length(uEye-aInst.xyz),fade=1.-smoothstep(18.,28.,dist);
+ float ang=s*6.2831853,c=cos(ang),sn=sin(ang),tip=aPos.y;
+ vec3 local=vec3(aPos.x*c-aPos.z*sn,aPos.y,aPos.x*sn+aPos.z*c)*vec3(.13*scale,.32*scale*fade,.13*scale);
+ float sway=sin(uTime*1.85+aInst.x*.34+aInst.z*.27+s)*tip*tip*.095*uTreeSway;
+ float swayZ=cos(uTime*1.45+aInst.z*.31-s)*tip*tip*.055*uTreeSway;
+ vec3 w=aInst.xyz+local+vec3(sway,0.,swayZ)*fade;
+ vec3 n=normalize(vec3(aNormal.x*c-aNormal.z*sn,aNormal.y,aNormal.x*sn+aNormal.z*c));
+ vec2 suv=(aInst.xz+vec2(768.,896.))/vec2(2048.,2560.);
+ vOpenSky=(all(greaterThanEqual(suv,vec2(0.)))&&all(lessThanEqual(suv,vec2(1.))))?textureLod(uCampusShelter,suv,0.).r:1.;
+ vWorld=w;vNormal=n;vTip=tip;vSeed=s*.1;vShadow=uLightVP*vec4(w,1.);gl_Position=uVP*vec4(w,1.);
+}`;
+  const fragSrc=`#version 300 es
+precision highp float;
+in vec3 vWorld,vNormal;in vec4 vShadow;in float vTip,vSeed,vOpenSky;
+out vec4 frag;
+uniform highp sampler2DShadow uShadowMap;
+uniform vec3 uEye,uSun,uSolarDirection,uFogSky,uHorizonGlow,uAmbientSky,uAmbientGround,uSunColor;
+uniform float uDay,uSeason,uWeather,uFog,uWaterLevel,uHDR,uDaylightShape,uIsolate;
+const float PI=3.14159265,vMat=0.,vId=0.;
+`+Core.Shaders.shaderSection(Core.Shaders.FRAG,'vec3 horizonLight(','// The model-derived atlas')
+   +`float shadow(vec3 n,float directLight){
+ vec3 p=vShadow.xyz/vShadow.w*.5+.5;
+ if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.||directLight<=0.)return 1.;
+ float bias=.00018+.00024*(1.-max(0.,dot(n,uSun)));
+ return texture(uShadowMap,vec3(p.xy,p.z-bias));
+}\n`
+   +Core.Shaders.shaderSection(Core.Shaders.FRAG,'vec3 aces(','vec3 acesInput(')+`
+void main(){
+ vec3 V=normalize(uEye-vWorld),n=normalize(vNormal);
+ if(!gl_FrontFacing)n=-n;
+ n=normalize(mix(n,vec3(0.,1.,0.),.42));
+ float ndl=max(0.,dot(n,uSun)),sh=shadow(vec3(0.,1.,0.),ndl),ndv=max(.001,dot(n,V));
+ float openSky=vOpenSky;
+ vec3 springCol=vec3(.28,.44,.17),summerCol=vec3(.23,.37,.15),autumnCol=vec3(.48,.41,.17);
+ vec3 lush=uSeason<.5?mix(summerCol,springCol,.55):(uSeason>1.5?mix(summerCol,autumnCol,.72):summerCol);
+ lush*=mix(vec3(.86,.92,.82),vec3(1.10,1.06,.92),vSeed)*mix(.72,1.12,vTip);
+ if(uWeather>.5&&uWeather<1.5)lush*=.82;
+ vec3 base=lush*lush*mix(1.,.65,uDaylightShape)*mix(.58,1.,smoothstep(.28,.82,openSky));
+ vec3 amb=mix(uAmbientGround,uAmbientSky,clamp(n.y*.5+.5,0.,1.));
+ float sunBack=max(0.,dot(-uSun,V));
+ vec3 col=base*(amb*mix(.64,1.,openSky)+uSunColor*(ndl*sh*(1./PI)))+base*uSunColor*(sunBack*sunBack*sqrt(sunBack))*vTip*.14*sh;
+ col+=base*uSunColor*vec3(.10,.09,.06)*(.35+.65*max(0.,dot(n,-uSun)))*smoothstep(.02,.30,uSun.y);
+ if(uDay<.88){
+  float duskLit=smoothstep(.88,.12,uDay);
+  vec2 lp=vWorld.xz/24.,lc=floor(lp)+.5;
+  vec2 dL=lp-lc;float pool=exp(-dot(dL,dL)*5.2);
+  col+=base*vec3(1.55,.98,.44)*duskLit*pool*.36;
+ }
+ float dist=length(uEye-vWorld);
+ float dFog=dist*uFog*mix(1.10,.64,smoothstep(6.,165.,max(0.,(uEye.y+vWorld.y)*.5-uWaterLevel)));
+ float fog=min(.96,1.-exp2(-1.44269504*dFog*sqrt(dFog)));
+ float sunDot=max(0.,dot(-V,uSolarDirection)),s2=sunDot*sunDot,sunScatter=s2*s2*s2*sunDot*smoothstep(.02,.28,uSun.y)*(1.-smoothstep(.4,.9,uWeather));
+ col=mix(col,horizonLight(-V)+uSunColor*sunScatter*.085,fog);
+ if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
+ frag=vec4(col,1.);
+}`;
+  function cellPoints(cx,cz){
+   const key=cx+','+cz;let pts=cache.get(key);if(pts)return pts;
+   const x0=cx*CELL,z0=cz*CELL,x1=x0+CELL,z1=z0+CELL;
+   if(x1<bBox[0]||x0>bBox[2]||z1<bBox[1]||z0>bBox[3]){cache.set(key,[]);return [];}
+   const localEx=[];
+   for(const ex of exclusions)if(x1>=ex.bb[0]&&x0<=ex.bb[2]&&z1>=ex.bb[1]&&z0<=ex.bb[3])localEx.push(ex);
+   pts=[];const p=[0,0];
+   for(let i=0;i<PER_CELL;i++){
+    const x=x0+hash2(cx,cz,i*3+1)*CELL,z=z0+hash2(cx,cz,i*3+2)*CELL;
+    p[0]=x;p[1]=z;
+    if(!F.inside(p,boundary.geometry)||inWestApron(x,z))continue;
+    let skip=false;
+    for(let j=0;j<localEx.length;j++)if(blockedBy(localEx[j],p)){skip=true;break;}
+    if(skip)continue;
+    const y=.02+(Y.CampusTerrain?.height(x,z)||0)+(Y.Landscape42?.elevation?.(x,z)||0);
+    const scale=78+Math.floor(hash2(cx,cz,i*3+3)*52);
+    const seed=hash2(cx,cz,i*7+11)*.98;
+    pts.push(x,y,z,scale+seed);
+   }
+   cache.set(key,pts);return pts;
+  }
+  const instData=new Float32Array(MAX_TUFTS*4);
+  let prog=null,vao=null,meshVbo=null,instVbo=null,lastCX=1e9,lastCZ=1e9,lastDensity=null,lastCount=0,failed=false,pendingCells=false;
+  function ensureGL(){
+   if(prog)return true;if(failed)return false;
+   const g=engine.gl;
+   try{
+    prog=engine.program(vertSrc,fragSrc);
+    vao=g.createVertexArray();meshVbo=g.createBuffer();instVbo=g.createBuffer();
+    if(!vao||!meshVbo||!instVbo)throw Error('MicroDetail GL allocation failed');
+    const mesh=buildTuftMesh();
+    g.bindVertexArray(vao);
+    g.bindBuffer(g.ARRAY_BUFFER,meshVbo);g.bufferData(g.ARRAY_BUFFER,mesh,g.STATIC_DRAW);
+    g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,24,0);
+    g.enableVertexAttribArray(1);g.vertexAttribPointer(1,3,g.FLOAT,false,24,12);
+    g.bindBuffer(g.ARRAY_BUFFER,instVbo);g.bufferData(g.ARRAY_BUFFER,instData.byteLength,g.DYNAMIC_DRAW);
+    g.enableVertexAttribArray(2);g.vertexAttribPointer(2,4,g.FLOAT,false,16,0);g.vertexAttribDivisor(2,1);
+    g.bindVertexArray(null);
+    return true;
+   }catch{dispose();failed=true;return false;}
+  }
+  function dispose(){
+   const g=engine.gl;if(!g)return;
+   if(vao){g.deleteVertexArray(vao);vao=null;}
+   if(meshVbo){g.deleteBuffer(meshVbo);meshVbo=null;}
+   if(instVbo){g.deleteBuffer(instVbo);instVbo=null;}
+   if(prog){g.deleteProgram(prog.p);prog=null;}
+   lastCount=0;lastCX=1e9;lastCZ=1e9;lastDensity=null;
+  }
+  function draw(vp,eye,pass){
+   const s=engine.state,density=s?.vegetationDensity||'full';
+   if(pass!==0||engine.disposed||!eye||eye[1]>58||s?.vegetation===false||density==='off'||density==='low'||s?.isolate||s?.explode||(s?.season??1)>=2.5)return;
+   if(!ensureGL())return;
+   const g=engine.gl,dx=eye[0]-lastCX,dz=eye[2]-lastCZ;
+   if(dx*dx+dz*dz>3.24||density!==lastDensity||(pendingCells&&!s?.interacting)){
+    lastCX=eye[0];lastCZ=eye[2];lastDensity=density;pendingCells=false;
+    const tgt=engine.camera?.target;
+    let fx=0,fz=0,useFwd=false;
+    if(tgt){const tx=tgt[0]-eye[0],tz=tgt[2]-eye[2],fl=Math.hypot(tx,tz);if(fl>0.01){fx=tx/fl;fz=tz/fl;useFwd=true;}}
+    const cMinX=Math.floor((eye[0]-RANGE)/CELL),cMaxX=Math.floor((eye[0]+RANGE)/CELL);
+    const cMinZ=Math.floor((eye[2]-RANGE)/CELL),cMaxZ=Math.floor((eye[2]+RANGE)/CELL);
+    const maxR2=RANGE*RANGE,stride=density==='medium'?8:4;let n=0,built=0,budget=s?.interacting?0:1;
+    for(let cz=cMinZ;cz<=cMaxZ&&n<MAX_TUFTS;cz++)for(let cx=cMinX;cx<=cMaxX&&n<MAX_TUFTS;cx++){
+     const key=cx+','+cz;let pts=cache.get(key);
+     if(!pts){if(built>=budget){pendingCells=true;continue;}pts=cellPoints(cx,cz);built++;}
+     for(let i=0;i<pts.length&&n<MAX_TUFTS;i+=stride){
+      const px=pts[i]-eye[0],pz=pts[i+2]-eye[2];
+      if(px*px+pz*pz<=maxR2&&(!useFwd||px*fx+pz*fz>=-4)){
+       const o=n*4;instData[o]=pts[i];instData[o+1]=pts[i+1];instData[o+2]=pts[i+2];instData[o+3]=pts[i+3];n++;
+      }
+     }
+    }
+    lastCount=n;
+    if(n>0){g.bindBuffer(g.ARRAY_BUFFER,instVbo);g.bufferSubData(g.ARRAY_BUFFER,0,instData.subarray(0,n*4));}
+   }
+   if(!lastCount)return;
+   g.useProgram(prog.p);
+   engine.uniform(prog,'uVP',vp);engine.uniform(prog,'uLightVP',engine.lightVP);
+   engine.uniform(prog,'uEye',eye);engine.uniform(prog,'uTime',s.time||0);engine.uniform(prog,'uTreeSway',s.treeSway===false?0.:1.);
+   engine.uniform(prog,'uSun',engine.sun);engine.uniform(prog,'uSolarDirection',engine.lighting.solar);
+   engine.uniform(prog,'uFogSky',engine.fogSky);engine.uniform(prog,'uHorizonGlow',engine.lighting.horizonGlow);
+   engine.uniform(prog,'uAmbientSky',engine.ambientSky);engine.uniform(prog,'uAmbientGround',engine.ambientGround);
+   engine.uniform(prog,'uSunColor',engine.sunColor);engine.uniform(prog,'uDay',engine.day);
+   engine.uniform(prog,'uSeason',s.season);engine.uniform(prog,'uWeather',s.weather);
+   engine.uniform(prog,'uFog',engine.fog);engine.uniform(prog,'uWaterLevel',engine.waterLevel??.5);
+   engine.uniform(prog,'uHDR',engine.hdr?1:0);engine.uniform(prog,'uDaylightShape',engine.daylightGrade);
+   engine.uniform(prog,'uIsolate',s.isolate??0);
+   engine.sampler(prog,'uShadowMap',0,engine.shadowTarget.tex);
+   engine.sampler(prog,'uCampusShelter',8,engine.campusShelter||engine.dummy);
+   g.bindVertexArray(vao);g.drawArraysInstanced(g.TRIANGLES,0,18,lastCount);g.bindVertexArray(null);
+  }
+  return {draw,dispose,cellPoints};
+ }
+ Y.CampusMicroDetail={create};
+})();
+
+Y.Engine=Engine;
 })(YY);
 
 /* Private bounded manifest-key pages; no scene geometry copy. */
@@ -4368,7 +1431,8 @@ function terrainPages(manifest,uses){
 const begin=P.beginPrepared,vertices=P.preparedVertices,indices=P.preparedIndices,finish=P.finishPrepared,dispose=P.dispose;
 P.beginPrepared=function(manifest){if(this.disposed)throw Error('Scene loading was interrupted');if(this.pages208?.length){releasePages208(this,true);throw Error('Prepared pages require a fresh scene engine');}begin.call(this,manifest);this.pages208=[];this.pageIndexScratch208=null;const by=new Map(manifest.buckets.map((b,i)=>[b.key,{b,i}])),uses=new Map();for(const b of manifest.buckets)uses.set(b.mesh,(uses.get(b.mesh)||0)+1);
  const surfaces=this.state?.terrainPages!==false?terrainPages(manifest,uses):[],surfaceSet=new Set(surfaces);
- for(const plan of plans.concat(surfaces)){const found=plan.map(p=>by.get(p.key));if(found.some(x=>!x))continue;const members=found.map(x=>this.meshResources[x.b.mesh]);let valid=true,vertexCount=0,indexCount=0;for(let i=0;i<members.length;i++){const m=members[i],want=plan[i],f=found[i],last=members[i-1];if(uses.get(f.b.mesh)!==1||f.b.count!==1||m.hash!==want.hash||m.vertexCount!==want.vertices||m.uniqueVertexCount!==want.unique||m.buffer.length!==m.uniqueVertexCount*8||m.ranges||m.detailWidth||(m.indexType&&m.indexType!=='uint16')||(!m.indexType&&m.vertexCount!==m.uniqueVertexCount)||m.page208||(i&&(f.i!==found[i-1].i+1||last.buffer.chunk!==m.buffer.chunk||last.buffer.offset+last.buffer.length*4!==m.buffer.offset)))valid=false;vertexCount+=m.uniqueVertexCount;indexCount+=m.vertexCount;}if(!valid||vertexCount>65535)continue;
+ const activePlans=Y.YanyuanCore?.Hooks?.getConfig?.().lazyPages?(Y.YanyuanCore.Hooks.resolveScenePages(manifest)||plans):plans;
+ for(const plan of activePlans.concat(surfaces)){const found=plan.map(p=>by.get(p.key));if(found.some(x=>!x))continue;const members=found.map(x=>this.meshResources[x.b.mesh]);let valid=true,vertexCount=0,indexCount=0;for(let i=0;i<members.length;i++){const m=members[i],want=plan[i],f=found[i],last=members[i-1];if(uses.get(f.b.mesh)!==1||f.b.count!==1||m.hash!==want.hash||m.vertexCount!==want.vertices||m.uniqueVertexCount!==want.unique||m.buffer.length!==m.uniqueVertexCount*8||m.ranges||m.detailWidth||(m.indexType&&m.indexType!=='uint16')||(!m.indexType&&m.vertexCount!==m.uniqueVertexCount)||m.page208||(i&&(f.i!==found[i-1].i+1||last.buffer.chunk!==m.buffer.chunk||last.buffer.offset+last.buffer.length*4!==m.buffer.offset)))valid=false;vertexCount+=m.uniqueVertexCount;indexCount+=m.vertexCount;}if(!valid||vertexCount>65535)continue;
   const page={terrain:surfaceSet.has(plan),members,vertexBuffer:null,indexBuffer:null,vertexSeen:members.map(()=>false),indexSeen:members.map(()=>false),vertexBytes:vertexCount*32,indexBytes:indexCount*2,indexRemaining208:members.length,packedIndices208:null,failed:false};let v=0,n=0;for(let i=0;i<members.length;i++){const m=members[i];m.page208=page;m.pageMember208=i;m.pageVertexBase208=v;m.indexByteOffset208=n*2;m.originalIndexed208=!!m.indexType;m.indexType='uint16';v+=m.uniqueVertexCount;n+=m.vertexCount;}this.pages208.push(page);
  }
 };
@@ -4392,75 +1456,18 @@ function indexUpload(engine,m,input){const p=m.page208,g=engine.gl,i=m.pageMembe
    if(p.indexRemaining208===0){g.bindVertexArray(null);p.indexBuffer=g.createBuffer();if(!p.indexBuffer)throw Error('Page208 index buffer allocation failed');for(const x of p.members)x.indexBuffer=p.indexBuffer;g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.indexBuffer);g.bufferData(g.ELEMENT_ARRAY_BUFFER,data,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);releaseIndices208(p);}
   }catch(error){p.failed=true;releaseIndices208(p);throw error;}
 }
-P.preparedVertices=function(index,v,arena,verifiedHash){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena,verifiedHash);if(m.measureWaterBounds)this.measureWaterMesh(m,v,verifiedHash);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members)x.vertexBuffer=p.vertexBuffer;g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);Y.OpticalCrowns?.vertices(this,m,v);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
-P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);if(m.roofSource){m.roofIndices=v.slice();this.occluderPublished();}if(m.courtWall){m.wallIndices=v.slice();this.occluderPublished();}indexUpload(this,m,v);Y.OpticalCrowns?.indices(this,m,v);};
+P.preparedVertices=function(index,v,arena,verifiedHash){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return vertices.call(this,index,v,arena,verifiedHash);if(this._megaStaging&&m.megaEligible&&v instanceof Float32Array){const cur=this._megaStaging.get(index)||{};cur.v=new Float32Array(v);this._megaStaging.set(index,cur);}if(m.measureWaterBounds)this.measureWaterMesh(m,v,verifiedHash);if(m.waterBounds&&Y.ReflectionFootprint)this.preparedWaterVertices(m,v);if(p.failed)throw Error('Scene loading was interrupted');const i=m.pageMember208;if(!(v instanceof Float32Array)||v.length!==m.buffer.length||p.vertexSeen[i])invalid208(p,'Invalid page208 vertex publication');const start=v.byteOffset-m.buffer.offset+p.members[0].buffer.offset;if(start<0||start+p.vertexBytes>v.buffer.byteLength)invalid208(p,'Truncated page208 vertices');try{if(!p.vertexBuffer){const g=this.gl;p.vertexBuffer=g.createBuffer();for(const x of p.members){x.vertexBuffer=p.vertexBuffer;x.gpuVertexBytes=x.uniqueVertexCount*32;}g.bindBuffer(g.ARRAY_BUFFER,p.vertexBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v.buffer,start,p.vertexBytes/4),g.STATIC_DRAW);}if(!m.originalIndexed208)indexUpload(this,m,null);p.vertexSeen[i]=true;this.preparedVertexPublished?.(m);Y.OpticalCrowns?.vertices(this,m,v);}catch(error){p.failed=true;releaseIndices208(p);throw error;}};
+P.preparedIndices=function(index,v,arena){if(this.disposed)throw Error('Scene loading was interrupted');const m=this.meshResources[index],p=m.page208;if(!p)return indices.call(this,index,v,arena);if(this._megaStaging&&m.megaEligible&&v){const cur=this._megaStaging.get(index)||{};cur.idx=v instanceof Uint16Array?new Uint16Array(v):new Uint32Array(v);this._megaStaging.set(index,cur);}if(p.failed)throw Error('Scene loading was interrupted');if(!m.originalIndexed208||!(v instanceof Uint16Array)||v.length!==m.vertexCount)invalid208(p,'Invalid page208 index publication');if(m.waterBounds)this.preparedWaterIndices(m,v);if(m.roofSource){m.roofIndices=v.slice();this.occluderPublished();}if(m.courtWall){m.wallIndices=v.slice();this.occluderPublished();}indexUpload(this,m,v);Y.OpticalCrowns?.indices(this,m,v);};
 P.finishPrepared=function(...args){for(const p of this.pages208||[])if(p.failed||!p.vertexSeen.every(Boolean)||!p.indexSeen.every(Boolean)||p.indexRemaining208!==0||!p.indexBuffer||p.packedIndices208){releasePages208(this,true);throw Error('Incomplete logical page208 uploads');}this.pageIndexScratch208=null;return finish.apply(this,args);};
 P.dispose=function(...args){releasePages208(this,true);return dispose.apply(this,args);};
 P.mergePage208=function(a,b){const ma=a.b.resource,mb=b.b.resource,p=ma.page208;
  // Newly paged surfaces retain the same primary material program as individual
  // draws. Camera-dependent water/ceramic programs stay on their individual draws.
  if(p?.terrain&&(a.b.uniformMaterial!==b.b.uniformMaterial||a.b.primaryOpaque!==b.b.primaryOpaque||[4,25,44,45,46,47].includes(a.b.uniformMaterial)))return null;
- if(!p||p!==mb.page208||ma===mb||a.b.plantSeasons!==b.b.plantSeasons||a.ranges||b.ranges||a.record.count!==1||b.record.count!==1||a.b.count!==1||b.b.count!==1||a.b.data[22]!==0||b.b.data[22]!==0||!!a.b.foliageIsotropic!==!!b.b.foliageIsotropic||!!a.b.groundMaterial!==!!b.b.groundMaterial||(a.b.ordinaryMaterial||0)!==(b.b.ordinaryMaterial||0)||(a.b.uniformMaterial===25)!==(b.b.uniformMaterial===25))return null;const first=a.pageRange208?a.pageRange208[0]:ma.indexByteOffset208/2,count=a.pageRange208?a.pageRange208[1]:ma.vertexCount,lastOffset=a.pageLastOffset208??a.record.offset;if(first+count!==mb.indexByteOffset208/2||lastOffset+28!==b.record.offset||a.b.data.length!==28||b.b.data.length!==28)return null;const x=new Uint32Array(a.b.data.buffer,a.b.data.byteOffset,28),y=new Uint32Array(b.b.data.buffer,b.b.data.byteOffset,28);for(let i=0;i<28;i++)if(x[i]!==y[i]||!Number.isFinite(a.b.data[i]))return null;return{...a,terrainOpaque:!!(p.terrain&&a.b.primaryOpaque),pageRange208:[first,count+mb.vertexCount],pageLastOffset208:b.record.offset};};
+ if(!p||p!==mb.page208||ma===mb||a.record.staticBuffer||b.record.staticBuffer||a.b.plantSeasons!==b.b.plantSeasons||a.ranges||b.ranges||a.record.count!==1||b.record.count!==1||a.b.count!==1||b.b.count!==1||a.b.data[22]!==0||b.b.data[22]!==0||!!a.b.foliageIsotropic!==!!b.b.foliageIsotropic||!!a.b.groundMaterial!==!!b.b.groundMaterial||(a.b.ordinaryMaterial||0)!==(b.b.ordinaryMaterial||0)||(a.b.uniformMaterial===25)!==(b.b.uniformMaterial===25)||a.b.singleMaterial!==b.b.singleMaterial||!!a.b.primaryOpaque!==!!b.b.primaryOpaque)return null;const first=a.pageRange208?a.pageRange208[0]:ma.indexByteOffset208/2,count=a.pageRange208?a.pageRange208[1]:ma.vertexCount,lastOffset=a.pageLastOffset208??a.record.offset;if(first+count!==mb.indexByteOffset208/2||lastOffset+28!==b.record.offset||a.b.data.length!==28||b.b.data.length!==28)return null;const x=new Uint32Array(a.b.data.buffer,a.b.data.byteOffset,28),y=new Uint32Array(b.b.data.buffer,b.b.data.byteOffset,28);for(let i=0;i<28;i++)if(x[i]!==y[i]||!Number.isFinite(a.b.data[i]))return null;return{...a,terrainOpaque:!!(p.terrain&&a.b.primaryOpaque),pageRange208:[first,count+mb.vertexCount],pageLastOffset208:b.record.offset};};
 })(YY);
 
-/* Reuse reflection descriptor geometry only while all consumed inputs match. */
-(function(Y){'use strict';
- const P=Y.Engine.prototype,original=P.reflectionDescriptor,scissor=P.reflectionScissor,footprint=Y.ReflectionFootprint,planes=footprint?.planes,slots=new WeakMap();
- function numeric(a,n){if(!(Array.isArray(a)||a instanceof Float32Array||a instanceof Float64Array)||a.length!==n)return false;for(let k=0;k<n;k++)if(!Number.isFinite(a[k]))return false;return true;}
- // A tape contains only reference tokens and exact scalar values. Comparing it
- // allocates no per-water/per-point arrays. Full values detect in-place edits.
- // Input objects use WeakRef tokens; a dormant no-water slot cannot retain an
- // old visibility plan, bucket, resource, target, or scene after replacement.
- function inputKey(e,visible,mainVP,refVP,waterLevel,canvas,target,state,old){
-  if(!Array.isArray(visible?.items)||!numeric(mainVP,16)||!numeric(refVP,16)||!Number.isFinite(waterLevel)||!canvas||!target||!state)return null;
-  if(!Number.isFinite(canvas.width)||!Number.isFinite(canvas.height)||!Number.isFinite(target.w)||!Number.isFinite(target.h)||canvas.width<=0||canvas.height<=0||target.w<=0||target.h<=0)return null;
-  const selected=state.selected??0,explode=state.explode??0;
-  if(!Number.isInteger(selected)||Math.fround(selected)!==selected||!Number.isFinite(explode)||!Number.isFinite(Math.fround(explode)))return null;
-  let i=0,ok=true,water=0;const out=old||[],put=value=>{if(old){const prior=old[i];if(!Object.is(prior instanceof WeakRef?prior.deref():prior,value))ok=false;}else out.push(value!==null&&(typeof value==='object'||typeof value==='function')?new WeakRef(value):value);i++;};
-  put(e.gl);put(e.buckets);put(e.bucketIndexGeneration);put(e.bucketIndexEpoch);put(canvas);put(target);put(target.f);put(target.tex);put(canvas.width);put(canvas.height);put(target.w);put(target.h);put(waterLevel);
-  put(state.reflectionScissor);put(state.reflectionFootprint);
-  for(let k=0;k<16;k++)put(mainVP[k]);for(let k=0;k<16;k++)put(refVP[k]);
-  if(old&&!ok)return null;
-  for(let j=0;j<visible.items.length;j++){
-   const b=visible.items[j]?.b;if(!b||!(b.materials instanceof Set)||b.materials.has!==Set.prototype.has)return null;
-   const isWater=b.materials.has(4);if(!isWater)continue;water++;put(b);
-   const r=b.resource,s=r?.reflectionFootprint,m=b.data,w=b.reflectionFootprintWorld;
-   if(b.uniformMaterial!==4||b.count!==1||!numeric(m,28)||m[22]!==0||m[3]||m[7]||m[11]||m[15]!==1||m[1]||m[9]||!Number.isInteger(m[21])||!s||!Number.isFinite(s.y)||!Array.isArray(s.polygon)||s.polygon.length<3||!Array.isArray(b.waterRanges)||!b.waterRanges.length)return null;
-   // The two projections use the effective offset of each water source.
-   put(m[21]===state.selected?(state.explode||0)*m[23]:0);
-   put(m[21]===selected&&selected>.5?Math.fround(explode)*m[23]:0);
-   put(r);put(r.vertexPublication);put(r.vertexBuffer);put(s);put(s.y);put(b.uniformMaterial);put(b.count);put(m);
-   for(let k=0;k<28;k++)put(m[k]);
-   put(s.polygon.length);for(let k=0;k<s.polygon.length;k++){if(!numeric(s.polygon[k],2))return null;put(s.polygon[k][0]);put(s.polygon[k][1]);}
-   put(b.waterRanges.length);for(let k=0;k<b.waterRanges.length;k++){const a=b.waterRanges[k];if(!numeric(a,8))return null;for(let n=0;n<8;n++)put(a[n]);}
-   // The original planes() may consume this already-cached world polygon.
-   // Include it rather than treating source/matrix equality as immutability.
-   put(w);if(w){if(!numeric(w.matrix,16)||!Array.isArray(w.footprint)||!Number.isFinite(w.y)||!Number.isFinite(w.padY))return null;put(w.source);put(w.y);put(w.padY);for(let k=0;k<16;k++)put(w.matrix[k]);put(w.footprint.length);for(let k=0;k<w.footprint.length;k++){if(!numeric(w.footprint[k],2))return null;put(w.footprint[k][0]);put(w.footprint[k][1]);}}
-   if(old&&!ok)return null;
-  }
-  put(water);return water&&ok&&(!old||i===old.length)?out:null;
- }
- function copyResult(d,mainVP,refVP,waterLevel,target){return{mainVP,refVP,waterLevel,scissor:d.scissor.slice(),footprintPlanes:d.footprintPlanes.map(p=>p.slice()),target:{w:target.w,h:target.h}};}
- P.reflectionDescriptor=function(visible,mainVP,refVP,waterLevel,canvas,target,state,worldCache){
-  if(typeof WeakRef!=='function'||worldCache!==undefined||this.disposed||state?.reflectionDescriptorCache===false||this.reflectionScissor!==scissor||Y.ReflectionFootprint!==footprint||footprint?.planes!==planes){slots.delete(this);return original.apply(this,arguments);}
-  // Keep external planners and overridden reflection methods on their full input.
-  if(visible&&visible===this.visibilityCaches?.get(0)&&visible.generation===(this.bucketIndexGeneration||0)&&visible.reflectionSources)
-   visible=visible.reflectionSources;
-  const cached=slots.get(this);
-  if(cached&&inputKey(this,visible,mainVP,refVP,waterLevel,canvas,target,state,cached.key))return copyResult(cached.value,mainVP,refVP,waterLevel,target);
-  slots.delete(this);
-  const value=original.call(this,visible,mainVP,refVP,waterLevel,canvas,target,state,worldCache);
-  // Cache only ordinary successful descriptors. All uncertain/null paths retain
-  // the original method on every call, including job-owned world-cache writes.
-  if(numeric(value.scissor,4)&&Array.isArray(value.footprintPlanes)&&value.footprintPlanes.length===8&&value.footprintPlanes.every(p=>numeric(p,4))){
-   const key=inputKey(this,visible,mainVP,refVP,waterLevel,canvas,target,state);
-   if(key)slots.set(this,{key,value:{scissor:value.scissor.slice(),footprintPlanes:value.footprintPlanes.map(p=>p.slice())}});
-  }
-  return value;
- };
-})(YY);
-
+YY.YanyuanCore?.VisibilityPlanner?.installDescriptorCache?.(YY);
 /* Private D195 original-method ownership registration. */
 YY.Visibility?.registerWasmEngine195?.(YY.Engine.prototype);
-
 YY.Engine.__registerHighVisibilityBatch?.();

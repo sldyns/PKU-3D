@@ -452,6 +452,7 @@ class Matches{
   const people=this.actors.length,balls=this.games.length;
   // An independent game renderer can take the joint targets and draw its own skins.
   this.supportsGameCrowd=true;
+  this.deferredGamePose=true;
   // Each ball has up to two material bands. The main pitch has two 38-piece goals.
   const caps={round:balls*2,box:76};
   this.meshes=new Map();
@@ -474,7 +475,7 @@ class Matches{
   }
   if(mask===this.mask&&!(this.animate&&dt>0)&&this.version)return;this.mask=mask;
   for(const m of this.meshes.values())m.count=0;
-  this.games.forEach((g,i)=>{for(const m of this.meshes.values()){m.ranges[i].start=m.count;m.ranges[i].count=0;}if(mask&(1<<i)){for(const p of g.people)this.pose(p,g);this.drawBall(g);if(g.F.drawGoals)this.goals(g.F);}for(const m of this.meshes.values())m.ranges[i].count=m.count-m.ranges[i].start;});
+  this.games.forEach((g,i)=>{for(const m of this.meshes.values()){m.ranges[i].start=m.count;m.ranges[i].count=0;}if(mask&(1<<i)){for(const p of g.people)this.pose(p,g,this.gameCrowd);this.drawBall(g);if(g.F.drawGoals)this.goals(g.F);}for(const m of this.meshes.values())m.ranges[i].count=m.count-m.ranges[i].start;});
   this.version++;this.metrics.poseBuilds++;this.propInstances=0;this.propTriangles=0;
   for(const m of this.meshes.values()){this.propInstances+=m.count;this.propTriangles+=m.count*m.indices.length/3;}
   this.metrics.instances=this.propInstances;this.metrics.triangles=this.propTriangles;this.uploadVersion=-1;
@@ -511,12 +512,13 @@ class Matches{
  // Invert at(), including body scale and its lean shear. This is also used by
  // the dribble hand, whose free-flight phase must not stretch the arm to floor.
  toBody(p,b){const F=p._F,w=F.toW(b.u,b.v),q=p.root,k=p.scale,dx=w[0]-q.x,dz=w[1]-q.z,y=(F.y+b.h-q.y)/k;return[(q.fz*dx-q.fx*dz)/k,y,(q.fx*dx+q.fz*dz)/k-p.lean*Math.max(0,y-p.hipY)];}
- pose(p,g){const F=g.F;p._F=F;const w=F.toW(p.u,p.v),f=F.dirW(Math.cos(p.h),Math.sin(p.h)),q=p.root,k=p.scale,run=clamp((p.speed-1.8)/3.4,0,1),amp=clamp(p.speed/1.1,0,1);
+ pose(p,g,rootOnly=false){const F=g.F;p._F=F;const w=F.toW(p.u,p.v),f=F.dirW(Math.cos(p.h),Math.sin(p.h)),q=p.root,k=p.scale,run=clamp((p.speed-1.8)/3.4,0,1),amp=clamp(p.speed/1.1,0,1);
   const vball=g instanceof Volleyball;p.ready=vball&&!p.act&&p.jumpH<=0&&p.speed<2.2&&(g.state==='rally'||g.state==='serve')&&!p.handT;
   const crouch=p.crouch+(p.act==='bump'?.18:p.act==='set'?.06:0)+(p.ready?.1:0);
   p.lean=.05+.16*run+(crouch>.05?.2:0)+(p.act==='kick'?.05:0);
   const bob=(run*.035+(1-run)*.012*amp)*Math.cos(TAU*2*p.cycle),H=(.865-.035*run-crouch);p.hipY=H;
   q.x=w[0];q.z=w[1];q.fx=f[0];q.fz=f[1];q.y=F.y+p.jumpH+bob*(p.jumpH>0?0:1);
+  if(rootOnly)return;
   const rx=f[1],rz=-f[0];
   // Gait direction follows the velocity, so side steps and backpedals read correctly.
   let gx=f[0],gz=f[1];if(p.speed>.25){const gv=F.dirW(p.vu/p.speed,p.vv/p.speed);gx=gv[0];gz=gv[1];}
@@ -573,7 +575,7 @@ class Matches{
   const e=this.engine,g=e.gl;let calls=0,shadows=0;
   if(drawMask){
    this.ensureGPU();this.upload();
-   if(pass===0&&e.day>.01){const p=this.shadow;g.useProgram(p.p);e.uniform(p,'uVP',vp);e.uniform(p,'uInvVP',M.inverse(vp));e.uniform(p,'uSun',e.sun);e.uniform(p,'uResolution',[e.canvas.width,e.canvas.height]);e.uniform(p,'uHDR',e.hdr?1:0);e.uniform(p,'uOpacity',.23*e.day*(this.state.weather===1||this.state.weather===2?.40:1));g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthFunc(g.LESS);g.depthMask(true);
+   if(pass===0&&e.day>.01){const p=this.shadow;g.useProgram(p.p);e.uniform(p,'uVP',vp);e.uniform(p,'uInvVP',e.inverseVP?e.inverseVP(vp):M.inverse(vp));e.uniform(p,'uLightVP',e.lightVP||M.identity());e.sampler(p,'uShadowMap',0,e.shadowTarget.tex);e.uniform(p,'uSun',e.sun);e.uniform(p,'uResolution',[e.canvas.width,e.canvas.height]);e.uniform(p,'uHDR',e.hdr?1:0);e.uniform(p,'uOpacity',.23*e.day*(this.state.weather===1||this.state.weather===2?.40:1));g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthFunc(g.LESS);g.depthMask(true);
     this.games.forEach((gm,i)=>{if(!(this.mask&(1<<i)))return;const F=gm.F,depth=P.planeDepth(vp,F.shadowY+.007,F.c[0],F.c[1]);if(!depth)return;for(let j=0;j<4;j++)e.uniform(p,'uClip'+j,F.clip[j]);for(const m of this.meshes.values()){const range=m.ranges[i];if(!range.count)continue;this.shadowVAO(m,i,range.start);g.drawElementsInstanced(g.TRIANGLES,m.indices.length,g.UNSIGNED_SHORT,0,range.count);shadows++;}});
     g.disable(g.BLEND);g.depthFunc(g.LEQUAL);}
    e.stateUniforms(e.main,vp,eye,pass);e.sampler(e.main,'uShadowMap',0,e.shadowTarget.tex);e.sampler(e.main,'uReflectionMap',1,pass===3?e.dummy:e.reflectTarget.tex);e.sampler(e.main,'uAtlas',2,e.atlas||e.dummy);e.sampler(e.main,'uMaterials',3,e.materials||e.dummy);

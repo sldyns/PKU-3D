@@ -1,0 +1,162 @@
+/* YanyuanCore Districts: Merged distant architectural batches with compact 24B
+   GPU vertices (INT_2_10_10_10_REV normals + HALF_FLOAT UVs) and ultra-lean
+   120-line distant opaque shader. Shared by PKU-3D and PKU-GTA on all GPUs. */
+(function(Y){'use strict';
+ const Core=(Y.YanyuanCore=Y.YanyuanCore||{});
+
+ function vertexSource(source){
+  const inputs='layout(location=3) in mat4 iMatrix;layout(location=7) in vec4 iColor;layout(location=8) in vec4 iMeta;layout(location=9) in vec4 iUV;';
+  if(!source.includes(inputs)||!source.includes('void main(){'))throw Error('Unknown material shader');
+  return source.replace(inputs,`layout(location=3) in float instanceRow;
+uniform highp sampler2D instanceTable;
+mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
+ int row=int(instanceRow);ivec2 p=ivec2((row%256)*7,row/256);
+ iMatrix=mat4(texelFetch(instanceTable,p,0),texelFetchOffset(instanceTable,p,0,ivec2(1,0)),texelFetchOffset(instanceTable,p,0,ivec2(2,0)),texelFetchOffset(instanceTable,p,0,ivec2(3,0)));
+ iColor=texelFetchOffset(instanceTable,p,0,ivec2(4,0));iMeta=texelFetchOffset(instanceTable,p,0,ivec2(5,0));iUV=texelFetchOffset(instanceTable,p,0,ivec2(6,0));`);
+ }
+
+ class Districts{
+  static async load(e,root){
+   if(!e.distantDistrictProgram||typeof DecompressionStream==='undefined')return null;
+   const result=new Districts(e);
+   try{
+    const response=await fetch(new URL('districts.json',root));if(!response.ok)return null;
+    const meta=await response.json();if(meta.scene!==Y.SCENE_PACKAGE46?.sourceHash)return null;
+    const packed=await fetch(new URL('districts.bin.gz',root));if(!packed.ok)return null;
+    let bytes=new Uint8Array(await packed.arrayBuffer());
+    if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    if(bytes.length!==meta.vertices*36+meta.indices*4)return null;
+    const table=new Float32Array(Math.ceil(meta.instances/256)*256*28);
+    for(const [name,[group,start,count]] of Object.entries(meta.members)){
+     const b=e.buckets.get(name);if(!b||b.data.length!==count*28)throw Error('Campus batch mismatch');
+     table.set(b.data,start*28);result.owners.set(b,group);
+    }
+    result.groups=meta.groups;
+    if(result.multi){
+     result.counts=new Int32Array(meta.groups.length);result.offsets=new Int32Array(meta.groups.length);
+    }
+    for(const group of result.groups){
+     const a=group.box,c=[0,1,2].map(i=>(a[i]+a[i+3])*.5);
+     group.reflectionBox=c.concat(c.map((v,i)=>v-a[i]+.05));
+    }
+    result.program=e.distantDistrictProgram(vertexSource,false);if(!result.program)return null;
+    result.opaque=e.distantDistrictProgram(vertexSource,true);
+    await result.upload(bytes,meta.vertices*36,meta.vertices,table);
+    return result;
+   }catch{result.dispose();return null;}
+  }
+  constructor(e){
+   this.e=e;this.g=e.gl;this.owners=new WeakMap();this.passes=new Map();this.buffers=[];this.units=[];
+   this.multi=e.caps?.multiDraw??e.gl.getExtension?.('WEBGL_multi_draw')??null;
+   // Stay within guaranteed 16 texture units across VS and FS on all GPUs; distant shader binds 0,3,6,10.
+   const unitCap=Math.min(15,(e.caps?.maxTexUnits||16)-1,(e.caps?.maxVertexTexUnits||16)-1);
+   this.tableUnit=[11,12,13,14,15,9,8,7,5,4,2,1].find(u=>u<=unitCap)??Math.max(0,unitCap);
+  }
+  async upload(bytes,split,vertexCount,table){
+   const g=this.g,RHI=Core.RHI,useCompact=!!(RHI&&this.e.caps?.packedNormal10);
+   const vao=this.vao=g.createVertexArray();g.bindVertexArray(vao);
+   // Repack 36B vertices into 24B (pos 3*f32 + norm INT_2_10_10_10_REV + uv 2*f16 + row f32)
+   // to save 33% VRAM and 33% vertex fetch bandwidth across Mac/Win/Android/iOS.
+   let vertBufData=bytes.subarray(0,split),stride=36,compactOk=false;
+   if(useCompact&&vertexCount>0){
+    const srcF32=new Float32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
+    const srcU32=new Uint32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
+    const dstBuf=new ArrayBuffer(vertexCount*24);
+    const dstU32=new Uint32Array(dstBuf),dstU16=new Uint16Array(dstBuf);
+    let ok=true;
+    for(let i=0;i<vertexCount;i++){
+     const s=i*9,u=srcF32[s+6],v=srcF32[s+7];
+     if(Math.abs(u)>65000||Math.abs(v)>65000){ok=false;break;}
+     const d=i*6,h=i*12;
+     dstU32[d]=srcU32[s];dstU32[d+1]=srcU32[s+1];dstU32[d+2]=srcU32[s+2];
+     dstU32[d+3]=RHI.packNormal10(srcF32[s+3],srcF32[s+4],srcF32[s+5]);
+     dstU16[h+8]=RHI.floatToHalfBits(u);dstU16[h+9]=RHI.floatToHalfBits(v);
+     dstU32[d+5]=srcU32[s+8];
+    }
+    if(ok){vertBufData=new Uint8Array(dstBuf);stride=24;compactOk=true;}
+   }
+   for(const [target,data] of [[g.ARRAY_BUFFER,vertBufData],[g.ELEMENT_ARRAY_BUFFER,bytes.subarray(split)]]){
+    const buf=g.createBuffer();this.buffers.push(buf);g.bindBuffer(target,buf);g.bufferData(target,data.length,g.STATIC_DRAW);
+    for(let i=0;i<data.length;i+=1048576){
+     g.bindVertexArray(vao);g.bindBuffer(target,buf);g.bufferSubData(target,i,data.subarray(i,i+1048576));
+     if(i%4194304===3145728)await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    if(target===g.ARRAY_BUFFER){
+     if(compactOk){
+      g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,24,0);
+      g.enableVertexAttribArray(1);g.vertexAttribPointer(1,4,g.INT_2_10_10_10_REV,true,24,12);
+      g.enableVertexAttribArray(2);g.vertexAttribPointer(2,2,g.HALF_FLOAT,false,24,16);
+      g.enableVertexAttribArray(3);g.vertexAttribPointer(3,1,g.FLOAT,false,24,20);
+     }else{
+      for(const [i,size,offset] of [[0,3,0],[1,3,12],[2,2,24],[3,1,32]]){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,size,g.FLOAT,false,36,offset);}
+     }
+    }
+   }
+   g.bindVertexArray(null);
+   this.table=g.createTexture();g.bindTexture(g.TEXTURE_2D,this.table);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA32F,1792,table.length/(1792*4),0,g.RGBA,g.FLOAT,table);
+  }
+  active(context){
+   const {lodEye:x,focal,state,slot}=context;
+   if((slot!==0&&slot!==3)||state.distantDetail||state.isolate||state.explode||state.selected)return null;
+   let p=this.passes.get(slot);
+   if(!p){p={flags:new Uint8Array(this.groups.length)};this.passes.set(slot,p);}
+   if(p.x===x[0]&&p.y===x[1]&&p.z===x[2]&&p.focal===focal)return p.flags;
+   [p.x,p.y,p.z]=x;p.focal=focal;
+   for(let i=0;i<this.groups.length;i++){
+    const {box:b,error}=this.groups[i],dx=Math.max(b[0]-p.x,p.x-b[3],0),dy=Math.max(b[1]-p.y,p.y-b[4],0),dz=Math.max(b[2]-p.z,p.z-b[5],0);
+    const cutoff=Math.max(40,error*focal);
+    p.flags[i]=dx*dx+dy*dy+dz*dz>cutoff*cutoff?1:0;
+   }
+   return p.flags;
+  }
+  replaces(bucket,context){
+   const group=this.owners.get(bucket);
+   return group!==undefined&&this.active(context)?.[group]===1;
+  }
+  draw(vp,eye,pass){
+   const e=this.e,g=this.g,p=(pass===0&&this.opaque)?this.opaque:this.program;
+   if(pass===0){this.mainTriangles=0;this.mainCalls=0;}
+   const depth=e.activeScenery?.()?.walls?.passes.get(pass);
+   const refH=pass===3?(e.reflectTarget?.h||e.canvas.clientHeight):e.canvas.clientHeight;
+   const focal=(e.gameAdaptive?Math.min(pass===3?refH:e.canvas.height,e.canvas.clientHeight)*(e.gameDetailScale??1):refH)/(2*Math.tan((e.camera.fov||.8)/2));
+   const lodEye=(pass===0&&e.lastMainLodEye)||e.camera.eye;
+   const flags=this.active({slot:pass,lodEye,focal,state:e.state});if(!flags)return;
+   const planes=Y.M.frustum(vp);let bound=false,draws=0;
+   for(let i=0;i<this.groups.length;i++){
+    if(!flags[i])continue;
+    const {box:b,start,count}=this.groups[i];
+    if(depth?.vp===vp&&depth.hides(b))continue;
+    if(pass===3&&e.reflectedActorVisible&&!e.reflectedActorVisible(vp,this.groups[i].reflectionBox))continue;
+    if(planes.some(a=>a[0]*(a[0]>0?b[3]:b[0])+a[1]*(a[1]>0?b[4]:b[1])+a[2]*(a[2]>0?b[5]:b[2])+a[3]<-.02))continue;
+    if(!bound){
+     const units=this.units;units.length=0;units.activeUnit=undefined;
+     e.stateUniforms(p,vp,eye,pass,units);
+     e.sampler(p,'uShadowMap',0,e.shadowTarget.tex,units,true);
+     e.sampler(p,'uMaterials',3,e.materials||e.dummy,units,true);
+     e.sampler(p,'uCloudField',6,e.cloudField||e.dummy,units,true);
+     e.sampler(p,'uCampusShelter',10,e.campusShelter||e.dummy,units,true);
+     e.sampler(p,'instanceTable',this.tableUnit,this.table||e.dummy,units,true);
+     g.bindVertexArray(this.vao);bound=true;
+    }
+    if(this.multi){this.counts[draws]=count;this.offsets[draws]=start*4;}
+    else g.drawElements(g.TRIANGLES,count,g.UNSIGNED_INT,start*4);
+    draws++;if(pass===0)this.mainTriangles+=count/3;
+   }
+   if(bound){
+    if(this.multi)this.multi.multiDrawElementsWEBGL(g.TRIANGLES,this.counts,0,g.UNSIGNED_INT,this.offsets,0,draws);
+    if(pass===0)this.mainCalls=this.multi?1:draws;
+    g.bindVertexArray(null);g.activeTexture(g.TEXTURE0);
+   }
+  }
+  dispose(){
+   const g=this.g;for(const b of this.buffers)g.deleteBuffer(b);
+   if(this.vao)g.deleteVertexArray(this.vao);if(this.table)g.deleteTexture(this.table);
+   if(this.opaque)g.deleteProgram(this.opaque.p);if(this.program)g.deleteProgram(this.program.p);
+  }
+ }
+
+ Core.Districts=Districts;
+})(YY);

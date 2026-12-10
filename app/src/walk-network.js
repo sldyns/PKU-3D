@@ -233,11 +233,19 @@ if(gateWay&&westGateBuilding&&Y.ArchitectureAdapter){
  }
  const approach=gateWays.find(f=>f!==gateWay);
  if(approach){
-  const [a,b]=approach.geometry.coordinates,exit=gateNodes.get(a.join(','));
-  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-  // Leave the threshold square, then rejoin the original campus road
-  // before its next junction; the adjoining strip ends share their mitres.
-  gateEastJoin=[[exit[0]-dx*.75,exit[1]-dz*.75],b.map((v,i)=>v+(a[i]-v)*1.25/length)];
+  const [a,b,c]=approach.geometry.coordinates,exit=gateNodes.get(a.join(','));
+  // Smooth cubic Hermite S-curve leaving the West Gate bay along (-dx, -dz)
+  // and merging cleanly into the continuation tangent at node b.
+  const start=[exit[0]-dx*.65,exit[1]-dz*.65];
+  const endTx=c?c[0]-b[0]:(b[0]-start[0]),endTz=c?c[1]-b[1]:(b[1]-start[1]);
+  const endL=Math.hypot(endTx,endTz)||1,span=Math.hypot(b[0]-start[0],b[1]-start[1]);
+  const m0=[-dx*span*.48,-dz*span*.48],m1=[endTx/endL*span*.48,endTz/endL*span*.48];
+  gateEastJoin=[];
+  for(let k=0;k<=5;k++){
+   const t=k/6,t2=t*t,t3=t2*t;
+   const h00=2*t3-3*t2+1,h10=t3-2*t2+t,h01=-2*t3+3*t2,h11=t3-t2;
+   gateEastJoin.push([h00*start[0]+h10*m0[0]+h01*b[0]+h11*m1[0],h00*start[1]+h10*m0[1]+h01*b[1]+h11*m1[1]]);
+  }
  }
  for(const f of gateWays){
   const points=westGateLine(f.properties.id,f.geometry.coordinates);
@@ -804,7 +812,7 @@ function createWalker(D,campus,options={}){
    if(!inBounds(...p,r,f.properties.bounds)||!near(p,r,f.geometry))return false;
    if(aboveBoundary(f,...p))return false;
    if(f.properties.kind==='excavation')return !cutClear(f,p,r);
-   if(f.properties.kind==='water')return !onBridge(...p)||!footprintSamples(p,r,(x,z)=>!F.inside([x,z],f.geometry)||onBridge(x,z));
+   if(f.properties.kind==='water'){const h=Y.YanyuanCore?.Hooks?.isWaterLandingClear;return h?h(f,p,r,F,onBridge,footprintSamples):(!onBridge(...p)||!footprintSamples(p,r,(x,z)=>!F.inside([x,z],f.geometry)||onBridge(x,z)));}
    // Only the building that owns a registered open court can admit its own
    // undercroft. All other building envelopes retain their original clearance.
    const c=cutByOwner.get(f.properties.pickId);
