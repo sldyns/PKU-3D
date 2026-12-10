@@ -3356,14 +3356,14 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    const group=this.owners.get(bucket);
    return group!==undefined&&this.active(context)?.[group]===1;
   }
-  draw(vp,eye,pass){
+  draw(vp,eye,pass,cachedFlags=null){
    const e=this.e,g=this.g,p=(pass===0&&this.opaque)?this.opaque:this.program;
    if(pass===0){this.mainTriangles=0;this.mainCalls=0;}
    const depth=e.activeScenery?.()?.walls?.passes.get(pass);
    const refH=pass===3?(e.reflectTarget?.h||e.canvas.clientHeight):e.canvas.clientHeight;
    const focal=(e.gameAdaptive?Math.min(pass===3?refH:e.canvas.height,e.canvas.clientHeight)*(e.gameDetailScale??1):refH)/(2*Math.tan((e.camera.fov||.8)/2));
    const lodEye=(pass===0&&e.lastMainLodEye)||e.camera.eye;
-   const flags=this.active({slot:pass,lodEye,focal,state:e.state});if(!flags)return;
+   const flags=cachedFlags||this.active({slot:pass,lodEye,focal,state:e.state});if(!flags)return;
    const planes=Y.M.frustum(vp);let bound=false,draws=0;
    for(let i=0;i<this.groups.length;i++){
     if(!flags[i])continue;
@@ -7039,7 +7039,7 @@ function staticAboveFloor(b,floor){
     Object.getPrototypeOf(this)===Y.Engine.prototype&&Number.isFinite(focal)&&focal>0&&
     planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
    const crossingPlanes=[];
-   const scenery=this.activeScenery?.(),sceneryDepth=scenery?.walls?.forView(context),sceneryBatches=scenery?.batches,sceneryBatchFlags=sceneryBatches?.active(context);
+   const scenery=this.activeScenery?.(),sceneryDepth=context.isPadded?null:scenery?.walls?.forView(context),sceneryBatches=scenery?.batches,sceneryBatchFlags=sceneryBatches?.active(context);
    const interactSkipCull=false;
    const courtCheck=state.courtyardOcclusion!==false&&state.meshCulling!==false&&!state.isolate&&!state.explode&&!hidden&&
     this.qualityPreset==='high'&&(slot===0||slot===3)&&!interactSkipCull;
@@ -7291,7 +7291,7 @@ function staticAboveFloor(b,floor){
     opaqueSolidEnd=write;
     grouped.opaqueSolidEnd=opaqueSolidEnd;
    }
-  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream};
+  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream,sceneryBatchFlags:sceneryBatchFlags?new Uint8Array(sceneryBatchFlags):null};
   }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
  cancelInitialVisibility(clearPlans=false){
@@ -7420,7 +7420,7 @@ function staticAboveFloor(b,floor){
      const maxDrift=state.interacting?(targetDist>400?targetDist*.85:(targetDist>140?Math.max(48.0,targetDist*.72):Math.max(12.0,targetDist*.24))):0.0;
      const sideExpand=targetDist>400?maxDrift*1.05:Math.min(130,maxDrift*.85),nearExpand=targetDist>400?maxDrift*1.05:Math.min(36,maxDrift*.22),farExpand=Math.max(sideExpand,900);
      for(let k=0;k<padPlanes.length;k++)padPlanes[k][3]+=(k<4?sideExpand:(k===4?nearExpand:farExpand));
-     context.cullPlanes=padPlanes;
+     context.cullPlanes=padPlanes;context.isPadded=maxDrift>0;
      paddedMeta={paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
     }
     plan=this.buildVisiblePlan(context,stream).next().value;
@@ -8273,7 +8273,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   b.hasVegId=hasVegId;
   b.staticFastEligible=!!(validLen&&hasSpatial&&b.count>0&&b.count<=512&&!b.animated&&!hasRouteId&&!b.surfaceWidths&&!b.materials?.has(38)&&b.coarse?.length===4&&b.coarse.every(Number.isFinite));
   const qk=b.qualityKey||'';
-  const windingOk=b.resource?.indexType?(b.resource.ccwOutward!==false&&!CULL_OPEN_KEY_RE.test(qk)):(b.resource?.ccwOutward===true&&!CULL_OPEN_KEY_RE.test(qk));
+  const windingOk=b.resource?.ccwOutward===true&&!CULL_OPEN_KEY_RE.test(qk);
   let cullMatOk=b.uniformMaterial!==null?!CULL_EXCLUDED_MATS.has(b.uniformMaterial):!!b.materials?.size;
   if(cullMatOk&&b.uniformMaterial===null)for(const m of b.materials)if(CULL_EXCLUDED_MATS.has(m)){cullMatOk=false;break;}
   b.cullBackSafe=!!(primaryOpaque&&allPosDet&&!b.animated&&cullMatOk&&windingOk);
@@ -9666,7 +9666,7 @@ class Engine{
   const depthOnlyPrepass=depthCount>0&&!!this.depthOnly&&this.state.depthOnlyPrepass!==false;
   let depthMasked=false,depthTriangles=0,depthInstances=0;
   const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,culling=false,index=-depthCount,active=shadowFast?null:(ceramic?this.ceramic:p);
-  const canCullPass=(pass===0||pass===3)&&this.state.backfaceCull!==false&&typeof g.cullFace==='function'&&typeof g.frontFace==='function';
+  const canCullPass=(pass===0||pass===3)&&this.state.backfaceCull===true&&typeof g.cullFace==='function'&&typeof g.frontFace==='function';
   if(canCullPass){g.cullFace(g.BACK);g.frontFace(pass===3?g.CW:g.CCW);}
   const mega=this.megaArena,multiDraw=mega?.ready&&(pass===0||pass===3||pass===2)?(this.caps?.multiDraw||null):null;let megaClobbered=false;
   const isReflMega=pass===3&&!!mega?.remapTex3;
@@ -9699,9 +9699,9 @@ class Engine{
   };
   const totalItems=shadowGroups?shadowGroups.total:drawItems.length;
   const opaqueLimit=shadowGroups?shadowGroups.opaque.length:drawClearStart;
-  const opaqueSolidEnd=(!shadowGroups&&(pass===0||pass===3)&&cached.opaqueSolidEnd!==undefined)?cached.opaqueSolidEnd:drawClearStart;
+  const opaqueSolidEnd=(!shadowGroups&&(pass===0||pass===3)&&cached.opaqueSolidEnd!==undefined)?cached.opaqueSolidEnd:opaqueLimit;
   let districtsDrawn=false;
-  const drawDistrictsIfDue=()=>{if(districtsDrawn||(pass!==0&&pass!==3))return;if(culling){g.disable(g.CULL_FACE);culling=false;}const batches=this.activeScenery?.()?.batches;if(batches){batches.draw(vp,eye,pass);active=null;textureState.length=0;textureState.activeUnit=undefined;}districtsDrawn=true;};
+  const drawDistrictsIfDue=()=>{if(districtsDrawn||(pass!==0&&pass!==3))return;if(culling){g.disable(g.CULL_FACE);culling=false;}const batches=this.activeScenery?.()?.batches;if(batches){batches.draw(vp,eye,pass,cached.sceneryBatchFlags);active=null;textureState.length=0;textureState.activeUnit=undefined;}districtsDrawn=true;};
   const canPlanCache=!!(multiDraw&&p===this.main&&(pass===0||pass===3)&&!shadowGroups&&!waterMask&&!groundWitness);
   let dcPlan=null;
   if(canPlanCache){
@@ -9711,7 +9711,7 @@ class Engine{
     if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
     for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,eye)?'1':'0';
    }
-   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.backfaceCull!==false?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
+   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
    const store=cached._dc||(cached._dc={});
    dcPlan=store[pass];
    if(dcPlan&&dcPlan.key===dcKey){
@@ -9891,7 +9891,7 @@ class Engine{
      };
      pushMega(b,item);end++;
      while(end<batchEnd){
-      const nit=shadowGroups?shadowGroups.opaque[end]:drawItems[end],nb=nit.b;
+      const nit=shadowGroups?shadowGroups.opaque[end]:drawItems[end];if(!nit)break;const nb=nit.b;
       if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!megaPartialOk(nit)||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))||(!blending&&canCullPass&&!!nb.cullBackSafe!==wantCull)||nBatch+(nit.ranges?.length||1)>maxBatch||nit._megaProg!==baseProg||(isLeafProg&&(nb.foliageIsotropic?0:1)!==wantGen))break;
       pushMega(nb,nit);end++;
      }
@@ -16276,7 +16276,7 @@ YY.REFERENCE_GALLERY={images:{},places:{}};
 ;
 /* src/scene-package46.js */
 YY.PICK_RANGE_CULL=globalThis.__PKU_RUNTIME_DATA["YY.PICK_RANGE_CULL"];delete globalThis.__PKU_RUNTIME_DATA["YY.PICK_RANGE_CULL"];
-YY.SCENE_PACKAGE46=globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,"f82f2004cad1a13e395eea7e362e3c6e3308d533b3c14f3c7b878b8d3c737ee9");delete globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];
+YY.SCENE_PACKAGE46=globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,"ba50a31d1fa76a08d0a37dd0a1c0d2762e3ed218f80e7240a9f1da820dfe0ad3");delete globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];
 delete globalThis.__PKU_RUNTIME_DATA;
 ;
 /* src/canopy-survey.js */
@@ -25802,7 +25802,7 @@ function addRingSkirt(mesh,pts,yTop,yBot,step=12){for(let i=1;i<pts.length;i++){
 const n=Math.max(1,Math.ceil(d/step));for(let k=0;k<n;k++){const t0=k/n,t1=(k+1)/n;const x0=p[0]+(q[0]-p[0])*t0,z0=p[1]+(q[1]-p[1])*t0;const x1=p[0]+(q[0]-p[0])*
 t1,z1=p[1]+(q[1]-p[1])*t1;mesh.quad([x0,yTop,z0],[x0,yBot,z0],[x1,yBot,z1],[x1,yTop,z1]);}}}
 function emitTightCampusFringeGround(engine){const F=Y.Footprints;if(!Y.CAMPUS?.features?.some(f=>f.properties?.kind==='boundary')||!F?.surface)return;let nePoly=
-{type:'Polygon',coordinates:[[[166,-726],[430,-726],[430,-522],[446,-433],[446,-344],[248,-344],[248,-416],[230,-562],[186,-558],[166,-726]]]};const neCuts=[Y.Building080].filter(
+{type:'Polygon',coordinates:[[[158,-726],[430,-726],[430,-522],[446,-433],[446,-344],[248,-344],[248,-416],[230,-562],[182,-558],[158,-726]]]};const neCuts=[Y.Building080].filter(
 Boolean).map(q=>q.groundCut).filter(Boolean);if(Y.GroundCuts46&&neCuts.length)nePoly=Y.GroundCuts46.geometry(nePoly,neCuts);const neMesh=F.surface(nePoly,.015);
 if(neMesh?.v?.length)engine.add('site-verge-ne-cluster-ground',neMesh,M.identity(),'#c2cfa9',[0,0,0,0]);let westPoly={type:'Polygon',coordinates:[[[-1212,-142],
 [-1110,-266],[-926,-324],[-816,-422],[-484,-426],[-484,78],[-895,78],[-1000,52],[-1100,14],[-1212,-40],[-1212,-142]]]};const westWaterCuts=Y.CAMPUS.features.filter(
@@ -25822,7 +25822,7 @@ if(southWalk.v.length)engine.add('site-walk-south-perim-walk',southWalk,M.identi
 'site-walk-south-perim-kerb',southKerb,M.identity(),'#b8b4a8',[21,0,0,0]);if(southStreet.v.length)engine.add('site-walk-south-perim-street',southStreet,M.identity(
 ),'#5f6262',[15,0,0,0]);const eastLine=[[426,-433],[444,-101],[459,141],[471,348],[477,445],[482,571],[482,657],[463,741],[460,765]];const eastOuter=[[458,-433],
 [476,-101],[491,141],[503,348],[510,445],[515,571],[516,657],[518,741],[518,765]];const eastMesh=new G.Geometry(),eastWalk=new G.Geometry(),eastKerb=new G.Geometry(
-),eastStreet=new G.Geometry();addSubdividedRibbon(eastMesh,eastLine.slice(0,-1),10,.012,10);addOffsetStrip(eastWalk,eastLine,-1,-0.3,4.2,.082,.082,10);
+),eastStreet=new G.Geometry();addSubdividedRibbon(eastMesh,eastLine.slice(0,-1),10,.012,10);const seGap=F.surface({type:'Polygon',coordinates:[[[476.9,656.6],[456.5,697.7],[457.5,741.5],[468,741.5],[484,656.6],[476.9,656.6]]]},.012);if(seGap?.v?.length)for(const val of seGap.v)eastMesh.v.push(val);addOffsetStrip(eastWalk,eastLine,-1,-0.3,4.2,.082,.082,10);
 addOffsetStrip(eastKerb,eastLine,-1,4.2,4.55,.090,.090,10);for(let i=1;i<eastLine.length;i++){const a=eastLine[i-1],b=eastLine[i],oa=eastOuter[i-1],ob=eastOuter[
 i];const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/12));for(let k=0;k<n;k++){const t0=k/n,t1=(k+1)/n;const x0=a[0]+(b[0]-a[0])*t0+4.45,z0=a[1]+(b[1]-
 a[1])*t0,x1=a[0]+(b[0]-a[0])*t1+4.45,z1=a[1]+(b[1]-a[1])*t1;const ox0=oa[0]+(ob[0]-oa[0])*t0,oz0=oa[1]+(ob[1]-oa[1])*t0,ox1=oa[0]+(ob[0]-oa[0])*t1,oz1=oa[1]+(ob[
@@ -25850,7 +25850,7 @@ westKerb,M.identity(),'#b5b1a5',[21,0,0,0]);if(westStreet.v.length)engine.add('s
 new G.Geometry();addSubdividedQuad(mlMesh,-826,-182,-795,-122,.016,4);if(mlMesh.v.length)engine.add('site-verge-weixiu-market-link',mlMesh,M.identity(),
 '#cbc7b7',[7,0,0,0]);const northWallLine=[[-479,-428],[-269.1,-465.3],[-242.3,-471.9],[-227.8,-481.5],[-206,-506.6],[-179.8,-539],[-133,-596.7],[-102.1,-618.4],
 [-63.5,-639.3],[-16.1,-652.2],[117.8,-688.7],[170.6,-692.9]];const ngMesh=new G.Geometry();addOffsetStrip(ngMesh,northWallLine,-1,-1.5,6.5,.010,.010,5);
-addOffsetStrip(ngMesh,northWallLine,-1,6.5,15.5,.010,.010,5);addOffsetStrip(ngMesh,northWallLine,-1,15.5,24.5,.010,.010,5);if(ngMesh.v.length)engine.add(
+addOffsetStrip(ngMesh,northWallLine,-1,6.5,15.5,.010,.010,5);addOffsetStrip(ngMesh,northWallLine,-1,15.5,24.5,.010,.010,5);const neWedge=F.surface({type:'Polygon',coordinates:[[[112.6,-712.6],[166,-726],[172,-726],[172,-691],[117,-687],[112.6,-712.6]]]},.010);if(neWedge?.v?.length)for(const val of neWedge.v)ngMesh.v.push(val);if(ngMesh.v.length)engine.add(
 'site-verge-north-greenway-strip',ngMesh,M.identity(),'#b8c4a6',[0,0,0,0]);const rim=new G.Geometry();addRingSkirt(rim,[[-1212,-142],[-1110,-266],[-926,-324],[-
 816,-422],[-484,-426]],.02,-0.52,14);addRingSkirt(rim,[[-484,78],[-895,78],[-1000,52],[-1100,14],[-1212,-40],[-1212,-142]],.02,-0.52,14);addRingSkirt(rim,[[-484,
 78],[-474,105],[-423,555],[-409,632]],.02,-0.52,14);addRingSkirt(rim,[[-483.3,-452.1],[-273.6,-489.4],[-251.2,-494.7],[-244.7,-499.2],[-224.8,-522.3],[-198.8,-
@@ -30050,7 +30050,7 @@ Y.PlaceHistory={create};
 
 ;
 /* src/app-v29.js */
-YY.BUILDER_DATA318=[{"key":"Cai1104FrontRelief","file":"builder-data-1038de92841df1c1dae83d00.js"},{"key":"WillowCarvingSource315","file":"builder-data-501b0fd0184959d50372903f.js"},{"key":"WestGateLionSource318","file":"builder-data-cb7930f915f3e076f7c588b0.js"},{"key":"Office105Dragons318","file":"builder-data-d5eb255f8230fa2d0116d9e0.js"},{"key":"HaiyantangCarvingSource315","file":"builder-data-198008ffd1ddb048679a1c57.js"},{"key":"WestGateDrums","file":"builder-data-b9c9e795eade683cade6afc5.js"},{"key":"CentralLandmarks","file":"builder-data-27347338c510747fe4ac2101.js"},{"key":"TeachingCourtModel","file":"builder-data-0bf68f84c163ab78dd8cdd34.js"},{"key":"WestLakeFish","file":"builder-data-e62e8d9b602ed389b2773e60.js"},{"key":"CaiPortraitSurface","file":"builder-data-f12db98dcbcf6f6bdd0998cd.js"},{"key":"OfficeQilinCarving","file":"builder-data-d8aaf654ae1f0725ce49e6eb.js"},{"key":"Science3EastLettering","file":"builder-data-706e56961bbc2ba460f8bbf2.js"},{"key":"MuseumInscriptionStrokes","file":"builder-data-73371b51b8265f0cdd7b12aa.js"},{"key":"NewSunInscription","file":"builder-data-307d1f0c68e6109bd19c45ea.js"},{"key":"NewSunNorthInscription","file":"builder-data-af525b7785267a76e1e78ab6.js"},{"key":"NewSunEntranceSigns","file":"builder-data-2a8c27a2f39702643cdeb0e7.js"},{"key":"WeimingStoneFace","file":"builder-data-fccdeabada9e381aec7361db.js"},{"key":"LangrunNameStrokes","file":"builder-data-7604a7852066b7f95a04d26c.js"},{"key":"CijiPlaque","file":"builder-data-faca39b131dce9d3bf3c85fc.js"},{"key":"EastGatePlaque","file":"builder-data-4b6cd887512cb9c01f85bf03.js"},{"key":"WestGatePaintedScenes","file":"builder-data-ef7935c9288b15b80dcc16a2.js"},{"key":"TerrainGroundFaces","file":"builder-data-624c7b094bb4ff9d90f70089.js"},{"key":"__OfflineBuilders","file":"builder-data-8ffc422b2bd9dc5c45e1674b.js"},{"key":"PublicBuildingDetails","file":"builder-data-48035a97e6dee85215fb81e2.js"}];
+YY.BUILDER_DATA318=[{"key":"Cai1104FrontRelief","file":"builder-data-1038de92841df1c1dae83d00.js"},{"key":"WillowCarvingSource315","file":"builder-data-501b0fd0184959d50372903f.js"},{"key":"WestGateLionSource318","file":"builder-data-cb7930f915f3e076f7c588b0.js"},{"key":"Office105Dragons318","file":"builder-data-d5eb255f8230fa2d0116d9e0.js"},{"key":"HaiyantangCarvingSource315","file":"builder-data-198008ffd1ddb048679a1c57.js"},{"key":"WestGateDrums","file":"builder-data-b9c9e795eade683cade6afc5.js"},{"key":"CentralLandmarks","file":"builder-data-27347338c510747fe4ac2101.js"},{"key":"TeachingCourtModel","file":"builder-data-0bf68f84c163ab78dd8cdd34.js"},{"key":"WestLakeFish","file":"builder-data-e62e8d9b602ed389b2773e60.js"},{"key":"CaiPortraitSurface","file":"builder-data-f12db98dcbcf6f6bdd0998cd.js"},{"key":"OfficeQilinCarving","file":"builder-data-d8aaf654ae1f0725ce49e6eb.js"},{"key":"Science3EastLettering","file":"builder-data-706e56961bbc2ba460f8bbf2.js"},{"key":"MuseumInscriptionStrokes","file":"builder-data-73371b51b8265f0cdd7b12aa.js"},{"key":"NewSunInscription","file":"builder-data-307d1f0c68e6109bd19c45ea.js"},{"key":"NewSunNorthInscription","file":"builder-data-af525b7785267a76e1e78ab6.js"},{"key":"NewSunEntranceSigns","file":"builder-data-2a8c27a2f39702643cdeb0e7.js"},{"key":"WeimingStoneFace","file":"builder-data-fccdeabada9e381aec7361db.js"},{"key":"LangrunNameStrokes","file":"builder-data-7604a7852066b7f95a04d26c.js"},{"key":"CijiPlaque","file":"builder-data-faca39b131dce9d3bf3c85fc.js"},{"key":"EastGatePlaque","file":"builder-data-4b6cd887512cb9c01f85bf03.js"},{"key":"WestGatePaintedScenes","file":"builder-data-ef7935c9288b15b80dcc16a2.js"},{"key":"TerrainGroundFaces","file":"builder-data-624c7b094bb4ff9d90f70089.js"},{"key":"__OfflineBuilders","file":"builder-data-8853c447afdc0952867f046f.js"},{"key":"PublicBuildingDetails","file":"builder-data-48035a97e6dee85215fb81e2.js"}];
 /* Release-only data preload for the synchronous live builder. Cached scenes do not call it. */
 (function(Y){'use strict';
  const base=document.currentScript?.src||document.baseURI;
