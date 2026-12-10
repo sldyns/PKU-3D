@@ -3279,9 +3279,19 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
      const a=group.box,c=[0,1,2].map(i=>(a[i]+a[i+3])*.5);
      group.reflectionBox=c.concat(c.map((v,i)=>v-a[i]+.05));
     }
-    result.program=e.distantDistrictProgram(vertexSource,false);if(!result.program)return null;
-    result.opaque=e.distantDistrictProgram(vertexSource,true);
+    const ext=e.parallelShaderCompile;
+    result.program=e.distantDistrictProgram(vertexSource,false,!!ext);if(!result.program)return null;
+    result.opaque=e.distantDistrictProgram(vertexSource,true,!!ext);
     await result.upload(bytes,meta.vertices*36,meta.vertices,table);
+    if(ext){
+     const g=e.gl,progs=[result.program,result.opaque].filter(Boolean);
+     for(let tries=0;tries<400;tries++){
+      if(e.disposed||g.isContextLost())return null;
+      if(progs.every(pr=>g.getProgramParameter(pr.p,ext.COMPLETION_STATUS_KHR)))break;
+      await new Promise(resolve=>setTimeout(resolve,16));
+     }
+     for(const pr of progs)if(!g.getProgramParameter(pr.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(pr.p));
+    }
     return result;
    }catch{result.dispose();return null;}
   }
@@ -3303,7 +3313,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     const srcU32=new Uint32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
     const dstBuf=new ArrayBuffer(vertexCount*24);
     const dstU32=new Uint32Array(dstBuf),dstU16=new Uint16Array(dstBuf);
-    let ok=true;
+    let ok=true,cp=performance.now();
     for(let i=0;i<vertexCount;i++){
      const s=i*9,u=srcF32[s+6],v=srcF32[s+7];
      if(Math.abs(u)>65000||Math.abs(v)>65000){ok=false;break;}
@@ -3312,6 +3322,11 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
      dstU32[d+3]=RHI.packNormal10(srcF32[s+3],srcF32[s+4],srcF32[s+5]);
      dstU16[h+8]=RHI.floatToHalfBits(u);dstU16[h+9]=RHI.floatToHalfBits(v);
      dstU32[d+5]=srcU32[s+8];
+     if((i&16383)===16383&&performance.now()-cp>5){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(this.e.disposed)throw Error('District upload cancelled');
+      cp=performance.now();
+     }
     }
     if(ok){vertBufData=new Uint8Array(dstBuf);stride=24;compactOk=true;}
    }
@@ -3455,22 +3470,48 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    const mega=e.megaArena;
    if(mega?.ready&&mega._rawIndices){
     const rawIdx=mega._rawIndices;mega._rawIndices=null;
+    const yieldSlice=()=>new Promise(resolve=>setTimeout(resolve,0));
     this._megaLodQueue=[];
-    for(const b of e.buckets.values())if(b.megaCount>0)this.prepare(b);
+    let cp=performance.now(),bi=0;
+    for(const b of e.buckets.values()){
+     if(b.megaCount>0)this.prepare(b);
+     if((++bi&127)===0&&performance.now()-cp>5){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
+    }
     if(this._megaLodQueue.length){
      let extra=0;for(const q of this._megaLodQueue)extra+=q.count;
      const merged=new Uint32Array(rawIdx.length+extra);merged.set(rawIdx,0);
-     let cur=rawIdx.length;
-     for(const {view,owner,offset,count,width} of this._megaLodQueue){
+     let cur=rawIdx.length;const pendingMeta=[];
+     cp=performance.now();
+     for(let qi=0;qi<this._megaLodQueue.length;qi++){
+      const {view,owner,offset,count,width}=this._megaLodQueue[qi];
       const base=owner.megaVertBase;
       if(width===2){const s=new Uint16Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
       else{const s=new Uint32Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
-      view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=cur*4;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
+      pendingMeta.push([view,owner,base,cur*4,count]);
       cur+=count;
+      if((qi&31)===31&&performance.now()-cp>5){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
      }
-     g.bindVertexArray(mega.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,mega.ib);
-     g.bufferData(g.ELEMENT_ARRAY_BUFFER,merged,g.STATIC_DRAW);
-     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+     const mergedBytes=new Uint8Array(merged.buffer,merged.byteOffset,merged.byteLength);
+     const nextIb=g.createBuffer();
+     if(nextIb){
+      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+      g.bufferData(g.ELEMENT_ARRAY_BUFFER,mergedBytes.byteLength,g.STATIC_DRAW);
+      const SLICE=4*1024*1024;
+      for(let off=0;off<mergedBytes.byteLength;off+=SLICE){
+       g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+       g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,mergedBytes.subarray(off,Math.min(off+SLICE,mergedBytes.byteLength)));
+       if(off+SLICE<mergedBytes.byteLength){
+        await new Promise(requestAnimationFrame);
+        if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
+       }
+      }
+      g.bindVertexArray(mega.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+      const oldIb=mega.ib;mega.ib=nextIb;if(oldIb)g.deleteBuffer(oldIb);
+      for(const [view,owner,base,offBytes,count] of pendingMeta){
+       view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=offBytes;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
+      }
+     }
     }
     this._megaLodQueue=null;
    }
@@ -5170,7 +5211,8 @@ const PRIMARY_ARCH_ATLASLESS_FRAG=surfaceFragment({primaryPass0:true,primaryMixe
 const FOLIAGE16_FRAG=surfaceFragment({onlyMat:16,primaryPass0:false});
 const CUTOUT8_FRAG=surfaceFragment({onlyMat:8,primaryPass0:false});
 const PRIMARY_CUTOUT8_FRAG=surfaceFragment({onlyMat:8,primaryPass0:true});
-const overviewFragments=new Map(specializedMaterials.map(material=>[material,surfaceFragment({soil:material===0,asphalt:material===15,paving:material===7,onlyMat:material,primaryPass0:true})]));
+const _overviewFragCache=new Map(),_specMatSet=new Set(specializedMaterials);
+const overviewFragments={get(material){if(!_specMatSet.has(material))return undefined;if(_overviewFragCache.has(material))return _overviewFragCache.get(material);const src=surfaceFragment({soil:material===0,asphalt:material===15,paving:material===7,onlyMat:material,primaryPass0:true});_overviewFragCache.set(material,src);return src;},has(material){return _specMatSet.has(material);}};
 const GLASSFRAG=surfaceFragment({onlyMat:28,primaryPass0:false})
  .replace('frag=vec4(col,1.);','frag=vec4(col,.13+.65*pow(1.-ndv,4.));');
 // Local historical greenhouse membrane; optical values are display fits.
@@ -5652,7 +5694,14 @@ class ShadersMethods {
     };
     for(const key of ['primaryCeramic','distantCeramic','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','stone','mapped','ground','ceramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','glass'])attachMega(this[key]);
     attachMega(this.depthOnly,true);
-    for(const prog of this.coreMaterialPrograms.values())attachMega(prog);
+    const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
+    const pendingCoreMega=[];
+    for(const [mat,prog] of this.coreMaterialPrograms){
+     if(!this.parallelShaderCompile||EAGER_MEGA_MATS.has(mat))attachMega(prog);
+     else pendingCoreMega.push(prog);
+    }
+    this._pendingCoreMega=pendingCoreMega.length?pendingCoreMega:null;
+    this._megaMatCount=0;
    }
    if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
     const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
@@ -5673,10 +5722,55 @@ class ShadersMethods {
   if(!deferValidation)this.finishPrograms();
  }
  releaseCoreMaterialPrograms(){
+  if(this._coreMegaIdle!=null&&typeof cancelIdleCallback==='function')cancelIdleCallback(this._coreMegaIdle);
+  this._coreMegaIdle=null;this._pendingCoreMega=null;
+  if(this._coreMegaInFlight){
+   for(const item of this._coreMegaInFlight)this.gl?.deleteProgram?.(item.mp.p);
+   this._coreMegaInFlight=null;
+  }
   if(this.coreMaterialPrograms){
    for(const program of this.coreMaterialPrograms.values()){if(program._mega)this.gl.deleteProgram(program._mega.p);this.gl.deleteProgram(program.p);}
   }
   this.coreMaterialPrograms=null;
+ }
+ scheduleCoreMegaWarmup(){
+  if(this.disposed||!this.programsReady||!this.materialFrameReady||!this.parallelShaderCompile||!this.caps?.multiDraw||(!this._pendingCoreMega?.length&&!this._coreMegaInFlight?.length)||this._coreMegaIdle!=null)return;
+  const run=deadline=>{
+   this._coreMegaIdle=null;
+   const g=this.gl,ext=this.parallelShaderCompile;
+   if(this.disposed||!g||g.isContextLost()||!ext)return;
+   if(this._coreMegaInFlight?.length){
+    const remain=[];
+    for(const item of this._coreMegaInFlight){
+     if(!g.getProgramParameter(item.mp.p,ext.COMPLETION_STATUS_KHR)){remain.push(item);continue;}
+     if(g.getProgramParameter(item.mp.p,g.LINK_STATUS)){
+      item.prog._mega=item.mp;
+      this._megaMatCount=(this._megaMatCount||0)+1;
+     }else g.deleteProgram(item.mp.p);
+    }
+    this._coreMegaInFlight=remain.length?remain:null;
+   }
+   const packed24=!!this.caps?.packedNormal10;
+   let submitted=0;
+   while(this._pendingCoreMega?.length&&(!this._coreMegaInFlight||this._coreMegaInFlight.length<3)&&submitted<2&&(!deadline||deadline.timeRemaining()>2)){
+    const prog=this._pendingCoreMega.shift();
+    if(!prog||prog._mega)continue;
+    const src=shaderSources.get(prog.p);if(!src)continue;
+    const units=assignMegaUnits(src.fragment,this.caps);if(!units)continue;
+    try{
+     const mp=this.program(megaVertexSource(src.vertex,packed24),src.fragment,true);
+     mp.tableUnit=units.tableUnit;mp.remapUnit=units.remapUnit;mp.usedSamplers=units.usedSamplers;
+     (this._coreMegaInFlight||(this._coreMegaInFlight=[])).push({prog,mp});
+     submitted++;
+    }catch{}
+   }
+   if(this._pendingCoreMega?.length||this._coreMegaInFlight?.length){
+    if(typeof requestIdleCallback==='function')this._coreMegaIdle=requestIdleCallback(run,{timeout:350});
+    else setTimeout(()=>run(null),48);
+   }
+  };
+  if(typeof requestIdleCallback==='function')this._coreMegaIdle=requestIdleCallback(run,{timeout:350});
+  else setTimeout(()=>run(null),48);
  }
  overviewMaterialView(eye){
   const s=this.state;
@@ -5824,8 +5918,8 @@ class ShadersMethods {
  }
  activeScenery(){return this.gameScenery||this.scenery||null;}
  gameScenePublished(manifest){Core.VisibilityPlanner?.pickR5Prepare?.(this,manifest);this.preparedSceneComplete(manifest);}
- distantDistrictProgram(rewriteVert,primary=false){
-  return this.program(rewriteVert(DISTANT_DISTRICT_VERT),primary?DISTANT_DISTRICT_PRIMARY_FRAG:DISTANT_DISTRICT_FRAG);
+ distantDistrictProgram(rewriteVert,primary=false,deferStatus=false){
+  return this.program(rewriteVert(DISTANT_DISTRICT_VERT),primary?DISTANT_DISTRICT_PRIMARY_FRAG:DISTANT_DISTRICT_FRAG,deferStatus);
  }
  gameStaticProgram(rewrite,primary,rewriteFrag){
   if(!rewriteFrag)return this.distantDistrictProgram(rewrite,primary);
@@ -7072,11 +7166,11 @@ function staticAboveFloor(b,floor){
     // transforms. Padding includes shader arithmetic error. An animated or
     // alternate mesh retains its normal visibility and fragment clipping path.
     const distant=state.distantDetail===true&&b.lodViews&&b.qualityRole==='tree'&&Y.QualityLOD?.distant?.prepare(this,b,context);
-    if((slot===0||slot===3||(slot===2&&b.shadowOpaqueSafe))&&b.megaCount>0&&b.resource===b.megaResource&&b._staticRecord&&b.uniformMaterial!==44&&b.uniformMaterial!==47&&!b.ranges&&!b.worldRanges&&!b.hasRouteId&&b.uniformMaterial!==17&&!state.explode&&!state.isolate&&!(courtCheck&&(b.resource?.courtWall||b.uniformId===92))&&!(roofParts&&b.roofRole)&&!(sightWalls&&b.landmarkWallOwner)){
+    if((slot===0||slot===3||(slot===2&&b.shadowOpaqueSafe))&&state.staticInstanceBindings!==false&&b.megaCount>0&&b.resource===b.megaResource&&b._staticRecord?.staticBuffer&&b.uniformMaterial!==44&&b.uniformMaterial!==47&&!b.ranges&&!b.worldRanges&&!b.hasRouteId&&b.uniformMaterial!==17&&!state.explode&&!state.isolate&&!(courtCheck&&(b.resource?.courtWall||b.uniformId===92))&&!(roofParts&&b.roofRole)&&!(sightWalls&&b.landmarkWallOwner)){
      const lodChoice=scenery?.records?scenery.fastView(b,context):null;
      if(lodChoice!==undefined){
       const tb=lodChoice||b;
-      if(tb.megaCount>0&&tb.resource===tb.megaResource&&tb._staticRecord){
+      if(tb.megaCount>0&&tb.resource===tb.megaResource&&tb._staticRecord?.staticBuffer){
        const c=tb.coarse,instCount=tb.megaInstCount||1;
        if(c[1]+c[3]<clipFloor){culled+=instCount;continue;}
        if(!(instCount>1&&c[1]-c[3]<clipFloor)){
@@ -7147,19 +7241,29 @@ function staticAboveFloor(b,floor){
       }
      }
     }
+    const prevStreamUsed=stream.used;
     const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));
     if(result.count&&!fullVeg&&(state.vegetationDensity==='medium'||state.vegetationDensity==='low'))culled+=Y.QualityLOD?.filterDensity?.(b,state,stream,result)||0;
-    culled+=result.culled;if(!result.count)continue;
+    culled+=result.culled;if(!result.count){stream.used=prevStreamUsed;continue;}
     const optical=scenery?.select(b,context,result.count,stream)||((b.resource?.opticalCrowns||b.resource?.opticalStems?.indices)&&(!state.vegetationDensity||state.vegetationDensity==='full')&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count));
     const parts=optical||(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
      (state.vegetationDensity==='medium'||state.vegetationDensity==='low')&&b.lodViews&&b.qualityRole==='tree'?Y.QualityLOD?.partitionDensity?.(this,b,context,stream,result.count):
      b.lodViews&&!state.isolate&&!state.explode?Y.QualityLOD.partition(this,b,context,stream,result.count):null);
     if(parts){
-     for(const part of parts){recordWater(part.b);const pb=part.b,record=(pb.megaCount>0&&pb.resource===pb.megaResource&&pb._staticRecord&&part.count===(pb.megaInstCount||1))?pb._staticRecord:this.instanceCache(pb,slot,part.count,stream,null,state.deferredInstanceVAO!==false);items.push({b:pb,record,ranges:null});submitted+=part.count;triangles+=pb.vertexCount/3*part.count;}
+     let allStatic=state.staticInstanceBindings!==false;
+     for(const part of parts){
+      recordWater(part.b);const pb=part.b;
+      const usePartStatic=state.staticInstanceBindings!==false&&pb.megaCount>0&&pb.resource===pb.megaResource&&pb._staticRecord?.staticBuffer&&part.count===(pb.megaInstCount||1);
+      if(!usePartStatic)allStatic=false;
+      const record=usePartStatic?pb._staticRecord:this.instanceCache(pb,slot,part.count,stream,null,state.deferredInstanceVAO!==false);
+      items.push({b:pb,record,ranges:null});submitted+=part.count;triangles+=pb.vertexCount/3*part.count;
+     }
+     if(allStatic)stream.used=prevStreamUsed;
      continue;
     }
-    const ranges=scenery?.terrain?.visible(b,planes,slot,state)??this.visibleRanges(b,planes,slot,state,waterLevel);if(ranges&&!ranges.length)continue;
-    const useMegaStatic=(!ranges||b.count===1)&&b.megaCount>0&&b._staticRecord&&result.count===(b.megaInstCount||1)&&!state.explode&&!state.isolate&&!(courtCheck&&(b.resource?.courtWall||b.uniformId===92))&&!(roofParts&&b.roofRole)&&!(sightWalls&&b.landmarkWallOwner);
+    const ranges=scenery?.terrain?.visible(b,planes,slot,state)??this.visibleRanges(b,planes,slot,state,waterLevel);if(ranges&&!ranges.length){stream.used=prevStreamUsed;continue;}
+    const useMegaStatic=state.staticInstanceBindings!==false&&(!ranges||b.count===1)&&b.megaCount>0&&b.resource===b.megaResource&&b._staticRecord?.staticBuffer&&result.count===(b.megaInstCount||1)&&!state.explode&&!state.isolate&&!(courtCheck&&(b.resource?.courtWall||b.uniformId===92))&&!(roofParts&&b.roofRole)&&!(sightWalls&&b.landmarkWallOwner);
+    if(useMegaStatic)stream.used=prevStreamUsed;
     const record=useMegaStatic?b._staticRecord:this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};recordWater(b);
     if(sightWalls&&b.landmarkWallOwner&&!ranges)sightWalls.push(item);
     if(roofParts&&b.roofRole&&!ranges)roofParts.set(name,item);
@@ -7264,29 +7368,32 @@ function staticAboveFloor(b,floor){
     for(let i=0;i<dClear;i++){
      const it=dItems[i],b=it.b,u=b.uniformMaterial;
      if(b.waterMaterial)waterLayer.push(it);
-     else if(u===45||u===46||u===16||u===8||u===3)cutoutLayer.push({it,s:u===3?199:shaderRank(it),c:b.cullBackSafe?1:0,m:isFullMega(it),d:overviewCutout?0:Math.floor(nearDistOf(it)/12)});
-     else if(b._isGroundLayer??Core.GpuArena.GROUND_LAYER_RE.test(b.qualityKey||''))groundLayer.push({it,s:shaderRank(it),c:b.cullBackSafe?1:0,m:isFullMega(it),d:0});
-     else{
+     else if(u===45||u===46||u===16||u===8||u===3){
+      const s=u===3?199:shaderRank(it),c=b.cullBackSafe?1:0,m=isFullMega(it),d=overviewCutout?0:Math.min(16383,Math.floor(nearDistOf(it)/12));
+      it._sortKey=(s<<16)|(c<<15)|(m<<14)|d;cutoutLayer.push(it);
+     }else if(b._isGroundLayer??Core.GpuArena.GROUND_LAYER_RE.test(b.qualityKey||'')){
+      const s=shaderRank(it),c=b.cullBackSafe?1:0,m=isFullMega(it);
+      it._sortKey=(s<<16)|(c<<15)|(m<<14);groundLayer.push(it);
+     }else{
       const nd=nearDistOf(it),s=shaderRank(it),c=b.cullBackSafe?1:0,m=isFullMega(it);
-      if(slot===0&&nd<65)nearSolids.push({it,s,c,m,d:Math.floor(nd/25)});
-      else farSolids.push({it,s,c,m,d:Math.floor(nd/70)});
+      if(slot===0&&nd<65){it._sortKey=(s<<16)|(c<<15)|(m<<14)|Math.min(16383,Math.floor(nd/25));nearSolids.push(it);}
+      else{it._sortKey=(s<<16)|(c<<15)|(m<<14)|Math.min(16383,Math.floor(nd/70));farSolids.push(it);}
      }
     }
-    const byShaderDist=(a,b)=>(a.s-b.s)||(a.c-b.c)||(a.m-b.m)||(a.d-b.d);
-    const byFarShaderCull=(a,b)=>(a.s-b.s)||(a.c-b.c)||(a.m-b.m)||(a.d-b.d);
-  nearSolids.sort(byShaderDist);farSolids.sort(byFarShaderCull);groundLayer.sort(byFarShaderCull);cutoutLayer.sort(byFarShaderCull);
+    const bySortKey=(a,b)=>a._sortKey-b._sortKey;
+    nearSolids.sort(bySortKey);farSolids.sort(bySortKey);groundLayer.sort(bySortKey);cutoutLayer.sort(bySortKey);
     let write=0,opaqueSolidEnd=dClear;
     if(slot===3){
-     for(const x of groundLayer)dItems[write++]=x.it;
-     for(const x of farSolids)dItems[write++]=x.it;
-     for(const it of waterLayer)dItems[write++]=it;
-     for(const x of cutoutLayer)dItems[write++]=x.it;
+     for(let i=0;i<groundLayer.length;i++)dItems[write++]=groundLayer[i];
+     for(let i=0;i<farSolids.length;i++)dItems[write++]=farSolids[i];
+     for(let i=0;i<waterLayer.length;i++)dItems[write++]=waterLayer[i];
+     for(let i=0;i<cutoutLayer.length;i++)dItems[write++]=cutoutLayer[i];
     }else{
-     for(const x of nearSolids)dItems[write++]=x.it;
-     for(const x of farSolids)dItems[write++]=x.it;
-     for(const x of groundLayer)dItems[write++]=x.it;
-     for(const it of waterLayer)dItems[write++]=it;
-     for(const x of cutoutLayer)dItems[write++]=x.it;
+     for(let i=0;i<nearSolids.length;i++)dItems[write++]=nearSolids[i];
+     for(let i=0;i<farSolids.length;i++)dItems[write++]=farSolids[i];
+     for(let i=0;i<groundLayer.length;i++)dItems[write++]=groundLayer[i];
+     for(let i=0;i<waterLayer.length;i++)dItems[write++]=waterLayer[i];
+     for(let i=0;i<cutoutLayer.length;i++)dItems[write++]=cutoutLayer[i];
     }
     opaqueSolidEnd=write;
     grouped.opaqueSolidEnd=opaqueSolidEnd;
@@ -7413,7 +7520,7 @@ function staticAboveFloor(b,floor){
      const ce=context.lodEye,tgt=this.camera?.target;
      const targetDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
      const padProj=this._padProj||(this._padProj=new Float32Array(16));
-     const padScale=state.interacting?(targetDist>400?1.48:(targetDist>140?1.40:1.18)):1.0;
+     const padScale=state.interacting?(slot===3?(targetDist>400?1.52:(targetDist>140?1.46:1.26)):(targetDist>400?1.40:(targetDist>140?1.30:1.15))):1.0;
      padProj.set(this.projection);padProj[0]/=padScale;padProj[5]/=padScale;
      const padView=slot===3?M.lookAt([this.camera.eye[0],2*context.waterLevel-this.camera.eye[1],this.camera.eye[2]],[this.camera.target[0],2*context.waterLevel-this.camera.target[1],this.camera.target[2]],[0,-1,0]):this.view;
      const padVP=M.multiply(padProj,padView),padPlanes=M.frustum(padVP);
@@ -8286,7 +8393,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(this.disposed)throw Error('Scene loading was interrupted');
   if(!b.resource.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)||!b.data||b.data.length!==b.count*28||b.spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
   if(!b.preparedCompiled){this.compileBucket(b);this.prepareRanges(b);b.preparedCompiled=true;}if(b.lodResources){if(b.lodResources.length!==2||b.lodResources.some(m=>!m?.vertexBuffer||(m.indexType&&!m.indexBuffer)))throw Error('Incomplete quality meshes');if(!b.lodViews)Y.QualityLOD.attach(b,b.lodResources);}if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
- }this.buildMegaArena?.();this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
+ }if(yieldUI&&this.buildMegaArenaAsync)await this.buildMegaArenaAsync(yieldUI,this.onPrepareProgress);else this.buildMegaArena?.();this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
  upload(){Core.VisibilityPlanner?.pickR5Publication?.(this,'fallback-upload');
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
   for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
@@ -8422,7 +8529,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    // WebGL allocation failure need not throw. Query only this optional startup
    // buffer's size, without consuming an unrelated gl.getError() flag.
    if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==words.byteLength){g.deleteBuffer(buffer);return this.staticInstanceBindings=null;}
-   for(const [b,entry] of entries){entry.buffer=buffer;b._staticEntry=entry;b._staticRecord=b.count===1?{offset:entry.offset,count:1,staticBuffer:buffer,vao:null}:null;}
+   for(const [b,entry] of entries){entry.buffer=buffer;b._staticEntry=entry;b._staticRecord={offset:entry.offset,count:b.count,staticBuffer:buffer,vao:null};}
    return this.staticInstanceBindings={buffer,words,entries,count:totalInstances,bytes:words.byteLength};
   }catch(error){if(buffer)g.deleteBuffer(buffer);this.staticInstanceBindingsError=String(error);return this.staticInstanceBindings=null;}
  }
@@ -8435,13 +8542,14 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(m.ib)g.deleteBuffer(m.ib);
   if(m.tableTex)g.deleteTexture(m.tableTex);
   if(m.remapTex)g.deleteTexture(m.remapTex);
+  if(m.remapTex2)g.deleteTexture(m.remapTex2);
   if(m.remapTex3)g.deleteTexture(m.remapTex3);
  }
- buildMegaArena(){
+ _collectMegaCandidates(){
   const staging=this._megaStaging;this._megaStaging=null;
   const md=this.caps?.multiDraw,RHI=Core.RHI;
   if(!staging||!md||this.disposed)return null;
-  const g=this.gl,candidates=[],canInst=!!md.multiDrawElementsInstancedWEBGL,lowV=!!this.caps.lowVram;
+  const candidates=[],canInst=!!md.multiDrawElementsInstancedWEBGL,lowV=!!this.caps.lowVram;
   const use24=!!(this.caps?.packedNormal10&&RHI);
   let totalVerts=0,totalIdx=0,totalRows=0,totalSlots=0;
   const maxVerts=lowV?1200000:20000000,raw=[];
@@ -8477,80 +8585,158 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    candidates.push(item);totalVerts+=item.vc;totalIdx+=item.ic;totalRows+=item.cnt;totalSlots+=item.entries.length;
   }
   if(!candidates.length)return null;
-  let vb=null,ib=null,tableTex=null,remapTex=null,remapTex3=null,vao=null;
+  return{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI};
+ }
+ _packMegaCandidate(item,state){
+  const{owner,entries,cnt}=item,{use24,RHI,table,remapData,verts,u32,u16,f32,indices}=state;
+  table.set(owner.data,state.rCur*28);
+  for(const{b,v,idx,vc,ic,uvMode} of entries){
+   const slot=state.slotCur++,tag=slot*4+uvMode,vCur=state.vCur,iCur=state.iCur;
+   remapData[slot]=state.rCur;
+   if(use24){
+    const srcU32=new Uint32Array(v.buffer,v.byteOffset,v.length);
+    for(let k=0,s=0,w=vCur*6,h=vCur*12;k<vc;k++,s+=8,w+=6,h+=12){
+     u32[w]=srcU32[s];u32[w+1]=srcU32[s+1];u32[w+2]=srcU32[s+2];
+     const nx=v[s+3],ny=v[s+4],nz=v[s+5],l2=nx*nx+ny*ny+nz*nz;
+     if(Math.abs(l2-1)<=5e-4)u32[w+3]=RHI.packNormal10(nx,ny,nz);
+     else if(l2>1e-8){const inv=1/Math.sqrt(l2);u32[w+3]=RHI.packNormal10(nx*inv,ny*inv,nz*inv);}
+     else u32[w+3]=RHI.packNormal10(0,1,0);
+     u16[h+8]=uvMode?0:RHI.floatToHalfBits(v[s+6]);
+     u16[h+9]=uvMode?0:RHI.floatToHalfBits(v[s+7]);
+     f32[w+5]=tag;
+    }
+   }else{
+    for(let k=0,s=0,d=vCur*9;k<vc;k++,s+=8,d+=9){
+     verts[d]=v[s];verts[d+1]=v[s+1];verts[d+2]=v[s+2];
+     verts[d+3]=v[s+3];verts[d+4]=v[s+4];verts[d+5]=v[s+5];
+     verts[d+6]=v[s+6];verts[d+7]=v[s+7];verts[d+8]=tag;
+    }
+   }
+   if(idx){for(let k=0;k<ic;k++)indices[iCur+k]=vCur+idx[k];}
+   else{for(let k=0;k<ic;k++)indices[iCur+k]=vCur+k;}
+   b.megaSlot=slot;b.megaRow=state.rCur;b.megaVertBase=vCur;b.megaOffsetBytes=iCur*4;b.megaCount=ic;b.megaInstCount=cnt;b.megaResource=b.resource;
+   if(owner._staticRecord&&b!==owner&&!b._staticRecord)b._staticRecord={offset:owner._staticRecord.offset,count:owner._staticRecord.count,staticBuffer:owner._staticRecord.staticBuffer,vao:null};
+   state.vCur+=vc;state.iCur+=ic;
+  }
+  state.rCur+=cnt;
+ }
+ _finishMegaState(info,res){
+  const{candidates,use24}=info,{vb,ib,tableTex,remapTex,remapTex2,remapTex3,vao,remapData,staticRows,dynCapRows,indices}=res;
+  const g=this.gl;
+  g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,vb);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);
+  if(use24){
+   g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,24,0);
+   g.enableVertexAttribArray(1);g.vertexAttribPointer(1,4,g.INT_2_10_10_10_REV,true,24,12);
+   g.enableVertexAttribArray(2);g.vertexAttribPointer(2,2,g.HALF_FLOAT,false,24,16);
+   g.enableVertexAttribArray(10);g.vertexAttribPointer(10,1,g.FLOAT,false,24,20);
+  }else{
+   g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,36,0);
+   g.enableVertexAttribArray(1);g.vertexAttribPointer(1,3,g.FLOAT,false,36,12);
+   g.enableVertexAttribArray(2);g.vertexAttribPointer(2,3,g.FLOAT,false,36,24);
+  }
+  g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+  for(const rt of [remapTex,remapTex2,remapTex3]){
+   g.bindTexture(g.TEXTURE_2D,rt);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+   g.texImage2D(g.TEXTURE_2D,0,g.R32I,256,256,0,g.RED_INTEGER,g.INT,remapData);
+  }
+  const halfDyn=Math.max(8,Math.floor(dynCapRows/2)),remDyn=Math.max(8,dynCapRows-halfDyn);
+  const dynRows2=Math.max(4,Math.floor(remDyn/2)),dynRows3=Math.max(4,remDyn-dynRows2);
+  const maxDynRows=Math.max(halfDyn,dynRows2,dynRows3);
+  return this.megaArena={ready:true,packed24:use24,vb,ib,tableTex,remapTex,remapTex2,remapTex3,remapData,remapData2:new Int32Array(remapData),remapData3:new Int32Array(remapData),baseRemap:new Int32Array(remapData),staticRows,dynCapRows,dynBase0:staticRows,dynCap0:halfDyn*256,dynBase2:staticRows+halfDyn,dynCap2:dynRows2*256,dynBase3:staticRows+halfDyn+dynRows2,dynCap3:dynRows3*256,dynCap:halfDyn*256,dynScratch:new Float32Array(maxDynRows*256*28),dirtySlots:[],dirtySlots2:[],dirtySlots3:[],vao,count:candidates.length,_rawIndices:indices,counts:new Int32Array(candidates.length*4),offsets:new Int32Array(candidates.length*4),instCounts:new Int32Array(candidates.length*4)};
+ }
+ buildMegaArena(){
+  const info=this._collectMegaCandidates();if(!info)return null;
+  const g=this.gl,{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI}=info;
+  let vb=null,ib=null,tableTex=null,remapTex=null,remapTex2=null,remapTex3=null,vao=null;
   try{
    const vertBytes=use24?new ArrayBuffer(totalVerts*24):new ArrayBuffer(totalVerts*36);
    const verts=use24?null:new Float32Array(vertBytes),u32=use24?new Uint32Array(vertBytes):null,u16=use24?new Uint16Array(vertBytes):null,f32=use24?new Float32Array(vertBytes):null;
    const indices=new Uint32Array(totalIdx);
    const staticRows=Math.ceil(totalRows/256),dynCapRows=Math.min(lowV?128:1024,Math.max(16,maxTexH-staticRows));
    const table=new Float32Array(staticRows*1792*4),remapData=new Int32Array(256*256);
-   let vCur=0,iCur=0,rCur=0,slotCur=0;
-   for(let r=0;r<candidates.length;r++){
-    const {owner,entries,cnt}=candidates[r];
-    table.set(owner.data,rCur*28);
-    for(const {b,v,idx,vc,ic,uvMode} of entries){
-     const slot=slotCur++,tag=slot*4+uvMode;
-     remapData[slot]=rCur;
-     if(use24){
-      const srcU32=new Uint32Array(v.buffer,v.byteOffset,v.length);
-      for(let k=0,s=0,w=vCur*6,h=vCur*12;k<vc;k++,s+=8,w+=6,h+=12){
-       u32[w]=srcU32[s];u32[w+1]=srcU32[s+1];u32[w+2]=srcU32[s+2];
-       const nx=v[s+3],ny=v[s+4],nz=v[s+5],l2=nx*nx+ny*ny+nz*nz;
-       if(Math.abs(l2-1)<=5e-4)u32[w+3]=RHI.packNormal10(nx,ny,nz);
-       else if(l2>1e-8){const inv=1/Math.sqrt(l2);u32[w+3]=RHI.packNormal10(nx*inv,ny*inv,nz*inv);}
-       else u32[w+3]=RHI.packNormal10(0,1,0);
-       u16[h+8]=uvMode?0:RHI.floatToHalfBits(v[s+6]);
-       u16[h+9]=uvMode?0:RHI.floatToHalfBits(v[s+7]);
-       f32[w+5]=tag;
-      }
-     }else{
-      for(let k=0,s=0,d=vCur*9;k<vc;k++,s+=8,d+=9){
-       verts[d]=v[s];verts[d+1]=v[s+1];verts[d+2]=v[s+2];
-       verts[d+3]=v[s+3];verts[d+4]=v[s+4];verts[d+5]=v[s+5];
-       verts[d+6]=v[s+6];verts[d+7]=v[s+7];verts[d+8]=tag;
-      }
-     }
-     if(idx){for(let k=0;k<ic;k++)indices[iCur+k]=vCur+idx[k];}
-     else{for(let k=0;k<ic;k++)indices[iCur+k]=vCur+k;}
-     b.megaSlot=slot;b.megaRow=rCur;b.megaVertBase=vCur;b.megaOffsetBytes=iCur*4;b.megaCount=ic;b.megaInstCount=cnt;b.megaResource=b.resource;
-     if(owner._staticRecord&&b!==owner&&!b._staticRecord)b._staticRecord={offset:owner._staticRecord.offset,count:owner._staticRecord.count,staticBuffer:owner._staticRecord.staticBuffer,vao:null};
-     vCur+=vc;iCur+=ic;
-    }
-    rCur+=cnt;
-   }
-   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTex3=g.createTexture();vao=g.createVertexArray();
-   if(!vb||!ib||!tableTex||!remapTex||!remapTex3||!vao)throw Error('MegaArena allocation failed');
+   const st={use24,RHI,table,remapData,verts,u32,u16,f32,indices,vCur:0,iCur:0,rCur:0,slotCur:0};
+   for(let r=0;r<candidates.length;r++)this._packMegaCandidate(candidates[r],st);
+   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTex2=g.createTexture();remapTex3=g.createTexture();vao=g.createVertexArray();
+   if(!vb||!ib||!tableTex||!remapTex||!remapTex2||!remapTex3||!vao)throw Error('MegaArena allocation failed');
    g.bindVertexArray(vao);
    g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,use24?new Uint8Array(vertBytes):verts,g.STATIC_DRAW);
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);
-   if(use24){
-    g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,24,0);
-    g.enableVertexAttribArray(1);g.vertexAttribPointer(1,4,g.INT_2_10_10_10_REV,true,24,12);
-    g.enableVertexAttribArray(2);g.vertexAttribPointer(2,2,g.HALF_FLOAT,false,24,16);
-    g.enableVertexAttribArray(10);g.vertexAttribPointer(10,1,g.FLOAT,false,24,20);
-   }else{
-    g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,36,0);
-    g.enableVertexAttribArray(1);g.vertexAttribPointer(1,3,g.FLOAT,false,36,12);
-    g.enableVertexAttribArray(2);g.vertexAttribPointer(2,3,g.FLOAT,false,36,24);
-   }
-   g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
    g.bindTexture(g.TEXTURE_2D,tableTex);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
    g.texImage2D(g.TEXTURE_2D,0,g.RGBA32F,1792,staticRows+dynCapRows,0,g.RGBA,g.FLOAT,null);
    g.texSubImage2D(g.TEXTURE_2D,0,0,0,1792,staticRows,g.RGBA,g.FLOAT,table);
-   g.bindTexture(g.TEXTURE_2D,remapTex);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-   g.texImage2D(g.TEXTURE_2D,0,g.R32I,256,256,0,g.RED_INTEGER,g.INT,remapData);
-   g.bindTexture(g.TEXTURE_2D,remapTex3);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-   g.texImage2D(g.TEXTURE_2D,0,g.R32I,256,256,0,g.RED_INTEGER,g.INT,remapData);
-   const halfDyn=Math.max(8,Math.floor(dynCapRows/2)),dynRows3=Math.max(8,dynCapRows-halfDyn);
-   return this.megaArena={ready:true,packed24:use24,vb,ib,tableTex,remapTex,remapTex3,remapData,remapData3:new Int32Array(remapData),baseRemap:new Int32Array(remapData),staticRows,dynCapRows,dynBase0:staticRows,dynCap0:halfDyn*256,dynBase3:staticRows+halfDyn,dynCap3:dynRows3*256,dynCap:halfDyn*256,dynScratch:new Float32Array(Math.max(halfDyn,dynRows3)*256*28),dirtySlots:[],dirtySlots3:[],vao,count:candidates.length,_rawIndices:indices,counts:new Int32Array(candidates.length*4),offsets:new Int32Array(candidates.length*4),instCounts:new Int32Array(candidates.length*4)};
+   return this._finishMegaState(info,{vb,ib,tableTex,remapTex,remapTex2,remapTex3,vao,remapData,staticRows,dynCapRows,indices});
   }catch{
-   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);if(remapTex)g.deleteTexture(remapTex);if(remapTex3)g.deleteTexture(remapTex3);
+   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);if(remapTex)g.deleteTexture(remapTex);if(remapTex2)g.deleteTexture(remapTex2);if(remapTex3)g.deleteTexture(remapTex3);
+   return null;
+  }
+ }
+ async buildMegaArenaAsync(yieldUI,onProgress){
+  const info=this._collectMegaCandidates();if(!info)return null;
+  const g=this.gl,{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI}=info;
+  let vb=null,ib=null,tableTex=null,remapTex=null,remapTex2=null,remapTex3=null,vao=null;
+  try{
+   const vertBytes=use24?new ArrayBuffer(totalVerts*24):new ArrayBuffer(totalVerts*36);
+   const verts=use24?null:new Float32Array(vertBytes),u32=use24?new Uint32Array(vertBytes):null,u16=use24?new Uint16Array(vertBytes):null,f32=use24?new Float32Array(vertBytes):null;
+   const indices=new Uint32Array(totalIdx);
+   const staticRows=Math.ceil(totalRows/256),dynCapRows=Math.min(lowV?128:1024,Math.max(16,maxTexH-staticRows));
+   const table=new Float32Array(staticRows*1792*4),remapData=new Int32Array(256*256);
+   const st={use24,RHI,table,remapData,verts,u32,u16,f32,indices,vCur:0,iCur:0,rCur:0,slotCur:0};
+   let checkpoint=performance.now();
+   for(let r=0;r<candidates.length;r++){
+    this._packMegaCandidate(candidates[r],st);
+    if((r&63)===63&&performance.now()-checkpoint>6){
+     onProgress?.(0.05+0.50*(r/candidates.length));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+     checkpoint=performance.now();
+    }
+   }
+   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTex2=g.createTexture();remapTex3=g.createTexture();vao=g.createVertexArray();
+   if(!vb||!ib||!tableTex||!remapTex||!remapTex2||!remapTex3||!vao)throw Error('MegaArena allocation failed');
+   const canChunk=typeof g.bufferSubData==='function'&&totalVerts>65536;
+   const vbBytes=new Uint8Array(vertBytes),ibBytes=new Uint8Array(indices.buffer,indices.byteOffset,indices.byteLength);
+   if(canChunk){
+    const SLICE=8*1024*1024;
+    g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,vbBytes.byteLength,g.STATIC_DRAW);
+    for(let off=0;off<vbBytes.byteLength;off+=SLICE){
+     g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,vb);
+     g.bufferSubData(g.ARRAY_BUFFER,off,vbBytes.subarray(off,Math.min(off+SLICE,vbBytes.byteLength)));
+     onProgress?.(0.55+0.25*Math.min(1,(off+SLICE)/vbBytes.byteLength));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+    }
+    g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,ibBytes.byteLength,g.STATIC_DRAW);
+    for(let off=0;off<ibBytes.byteLength;off+=SLICE){
+     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);
+     g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,ibBytes.subarray(off,Math.min(off+SLICE,ibBytes.byteLength)));
+     onProgress?.(0.80+0.10*Math.min(1,(off+SLICE)/ibBytes.byteLength));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+    }
+   }else{
+    g.bindVertexArray(vao);
+    g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,use24?vbBytes:verts,g.STATIC_DRAW);
+    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);
+   }
+   g.bindTexture(g.TEXTURE_2D,tableTex);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA32F,1792,staticRows+dynCapRows,0,g.RGBA,g.FLOAT,null);
+   const BAND=256;
+   for(let row=0;row<staticRows;row+=BAND){
+    const h=Math.min(BAND,staticRows-row);
+    g.bindTexture(g.TEXTURE_2D,tableTex);
+    g.texSubImage2D(g.TEXTURE_2D,0,0,row,1792,h,g.RGBA,g.FLOAT,table.subarray(row*1792*4,(row+h)*1792*4));
+    if(row+BAND<staticRows){
+     onProgress?.(0.90+0.09*((row+h)/staticRows));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+    }
+   }
+   onProgress?.(1);
+   return this._finishMegaState(info,{vb,ib,tableTex,remapTex,remapTex2,remapTex3,vao,remapData,staticRows,dynCapRows,indices});
+  }catch{
+   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);if(remapTex)g.deleteTexture(remapTex);if(remapTex2)g.deleteTexture(remapTex2);if(remapTex3)g.deleteTexture(remapTex3);
    return null;
   }
  }
@@ -8625,7 +8811,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(entry.capacity<bytes){
    const available=64*1024*1024-owner.reservedBytes+entry.capacity;
    if(bytes>available){owner.budgetFallbacks++;return;}
-   const capacity=Math.min(available,Math.ceil(bytes*1.25/16)*16);
+   const capacity=Math.min(available,Math.max(bytes>262144?4*1024*1024:0,Math.ceil(bytes*(bytes>262144?1.5:1.25)/16)*16));
    owner.reservedBytes+=capacity-entry.capacity;entry.capacity=capacity;owner.allocations++;
    try{
     g.bindBuffer(g.ARRAY_BUFFER,entry.buffer);g.bufferData(g.ARRAY_BUFFER,capacity,g.DYNAMIC_DRAW);
@@ -9253,7 +9439,7 @@ class Engine{
  gameScenePublished(manifest){Core.VisibilityPlanner?.pickR5Prepare?.(this,manifest);this.preparedSceneComplete(manifest);}
  // Compile surface programs before scene loading; specialized leaf draws retain
  // the shared lighting equations, geometry, order and transparency boundary.
- constructor(canvas,{deferPrograms=false,qualityPreset='high',defaultDepth}={}){const profile=(Core.PostPipeline?.qualityProfile??((n)=>({renderScale:n==='medium'?.85:n==='low'?.70:1,shadowSize:n==='medium'?1536:n==='low'?1024:2048})))(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const ctxOpts=Core.Hooks?Core.Hooks.contextOptions({defaultDepth}):{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'};const gl=canvas.getContext('webgl2',ctxOpts);if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;
+ constructor(canvas,{deferPrograms=false,qualityPreset='high',defaultDepth}={}){const profile=(Core.PostPipeline?.qualityProfile??((n)=>({renderScale:n==='medium'?.85:n==='low'?.70:1,shadowSize:n==='medium'?1536:n==='low'?1024:2048})))(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const ctxOpts=Core.Hooks?Core.Hooks.contextOptions({defaultDepth}):{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'};const gl=canvas.getContext('webgl2',ctxOpts);if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;if(typeof gl.clearColor==='function'&&typeof gl.clear==='function'){gl.clearColor(.831,.886,.894,1);gl.clear(gl.COLOR_BUFFER_BIT);}
  this.caps=Y.YanyuanCore?.RHI?.probeCapabilities(gl)||null;
  // Query the context cap before compilePrograms submits work. A first
  // extension query from the image callback can wait behind the shader queue.
@@ -9669,13 +9855,13 @@ class Engine{
   const canCullPass=(pass===0||pass===3)&&this.state.backfaceCull===true&&typeof g.cullFace==='function'&&typeof g.frontFace==='function';
   if(canCullPass){g.cullFace(g.BACK);g.frontFace(pass===3?g.CW:g.CCW);}
   const mega=this.megaArena,multiDraw=mega?.ready&&(pass===0||pass===3||pass===2)?(this.caps?.multiDraw||null):null;let megaClobbered=false;
-  const isReflMega=pass===3&&!!mega?.remapTex3;
-  const mRemapTex=mega?(isReflMega?mega.remapTex3:mega.remapTex):null;
-  const mRemapData=mega?(isReflMega?mega.remapData3:mega.remapData):null;
-  const mDirtySlots=mega?(isReflMega?mega.dirtySlots3:mega.dirtySlots):null;
-  const mDynBase=mega?(isReflMega?mega.dynBase3:(mega.dynBase0??mega.staticRows)):0;
-  const mDynCap=mega?(isReflMega?mega.dynCap3:(mega.dynCap0??mega.dynCap)):0;
-  const mActiveKey=isReflMega?'_activePlan3':'_activePlan',mPrevMinKey=isReflMega?'_prevMinY3':'_prevMinY',mPrevMaxKey=isReflMega?'_prevMaxY3':'_prevMaxY';
+  const isReflMega=pass===3&&!!mega?.remapTex3,isShadMega=pass===2&&!!mega?.remapTex2;
+  const mRemapTex=mega?(isReflMega?mega.remapTex3:(isShadMega?mega.remapTex2:mega.remapTex)):null;
+  const mRemapData=mega?(isReflMega?mega.remapData3:(isShadMega?mega.remapData2:mega.remapData)):null;
+  const mDirtySlots=mega?(isReflMega?mega.dirtySlots3:(isShadMega?mega.dirtySlots2:mega.dirtySlots)):null;
+  const mDynBase=mega?(isReflMega?mega.dynBase3:(isShadMega?mega.dynBase2:(mega.dynBase0??mega.staticRows))):0;
+  const mDynCap=mega?(isReflMega?mega.dynCap3:(isShadMega?mega.dynCap2:(mega.dynCap0??mega.dynCap))):0;
+  const mActiveKey=isReflMega?'_activePlan3':(isShadMega?'_activePlan2':'_activePlan'),mPrevMinKey=isReflMega?'_prevMinY3':(isShadMega?'_prevMinY2':'_prevMinY'),mPrevMaxKey=isReflMega?'_prevMaxY3':(isShadMega?'_prevMaxY2':'_prevMaxY');
   const defUnitCap=Math.min(16,this.caps?.maxVertexTexUnits??16,this.caps?.maxTexUnits??16);
   const defTable=defUnitCap>7?6:(defUnitCap>4?4:Math.max(0,defUnitCap-2)),defRemap=defUnitCap>7?7:(defUnitCap>1?1:Math.max(0,defUnitCap-1));
   const resolveOpaque=(item,b)=>{
@@ -9690,12 +9876,13 @@ class Engine{
    const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
    const sm=b.singleMaterial,overviewAtlasLess=usePrimary&&b.primaryOpaque&&!pageRange208&&sm!==null&&(pass===3||eye[1]>100)&&sm>=18&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
    const overviewArchNoGlass=usePrimary&&b.primaryOpaque&&!pageRange208&&!overviewAtlasLess&&sm!==null&&(pass===3||eye[1]>260)&&sm!==0&&sm!==3&&sm!==6&&sm!==15&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
+   const coreMat=this.coreMaterialPrograms?.get(sm),useCoreMat=coreMat&&(!multiDraw||!b.megaCount||b.resource!==b.megaResource||b.opticalCrown||!(b.megaSlot>=0)||coreMat._mega);
    const ovMat=overviewMaterials?.get(sm),useOvMat=ovMat&&(!multiDraw||!b.megaCount||b.resource!==b.megaResource||b.opticalCrown||!(b.megaSlot>=0)||ovMat._mega);
    return water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?ceramicProg:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:(foliage&&b.uniformMaterial===16&&this.foliage16)?this.foliage16:
     (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
     ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
     usePrimary&&b.primaryOpaque&&(!pageRange208||item.terrainOpaque)?
-     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&(this.coreMaterialPrograms?.get(sm)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
+     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&((useCoreMat?coreMat:null)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
   };
   const totalItems=shadowGroups?shadowGroups.total:drawItems.length;
   const opaqueLimit=shadowGroups?shadowGroups.opaque.length:drawClearStart;
@@ -9711,7 +9898,7 @@ class Engine{
     if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
     for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,eye)?'1':'0';
    }
-   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
+   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this._megaMatCount||0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
    const store=cached._dc||(cached._dc={});
    dcPlan=store[pass];
    if(dcPlan&&dcPlan.key===dcKey){
@@ -10193,7 +10380,8 @@ class Engine{
   const radDelta=Math.abs(radius-(this.shadowRadius||0));
   const moveThresh=state.gameShadowRadius?Math.max(14,this.shadowRadius*.28):4;
   const radThresh=state.gameShadowRadius?Math.max(8,this.shadowRadius*.22):3;
-  const shadowChanged=!this.shadowCenter||(interactShadow?(distMoved>this.shadowRadius*.35||radDelta>this.shadowRadius*.45):(distMoved>moveThresh||radDelta>radThresh));
+  const shadowDrift=state.flying?.85:.35,shadowRadDrift=state.flying?.85:.45;
+  const shadowChanged=!this.shadowCenter||(interactShadow?(distMoved>this.shadowRadius*shadowDrift||radDelta>this.shadowRadius*shadowRadDrift):(distMoved>moveThresh||radDelta>radThresh));
   const shadowCenter=shadowChanged?tc:this.shadowCenter,shadowRadius=shadowChanged?radius:this.shadowRadius;
   const horzSpan=Math.SQRT2*shadowRadius*Math.hypot(sun[0],sun[2]),vertSpan=160*Math.max(sun[1],.1),halfDepth=Math.min(2400,Math.max(260,horzSpan+vertSpan+120));
   const lightView=M.lookAt(M.add(shadowCenter,M.mul(sun,halfDepth+100)),shadowCenter),lightTexel=2*shadowRadius/this.shadowSize;
@@ -10314,6 +10502,7 @@ class Engine{
  const sceneFence=Core.Hooks?.captureSceneFence(this,g)??null;this.present();
  this.frameAvailable();const presentedFence=sceneFence||g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);this.frameFences.push(presentedFence);Core.Hooks?.recordFenceTime(this,presentedFence);g.flush();
  if(this.parallelShaderCompile&&!this.materialFrameReady&&!this.materialFrameFence)this.materialFrameFence=presentedFence;
+ if(this.materialFrameReady)this.scheduleCoreMegaWarmup?.();
  this.initialVisibilityPlans=null;if(this.initialVisibilityStats)this.initialVisibilityStats.retainedBytes=0;
  if(this.pickCullNeedsFrame){this.pickCullNeedsFrame=false;void Core.VisibilityPlanner.pickR5Qualify(this);}
  }
@@ -16276,7 +16465,7 @@ YY.REFERENCE_GALLERY={images:{},places:{}};
 ;
 /* src/scene-package46.js */
 YY.PICK_RANGE_CULL=globalThis.__PKU_RUNTIME_DATA["YY.PICK_RANGE_CULL"];delete globalThis.__PKU_RUNTIME_DATA["YY.PICK_RANGE_CULL"];
-YY.SCENE_PACKAGE46=globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,"ba50a31d1fa76a08d0a37dd0a1c0d2762e3ed218f80e7240a9f1da820dfe0ad3");delete globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];
+YY.SCENE_PACKAGE46=globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,"4d6a445f833be94d7db46a917bd0f4a1553df465bf19614b7e56832391f7e413");delete globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];
 delete globalThis.__PKU_RUNTIME_DATA;
 ;
 /* src/canopy-survey.js */
@@ -30771,8 +30960,17 @@ function title(f){return f.properties.label}function bounds(f){return f.properti
 function query(){return $('search').value.trim().toLocaleLowerCase()}
 const pinyinGlossary=[['未名湖','wmh weiminghu weiming lake'],['博雅塔','byt boyata boya pagoda'],['图书馆','tsg tushuguan library'],['百周年纪念讲堂','bjt bzn baijiang bainian jiangtang centennial hall'],['西门','xm ximen westgate'],['东门','dm dongmen eastgate'],['南门','nm nanmen southgate'],['北门','bm beimen northgate'],['东南门','dnm dongnanmen'],['西南门','xnm xinanmen'],['静园','jy jingyuan'],['燕南园','yny yannanyuan yannan'],['新太阳','xty xintaiyang student center'],['光华','gh guanghua gsm'],['农园','ny nongyuan'],['家园','jy jiayuan'],['学一','xy xueyi'],['学五','xw xuewu'],['艺园','yy yiyuan'],['勺园','sy shaoyuan'],['佟园','ty tongyuan'],['松林','sl songlin'],['邱德拔','qdb qiudeba'],['五四','ws wusi'],['第一体育馆','yt yiti'],['第二体育馆','et erti'],['第一教学楼','yj yijiao'],['第二教学楼','ej erjiao'],['二教','ej erjiao'],['第三教学楼','sj sanjiao'],['三教','sj sanjiao'],['第四教学楼','sj sijiao'],['四教','sj sijiao'],['理科教学楼','lj lijiao'],['理教','lj lijiao'],['理科','lk like'],['办公楼','bgl bangonglou beigonglou'],['贝公楼','bgl beigonglou'],['校史馆','xsg xiaoshiguan'],['赛克勒','skl saikele sackler'],['凯原楼','kyl kaiyuan'],['朗润园','lry langrun'],['承泽园','czy chengze'],['蔚秀园','wxy weixiu'],['治贝子','zbz zhibeizi'],['翻尾石鱼','fwsy shiyu'],['华表','hb huabiao'],['俄文楼','ewl ewenlou'],['民主楼','mzl minzhulou'],['蔡元培','cyp caiyuanpei'],['李大钊','ldz lidazhao'],['哲学','zx zxm zhexue'],['英杰','yj yingjie'],['化学','hx huaxue'],['物理','wl wuli'],['金光','jg jinguang'],['生命科学','smkx shengke'],['国际关系','gg guoguan'],['外文','ww wwl waiwen'],['文史','ws wsl wenshi'],['考古','kg kaogu'],['法学','fx faxue'],['环境','hj huanjing'],['医院','yy yiyuan']];
 function searchAliases(p){if(p.pinyinAliases!==undefined)return p.pinyinAliases;const text=[p.label,...p.aliases||[]].join(' ');const hits=[];for(const [k,v] of pinyinGlossary)if(text.includes(k))hits.push(v);return p.pinyinAliases=hits.join(' ');}
+let catalogRenderKey='';
 function renderCatalog(){
- const q=query();
+ const q=query(),listEl=$('place-list'),nextKey=q+'\0'+filter+'\0'+selectable.length;
+ if(catalogRenderKey===nextKey&&listEl?.children?.length&&listEl.querySelectorAll){
+  for(const btn of listEl.querySelectorAll('.place')){
+   const active=String(+btn.dataset.place===selected);
+   if(btn.getAttribute('aria-pressed')!==active)btn.setAttribute('aria-pressed',active);
+  }
+  return;
+ }
+ catalogRenderKey=nextKey;
  const items=selectable.filter(({properties:p})=>{
   if(q)return [p.label,...p.aliases||[],searchAliases(p)].join(' ').toLocaleLowerCase().includes(q);
   if(filter==='精选')return featured.includes(p.id)||p.name==='未名湖';
@@ -31253,7 +31451,7 @@ for(const surface of [canvas,svg]){
  surface.addEventListener('pointerdown',pointerDown);surface.addEventListener('pointermove',pointerMove);
  for(const event of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(event,pointerUp);
  surface.addEventListener('contextmenu',e=>e.preventDefault());
- surface.addEventListener('wheel',e=>{e.preventDefault();if(mode==='3d'){clearOrbitInertia();state.interacting=true;clearTimeout(wheelIdleTimer);wheelIdleTimer=setTimeout(()=>{state.interacting=false;},180);}pendingWheelDelta+=e.deltaY;},{passive:false});
+ surface.addEventListener('wheel',e=>{e.preventDefault();if(mode==='3d'){clearOrbitInertia();state.interacting=true;clearTimeout(wheelIdleTimer);wheelIdleTimer=setTimeout(()=>{state.interacting=false;},180);}pendingWheelDelta+=e.ctrlKey?e.deltaY*2.8:e.deltaY;},{passive:false});
 }
 function routeOptions(){for(const sel of ['route-from','route-to']){const list=sel==='route-from'?selectable.filter(f=>f.properties.kind==='gate'||f.properties.pairedBridge):selectable;for(const f of list){const o=document.createElement('option');o.value=f.properties.pickId;o.textContent=f.properties.label;$(sel).append(o)}}}
 function setRouteDestination(id){
@@ -32019,8 +32217,9 @@ $('walkers-view').onclick=()=>{if(!ready||!engine.people)return;changeMode('3d')
 $('quality-preset').value=qualityChoice;$('quality-preset').onchange=changeQualityPreset;$('cpu-optimization').onchange=changeHighCPUPreference;syncHighCPUControl();
 let lastCompassDeg=null,daylightPlaying=false,tourActive=false,tourIndex=0,tourElapsed=0,touchSprint=false;
 const tourStops=[{view:'lake',name:'未名湖畔'},{view:'gate',name:'西校门'},{view:'garden',name:'静园'},{view:'hills',name:'望西山'},{view:'campus',name:'全校全景'}];
+let compassEl=null;
 function syncCompass(){
- const el=$('north')?.querySelector?.('.compass');if(!el)return;
+ const el=compassEl||(compassEl=$('north')?.querySelector?.('.compass'));if(!el)return;
  const deg=mode==='3d'?Math.round(((orbit.yaw*180/Math.PI)%360)*2)/2:0;
  if(deg===lastCompassDeg)return;lastCompassDeg=deg;
  el.style.transform=deg?`rotate(${deg}deg)`:'';
@@ -32080,7 +32279,7 @@ function syncRouteTools(){
  const btn=$('route-use-selected');if(!btn)return;
  btn.hidden=!selected||String(selected)===$('route-from').value;
 }
-$('show-labels').onchange=()=>{labelsChosen=true;state.labels=$('show-labels').checked;drawLabels();drawPlan();};$('vegetation-density').onchange=()=>{state.vegetationDensity=$('vegetation-density').value;state.vegetation=state.vegetationDensity!=='off';if(engine){engine.visibilityCaches?.clear();engine.shadowDirty=true;engine.lastReflection=-1;}};$('tree-sway').onchange=()=>{state.treeSway=$('tree-sway').checked;if(engine){engine.shadowDirty=true;engine.lastReflection=-1;}};$('search').oninput=renderCatalog;document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderCatalog()});document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode));$('catalog-toggle').onclick=()=>setCatalogOpen(root.classList.contains('catalog-hidden'));$('catalog-collapse').onclick=()=>setCatalogOpen(false,true);$('catalog-restore').onclick=()=>setCatalogOpen(true,true);$('detail-close').onclick=closeDetail;$('detail-expand').onclick=()=>setDetailCompact(false);$('focus').onclick=()=>selected&&focusFeature(by.get(selected));$('isolate').onclick=isolate;$('front-view').onclick=()=>architectureView();$('side-view').onclick=()=>architectureView(false,Math.PI/2);$('back-view').onclick=()=>architectureView(false,Math.PI);$('roof-view').onclick=()=>architectureView(true);$('ne-view').onclick=()=>{if(!selected)return;changeMode('3d');browseCamera.cancel();finishPanelOffset();focusFeatureImmediate(by.get(selected));orbit.yaw=Math.PI*.75;orbit.elevation=.58;engine.shadowDirty=true;};$('isolation-exit').onclick=()=>exitIsolate();$('show-plan').onclick=()=>{changeMode('plan');if(selected)focusFeature(by.get(selected))};$('overlay').onchange=()=>{planView.hideOverlay=mode==='plan'&&!$('overlay').checked;drawPlan();};$('raw-overlay').onchange=drawPlan;$('home').onclick=()=>{stopScenicTour();fitRegion('campus');scenicLabels=false;syncDefaultLabels();};$('north').onclick=()=>{stopScenicTour();browseCamera.cancel();finishPanelOffset();orbit.yaw=0;syncCompass();say('正北朝上')};$('top').onclick=()=>{stopScenicTour();browseCamera.cancel();finishPanelOffset();orbit.yaw=0;orbit.elevation=1.56;syncCompass();say('垂直俯视 · 北向朝上')};$('zoom-in').onclick=()=>{stopScenicTour();zoom(.78)};$('zoom-out').onclick=()=>{stopScenicTour();zoom(1/.78)};$('controls-open').onclick=()=>{stopWalkInput();$('controls-help').showModal()};$('sources-open').onclick=()=>$('sources').showModal();$('environment-open').onclick=()=>{stopWalkInput();$('environment').hidden=!$('environment').hidden;$('route-panel').hidden=true};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const e=$(b.dataset.close);e instanceof HTMLDialogElement?e.close():e.hidden=true;if(b.dataset.close==='route-panel')routePlaying=false});$('hour').oninput=()=>{setDaylightPlaying(false);applyEnvironment();};$('season').onchange=applyEnvironment;$('weather').onchange=applyEnvironment;
+$('show-labels').onchange=()=>{labelsChosen=true;state.labels=$('show-labels').checked;drawLabels();drawPlan();};$('vegetation-density').onchange=()=>{state.vegetationDensity=$('vegetation-density').value;state.vegetation=state.vegetationDensity!=='off';if(engine){engine.visibilityCaches?.clear();engine.shadowDirty=true;engine.lastReflection=-1;}};$('tree-sway').onchange=()=>{state.treeSway=$('tree-sway').checked;if(engine){engine.shadowDirty=true;engine.lastReflection=-1;}};$('search').oninput=renderCatalog;document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderCatalog()});document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode));$('catalog-toggle').onclick=()=>setCatalogOpen(root.classList.contains('catalog-hidden'));$('catalog-collapse').onclick=()=>setCatalogOpen(false,true);$('catalog-restore').onclick=()=>setCatalogOpen(true,true);$('detail-close').onclick=closeDetail;$('detail-expand').onclick=()=>setDetailCompact(false);$('focus').onclick=()=>selected&&focusFeature(by.get(selected));$('isolate').onclick=isolate;$('front-view').onclick=()=>architectureView();$('side-view').onclick=()=>architectureView(false,Math.PI/2);$('back-view').onclick=()=>architectureView(false,Math.PI);$('roof-view').onclick=()=>architectureView(true);$('ne-view').onclick=()=>{if(!selected)return;changeMode('3d');browseCamera.cancel();finishPanelOffset();focusFeatureImmediate(by.get(selected));orbit.yaw=Math.PI*.75;orbit.elevation=.58;engine.shadowDirty=true;};$('isolation-exit').onclick=()=>exitIsolate();$('show-plan').onclick=()=>{changeMode('plan');if(selected)focusFeature(by.get(selected))};$('overlay').onchange=()=>{planView.hideOverlay=mode==='plan'&&!$('overlay').checked;drawPlan();};$('raw-overlay').onchange=drawPlan;$('home').onclick=()=>{stopScenicTour();fitRegion('campus');scenicLabels=false;syncDefaultLabels();};$('north').onclick=()=>{stopScenicTour();browseCamera.cancel();finishPanelOffset();orbit.yaw=0;syncCompass();say('正北朝上')};$('top').onclick=()=>{stopScenicTour();browseCamera.cancel();finishPanelOffset();orbit.yaw=0;orbit.elevation=1.56;syncCompass();say('垂直俯视 · 北向朝上')};$('zoom-in').onclick=()=>{stopScenicTour();zoom(.78)};$('zoom-out').onclick=()=>{stopScenicTour();zoom(1/.78)};$('controls-open').onclick=()=>{stopWalkInput();$('controls-help').showModal()};$('sources-open').onclick=()=>$('sources').showModal();$('environment-open').onclick=()=>{stopWalkInput();const nextHidden=!$('environment').hidden;$('environment').hidden=nextHidden;$('route-panel').hidden=true;if(!nextHidden&&innerWidth<=650)root.classList.add('catalog-hidden');};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const e=$(b.dataset.close);e instanceof HTMLDialogElement?e.close():e.hidden=true;if(b.dataset.close==='route-panel')routePlaying=false});$('hour').oninput=()=>{setDaylightPlaying(false);applyEnvironment();};$('season').onchange=applyEnvironment;$('weather').onchange=applyEnvironment;
 for(const button of document.querySelectorAll('[data-light]'))button.onclick=()=>{setDaylightPlaying(false);$('hour').value=String(daylightHours(state.season)[button.dataset.light]);applyEnvironment();};
 $('beijing-now').onclick=()=>{setDaylightPlaying(false);const now=new Date(Date.now()+8*3600000),hh=now.getUTCHours(),mm=now.getUTCMinutes(),raw=hh+mm/60,clamped=raw<5||raw>21?21:Math.round(raw*4)/4;$('hour').value=String(clamped);applyEnvironment();const t=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');say(raw<5||raw>21?`北京时间 ${t}（深夜），已切换至夜色`:`已同步北京时间 ${t}`);};
 $('timelapse-toggle').onclick=()=>{setDaylightPlaying(!daylightPlaying);if(daylightPlaying)say('已开启日照变化演示');};
@@ -32101,6 +32300,7 @@ if($('vegetation-density'))$('vegetation-density').value=state.vegetationDensity
 for(const id of ['route-from','route-to'])$(id).onchange=()=>{if(id==='route-to')restorePairedOrigin();clearRoute();if(id==='route-to'&&by.get(+$(id).value)?.properties.localOrigin)offerPairedOrigin(+$(id).value);if(typeof syncRouteTools==='function')syncRouteTools();};
 const walkKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
 $('walk-view').onclick=toggleWalkView;
+let keyPanTimer=0;
 window.addEventListener('keydown',e=>{
  if(root.querySelector('dialog[open]'))return;
  const typing=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||document.activeElement.isContentEditable;
@@ -32111,7 +32311,7 @@ window.addEventListener('keydown',e=>{
  if(state.firstPerson&&e.code==='Space'&&e.target===canvas){e.preventDefault();if(!e.repeat)toggleTravel();return;}
  if(e.key==='/'){e.preventDefault();setCatalogOpen(true,true)}
  if(e.key==='+'||e.key==='='){stopScenicTour();zoom(.85);}if(e.key==='-'){stopScenicTour();zoom(1.18);}
- if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){stopScenicTour();browseCamera.cancel();finishPanelOffset();e.preventDefault();const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,dz=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(mode==='3d'){const step=orbit.distance*.03,c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);orbit.target[0]+=(dx*c+dz*s)*step;orbit.target[2]+=(-dx*s+dz*c)*step;}else{planView.x+=dx*planView.w*.05;planView.z+=dz*planView.w*.05;drawPlan()}}
+ if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){stopScenicTour();browseCamera.cancel();finishPanelOffset();e.preventDefault();const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,dz=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(mode==='3d'){state.interacting=true;clearTimeout(keyPanTimer);keyPanTimer=setTimeout(()=>{state.interacting=false;},220);const step=orbit.distance*.03,c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);orbit.target[0]+=(dx*c+dz*s)*step;orbit.target[2]+=(-dx*s+dz*c)*step;}else{planView.x+=dx*planView.w*.05;planView.z+=dz*planView.w*.05;drawPlan()}}
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('focus',()=>{state.navigationBlurred=false;lastInput=null;});
@@ -32168,14 +32368,16 @@ function tick(now){
   const labelCameraChanged=!lastLabelCameraKey||lc[0]!==view.eye[0]||lc[1]!==view.eye[1]||lc[2]!==view.eye[2]||lc[3]!==view.target[0]||lc[4]!==view.target[1]||lc[5]!==view.target[2]||lc[6]!==up[0]||lc[7]!==up[1]||lc[8]!==up[2]||lc[9]!==fov||lc[10]!==ox||lc[11]!==oy||lc[12]!==canvas.width||lc[13]!==canvas.height||lc[14]!==innerWidth||lc[15]!==innerHeight;
   const labelPanelKey=(state.labels?1:0)|($('environment').hidden?2:0)|($('route-panel').hidden?4:0);
   const panelsChanged=labelPanelKey!==tick.labelPanelKey;tick.labelPanelKey=labelPanelKey;
-  const lv=tick.lv||(tick.lv={}),moving=!!(state.firstPerson&&walker.moving),activeInteract=!!(state.interacting||browseCamera.goal||moving),actorVer=engine.actorAppearanceVersion||0,routeKey=(state.firstPerson||!state.routeEdges?.size)?'':[...state.routeEdges].join('/'),maskId=mask?.objectId,maskBuckets=mask?.buckets?[...mask.buckets].join('/'):null;
+  const inertiaActive=!!(orbitInertia&&(Math.abs(orbitInertia.vyaw)>1e-3||Math.abs(orbitInertia.velev)>1e-3));
+  const lv=tick.lv||(tick.lv={}),moving=!!(state.firstPerson&&walker.moving),flying=!!browseCamera.goal,activeInteract=!!(state.interacting||flying||moving||inertiaActive),actorVer=engine.actorAppearanceVersion||0,routeKey=(state.firstPerson||!state.routeEdges?.size)?'':[...state.routeEdges].join('/'),maskId=mask?.objectId,maskBuckets=mask?.buckets?[...mask.buckets].join('/'):null;
   const visualChanged=!lastVisualKey||lv.ex!==view.eye[0]||lv.ey!==view.eye[1]||lv.ez!==view.eye[2]||lv.tx!==view.target[0]||lv.ty!==view.target[1]||lv.tz!==view.target[2]||!Object.is(lv.ox,view.offsetX)||!Object.is(lv.oy,view.offsetY)||lv.wv!==state.walkView||lv.mv!==moving||lv.hr!==state.hour||lv.sn!==state.season||lv.wt!==state.weather||lv.sel!==state.selected||lv.iso!==state.isolate||lv.exp!==state.explode||lv.ct!==state.contact||lv.lod!==state.detailLOD||lv.veg!==state.vegetation||lv.vegDensity!==state.vegetationDensity||lv.sway!==state.treeSway||lv.ppl!==state.people||lv.av!==actorVer||lv.qp!==qualityPreset||lv.dd!==state.distantDetail||lv.hb!==state.highVisibilityBatch||lv.rk!==routeKey||lv.mi!==maskId||lv.mb!==maskBuckets||lv.cw!==canvas.width||lv.ch!==canvas.height||lv.int!==activeInteract;
   if(!animation&&!routePlaying&&!(typeof daylightPlaying!=='undefined'&&daylightPlaying)&&!(typeof tourActive!=='undefined'&&tourActive)&&!engine.shadowDirty&&!visualChanged&&!labelCameraChanged){if(panelsChanged||labelsPending&&now-labelTick>170){drawLabels();labelTick=now;labelsPending=false;}return;}
   lv.ex=view.eye[0];lv.ey=view.eye[1];lv.ez=view.eye[2];lv.tx=view.target[0];lv.ty=view.target[1];lv.tz=view.target[2];lv.ox=view.offsetX;lv.oy=view.offsetY;lv.wv=state.walkView;lv.mv=moving;lv.hr=state.hour;lv.sn=state.season;lv.wt=state.weather;lv.sel=state.selected;lv.iso=state.isolate;lv.exp=state.explode;lv.ct=state.contact;lv.lod=state.detailLOD;lv.veg=state.vegetation;lv.vegDensity=state.vegetationDensity;lv.sway=state.treeSway;lv.ppl=state.people;lv.av=actorVer;lv.qp=qualityPreset;lv.dd=state.distantDetail;lv.hb=state.highVisibilityBatch;lv.rk=routeKey;lv.mi=maskId;lv.mb=maskBuckets;lv.cw=canvas.width;lv.ch=canvas.height;lv.int=activeInteract;
-  const renderState=state.firstPerson?{...state,interacting:activeInteract,routeEdges:noWalkRoute}:(activeInteract!==!!state.interacting?{...state,interacting:activeInteract}:state);
+  const renderState=state.firstPerson?{...state,interacting:activeInteract,routeEdges:noWalkRoute}:((activeInteract!==!!state.interacting||flying)?{...state,interacting:activeInteract,flying}:state);
   lastVisualKey='ok';engine.people?.setPlayer?.(state.firstPerson&&state.walkView==='third'?walker:null);engine.people?.setMotion(dt,animation);engine.render(view,renderState);
+  if(root?.dataset&&!root.dataset.painted){const lf=$('loading-pct'),ls=$('loading-stage');if(lf)lf.textContent='100%';if(ls)ls.textContent='欢迎来到燕园';root.style?.setProperty?.('--load-progress','100%');requestAnimationFrame(()=>{if(root.dataset.ready==='true')root.dataset.painted='true';});}
   if(typeof syncCompass==='function')syncCompass();
-  lc[0]=view.eye[0];lc[1]=view.eye[1];lc[2]=view.eye[2];lc[3]=view.target[0];lc[4]=view.target[1];lc[5]=view.target[2];lc[6]=up[0];lc[7]=up[1];lc[8]=up[2];lc[9]=fov;lc[10]=ox;lc[11]=oy;lc[12]=canvas.width;lc[13]=canvas.height;lc[14]=innerWidth;lc[15]=innerHeight;lastLabelCameraKey='ok';labelsPending=true;if(!state.interacting&&(labelCameraChanged||panelsChanged)||now-labelTick>(state.interacting?90:170)){drawLabels();labelTick=now;labelsPending=false;}
+  lc[0]=view.eye[0];lc[1]=view.eye[1];lc[2]=view.eye[2];lc[3]=view.target[0];lc[4]=view.target[1];lc[5]=view.target[2];lc[6]=up[0];lc[7]=up[1];lc[8]=up[2];lc[9]=fov;lc[10]=ox;lc[11]=oy;lc[12]=canvas.width;lc[13]=canvas.height;lc[14]=innerWidth;lc[15]=innerHeight;lastLabelCameraKey='ok';labelsPending=true;if(!state.interacting&&(labelCameraChanged||panelsChanged)||now-labelTick>(state.interacting?90:170)){const prevInt=state.interacting;if(activeInteract&&!prevInt&&typeof cachedLabelPanels!=='undefined'&&cachedLabelPanels)state.interacting=true;try{drawLabels();}finally{if(activeInteract&&!prevInt)state.interacting=prevInt;}labelTick=now;labelsPending=false;}
  }
 }
 
@@ -32249,13 +32451,16 @@ async function init(recover=false){finishPanelOffset();
  }
  const generation=++renderGeneration;let next,prepared;
  try{
-  const st=$('status');st?.classList?.add?.('loading');st?.style?.setProperty?.('--load-progress','4%');
+  const st=$('status'),setLoadUI=(pct,stage)=>{const p=Math.max(4,Math.min(100,Math.round(pct)));if(st){st.textContent=stage+' '+p+'%';st.style?.setProperty?.('--load-progress',p+'%');}root.style?.setProperty?.('--load-progress',p+'%');const lp=$('loading-pct'),ls=$('loading-stage');if(lp)lp.textContent=p+'%';if(ls)ls.textContent=stage;};
+  st?.classList?.add?.('loading');setLoadUI(4,recover?'正在恢复燕园场景…':'正在展开燕园画卷…');
   prepared=Y.SceneCache46&&Y.SCENE_PACKAGE46?Y.SceneCache46.warmup():undefined;
   next=new Y.Engine(canvas,{deferPrograms:true,qualityPreset});engine=next;next.resize(innerWidth,innerHeight);
+  next.onPrepareProgress=f=>{if(generation===renderGeneration)setLoadUI(82+15*f,recover?'正在重建几何缓冲…':'正在构建光影与几何…');};
   next.compilePrograms(true,state.people!==false&&!state.isolate);
   next.onInstanceDataReady=()=>{if(generation===renderGeneration&&!next.disposed&&mode==='3d')next.prepareInitialVisibility(camera(),state.firstPerson?{...state,routeEdges:noWalkRoute}:state);};
-  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration){const pct=Math.max(4,Math.min(100,Math.round(n/total*100)));$('status').textContent=(recover?'正在恢复校园… ':'正在打开校园… ')+pct+'%';$('status').style?.setProperty?.('--load-progress',pct+'%');}},prepared);
+  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(4+78*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
   if(generation!==renderGeneration){next.dispose();return;}
+  setLoadUI(98,'正在呈献第一帧画面…');
   // A context can be lost before the first scene and its requested viewpoint are published.
   const firstScene=campus===undefined;
   campus=scene;if(Y.YanyuanCore?.SceneryPipeline){const sc=next.scenery=new Y.YanyuanCore.SceneryPipeline(next);const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');void sc.loadDetails(scRoot,()=>generation===renderGeneration&&!next.disposed);}next.people=Y.Pedestrians46.create(next,campus,state);next.microDetail=Y.CampusMicroDetail?.create?.(next,D)||null;$('show-people').disabled=false;$('walkers-view').disabled=false;$('quality-preset').disabled=false;ready=true;syncHighCPUControl();lastVisualKey='';lastInput=null;last=lastDraw=0;root.dataset.ready='true';$('coverage').textContent=`${D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43).length} 个建筑对象`;const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='';
@@ -32263,14 +32468,122 @@ async function init(recover=false){finishPanelOffset();
   if(firstScene)Y.placeAddress.start();
   if(firstScene&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
    cancelAnimationFrame(frameRequest);frameRequest=requestAnimationFrame(tick);
- }catch(e){next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';Y.placeAddress.start();}finally{prepared?.dispose();}
+ }catch(e){next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';root.dataset.painted='true';Y.placeAddress.start();}finally{prepared?.dispose();}
 }
-canvas.addEventListener('webglcontextlost',event=>{clearOrbitInertia();pendingWheelDelta=0;browseCamera.cancel();finishPanelOffset();stopWalkInput();event.preventDefault();renderGeneration++;ready=false;syncHighCPUControl();$('quality-preset').disabled=true;cancelAnimationFrame(frameRequest);engine?.dispose();root.dataset.ready='recovering';$('status').textContent='正在恢复校园…';});
+canvas.addEventListener('webglcontextlost',event=>{clearOrbitInertia();pendingWheelDelta=0;browseCamera.cancel();finishPanelOffset();stopWalkInput();event.preventDefault();renderGeneration++;ready=false;delete root.dataset.painted;syncHighCPUControl();$('quality-preset').disabled=true;cancelAnimationFrame(frameRequest);engine?.dispose();root.dataset.ready='recovering';$('status').textContent='正在恢复校园…';});
 canvas.addEventListener('webglcontextrestored',()=>init(true));
 
 // Keep disclosure buttons accurate when keyboard, selection or close controls hide panels.
 const syncDisclosure=()=>{const open=!root.classList.contains('catalog-hidden');$('catalog-toggle').setAttribute('aria-expanded',String(open));$('catalog-toggle').setAttribute('aria-label',open?'收起地点目录':'展开地点目录');$('catalog-restore').hidden=open;$('catalog-restore').setAttribute('aria-expanded',String(open));$('environment-open').setAttribute('aria-expanded',String(!$('environment').hidden));};
 function setCatalogOpen(open,focus=false){if(open&&state.firstPerson)exitFirstPerson();if(open){$('route-panel').hidden=true;$('environment').hidden=true;if(innerWidth<=650)$('detail').hidden=true;}root.classList.toggle('catalog-hidden',!open);try{localStorage.setItem('yanyuan.catalog.collapsed',open?'0':'1');}catch{}syncDisclosure();drawPlan();drawLabels();if(focus)$(open?'search':'catalog-restore').focus();}
 const disclosureObserver=new MutationObserver(syncDisclosure);disclosureObserver.observe(root,{attributes:true,attributeFilter:['class']});disclosureObserver.observe($('environment'),{attributes:true,attributeFilter:['hidden']});syncDisclosure();
+// Self-contained UI polish, tactile feedback, and mobile touch enhancements.
+(function setupUXPolish(){
+ const viewBtns=[...document.querySelectorAll('#scene-views [data-view]')];
+ const setActiveView=name=>viewBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)));
+ const initView=(new URLSearchParams(location.search)).get('view')||((new URLSearchParams(location.search)).has('place')?'':'lake');
+ if(initView)setActiveView(initView);
+ for(const b of viewBtns)b.addEventListener('click',()=>setActiveView(b.dataset.view));
+ canvas.addEventListener('pointerdown',()=>setActiveView(''),{passive:true});
+ // Active tab highlight on place angle buttons
+ const angleBtns=[...document.querySelectorAll('#place-views button')];
+ const clearAngles=()=>angleBtns.forEach(b=>b.removeAttribute('aria-pressed'));
+ for(const b of angleBtns)b.addEventListener('click',()=>{clearAngles();b.setAttribute('aria-pressed','true');});
+ canvas.addEventListener('pointerdown',clearAngles,{passive:true});
+ const detailEl=$('detail');
+ if(detailEl&&typeof MutationObserver==='function'){
+  new MutationObserver(()=>{if(detailEl.hidden)clearAngles();}).observe(detailEl,{attributes:true,attributeFilter:['hidden']});
+  // Swipe down/up on portrait bottom-sheet header to compact/expand/dismiss
+  let sheetY=null,sheetT=0;
+  detailEl.addEventListener('touchstart',e=>{
+   if(innerWidth>650||e.touches.length!==1||detailEl.scrollTop>4)return;
+   const rect=detailEl.getBoundingClientRect();
+   if(e.touches[0].clientY-rect.top<68){sheetY=e.touches[0].clientY;sheetT=performance.now();}
+  },{passive:true});
+  detailEl.addEventListener('touchend',e=>{
+   if(sheetY===null||!e.changedTouches.length)return;
+   const dy=e.changedTouches[0].clientY-sheetY,dt=performance.now()-sheetT;sheetY=null;
+   if(dt>650||Math.abs(dy)<34)return;
+   if(dy>34){if(detailEl.classList.contains('detail-compact'))closeDetail();else setDetailCompact(true);}
+   else if(dy<-34&&detailEl.classList.contains('detail-compact'))setDetailCompact(false);
+  },{passive:true});
+ }
+ // Brief share copied feedback
+ const shareBtn=$('share-view');
+ if(shareBtn)shareBtn.addEventListener('click',()=>{shareBtn.classList.add('copied');setTimeout(()=>shareBtn.classList.remove('copied'),1600);});
+ // Subtle tap/click ripple feedback on canvas picks
+ const ripple=$('tap-ripple');
+ if(ripple){
+  let downPos=null,lastTapAt=0,lastTapX=0,lastTapY=0;
+  canvas.addEventListener('pointerdown',e=>{if(e.button===0)downPos=[e.clientX,e.clientY];},{passive:true});
+  canvas.addEventListener('pointerup',e=>{
+   if(!downPos||e.button!==0||state.firstPerson)return;
+   const dist=Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1]);downPos=null;
+   if(dist>5)return;
+   ripple.style.left=e.clientX+'px';ripple.style.top=e.clientY+'px';
+   ripple.classList.remove('active');void ripple.offsetWidth;ripple.classList.add('active');
+   const now=performance.now();
+   if(e.pointerType==='touch'&&now-lastTapAt<320&&Math.hypot(e.clientX-lastTapX,e.clientY-lastTapY)<32){
+    lastTapAt=0;zoom(.74);
+   }else{lastTapAt=now;lastTapX=e.clientX;lastTapY=e.clientY;}
+  },{passive:true});
+ }
+ // Continuous thumb-slide (with 8-way diagonals) on mobile walking pad
+ const walkPad=$('walk-pad');
+ if(walkPad){
+  const padBtns={KeyW:walkPad.querySelector('[data-walk-key="KeyW"]'),KeyA:walkPad.querySelector('[data-walk-key="KeyA"]'),KeyS:walkPad.querySelector('[data-walk-key="KeyS"]'),KeyD:walkPad.querySelector('[data-walk-key="KeyD"]')};
+  let padPid=null;
+  const setPadKeys=active=>{
+   for(const [k,btn] of Object.entries(padBtns)){
+    const on=active.has(k);
+    if(on)keys.add(k);else keys.delete(k);
+    btn?.classList?.toggle('pressed',on);
+   }
+  };
+  const updateFromPoint=(cx,cy)=>{
+   const r=walkPad.getBoundingClientRect();
+   const dx=cx-(r.left+r.width*.5),dy=cy-(r.top+r.height*.68);
+   const next=new Set();
+   if(Math.hypot(dx,dy)>8){
+    if(dy<-10)next.add('KeyW');else if(dy>14)next.add('KeyS');
+    if(dx<-14)next.add('KeyA');else if(dx>14)next.add('KeyD');
+   }
+   setPadKeys(next);
+  };
+  walkPad.addEventListener('pointerdown',e=>{
+   if(!state.firstPerson||e.target?.id==='walk-sprint')return;
+   if(!e.target?.dataset?.walkKey)return;
+   padPid=e.pointerId;
+  });
+  window.addEventListener('pointermove',e=>{
+   if(padPid===null||e.pointerId!==padPid||!state.firstPerson)return;
+   updateFromPoint(e.clientX,e.clientY);
+  },{passive:true});
+  const endPad=e=>{if(padPid!==null&&e.pointerId===padPid){padPid=null;setPadKeys(new Set());}};
+  window.addEventListener('pointerup',endPad,{passive:true});
+  window.addEventListener('pointercancel',endPad,{passive:true});
+ }
+ // Third-person walking 2-finger pinch-to-adjust follow distance on touch devices
+ const walkTouches=new Map();let walkPinchSpan=0,walkPinchDist=4.5;
+ canvas.addEventListener('touchstart',e=>{
+  if(!state.firstPerson||state.walkView!=='third')return;
+  for(const t of e.changedTouches)walkTouches.set(t.identifier,[t.clientX,t.clientY]);
+  if(walkTouches.size===2){
+   const [a,b]=[...walkTouches.values()];
+   walkPinchSpan=Math.max(12,Math.hypot(b[0]-a[0],b[1]-a[1]));
+   walkPinchDist=walker.thirdDistance;
+  }
+ },{passive:true});
+ canvas.addEventListener('touchmove',e=>{
+  if(!state.firstPerson||state.walkView!=='third'||walkTouches.size<2)return;
+  for(const t of e.changedTouches)if(walkTouches.has(t.identifier))walkTouches.set(t.identifier,[t.clientX,t.clientY]);
+  const [a,b]=[...walkTouches.values()];
+  const span=Math.max(12,Math.hypot(b[0]-a[0],b[1]-a[1]));
+  walker.thirdDistance=M.clamp(walkPinchDist*walkPinchSpan/span,2,8);
+ },{passive:true});
+ const clearWalkTouch=e=>{for(const t of e.changedTouches)walkTouches.delete(t.identifier);};
+ canvas.addEventListener('touchend',clearWalkTouch,{passive:true});
+ canvas.addEventListener('touchcancel',clearWalkTouch,{passive:true});
+})();
 init();
 })(YY);
