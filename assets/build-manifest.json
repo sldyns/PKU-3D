@@ -1,17 +1,20 @@
 {
   "version": "2.1.0",
-  "htmlBytes": 20027,
-  "scriptBytes": 18170579,
+  "mode": "http-lean",
+  "htmlBytes": 21401,
+  "scriptBytes": 15308295,
+  "appBundleBytes": 5120620,
+  "deferredBuilderScripts": 31,
   "runtimeData": [
     {
-      "file": "data-25ea5ae72b953f7f.js",
-      "bytes": 1772853,
-      "sha256": "25ea5ae72b953f7f250b6cab0e19c0c6bb282fb5ecb10cd1d89277c6b801cfa1"
+      "file": "data-38020f117bc2d1c8.js",
+      "bytes": 1780139,
+      "sha256": "38020f117bc2d1c82f170a8d2b0e32c4026bf5d5f1b83edfe484530c17583201"
     },
     {
-      "file": "data-a30361a0d38a91be.js",
-      "bytes": 677789,
-      "sha256": "a30361a0d38a91be8f0817a5a81538f36689a0eb167398dd8457f051967bbf62"
+      "file": "data-da27e94b3f5c9de8.js",
+      "bytes": 681266,
+      "sha256": "da27e94b3f5c9de8b9227cd56e65b34f902d4d1453e3b766b7e8f99ae20dfbcf"
     },
     {
       "file": "data-64000b288ad43f6b.js",
@@ -19,9 +22,9 @@
       "sha256": "64000b288ad43f6b846b9213887859874da2d926db189716dbf8286fc9c2ad1b"
     },
     {
-      "file": "data-8f66637a3d4f6b4a.js",
-      "bytes": 6180206,
-      "sha256": "8f66637a3d4f6b4a0245e8ee0b8be1e238ec590183bc91242327409eda05c16d"
+      "file": "data-f82f2004cad1a13e.js",
+      "bytes": 6396022,
+      "sha256": "f82f2004cad1a13e395eea7e362e3c6e3308d533b3c14f3c7b878b8d3c737ee9"
     },
     {
       "file": "campus-actors-62be4827417f99e1.js",
@@ -29,22 +32,22 @@
       "sha256": "62be4827417f99e1949cdb09370cb9abf3c5ea4e8d3f3267bb37355009910351"
     }
   ],
-  "sceneCompressedBytes": 154134731,
-  "sceneSourceHash": "f02121685fec566cbd38c7d5f108a794432ed752dda0b555e7e731c28f57535a",
+  "sceneCompressedBytes": 165741500,
+  "sceneSourceHash": "c1ffa9b98521c1029b288df19ab3e977e061259149da1be8fae12f3ede350ec1",
   "images": 0,
-  "copiedAssets": 501,
-  "bundle": "app-7f5d22d5fc60d5df.js",
+  "copiedAssets": 66,
+  "bundle": "app-aa2160da2c4c06c3.js",
   "walkSupport": {
-    "sha256": "0114b2e52400048994d3dbb8b732e5c6af91f4a72f37e45360757e331fe5c828",
-    "gzip": "walk-support-445e306c17962f77.json.gz",
-    "script": "walk-support-4ae1609a9ce66288.js",
-    "rawBytes": 6137537,
-    "gzipBytes": 3254833,
-    "scriptBytes": 6137559
+    "sha256": "dd9d37061c4134b3647d22275a66d093bb46d700ecd1a4af546bad522978dddf",
+    "gzip": "walk-support-7d30b2d1d5b9e535.json.gz",
+    "script": "walk-support-b836fb66148d9e18.js",
+    "rawBytes": 6633479,
+    "gzipBytes": 3542099,
+    "scriptBytes": 6633501
   },
   "sceneTransport": {
     "parts": 4,
-    "bytes": 118937478,
-    "maxPartBytes": 33471158
+    "bytes": 130042722,
+    "maxPartBytes": 33503846
   }
 }
