@@ -1373,7 +1373,8 @@ const PRIMARY_ARCH_ATLASLESS_FRAG=surfaceFragment({primaryPass0:true,primaryMixe
 const FOLIAGE16_FRAG=surfaceFragment({onlyMat:16,primaryPass0:false});
 const CUTOUT8_FRAG=surfaceFragment({onlyMat:8,primaryPass0:false});
 const PRIMARY_CUTOUT8_FRAG=surfaceFragment({onlyMat:8,primaryPass0:true});
-const overviewFragments=new Map(specializedMaterials.map(material=>[material,surfaceFragment({soil:material===0,asphalt:material===15,paving:material===7,onlyMat:material,primaryPass0:true})]));
+const _overviewFragCache=new Map(),_specMatSet=new Set(specializedMaterials);
+const overviewFragments={get(material){if(!_specMatSet.has(material))return undefined;if(_overviewFragCache.has(material))return _overviewFragCache.get(material);const src=surfaceFragment({soil:material===0,asphalt:material===15,paving:material===7,onlyMat:material,primaryPass0:true});_overviewFragCache.set(material,src);return src;},has(material){return _specMatSet.has(material);}};
 const GLASSFRAG=surfaceFragment({onlyMat:28,primaryPass0:false})
  .replace('frag=vec4(col,1.);','frag=vec4(col,.13+.65*pow(1.-ndv,4.));');
 // Local historical greenhouse membrane; optical values are display fits.
@@ -1855,7 +1856,14 @@ class ShadersMethods {
     };
     for(const key of ['primaryCeramic','distantCeramic','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','stone','mapped','ground','ceramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','glass'])attachMega(this[key]);
     attachMega(this.depthOnly,true);
-    for(const prog of this.coreMaterialPrograms.values())attachMega(prog);
+    const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
+    const pendingCoreMega=[];
+    for(const [mat,prog] of this.coreMaterialPrograms){
+     if(!this.parallelShaderCompile||EAGER_MEGA_MATS.has(mat))attachMega(prog);
+     else pendingCoreMega.push(prog);
+    }
+    this._pendingCoreMega=pendingCoreMega.length?pendingCoreMega:null;
+    this._megaMatCount=0;
    }
    if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
     const t=Y.NongyuanTreads,v=t.vertexShader(Y.NongyuanFocus.escalator);
@@ -1876,10 +1884,55 @@ class ShadersMethods {
   if(!deferValidation)this.finishPrograms();
  }
  releaseCoreMaterialPrograms(){
+  if(this._coreMegaIdle!=null&&typeof cancelIdleCallback==='function')cancelIdleCallback(this._coreMegaIdle);
+  this._coreMegaIdle=null;this._pendingCoreMega=null;
+  if(this._coreMegaInFlight){
+   for(const item of this._coreMegaInFlight)this.gl?.deleteProgram?.(item.mp.p);
+   this._coreMegaInFlight=null;
+  }
   if(this.coreMaterialPrograms){
    for(const program of this.coreMaterialPrograms.values()){if(program._mega)this.gl.deleteProgram(program._mega.p);this.gl.deleteProgram(program.p);}
   }
   this.coreMaterialPrograms=null;
+ }
+ scheduleCoreMegaWarmup(){
+  if(this.disposed||!this.programsReady||!this.materialFrameReady||!this.parallelShaderCompile||!this.caps?.multiDraw||(!this._pendingCoreMega?.length&&!this._coreMegaInFlight?.length)||this._coreMegaIdle!=null)return;
+  const run=deadline=>{
+   this._coreMegaIdle=null;
+   const g=this.gl,ext=this.parallelShaderCompile;
+   if(this.disposed||!g||g.isContextLost()||!ext)return;
+   if(this._coreMegaInFlight?.length){
+    const remain=[];
+    for(const item of this._coreMegaInFlight){
+     if(!g.getProgramParameter(item.mp.p,ext.COMPLETION_STATUS_KHR)){remain.push(item);continue;}
+     if(g.getProgramParameter(item.mp.p,g.LINK_STATUS)){
+      item.prog._mega=item.mp;
+      this._megaMatCount=(this._megaMatCount||0)+1;
+     }else g.deleteProgram(item.mp.p);
+    }
+    this._coreMegaInFlight=remain.length?remain:null;
+   }
+   const packed24=!!this.caps?.packedNormal10;
+   let submitted=0;
+   while(this._pendingCoreMega?.length&&(!this._coreMegaInFlight||this._coreMegaInFlight.length<3)&&submitted<2&&(!deadline||deadline.timeRemaining()>2)){
+    const prog=this._pendingCoreMega.shift();
+    if(!prog||prog._mega)continue;
+    const src=shaderSources.get(prog.p);if(!src)continue;
+    const units=assignMegaUnits(src.fragment,this.caps);if(!units)continue;
+    try{
+     const mp=this.program(megaVertexSource(src.vertex,packed24),src.fragment,true);
+     mp.tableUnit=units.tableUnit;mp.remapUnit=units.remapUnit;mp.usedSamplers=units.usedSamplers;
+     (this._coreMegaInFlight||(this._coreMegaInFlight=[])).push({prog,mp});
+     submitted++;
+    }catch{}
+   }
+   if(this._pendingCoreMega?.length||this._coreMegaInFlight?.length){
+    if(typeof requestIdleCallback==='function')this._coreMegaIdle=requestIdleCallback(run,{timeout:350});
+    else setTimeout(()=>run(null),48);
+   }
+  };
+  if(typeof requestIdleCallback==='function')this._coreMegaIdle=requestIdleCallback(run,{timeout:350});
+  else setTimeout(()=>run(null),48);
  }
  overviewMaterialView(eye){
   const s=this.state;
@@ -2027,8 +2080,8 @@ class ShadersMethods {
  }
  activeScenery(){return this.gameScenery||this.scenery||null;}
  gameScenePublished(manifest){Core.VisibilityPlanner?.pickR5Prepare?.(this,manifest);this.preparedSceneComplete(manifest);}
- distantDistrictProgram(rewriteVert,primary=false){
-  return this.program(rewriteVert(DISTANT_DISTRICT_VERT),primary?DISTANT_DISTRICT_PRIMARY_FRAG:DISTANT_DISTRICT_FRAG);
+ distantDistrictProgram(rewriteVert,primary=false,deferStatus=false){
+  return this.program(rewriteVert(DISTANT_DISTRICT_VERT),primary?DISTANT_DISTRICT_PRIMARY_FRAG:DISTANT_DISTRICT_FRAG,deferStatus);
  }
  gameStaticProgram(rewrite,primary,rewriteFrag){
   if(!rewriteFrag)return this.distantDistrictProgram(rewrite,primary);

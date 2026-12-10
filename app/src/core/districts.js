@@ -39,9 +39,19 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
      const a=group.box,c=[0,1,2].map(i=>(a[i]+a[i+3])*.5);
      group.reflectionBox=c.concat(c.map((v,i)=>v-a[i]+.05));
     }
-    result.program=e.distantDistrictProgram(vertexSource,false);if(!result.program)return null;
-    result.opaque=e.distantDistrictProgram(vertexSource,true);
+    const ext=e.parallelShaderCompile;
+    result.program=e.distantDistrictProgram(vertexSource,false,!!ext);if(!result.program)return null;
+    result.opaque=e.distantDistrictProgram(vertexSource,true,!!ext);
     await result.upload(bytes,meta.vertices*36,meta.vertices,table);
+    if(ext){
+     const g=e.gl,progs=[result.program,result.opaque].filter(Boolean);
+     for(let tries=0;tries<400;tries++){
+      if(e.disposed||g.isContextLost())return null;
+      if(progs.every(pr=>g.getProgramParameter(pr.p,ext.COMPLETION_STATUS_KHR)))break;
+      await new Promise(resolve=>setTimeout(resolve,16));
+     }
+     for(const pr of progs)if(!g.getProgramParameter(pr.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(pr.p));
+    }
     return result;
    }catch{result.dispose();return null;}
   }
@@ -63,7 +73,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     const srcU32=new Uint32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
     const dstBuf=new ArrayBuffer(vertexCount*24);
     const dstU32=new Uint32Array(dstBuf),dstU16=new Uint16Array(dstBuf);
-    let ok=true;
+    let ok=true,cp=performance.now();
     for(let i=0;i<vertexCount;i++){
      const s=i*9,u=srcF32[s+6],v=srcF32[s+7];
      if(Math.abs(u)>65000||Math.abs(v)>65000){ok=false;break;}
@@ -72,6 +82,11 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
      dstU32[d+3]=RHI.packNormal10(srcF32[s+3],srcF32[s+4],srcF32[s+5]);
      dstU16[h+8]=RHI.floatToHalfBits(u);dstU16[h+9]=RHI.floatToHalfBits(v);
      dstU32[d+5]=srcU32[s+8];
+     if((i&16383)===16383&&performance.now()-cp>5){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(this.e.disposed)throw Error('District upload cancelled');
+      cp=performance.now();
+     }
     }
     if(ok){vertBufData=new Uint8Array(dstBuf);stride=24;compactOk=true;}
    }

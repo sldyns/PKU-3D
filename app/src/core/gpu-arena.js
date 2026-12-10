@@ -546,7 +546,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(this.disposed)throw Error('Scene loading was interrupted');
   if(!b.resource.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)||!b.data||b.data.length!==b.count*28||b.spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
   if(!b.preparedCompiled){this.compileBucket(b);this.prepareRanges(b);b.preparedCompiled=true;}if(b.lodResources){if(b.lodResources.length!==2||b.lodResources.some(m=>!m?.vertexBuffer||(m.indexType&&!m.indexBuffer)))throw Error('Incomplete quality meshes');if(!b.lodViews)Y.QualityLOD.attach(b,b.lodResources);}if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
- }this.buildMegaArena?.();this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
+ }if(yieldUI&&this.buildMegaArenaAsync)await this.buildMegaArenaAsync(yieldUI,this.onPrepareProgress);else this.buildMegaArena?.();this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
  upload(){Core.VisibilityPlanner?.pickR5Publication?.(this,'fallback-upload');
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
   for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
@@ -682,7 +682,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    // WebGL allocation failure need not throw. Query only this optional startup
    // buffer's size, without consuming an unrelated gl.getError() flag.
    if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==words.byteLength){g.deleteBuffer(buffer);return this.staticInstanceBindings=null;}
-   for(const [b,entry] of entries){entry.buffer=buffer;b._staticEntry=entry;b._staticRecord=b.count===1?{offset:entry.offset,count:1,staticBuffer:buffer,vao:null}:null;}
+   for(const [b,entry] of entries){entry.buffer=buffer;b._staticEntry=entry;b._staticRecord={offset:entry.offset,count:b.count,staticBuffer:buffer,vao:null};}
    return this.staticInstanceBindings={buffer,words,entries,count:totalInstances,bytes:words.byteLength};
   }catch(error){if(buffer)g.deleteBuffer(buffer);this.staticInstanceBindingsError=String(error);return this.staticInstanceBindings=null;}
  }
@@ -695,13 +695,14 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(m.ib)g.deleteBuffer(m.ib);
   if(m.tableTex)g.deleteTexture(m.tableTex);
   if(m.remapTex)g.deleteTexture(m.remapTex);
+  if(m.remapTex2)g.deleteTexture(m.remapTex2);
   if(m.remapTex3)g.deleteTexture(m.remapTex3);
  }
- buildMegaArena(){
+ _collectMegaCandidates(){
   const staging=this._megaStaging;this._megaStaging=null;
   const md=this.caps?.multiDraw,RHI=Core.RHI;
   if(!staging||!md||this.disposed)return null;
-  const g=this.gl,candidates=[],canInst=!!md.multiDrawElementsInstancedWEBGL,lowV=!!this.caps.lowVram;
+  const candidates=[],canInst=!!md.multiDrawElementsInstancedWEBGL,lowV=!!this.caps.lowVram;
   const use24=!!(this.caps?.packedNormal10&&RHI);
   let totalVerts=0,totalIdx=0,totalRows=0,totalSlots=0;
   const maxVerts=lowV?1200000:20000000,raw=[];
@@ -737,80 +738,158 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    candidates.push(item);totalVerts+=item.vc;totalIdx+=item.ic;totalRows+=item.cnt;totalSlots+=item.entries.length;
   }
   if(!candidates.length)return null;
-  let vb=null,ib=null,tableTex=null,remapTex=null,remapTex3=null,vao=null;
+  return{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI};
+ }
+ _packMegaCandidate(item,state){
+  const{owner,entries,cnt}=item,{use24,RHI,table,remapData,verts,u32,u16,f32,indices}=state;
+  table.set(owner.data,state.rCur*28);
+  for(const{b,v,idx,vc,ic,uvMode} of entries){
+   const slot=state.slotCur++,tag=slot*4+uvMode,vCur=state.vCur,iCur=state.iCur;
+   remapData[slot]=state.rCur;
+   if(use24){
+    const srcU32=new Uint32Array(v.buffer,v.byteOffset,v.length);
+    for(let k=0,s=0,w=vCur*6,h=vCur*12;k<vc;k++,s+=8,w+=6,h+=12){
+     u32[w]=srcU32[s];u32[w+1]=srcU32[s+1];u32[w+2]=srcU32[s+2];
+     const nx=v[s+3],ny=v[s+4],nz=v[s+5],l2=nx*nx+ny*ny+nz*nz;
+     if(Math.abs(l2-1)<=5e-4)u32[w+3]=RHI.packNormal10(nx,ny,nz);
+     else if(l2>1e-8){const inv=1/Math.sqrt(l2);u32[w+3]=RHI.packNormal10(nx*inv,ny*inv,nz*inv);}
+     else u32[w+3]=RHI.packNormal10(0,1,0);
+     u16[h+8]=uvMode?0:RHI.floatToHalfBits(v[s+6]);
+     u16[h+9]=uvMode?0:RHI.floatToHalfBits(v[s+7]);
+     f32[w+5]=tag;
+    }
+   }else{
+    for(let k=0,s=0,d=vCur*9;k<vc;k++,s+=8,d+=9){
+     verts[d]=v[s];verts[d+1]=v[s+1];verts[d+2]=v[s+2];
+     verts[d+3]=v[s+3];verts[d+4]=v[s+4];verts[d+5]=v[s+5];
+     verts[d+6]=v[s+6];verts[d+7]=v[s+7];verts[d+8]=tag;
+    }
+   }
+   if(idx){for(let k=0;k<ic;k++)indices[iCur+k]=vCur+idx[k];}
+   else{for(let k=0;k<ic;k++)indices[iCur+k]=vCur+k;}
+   b.megaSlot=slot;b.megaRow=state.rCur;b.megaVertBase=vCur;b.megaOffsetBytes=iCur*4;b.megaCount=ic;b.megaInstCount=cnt;b.megaResource=b.resource;
+   if(owner._staticRecord&&b!==owner&&!b._staticRecord)b._staticRecord={offset:owner._staticRecord.offset,count:owner._staticRecord.count,staticBuffer:owner._staticRecord.staticBuffer,vao:null};
+   state.vCur+=vc;state.iCur+=ic;
+  }
+  state.rCur+=cnt;
+ }
+ _finishMegaState(info,res){
+  const{candidates,use24}=info,{vb,ib,tableTex,remapTex,remapTex2,remapTex3,vao,remapData,staticRows,dynCapRows,indices}=res;
+  const g=this.gl;
+  g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,vb);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);
+  if(use24){
+   g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,24,0);
+   g.enableVertexAttribArray(1);g.vertexAttribPointer(1,4,g.INT_2_10_10_10_REV,true,24,12);
+   g.enableVertexAttribArray(2);g.vertexAttribPointer(2,2,g.HALF_FLOAT,false,24,16);
+   g.enableVertexAttribArray(10);g.vertexAttribPointer(10,1,g.FLOAT,false,24,20);
+  }else{
+   g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,36,0);
+   g.enableVertexAttribArray(1);g.vertexAttribPointer(1,3,g.FLOAT,false,36,12);
+   g.enableVertexAttribArray(2);g.vertexAttribPointer(2,3,g.FLOAT,false,36,24);
+  }
+  g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+  for(const rt of [remapTex,remapTex2,remapTex3]){
+   g.bindTexture(g.TEXTURE_2D,rt);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+   g.texImage2D(g.TEXTURE_2D,0,g.R32I,256,256,0,g.RED_INTEGER,g.INT,remapData);
+  }
+  const halfDyn=Math.max(8,Math.floor(dynCapRows/2)),remDyn=Math.max(8,dynCapRows-halfDyn);
+  const dynRows2=Math.max(4,Math.floor(remDyn/2)),dynRows3=Math.max(4,remDyn-dynRows2);
+  const maxDynRows=Math.max(halfDyn,dynRows2,dynRows3);
+  return this.megaArena={ready:true,packed24:use24,vb,ib,tableTex,remapTex,remapTex2,remapTex3,remapData,remapData2:new Int32Array(remapData),remapData3:new Int32Array(remapData),baseRemap:new Int32Array(remapData),staticRows,dynCapRows,dynBase0:staticRows,dynCap0:halfDyn*256,dynBase2:staticRows+halfDyn,dynCap2:dynRows2*256,dynBase3:staticRows+halfDyn+dynRows2,dynCap3:dynRows3*256,dynCap:halfDyn*256,dynScratch:new Float32Array(maxDynRows*256*28),dirtySlots:[],dirtySlots2:[],dirtySlots3:[],vao,count:candidates.length,_rawIndices:indices,counts:new Int32Array(candidates.length*4),offsets:new Int32Array(candidates.length*4),instCounts:new Int32Array(candidates.length*4)};
+ }
+ buildMegaArena(){
+  const info=this._collectMegaCandidates();if(!info)return null;
+  const g=this.gl,{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI}=info;
+  let vb=null,ib=null,tableTex=null,remapTex=null,remapTex2=null,remapTex3=null,vao=null;
   try{
    const vertBytes=use24?new ArrayBuffer(totalVerts*24):new ArrayBuffer(totalVerts*36);
    const verts=use24?null:new Float32Array(vertBytes),u32=use24?new Uint32Array(vertBytes):null,u16=use24?new Uint16Array(vertBytes):null,f32=use24?new Float32Array(vertBytes):null;
    const indices=new Uint32Array(totalIdx);
    const staticRows=Math.ceil(totalRows/256),dynCapRows=Math.min(lowV?128:1024,Math.max(16,maxTexH-staticRows));
    const table=new Float32Array(staticRows*1792*4),remapData=new Int32Array(256*256);
-   let vCur=0,iCur=0,rCur=0,slotCur=0;
-   for(let r=0;r<candidates.length;r++){
-    const {owner,entries,cnt}=candidates[r];
-    table.set(owner.data,rCur*28);
-    for(const {b,v,idx,vc,ic,uvMode} of entries){
-     const slot=slotCur++,tag=slot*4+uvMode;
-     remapData[slot]=rCur;
-     if(use24){
-      const srcU32=new Uint32Array(v.buffer,v.byteOffset,v.length);
-      for(let k=0,s=0,w=vCur*6,h=vCur*12;k<vc;k++,s+=8,w+=6,h+=12){
-       u32[w]=srcU32[s];u32[w+1]=srcU32[s+1];u32[w+2]=srcU32[s+2];
-       const nx=v[s+3],ny=v[s+4],nz=v[s+5],l2=nx*nx+ny*ny+nz*nz;
-       if(Math.abs(l2-1)<=5e-4)u32[w+3]=RHI.packNormal10(nx,ny,nz);
-       else if(l2>1e-8){const inv=1/Math.sqrt(l2);u32[w+3]=RHI.packNormal10(nx*inv,ny*inv,nz*inv);}
-       else u32[w+3]=RHI.packNormal10(0,1,0);
-       u16[h+8]=uvMode?0:RHI.floatToHalfBits(v[s+6]);
-       u16[h+9]=uvMode?0:RHI.floatToHalfBits(v[s+7]);
-       f32[w+5]=tag;
-      }
-     }else{
-      for(let k=0,s=0,d=vCur*9;k<vc;k++,s+=8,d+=9){
-       verts[d]=v[s];verts[d+1]=v[s+1];verts[d+2]=v[s+2];
-       verts[d+3]=v[s+3];verts[d+4]=v[s+4];verts[d+5]=v[s+5];
-       verts[d+6]=v[s+6];verts[d+7]=v[s+7];verts[d+8]=tag;
-      }
-     }
-     if(idx){for(let k=0;k<ic;k++)indices[iCur+k]=vCur+idx[k];}
-     else{for(let k=0;k<ic;k++)indices[iCur+k]=vCur+k;}
-     b.megaSlot=slot;b.megaRow=rCur;b.megaVertBase=vCur;b.megaOffsetBytes=iCur*4;b.megaCount=ic;b.megaInstCount=cnt;b.megaResource=b.resource;
-     if(owner._staticRecord&&b!==owner&&!b._staticRecord)b._staticRecord={offset:owner._staticRecord.offset,count:owner._staticRecord.count,staticBuffer:owner._staticRecord.staticBuffer,vao:null};
-     vCur+=vc;iCur+=ic;
-    }
-    rCur+=cnt;
-   }
-   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTex3=g.createTexture();vao=g.createVertexArray();
-   if(!vb||!ib||!tableTex||!remapTex||!remapTex3||!vao)throw Error('MegaArena allocation failed');
+   const st={use24,RHI,table,remapData,verts,u32,u16,f32,indices,vCur:0,iCur:0,rCur:0,slotCur:0};
+   for(let r=0;r<candidates.length;r++)this._packMegaCandidate(candidates[r],st);
+   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTex2=g.createTexture();remapTex3=g.createTexture();vao=g.createVertexArray();
+   if(!vb||!ib||!tableTex||!remapTex||!remapTex2||!remapTex3||!vao)throw Error('MegaArena allocation failed');
    g.bindVertexArray(vao);
    g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,use24?new Uint8Array(vertBytes):verts,g.STATIC_DRAW);
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);
-   if(use24){
-    g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,24,0);
-    g.enableVertexAttribArray(1);g.vertexAttribPointer(1,4,g.INT_2_10_10_10_REV,true,24,12);
-    g.enableVertexAttribArray(2);g.vertexAttribPointer(2,2,g.HALF_FLOAT,false,24,16);
-    g.enableVertexAttribArray(10);g.vertexAttribPointer(10,1,g.FLOAT,false,24,20);
-   }else{
-    g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,36,0);
-    g.enableVertexAttribArray(1);g.vertexAttribPointer(1,3,g.FLOAT,false,36,12);
-    g.enableVertexAttribArray(2);g.vertexAttribPointer(2,3,g.FLOAT,false,36,24);
-   }
-   g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
    g.bindTexture(g.TEXTURE_2D,tableTex);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
    g.texImage2D(g.TEXTURE_2D,0,g.RGBA32F,1792,staticRows+dynCapRows,0,g.RGBA,g.FLOAT,null);
    g.texSubImage2D(g.TEXTURE_2D,0,0,0,1792,staticRows,g.RGBA,g.FLOAT,table);
-   g.bindTexture(g.TEXTURE_2D,remapTex);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-   g.texImage2D(g.TEXTURE_2D,0,g.R32I,256,256,0,g.RED_INTEGER,g.INT,remapData);
-   g.bindTexture(g.TEXTURE_2D,remapTex3);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-   g.texImage2D(g.TEXTURE_2D,0,g.R32I,256,256,0,g.RED_INTEGER,g.INT,remapData);
-   const halfDyn=Math.max(8,Math.floor(dynCapRows/2)),dynRows3=Math.max(8,dynCapRows-halfDyn);
-   return this.megaArena={ready:true,packed24:use24,vb,ib,tableTex,remapTex,remapTex3,remapData,remapData3:new Int32Array(remapData),baseRemap:new Int32Array(remapData),staticRows,dynCapRows,dynBase0:staticRows,dynCap0:halfDyn*256,dynBase3:staticRows+halfDyn,dynCap3:dynRows3*256,dynCap:halfDyn*256,dynScratch:new Float32Array(Math.max(halfDyn,dynRows3)*256*28),dirtySlots:[],dirtySlots3:[],vao,count:candidates.length,_rawIndices:indices,counts:new Int32Array(candidates.length*4),offsets:new Int32Array(candidates.length*4),instCounts:new Int32Array(candidates.length*4)};
+   return this._finishMegaState(info,{vb,ib,tableTex,remapTex,remapTex2,remapTex3,vao,remapData,staticRows,dynCapRows,indices});
   }catch{
-   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);if(remapTex)g.deleteTexture(remapTex);if(remapTex3)g.deleteTexture(remapTex3);
+   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);if(remapTex)g.deleteTexture(remapTex);if(remapTex2)g.deleteTexture(remapTex2);if(remapTex3)g.deleteTexture(remapTex3);
+   return null;
+  }
+ }
+ async buildMegaArenaAsync(yieldUI,onProgress){
+  const info=this._collectMegaCandidates();if(!info)return null;
+  const g=this.gl,{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI}=info;
+  let vb=null,ib=null,tableTex=null,remapTex=null,remapTex2=null,remapTex3=null,vao=null;
+  try{
+   const vertBytes=use24?new ArrayBuffer(totalVerts*24):new ArrayBuffer(totalVerts*36);
+   const verts=use24?null:new Float32Array(vertBytes),u32=use24?new Uint32Array(vertBytes):null,u16=use24?new Uint16Array(vertBytes):null,f32=use24?new Float32Array(vertBytes):null;
+   const indices=new Uint32Array(totalIdx);
+   const staticRows=Math.ceil(totalRows/256),dynCapRows=Math.min(lowV?128:1024,Math.max(16,maxTexH-staticRows));
+   const table=new Float32Array(staticRows*1792*4),remapData=new Int32Array(256*256);
+   const st={use24,RHI,table,remapData,verts,u32,u16,f32,indices,vCur:0,iCur:0,rCur:0,slotCur:0};
+   let checkpoint=performance.now();
+   for(let r=0;r<candidates.length;r++){
+    this._packMegaCandidate(candidates[r],st);
+    if((r&63)===63&&performance.now()-checkpoint>6){
+     onProgress?.(0.05+0.50*(r/candidates.length));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+     checkpoint=performance.now();
+    }
+   }
+   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTex2=g.createTexture();remapTex3=g.createTexture();vao=g.createVertexArray();
+   if(!vb||!ib||!tableTex||!remapTex||!remapTex2||!remapTex3||!vao)throw Error('MegaArena allocation failed');
+   const canChunk=typeof g.bufferSubData==='function'&&totalVerts>65536;
+   const vbBytes=new Uint8Array(vertBytes),ibBytes=new Uint8Array(indices.buffer,indices.byteOffset,indices.byteLength);
+   if(canChunk){
+    const SLICE=8*1024*1024;
+    g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,vbBytes.byteLength,g.STATIC_DRAW);
+    for(let off=0;off<vbBytes.byteLength;off+=SLICE){
+     g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,vb);
+     g.bufferSubData(g.ARRAY_BUFFER,off,vbBytes.subarray(off,Math.min(off+SLICE,vbBytes.byteLength)));
+     onProgress?.(0.55+0.25*Math.min(1,(off+SLICE)/vbBytes.byteLength));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+    }
+    g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,ibBytes.byteLength,g.STATIC_DRAW);
+    for(let off=0;off<ibBytes.byteLength;off+=SLICE){
+     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);
+     g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,ibBytes.subarray(off,Math.min(off+SLICE,ibBytes.byteLength)));
+     onProgress?.(0.80+0.10*Math.min(1,(off+SLICE)/ibBytes.byteLength));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+    }
+   }else{
+    g.bindVertexArray(vao);
+    g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,use24?vbBytes:verts,g.STATIC_DRAW);
+    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);
+   }
+   g.bindTexture(g.TEXTURE_2D,tableTex);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA32F,1792,staticRows+dynCapRows,0,g.RGBA,g.FLOAT,null);
+   const BAND=256;
+   for(let row=0;row<staticRows;row+=BAND){
+    const h=Math.min(BAND,staticRows-row);
+    g.bindTexture(g.TEXTURE_2D,tableTex);
+    g.texSubImage2D(g.TEXTURE_2D,0,0,row,1792,h,g.RGBA,g.FLOAT,table.subarray(row*1792*4,(row+h)*1792*4));
+    if(row+BAND<staticRows){
+     onProgress?.(0.90+0.09*((row+h)/staticRows));
+     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+    }
+   }
+   onProgress?.(1);
+   return this._finishMegaState(info,{vb,ib,tableTex,remapTex,remapTex2,remapTex3,vao,remapData,staticRows,dynCapRows,indices});
+  }catch{
+   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);if(remapTex)g.deleteTexture(remapTex);if(remapTex2)g.deleteTexture(remapTex2);if(remapTex3)g.deleteTexture(remapTex3);
    return null;
   }
  }
@@ -885,7 +964,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(entry.capacity<bytes){
    const available=64*1024*1024-owner.reservedBytes+entry.capacity;
    if(bytes>available){owner.budgetFallbacks++;return;}
-   const capacity=Math.min(available,Math.ceil(bytes*1.25/16)*16);
+   const capacity=Math.min(available,Math.max(bytes>262144?4*1024*1024:0,Math.ceil(bytes*(bytes>262144?1.5:1.25)/16)*16));
    owner.reservedBytes+=capacity-entry.capacity;entry.capacity=capacity;owner.allocations++;
    try{
     g.bindBuffer(g.ARRAY_BUFFER,entry.buffer);g.bufferData(g.ARRAY_BUFFER,capacity,g.DYNAMIC_DRAW);

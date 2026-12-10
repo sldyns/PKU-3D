@@ -61,7 +61,7 @@ class Engine{
  gameScenePublished(manifest){Core.VisibilityPlanner?.pickR5Prepare?.(this,manifest);this.preparedSceneComplete(manifest);}
  // Compile surface programs before scene loading; specialized leaf draws retain
  // the shared lighting equations, geometry, order and transparency boundary.
- constructor(canvas,{deferPrograms=false,qualityPreset='high',defaultDepth}={}){const profile=(Core.PostPipeline?.qualityProfile??((n)=>({renderScale:n==='medium'?.85:n==='low'?.70:1,shadowSize:n==='medium'?1536:n==='low'?1024:2048})))(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const ctxOpts=Core.Hooks?Core.Hooks.contextOptions({defaultDepth}):{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'};const gl=canvas.getContext('webgl2',ctxOpts);if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;
+ constructor(canvas,{deferPrograms=false,qualityPreset='high',defaultDepth}={}){const profile=(Core.PostPipeline?.qualityProfile??((n)=>({renderScale:n==='medium'?.85:n==='low'?.70:1,shadowSize:n==='medium'?1536:n==='low'?1024:2048})))(qualityPreset);this.qualityPreset=qualityPreset;this.canvas=canvas;const ctxOpts=Core.Hooks?Core.Hooks.contextOptions({defaultDepth}):{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'};const gl=canvas.getContext('webgl2',ctxOpts);if(!gl)throw Error('浏览器未启用 WebGL 2。请使用开启硬件加速的 Chrome、Edge 或 Firefox。');this.gl=gl;if(typeof gl.clearColor==='function'&&typeof gl.clear==='function'){gl.clearColor(.831,.886,.894,1);gl.clear(gl.COLOR_BUFFER_BIT);}
  this.caps=Y.YanyuanCore?.RHI?.probeCapabilities(gl)||null;
  // Query the context cap before compilePrograms submits work. A first
  // extension query from the image callback can wait behind the shader queue.
@@ -477,13 +477,13 @@ class Engine{
   const canCullPass=(pass===0||pass===3)&&this.state.backfaceCull===true&&typeof g.cullFace==='function'&&typeof g.frontFace==='function';
   if(canCullPass){g.cullFace(g.BACK);g.frontFace(pass===3?g.CW:g.CCW);}
   const mega=this.megaArena,multiDraw=mega?.ready&&(pass===0||pass===3||pass===2)?(this.caps?.multiDraw||null):null;let megaClobbered=false;
-  const isReflMega=pass===3&&!!mega?.remapTex3;
-  const mRemapTex=mega?(isReflMega?mega.remapTex3:mega.remapTex):null;
-  const mRemapData=mega?(isReflMega?mega.remapData3:mega.remapData):null;
-  const mDirtySlots=mega?(isReflMega?mega.dirtySlots3:mega.dirtySlots):null;
-  const mDynBase=mega?(isReflMega?mega.dynBase3:(mega.dynBase0??mega.staticRows)):0;
-  const mDynCap=mega?(isReflMega?mega.dynCap3:(mega.dynCap0??mega.dynCap)):0;
-  const mActiveKey=isReflMega?'_activePlan3':'_activePlan',mPrevMinKey=isReflMega?'_prevMinY3':'_prevMinY',mPrevMaxKey=isReflMega?'_prevMaxY3':'_prevMaxY';
+  const isReflMega=pass===3&&!!mega?.remapTex3,isShadMega=pass===2&&!!mega?.remapTex2;
+  const mRemapTex=mega?(isReflMega?mega.remapTex3:(isShadMega?mega.remapTex2:mega.remapTex)):null;
+  const mRemapData=mega?(isReflMega?mega.remapData3:(isShadMega?mega.remapData2:mega.remapData)):null;
+  const mDirtySlots=mega?(isReflMega?mega.dirtySlots3:(isShadMega?mega.dirtySlots2:mega.dirtySlots)):null;
+  const mDynBase=mega?(isReflMega?mega.dynBase3:(isShadMega?mega.dynBase2:(mega.dynBase0??mega.staticRows))):0;
+  const mDynCap=mega?(isReflMega?mega.dynCap3:(isShadMega?mega.dynCap2:(mega.dynCap0??mega.dynCap))):0;
+  const mActiveKey=isReflMega?'_activePlan3':(isShadMega?'_activePlan2':'_activePlan'),mPrevMinKey=isReflMega?'_prevMinY3':(isShadMega?'_prevMinY2':'_prevMinY'),mPrevMaxKey=isReflMega?'_prevMaxY3':(isShadMega?'_prevMaxY2':'_prevMaxY');
   const defUnitCap=Math.min(16,this.caps?.maxVertexTexUnits??16,this.caps?.maxTexUnits??16);
   const defTable=defUnitCap>7?6:(defUnitCap>4?4:Math.max(0,defUnitCap-2)),defRemap=defUnitCap>7?7:(defUnitCap>1?1:Math.max(0,defUnitCap-1));
   const resolveOpaque=(item,b)=>{
@@ -498,12 +498,13 @@ class Engine{
    const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
    const sm=b.singleMaterial,overviewAtlasLess=usePrimary&&b.primaryOpaque&&!pageRange208&&sm!==null&&(pass===3||eye[1]>100)&&sm>=18&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
    const overviewArchNoGlass=usePrimary&&b.primaryOpaque&&!pageRange208&&!overviewAtlasLess&&sm!==null&&(pass===3||eye[1]>260)&&sm!==0&&sm!==3&&sm!==6&&sm!==15&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
+   const coreMat=this.coreMaterialPrograms?.get(sm),useCoreMat=coreMat&&(!multiDraw||!b.megaCount||b.resource!==b.megaResource||b.opticalCrown||!(b.megaSlot>=0)||coreMat._mega);
    const ovMat=overviewMaterials?.get(sm),useOvMat=ovMat&&(!multiDraw||!b.megaCount||b.resource!==b.megaResource||b.opticalCrown||!(b.megaSlot>=0)||ovMat._mega);
    return water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?ceramicProg:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:(foliage&&b.uniformMaterial===16&&this.foliage16)?this.foliage16:
     (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
     ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
     usePrimary&&b.primaryOpaque&&(!pageRange208||item.terrainOpaque)?
-     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&(this.coreMaterialPrograms?.get(sm)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
+     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&((useCoreMat?coreMat:null)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
   };
   const totalItems=shadowGroups?shadowGroups.total:drawItems.length;
   const opaqueLimit=shadowGroups?shadowGroups.opaque.length:drawClearStart;
@@ -519,7 +520,7 @@ class Engine{
     if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
     for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,eye)?'1':'0';
    }
-   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
+   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this._megaMatCount||0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
    const store=cached._dc||(cached._dc={});
    dcPlan=store[pass];
    if(dcPlan&&dcPlan.key===dcKey){
@@ -1001,7 +1002,8 @@ class Engine{
   const radDelta=Math.abs(radius-(this.shadowRadius||0));
   const moveThresh=state.gameShadowRadius?Math.max(14,this.shadowRadius*.28):4;
   const radThresh=state.gameShadowRadius?Math.max(8,this.shadowRadius*.22):3;
-  const shadowChanged=!this.shadowCenter||(interactShadow?(distMoved>this.shadowRadius*.35||radDelta>this.shadowRadius*.45):(distMoved>moveThresh||radDelta>radThresh));
+  const shadowDrift=state.flying?.85:.35,shadowRadDrift=state.flying?.85:.45;
+  const shadowChanged=!this.shadowCenter||(interactShadow?(distMoved>this.shadowRadius*shadowDrift||radDelta>this.shadowRadius*shadowRadDrift):(distMoved>moveThresh||radDelta>radThresh));
   const shadowCenter=shadowChanged?tc:this.shadowCenter,shadowRadius=shadowChanged?radius:this.shadowRadius;
   const horzSpan=Math.SQRT2*shadowRadius*Math.hypot(sun[0],sun[2]),vertSpan=160*Math.max(sun[1],.1),halfDepth=Math.min(2400,Math.max(260,horzSpan+vertSpan+120));
   const lightView=M.lookAt(M.add(shadowCenter,M.mul(sun,halfDepth+100)),shadowCenter),lightTexel=2*shadowRadius/this.shadowSize;
@@ -1122,6 +1124,7 @@ class Engine{
  const sceneFence=Core.Hooks?.captureSceneFence(this,g)??null;this.present();
  this.frameAvailable();const presentedFence=sceneFence||g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);this.frameFences.push(presentedFence);Core.Hooks?.recordFenceTime(this,presentedFence);g.flush();
  if(this.parallelShaderCompile&&!this.materialFrameReady&&!this.materialFrameFence)this.materialFrameFence=presentedFence;
+ if(this.materialFrameReady)this.scheduleCoreMegaWarmup?.();
  this.initialVisibilityPlans=null;if(this.initialVisibilityStats)this.initialVisibilityStats.retainedBytes=0;
  if(this.pickCullNeedsFrame){this.pickCullNeedsFrame=false;void Core.VisibilityPlanner.pickR5Qualify(this);}
  }

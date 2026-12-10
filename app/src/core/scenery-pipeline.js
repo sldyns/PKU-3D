@@ -50,22 +50,48 @@
    const mega=e.megaArena;
    if(mega?.ready&&mega._rawIndices){
     const rawIdx=mega._rawIndices;mega._rawIndices=null;
+    const yieldSlice=()=>new Promise(resolve=>setTimeout(resolve,0));
     this._megaLodQueue=[];
-    for(const b of e.buckets.values())if(b.megaCount>0)this.prepare(b);
+    let cp=performance.now(),bi=0;
+    for(const b of e.buckets.values()){
+     if(b.megaCount>0)this.prepare(b);
+     if((++bi&127)===0&&performance.now()-cp>5){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
+    }
     if(this._megaLodQueue.length){
      let extra=0;for(const q of this._megaLodQueue)extra+=q.count;
      const merged=new Uint32Array(rawIdx.length+extra);merged.set(rawIdx,0);
-     let cur=rawIdx.length;
-     for(const {view,owner,offset,count,width} of this._megaLodQueue){
+     let cur=rawIdx.length;const pendingMeta=[];
+     cp=performance.now();
+     for(let qi=0;qi<this._megaLodQueue.length;qi++){
+      const {view,owner,offset,count,width}=this._megaLodQueue[qi];
       const base=owner.megaVertBase;
       if(width===2){const s=new Uint16Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
       else{const s=new Uint32Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
-      view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=cur*4;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
+      pendingMeta.push([view,owner,base,cur*4,count]);
       cur+=count;
+      if((qi&31)===31&&performance.now()-cp>5){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
      }
-     g.bindVertexArray(mega.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,mega.ib);
-     g.bufferData(g.ELEMENT_ARRAY_BUFFER,merged,g.STATIC_DRAW);
-     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+     const mergedBytes=new Uint8Array(merged.buffer,merged.byteOffset,merged.byteLength);
+     const nextIb=g.createBuffer();
+     if(nextIb){
+      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+      g.bufferData(g.ELEMENT_ARRAY_BUFFER,mergedBytes.byteLength,g.STATIC_DRAW);
+      const SLICE=4*1024*1024;
+      for(let off=0;off<mergedBytes.byteLength;off+=SLICE){
+       g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+       g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,mergedBytes.subarray(off,Math.min(off+SLICE,mergedBytes.byteLength)));
+       if(off+SLICE<mergedBytes.byteLength){
+        await new Promise(requestAnimationFrame);
+        if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
+       }
+      }
+      g.bindVertexArray(mega.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+      const oldIb=mega.ib;mega.ib=nextIb;if(oldIb)g.deleteBuffer(oldIb);
+      for(const [view,owner,base,offBytes,count] of pendingMeta){
+       view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=offBytes;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
+      }
+     }
     }
     this._megaLodQueue=null;
    }
