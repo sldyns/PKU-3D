@@ -474,7 +474,7 @@ class Engine{
   const depthOnlyPrepass=depthCount>0&&!!this.depthOnly&&this.state.depthOnlyPrepass!==false;
   let depthMasked=false,depthTriangles=0,depthInstances=0;
   const season45=typeof this.state.season==='number'?Math.fround(this.state.season):NaN;const winter45=Number.isFinite(season45)&&season45>2.5;let skipped45Instances=0,skipped45Triangles=0;let calls=0,blending=false,culling=false,index=-depthCount,active=shadowFast?null:(ceramic?this.ceramic:p);
-  const canCullPass=(pass===0||pass===3)&&this.state.backfaceCull!==false&&typeof g.cullFace==='function'&&typeof g.frontFace==='function';
+  const canCullPass=(pass===0||pass===3)&&this.state.backfaceCull===true&&typeof g.cullFace==='function'&&typeof g.frontFace==='function';
   if(canCullPass){g.cullFace(g.BACK);g.frontFace(pass===3?g.CW:g.CCW);}
   const mega=this.megaArena,multiDraw=mega?.ready&&(pass===0||pass===3||pass===2)?(this.caps?.multiDraw||null):null;let megaClobbered=false;
   const isReflMega=pass===3&&!!mega?.remapTex3;
@@ -507,9 +507,9 @@ class Engine{
   };
   const totalItems=shadowGroups?shadowGroups.total:drawItems.length;
   const opaqueLimit=shadowGroups?shadowGroups.opaque.length:drawClearStart;
-  const opaqueSolidEnd=(!shadowGroups&&(pass===0||pass===3)&&cached.opaqueSolidEnd!==undefined)?cached.opaqueSolidEnd:drawClearStart;
+  const opaqueSolidEnd=(!shadowGroups&&(pass===0||pass===3)&&cached.opaqueSolidEnd!==undefined)?cached.opaqueSolidEnd:opaqueLimit;
   let districtsDrawn=false;
-  const drawDistrictsIfDue=()=>{if(districtsDrawn||(pass!==0&&pass!==3))return;if(culling){g.disable(g.CULL_FACE);culling=false;}const batches=this.activeScenery?.()?.batches;if(batches){batches.draw(vp,eye,pass);active=null;textureState.length=0;textureState.activeUnit=undefined;}districtsDrawn=true;};
+  const drawDistrictsIfDue=()=>{if(districtsDrawn||(pass!==0&&pass!==3))return;if(culling){g.disable(g.CULL_FACE);culling=false;}const batches=this.activeScenery?.()?.batches;if(batches){batches.draw(vp,eye,pass,cached.sceneryBatchFlags);active=null;textureState.length=0;textureState.activeUnit=undefined;}districtsDrawn=true;};
   const canPlanCache=!!(multiDraw&&p===this.main&&(pass===0||pass===3)&&!shadowGroups&&!waterMask&&!groundWitness);
   let dcPlan=null;
   if(canPlanCache){
@@ -519,7 +519,7 @@ class Engine{
     if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
     for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,eye)?'1':'0';
    }
-   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.backfaceCull!==false?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
+   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
    const store=cached._dc||(cached._dc={});
    dcPlan=store[pass];
    if(dcPlan&&dcPlan.key===dcKey){
@@ -699,7 +699,7 @@ class Engine{
      };
      pushMega(b,item);end++;
      while(end<batchEnd){
-      const nit=shadowGroups?shadowGroups.opaque[end]:drawItems[end],nb=nit.b;
+      const nit=shadowGroups?shadowGroups.opaque[end]:drawItems[end];if(!nit)break;const nb=nit.b;
       if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!megaPartialOk(nit)||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))||(!blending&&canCullPass&&!!nb.cullBackSafe!==wantCull)||nBatch+(nit.ranges?.length||1)>maxBatch||nit._megaProg!==baseProg||(isLeafProg&&(nb.foliageIsotropic?0:1)!==wantGen))break;
       pushMega(nb,nit);end++;
      }

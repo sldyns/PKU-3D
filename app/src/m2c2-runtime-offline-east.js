@@ -372,7 +372,7 @@ engine.add('science-court-link-'+n,m,M.identity(),col,[mat,25,0,.65]);const slat
 y1,rz0];slate.quad(bl,br,rbr,rbl);slate.quad(br,tr,rtr,rbr);slate.quad(tr,tl,rtl,rtr);slate.quad(tl,bl,rbl,rtl);slate.quad(rbl,rbr,rtr,rtl);};slate.quad([339.6,
 11.58,249.6],[357.6,11.58,249.6],[356.0,11.58,209.2],[339.6,11.58,209.2]);slate.quad([320.6,11.58,263.8],[348.5,11.58,263.6],[348.5,11.58,235.6],[320.6,11.58,
 236.0]);slate.quad([356.2,11.58,242.2],[401.2,11.58,240.7],[400.5,11.58,221.6],[356.2,11.58,221.6]);{const t0=split+.02,t1=.98,tm=.63,y0=11.58,y1=13.45,p=(u,t,y)=>
-pos(u,t,y);slate.quad(p(0,t0,y0),p(0,t1,y0),p(.12,tm-.04,y1),p(.12,tm+.04,y1));slate.quad(p(0,t1,y0),p(1,t1,y0),p(.92,tm+.04,y1),p(.12,tm+.04,y1));slate.quad(p(
+pos(u,t,y);slate.quad(p(0,t0,y0),p(0,t1,y0),p(.12,tm+.04,y1),p(.12,tm-.04,y1));slate.quad(p(0,t1,y0),p(1,t1,y0),p(.92,tm+.04,y1),p(.12,tm+.04,y1));slate.quad(p(
 1,t1,y0),p(1,t0,y0),p(.92,tm-.04,y1),p(.92,tm+.04,y1));slate.quad(p(1,t0,y0),p(0,t0,y0),p(.12,tm-.04,y1),p(.92,tm-.04,y1));skyGlass.quad(p(.14,tm+.04,y1+.06),p(
 .90,tm+.04,y1+.06),p(.90,tm-.04,y1+.06),p(.14,tm-.04,y1+.06));for(let k=0;k<=6;k++){const u=.14+.76*k/6;skyMullions.quad(p(u-.006,tm+.045,y1+.08),p(u+.006,tm+
 .045,y1+.08),p(u+.006,tm-.045,y1+.08),p(u-.006,tm-.045,y1+.08));}}

@@ -413,7 +413,7 @@ function addRingSkirt(mesh,pts,yTop,yBot,step=12){for(let i=1;i<pts.length;i++){
 const n=Math.max(1,Math.ceil(d/step));for(let k=0;k<n;k++){const t0=k/n,t1=(k+1)/n;const x0=p[0]+(q[0]-p[0])*t0,z0=p[1]+(q[1]-p[1])*t0;const x1=p[0]+(q[0]-p[0])*
 t1,z1=p[1]+(q[1]-p[1])*t1;mesh.quad([x0,yTop,z0],[x0,yBot,z0],[x1,yBot,z1],[x1,yTop,z1]);}}}
 function emitTightCampusFringeGround(engine){const F=Y.Footprints;if(!Y.CAMPUS?.features?.some(f=>f.properties?.kind==='boundary')||!F?.surface)return;let nePoly=
-{type:'Polygon',coordinates:[[[166,-726],[430,-726],[430,-522],[446,-433],[446,-344],[248,-344],[248,-416],[230,-562],[186,-558],[166,-726]]]};const neCuts=[Y.Building080].filter(
+{type:'Polygon',coordinates:[[[158,-726],[430,-726],[430,-522],[446,-433],[446,-344],[248,-344],[248,-416],[230,-562],[182,-558],[158,-726]]]};const neCuts=[Y.Building080].filter(
 Boolean).map(q=>q.groundCut).filter(Boolean);if(Y.GroundCuts46&&neCuts.length)nePoly=Y.GroundCuts46.geometry(nePoly,neCuts);const neMesh=F.surface(nePoly,.015);
 if(neMesh?.v?.length)engine.add('site-verge-ne-cluster-ground',neMesh,M.identity(),'#c2cfa9',[0,0,0,0]);let westPoly={type:'Polygon',coordinates:[[[-1212,-142],
 [-1110,-266],[-926,-324],[-816,-422],[-484,-426],[-484,78],[-895,78],[-1000,52],[-1100,14],[-1212,-40],[-1212,-142]]]};const westWaterCuts=Y.CAMPUS.features.filter(
@@ -433,7 +433,7 @@ if(southWalk.v.length)engine.add('site-walk-south-perim-walk',southWalk,M.identi
 'site-walk-south-perim-kerb',southKerb,M.identity(),'#b8b4a8',[21,0,0,0]);if(southStreet.v.length)engine.add('site-walk-south-perim-street',southStreet,M.identity(
 ),'#5f6262',[15,0,0,0]);const eastLine=[[426,-433],[444,-101],[459,141],[471,348],[477,445],[482,571],[482,657],[463,741],[460,765]];const eastOuter=[[458,-433],
 [476,-101],[491,141],[503,348],[510,445],[515,571],[516,657],[518,741],[518,765]];const eastMesh=new G.Geometry(),eastWalk=new G.Geometry(),eastKerb=new G.Geometry(
-),eastStreet=new G.Geometry();addSubdividedRibbon(eastMesh,eastLine.slice(0,-1),10,.012,10);addOffsetStrip(eastWalk,eastLine,-1,-0.3,4.2,.082,.082,10);
+),eastStreet=new G.Geometry();addSubdividedRibbon(eastMesh,eastLine.slice(0,-1),10,.012,10);const seGap=F.surface({type:'Polygon',coordinates:[[[476.9,656.6],[456.5,697.7],[457.5,741.5],[468,741.5],[484,656.6],[476.9,656.6]]]},.012);if(seGap?.v?.length)for(const val of seGap.v)eastMesh.v.push(val);addOffsetStrip(eastWalk,eastLine,-1,-0.3,4.2,.082,.082,10);
 addOffsetStrip(eastKerb,eastLine,-1,4.2,4.55,.090,.090,10);for(let i=1;i<eastLine.length;i++){const a=eastLine[i-1],b=eastLine[i],oa=eastOuter[i-1],ob=eastOuter[
 i];const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/12));for(let k=0;k<n;k++){const t0=k/n,t1=(k+1)/n;const x0=a[0]+(b[0]-a[0])*t0+4.45,z0=a[1]+(b[1]-
 a[1])*t0,x1=a[0]+(b[0]-a[0])*t1+4.45,z1=a[1]+(b[1]-a[1])*t1;const ox0=oa[0]+(ob[0]-oa[0])*t0,oz0=oa[1]+(ob[1]-oa[1])*t0,ox1=oa[0]+(ob[0]-oa[0])*t1,oz1=oa[1]+(ob[
@@ -461,7 +461,7 @@ westKerb,M.identity(),'#b5b1a5',[21,0,0,0]);if(westStreet.v.length)engine.add('s
 new G.Geometry();addSubdividedQuad(mlMesh,-826,-182,-795,-122,.016,4);if(mlMesh.v.length)engine.add('site-verge-weixiu-market-link',mlMesh,M.identity(),
 '#cbc7b7',[7,0,0,0]);const northWallLine=[[-479,-428],[-269.1,-465.3],[-242.3,-471.9],[-227.8,-481.5],[-206,-506.6],[-179.8,-539],[-133,-596.7],[-102.1,-618.4],
 [-63.5,-639.3],[-16.1,-652.2],[117.8,-688.7],[170.6,-692.9]];const ngMesh=new G.Geometry();addOffsetStrip(ngMesh,northWallLine,-1,-1.5,6.5,.010,.010,5);
-addOffsetStrip(ngMesh,northWallLine,-1,6.5,15.5,.010,.010,5);addOffsetStrip(ngMesh,northWallLine,-1,15.5,24.5,.010,.010,5);if(ngMesh.v.length)engine.add(
+addOffsetStrip(ngMesh,northWallLine,-1,6.5,15.5,.010,.010,5);addOffsetStrip(ngMesh,northWallLine,-1,15.5,24.5,.010,.010,5);const neWedge=F.surface({type:'Polygon',coordinates:[[[112.6,-712.6],[166,-726],[172,-726],[172,-691],[117,-687],[112.6,-712.6]]]},.010);if(neWedge?.v?.length)for(const val of neWedge.v)ngMesh.v.push(val);if(ngMesh.v.length)engine.add(
 'site-verge-north-greenway-strip',ngMesh,M.identity(),'#b8c4a6',[0,0,0,0]);const rim=new G.Geometry();addRingSkirt(rim,[[-1212,-142],[-1110,-266],[-926,-324],[-
 816,-422],[-484,-426]],.02,-0.52,14);addRingSkirt(rim,[[-484,78],[-895,78],[-1000,52],[-1100,14],[-1212,-40],[-1212,-142]],.02,-0.52,14);addRingSkirt(rim,[[-484,
 78],[-474,105],[-423,555],[-409,632]],.02,-0.52,14);addRingSkirt(rim,[[-483.3,-452.1],[-273.6,-489.4],[-251.2,-494.7],[-244.7,-499.2],[-224.8,-522.3],[-198.8,-

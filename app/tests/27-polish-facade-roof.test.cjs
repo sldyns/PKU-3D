@@ -92,7 +92,10 @@ for (const item of added) { const pid = item.meta[1]; assert.ok(!excluded.has(pi
 const purgedDoors = new Set([404, 567, 989, 335, 985, 861, 862, 863, 864, 883, 386, 387, 388, 223, 873, 874, 894, 896, 902, 906, 912, 984, 986, 987, 988, 319]); for (const item of added) {
 if (item.key.includes('thresholds') || item.key.includes('entries')) { assert.ok(!purgedDoors.has(item.meta[1]), 'purged building ' + item.meta[1] + ' must not receive entry thresholds'); } }
 assert.ok(added.some(x => x.key === 'v22-slope-skirts'), 'sloped terrain skirts should be emitted');
-assert.ok(!added.some(x => x.meta[1] === 895 && (x.key === 'v22-p2-coping' || x.key === 'v22-p2-thresholds')), 'bespoke-footprint 895 must not get P2 coping or canopy'); }); }
+assert.ok(!added.some(x => x.meta[1] === 895 && (x.key === 'v22-p2-coping' || x.key === 'v22-p2-thresholds')), 'bespoke-footprint 895 must not get P2 coping or canopy');
+for (const pid of [45, 89, 184, 247, 249, 134, 181, 768, 1106, 1107, 850]) {
+  assert.ok(!added.some(x => x.meta[1] === pid && /coping|pilasters/.test(x.key)), `non-footprint/non-building ${pid} must not get floating v22 coping/pilasters`);
+} }); }
 // === campus-facade-polish ===
 { const sceneDir = path.join(H.APP, 'assets', 'runtime-v46', 'scene'); const fCtx = H.createContext({ YY: { Geo: { box() { return { id: 'unit-box', v: new Float32Array(12 * 3 * 8) }; } }, M: { transform(pos, scale, yaw) {
 const c = Math.cos(yaw || 0), s = Math.sin(yaw || 0); const sx = scale[0], sy = scale[1], sz = scale[2]; return [c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, pos[0], pos[1], pos[2], 1]; } } } });

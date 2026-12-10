@@ -563,4 +563,22 @@ print('Built fast page:', json.dumps(summary))
 game = R.parent.with_name('pku-gta')
 if R.parent.name == 'pku' and (game / 'scripts/campus.py').is_file():
     subprocess.run([sys.executable, str(game / 'scripts/campus.py'), 'build', str(R.parent)], check=True)
+    game_scenery = game / 'art/scenery'
+    if game_scenery.is_dir():
+        scenery_dir.mkdir(parents=True, exist_ok=True)
+        dist_scenery = destination / 'runtime/scenery'
+        dist_scenery.mkdir(parents=True, exist_ok=True)
+        scenery_updated = False
+        for file in sorted(game_scenery.iterdir()):
+            if file.is_file() and file.name != '.DS_Store':
+                dst_cache = scenery_dir / file.name
+                dst_dist = dist_scenery / file.name
+                src_bytes = file.read_bytes()
+                if not dst_cache.is_file() or dst_cache.read_bytes() != src_bytes:
+                    copy_artifact(file, dst_cache)
+                if not dst_dist.is_file() or dst_dist.read_bytes() != src_bytes:
+                    copy_artifact(file, dst_dist)
+                    scenery_updated = True
+        if scenery_updated:
+            subprocess.run([sys.executable, str(game / 'scripts/campus.py'), 'build', str(R.parent)], check=True)
     subprocess.run([sys.executable, str(R.parent / 'scripts/verify_shared_campus.py'), str(game)], check=True)

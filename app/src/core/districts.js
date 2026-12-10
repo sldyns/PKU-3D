@@ -116,14 +116,14 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    const group=this.owners.get(bucket);
    return group!==undefined&&this.active(context)?.[group]===1;
   }
-  draw(vp,eye,pass){
+  draw(vp,eye,pass,cachedFlags=null){
    const e=this.e,g=this.g,p=(pass===0&&this.opaque)?this.opaque:this.program;
    if(pass===0){this.mainTriangles=0;this.mainCalls=0;}
    const depth=e.activeScenery?.()?.walls?.passes.get(pass);
    const refH=pass===3?(e.reflectTarget?.h||e.canvas.clientHeight):e.canvas.clientHeight;
    const focal=(e.gameAdaptive?Math.min(pass===3?refH:e.canvas.height,e.canvas.clientHeight)*(e.gameDetailScale??1):refH)/(2*Math.tan((e.camera.fov||.8)/2));
    const lodEye=(pass===0&&e.lastMainLodEye)||e.camera.eye;
-   const flags=this.active({slot:pass,lodEye,focal,state:e.state});if(!flags)return;
+   const flags=cachedFlags||this.active({slot:pass,lodEye,focal,state:e.state});if(!flags)return;
    const planes=Y.M.frustum(vp);let bound=false,draws=0;
    for(let i=0;i<this.groups.length;i++){
     if(!flags[i])continue;

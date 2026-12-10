@@ -94,7 +94,7 @@ function emit(engine){
  let tris=0;
  const addBox=(bkt,pos,scale,yaw,hex,mat,pid)=>{if(tris+12>MAX_TRIS)return false;engine.add(bkt,CUBE,M.transform(pos,scale,yaw),hex,[mat,pid,0,0]);tris+=12;return true;};
  for(const f of Y.CAMPUS.features){
-  const p=f.properties||{},pid=p.pickId;if(!Number.isInteger(pid)||EXCLUDED.has(pid))continue;
+  const p=f.properties||{},pid=p.pickId;if(!Number.isInteger(pid)||EXCLUDED.has(pid)||p.kind!=='building'||p.supersededBy43)continue;
   const ring=(Y.Footprints?Y.Footprints.polygons(f.geometry):null)?.[0]?.[0];if(!ring||ring.length<4)continue;
   const es=ringEdges(ring,false,0.5);if(!es.length)continue;
   const n=Math.max(1,ring.length-1);let cx=0,cz=0;for(let i=0;i<n;i++){cx+=ring[i][0];cz+=ring[i][1];}cx/=n;cz/=n;
@@ -104,31 +104,30 @@ function emit(engine){
   }else if(!SLOPED_SKIRT_PIDS.has(pid)){
    for(const e of es){const minH=Math.min(tH(e.a[0],e.a[1]),tH(e.c[0],e.c[1]),tH(e.mx,e.mz));if(minH<datum-0.12){const topY=datum+0.08,botY=minH-0.18;addBox('v22-slope-skirts',[e.mx-e.nx*0.09,(topY+botY)*0.5-datum,e.mz-e.nz*0.09],[e.len+0.06,topY-botY,0.24],e.yaw,'#9c9d94',21,pid);}}
   }
+  // Only add heuristic coping/pilasters/entries on plain extruded footprint buildings.
+  // Bespoke multi-wing landmarks (strategy !== 'footprint') have custom setback heights
+  // and envelopes where raw-OSM coping/pilasters float in mid-air as wireframe cages.
+  if(strategy!=='footprint'||BESPOKE_FOOTPRINT_PIDS.has(pid)||pid===46||!(body>=2.5)||!((p.height||0)>=2.5))continue;
   const longest=[...es].sort((a,b)=>b.len-a.len)[0],shortEdges=es.filter(e=>e.len>=4.5&&e.len<=19);
   const addPil=(edges,fracs,y,sy,d,off,col)=>{for(const e of edges)for(const frac of fracs)addBox('v22-p1-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*off,y,e.a[1]+e.uz*(e.len*frac)+e.nz*off],[0.38-(d===0.09?0.08:d===0.10&&!P1_WEST_CHENGZE.has(pid)?0.02:0),sy,d],e.yaw,col,24,pid);};
   if(P1_PODIUM_LANDMARKS.has(pid)){
    if(roof==='flat'){for(const e of es)addBox('v22-p1-coping',[e.mx-e.nx*0.05,body+0.15,e.mz-e.nz*0.05],[e.len+0.08,0.16,0.26],e.yaw,'#cfd3c7',24,pid);if(area>=350)addBox('v22-p1-rooftop',[cx,body+0.42,cz],[Math.min(5.2,longest.len*0.18),0.84,3.4],longest.yaw,'#aeb4aa',24,pid);}
    for(const e of shortEdges)for(const frac of[0.24,0.76])addBox('v22-p1-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*0.04,body*0.5,e.a[1]+e.uz*(e.len*frac)+e.nz*0.04],[0.38,body-0.2,0.12],e.yaw,'#d8d7cc',24,pid);
-   if(longest&&longest.len>=12&&!PURGED_DOOR_PIDS.has(pid)&&strategy==='footprint'){const px=longest.mx,pz=longest.mz;addBox('v22-p1-entries',[px+longest.nx*0.55,0.14,pz+longest.nz*0.55],[4.6,0.28,1.25],longest.yaw,'#b4b3a8',21,pid);addBox('v22-p1-entries',[px+longest.nx*0.72,3.45,pz+longest.nz*0.72],[4.8,0.22,1.55],longest.yaw,'#c4c8be',24,pid);addBox('v22-p1-entries',[px+longest.nx*0.08,1.72,pz+longest.nz*0.08],[3.1,2.95,0.10],longest.yaw,'#4b615f',28,pid);}
+   if(longest&&longest.len>=12&&!PURGED_DOOR_PIDS.has(pid)){const px=longest.mx,pz=longest.mz;addBox('v22-p1-entries',[px+longest.nx*0.55,0.14,pz+longest.nz*0.55],[4.6,0.28,1.25],longest.yaw,'#b4b3a8',21,pid);addBox('v22-p1-entries',[px+longest.nx*0.72,3.45,pz+longest.nz*0.72],[4.8,0.22,1.55],longest.yaw,'#c4c8be',24,pid);addBox('v22-p1-entries',[px+longest.nx*0.08,1.72,pz+longest.nz*0.08],[3.1,2.95,0.10],longest.yaw,'#4b615f',28,pid);}
   }else if(P1_CANTEEN_CULTURE.has(pid)){
-   if(pid===181){
-    for(const e of shortEdges){for(const frac of[0.22,0.50,0.78])addBox('v22-p1-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*0.04,body*0.5,e.a[1]+e.uz*(e.len*frac)+e.nz*0.04],[0.40,body-0.3,0.12],e.yaw,'#d2d1c4',24,pid);addBox('v22-p1-pilasters',[e.mx+e.nx*0.05,4.15,e.mz+e.nz*0.05],[e.len,0.20,0.12],e.yaw,'#d8d8cc',24,pid);}
-    if(longest)addBox('v22-p1-entries',[longest.mx+longest.nx*1.35,0.09,longest.mz+longest.nz*1.35],[longest.len*0.85,0.18,2.8],longest.yaw,'#b4b3a8',21,pid);
-   }else{
-    for(const e of shortEdges.slice(0,2))for(const frac of[0.28,0.72])addBox('v22-p1-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*0.04,body*0.48,e.a[1]+e.uz*(e.len*frac)+e.nz*0.04],[0.36,Math.max(2.5,body-0.3),0.10],e.yaw,'#d4d2c6',24,pid);
-    if(roof==='flat')for(const e of es)addBox('v22-p1-coping',[e.mx-e.nx*0.05,body+0.14,e.mz-e.nz*0.05],[e.len+0.06,0.15,0.24],e.yaw,'#cfd3c7',24,pid);
-    if(longest&&longest.len>=9&&!PURGED_DOOR_PIDS.has(pid)&&strategy==='footprint'){addBox('v22-p1-entries',[longest.mx+longest.nx*0.45,0.12,longest.mz+longest.nz*0.45],[3.4,0.24,1.0],longest.yaw,'#b4b3a8',21,pid);addBox('v22-p1-entries',[longest.mx+longest.nx*0.58,3.25,longest.mz+longest.nz*0.58],[3.6,0.18,1.25],longest.yaw,'#bfc4ba',24,pid);}
-   }
+   for(const e of shortEdges.slice(0,2))for(const frac of[0.28,0.72])addBox('v22-p1-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*0.04,body*0.48,e.a[1]+e.uz*(e.len*frac)+e.nz*0.04],[0.36,Math.max(2.5,body-0.3),0.10],e.yaw,'#d4d2c6',24,pid);
+   if(roof==='flat')for(const e of es)addBox('v22-p1-coping',[e.mx-e.nx*0.05,body+0.14,e.mz-e.nz*0.05],[e.len+0.06,0.15,0.24],e.yaw,'#cfd3c7',24,pid);
+   if(longest&&longest.len>=9&&!PURGED_DOOR_PIDS.has(pid)){addBox('v22-p1-entries',[longest.mx+longest.nx*0.45,0.12,longest.mz+longest.nz*0.45],[3.4,0.24,1.0],longest.yaw,'#b4b3a8',21,pid);addBox('v22-p1-entries',[longest.mx+longest.nx*0.58,3.25,longest.mz+longest.nz*0.58],[3.6,0.18,1.25],longest.yaw,'#bfc4ba',24,pid);}
   }else if(P1_JINGYUAN_HILLS.has(pid)){
    for(const e of shortEdges.slice(0,2))for(const frac of[0.12,0.88])addBox('v22-p1-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*0.03,body*0.48,e.a[1]+e.uz*(e.len*frac)+e.nz*0.03],[0.30,Math.max(2.4,body-0.25),0.09],e.yaw,'#b8b4a6',24,pid);
   }else if(P1_COURTYARDS.has(pid)){
    for(const e of es)addBox('v22-p1-plinths',[e.mx+e.nx*0.02,0.15,e.mz+e.nz*0.02],[e.len+0.04,0.32,0.10],e.yaw,'#9e9f95',21,pid);
-   if(longest&&!PURGED_DOOR_PIDS.has(pid)&&strategy==='footprint'){addBox('v22-p1-entries',[longest.mx+longest.nx*0.42,0.12,longest.mz+longest.nz*0.42],[2.8,0.24,0.92],longest.yaw,'#b2b0a4',21,pid);addBox('v22-p1-entries',[longest.mx+longest.nx*0.06,1.45,longest.mz+longest.nz*0.06],[1.9,2.45,0.08],longest.yaw,'#6b3428',24,pid);}
+   if(longest&&!PURGED_DOOR_PIDS.has(pid)){addBox('v22-p1-entries',[longest.mx+longest.nx*0.42,0.12,longest.mz+longest.nz*0.42],[2.8,0.24,0.92],longest.yaw,'#b2b0a4',21,pid);addBox('v22-p1-entries',[longest.mx+longest.nx*0.06,1.45,longest.mz+longest.nz*0.06],[1.9,2.45,0.08],longest.yaw,'#6b3428',24,pid);}
   }else if(P1_WEST_CHENGZE.has(pid)){
    if(roof==='flat')for(const e of es)addBox('v22-p1-coping',[e.mx-e.nx*0.05,body+0.14,e.mz-e.nz*0.05],[e.len+0.06,0.15,0.24],e.yaw,'#cfd3c7',24,pid);
    for(const e of shortEdges.slice(0,2))for(const frac of[0.26,0.74])addBox('v22-p1-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*0.04,body*0.5,e.a[1]+e.uz*(e.len*frac)+e.nz*0.04],[0.34,body-0.25,0.10],e.yaw,'#d6d5ca',24,pid);
    if(pid===876&&longest){addBox('v22-p1-entries',[longest.mx+longest.nx*0.50,0.14,longest.mz+longest.nz*0.50],[4.4,0.28,1.15],longest.yaw,'#b4b3a8',21,pid);addBox('v22-p1-entries',[longest.mx+longest.nx*0.58,3.25,longest.mz+longest.nz*0.58],[4.6,0.20,1.35],longest.yaw,'#b8c0b8',24,pid);}
-  }else if(strategy==='footprint'&&!BESPOKE_FOOTPRINT_PIDS.has(pid)){
+  }else{
    if(roof==='flat'&&floors>=2&&body>=6.2){for(const e of es)addBox('v22-p2-coping',[e.mx-e.nx*0.05,body+0.13,e.mz-e.nz*0.05],[e.len+0.06,0.14,0.22],e.yaw,'#cdd1c5',24,pid);if(area>=420&&longest)addBox('v22-p2-rooftop',[cx,body+0.36,cz],[Math.min(4.2,longest.len*0.16),0.72,2.6],longest.yaw,'#aeb4aa',24,pid);}
    if(floors>=3&&['modern','dorm','science','stoneglass','graybrick'].includes(style))for(const e of shortEdges.slice(0,2))for(const frac of[0.28,0.72])addBox('v22-p2-pilasters',[e.a[0]+e.ux*(e.len*frac)+e.nx*0.035,body*0.5,e.a[1]+e.uz*(e.len*frac)+e.nz*0.035],[0.30,body-0.3,0.09],e.yaw,'#d5d4c8',24,pid);
    if(floors>=2&&!PURGED_DOOR_PIDS.has(pid)&&longest&&longest.len>=10){const px=longest.mx,pz=longest.mz;addBox('v22-p2-thresholds',[px+longest.nx*0.42,0.12,pz+longest.nz*0.42],[3.0,0.24,0.92],longest.yaw,'#b4b3a8',21,pid);addBox('v22-p2-thresholds',[px+longest.nx*0.48,3.15,pz+longest.nz*0.48],[3.2,0.16,1.10],longest.yaw,'#bfc4ba',24,pid);addBox('v22-p2-thresholds',[px+longest.nx*0.06,1.55,pz+longest.nz*0.06],[2.2,2.55,0.08],longest.yaw,'#485b59',28,pid);}

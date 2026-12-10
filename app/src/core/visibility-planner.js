@@ -1155,7 +1155,7 @@ function staticAboveFloor(b,floor){
     Object.getPrototypeOf(this)===Y.Engine.prototype&&Number.isFinite(focal)&&focal>0&&
     planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
    const crossingPlanes=[];
-   const scenery=this.activeScenery?.(),sceneryDepth=scenery?.walls?.forView(context),sceneryBatches=scenery?.batches,sceneryBatchFlags=sceneryBatches?.active(context);
+   const scenery=this.activeScenery?.(),sceneryDepth=context.isPadded?null:scenery?.walls?.forView(context),sceneryBatches=scenery?.batches,sceneryBatchFlags=sceneryBatches?.active(context);
    const interactSkipCull=false;
    const courtCheck=state.courtyardOcclusion!==false&&state.meshCulling!==false&&!state.isolate&&!state.explode&&!hidden&&
     this.qualityPreset==='high'&&(slot===0||slot===3)&&!interactSkipCull;
@@ -1407,7 +1407,7 @@ function staticAboveFloor(b,floor){
     opaqueSolidEnd=write;
     grouped.opaqueSolidEnd=opaqueSolidEnd;
    }
-  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream};
+  return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream,sceneryBatchFlags:sceneryBatchFlags?new Uint8Array(sceneryBatchFlags):null};
   }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
  cancelInitialVisibility(clearPlans=false){
@@ -1536,7 +1536,7 @@ function staticAboveFloor(b,floor){
      const maxDrift=state.interacting?(targetDist>400?targetDist*.85:(targetDist>140?Math.max(48.0,targetDist*.72):Math.max(12.0,targetDist*.24))):0.0;
      const sideExpand=targetDist>400?maxDrift*1.05:Math.min(130,maxDrift*.85),nearExpand=targetDist>400?maxDrift*1.05:Math.min(36,maxDrift*.22),farExpand=Math.max(sideExpand,900);
      for(let k=0;k<padPlanes.length;k++)padPlanes[k][3]+=(k<4?sideExpand:(k===4?nearExpand:farExpand));
-     context.cullPlanes=padPlanes;
+     context.cullPlanes=padPlanes;context.isPadded=maxDrift>0;
      paddedMeta={paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
     }
     plan=this.buildVisiblePlan(context,stream).next().value;

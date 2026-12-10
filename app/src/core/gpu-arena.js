@@ -533,7 +533,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   b.hasVegId=hasVegId;
   b.staticFastEligible=!!(validLen&&hasSpatial&&b.count>0&&b.count<=512&&!b.animated&&!hasRouteId&&!b.surfaceWidths&&!b.materials?.has(38)&&b.coarse?.length===4&&b.coarse.every(Number.isFinite));
   const qk=b.qualityKey||'';
-  const windingOk=b.resource?.indexType?(b.resource.ccwOutward!==false&&!CULL_OPEN_KEY_RE.test(qk)):(b.resource?.ccwOutward===true&&!CULL_OPEN_KEY_RE.test(qk));
+  const windingOk=b.resource?.ccwOutward===true&&!CULL_OPEN_KEY_RE.test(qk);
   let cullMatOk=b.uniformMaterial!==null?!CULL_EXCLUDED_MATS.has(b.uniformMaterial):!!b.materials?.size;
   if(cullMatOk&&b.uniformMaterial===null)for(const m of b.materials)if(CULL_EXCLUDED_MATS.has(m)){cullMatOk=false;break;}
   b.cullBackSafe=!!(primaryOpaque&&allPosDet&&!b.animated&&cullMatOk&&windingOk);
