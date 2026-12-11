@@ -145,7 +145,7 @@
    g.bindVertexArray(null);vb=g.createBuffer();ib=g.createBuffer();if(!vb||!ib)return;
    g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,data,g.STATIC_DRAW);
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,elements,g.STATIC_DRAW);
-   valid=g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)===data.byteLength&&g.getBufferParameter(g.ELEMENT_ARRAY_BUFFER,g.BUFFER_SIZE)===elements.byteLength;
+   valid=(typeof WebGL2RenderingContext==='function'&&g instanceof WebGL2RenderingContext)?!g.isContextLost?.():(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)===data.byteLength&&g.getBufferParameter(g.ELEMENT_ARRAY_BUFFER,g.BUFFER_SIZE)===elements.byteLength);
   }catch{valid=false;}finally{
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
    if(!valid){if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);}

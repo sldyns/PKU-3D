@@ -336,15 +336,18 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  // Transport contains the same separately verified compressed chunks. Read only
  // requested chunks; decoder jobs, original record order and upload budgets stay
  // unchanged. Legacy files and local-file scripts remain independently usable.
- function createTransport(m,base,order,alternativeFor){
+ function createTransport(m,base,order,alternativeFor,includeOptional=false){
   const t=m.transport,limit=32*1024*1024;
-  if(!t||t.version!==1||t.sourceHash!==m.sourceHash||!Array.isArray(t.parts)||!t.parts.length||!/^https?:$/.test(globalThis.location?.protocol)||typeof ReadableStream!=='function'||typeof DecompressionStream!=='function'||typeof WebAssembly!=='object'||!globalThis.crypto?.subtle)return null;
-  const entries=[];
-  for(let pi=0;pi<t.parts.length;pi++){
-   const p=t.parts[pi];let total=0;
+  if(!t||(t.version!==1&&t.version!==2)||t.sourceHash!==m.sourceHash||!Array.isArray(t.parts)||!t.parts.length||!/^https?:$/.test(globalThis.location?.protocol)||typeof ReadableStream!=='function'||typeof DecompressionStream!=='function'||typeof WebAssembly!=='object'||!globalThis.crypto?.subtle)return null;
+  const activeParts=t.version===2&&!includeOptional?t.parts.filter(p=>!p.optional):t.parts;
+  if(!activeParts.length)return null;
+  const entries=[],seen=new Set();
+  for(let pi=0;pi<activeParts.length;pi++){
+   const p=activeParts[pi];let total=0;
    if(!/^startup-[a-f0-9]{24}\.bin$/.test(p.file)||!localCodecURL(base,p.file)||!Number.isSafeInteger(p.bytes)||p.bytes<=0||p.bytes>limit||!Array.isArray(p.entries)||!p.entries.length)return null;
    for(const e of p.entries){
-    if(e.index!==order[entries.length])return null;
+    if(t.version===1){if(e.index!==order[entries.length])return null;}
+    else{if(!Number.isInteger(e.index)||e.index<0||e.index>=m.chunks.length||seen.has(e.index))return null;seen.add(e.index);}
     const c=m.chunks[e.index],a=c&&alternativeFor(c),modern=a&&a.bytes<c.bytes,selected=modern?a:c;
     const delta={'gzip-u32x8-zigzag-v1':[4,8],'gzip-u32-zigzag-v1':[4,1],'gzip-u16-zigzag-v1':[2,1]}[e.codec];
     if(!selected||!Number.isSafeInteger(e.bytes)||e.bytes<=0||e.bytes>limit)return null;
@@ -355,14 +358,14 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    }
    if(total!==p.bytes)return null;
   }
-  if(entries.length!==order.length)return null;
+  if(t.version===1&&entries.length!==order.length)return null;
   if(entries.some(e=>e.codec==='gzip-u32x8-zigzag-v1')&&(typeof WebAssembly.validate!=='function'||!WebAssembly.validate(deltaKernelBytes)))return null;
-  const controller=new AbortController(),demands=new Map(),requested=new Set(),stats={version:1,mode:'stream',requests:0,parts:0,chunks:0,bytes:0,heldBytes:0,peakCompressedBytes:0,disposed:false};
+  const controller=new AbortController(),demands=new Map(),requested=new Set(),stats={version:t.version,mode:'stream',requests:0,parts:0,chunks:0,bytes:0,heldBytes:0,peakCompressedBytes:0,disposed:false};
   let reader,part=-1,received=0,cursor=0,running=null,closed=false,failure;
   const peak=()=>{stats.peakCompressedBytes=Math.max(stats.peakCompressedBytes,stats.heldBytes);};
   const interrupted=()=>Error('Scene stream loading was interrupted');
   async function openPart(index){
-   const p=t.parts[index];stats.requests++;
+   const p=activeParts[index];stats.requests++;
    const r=await fetch(localCodecURL(base,p.file),{signal:controller.signal});
    if(!r.ok||!r.body?.getReader){try{await r.body?.cancel();}catch{}throw Error('Scene stream HTTP '+r.status);}
    if(closed){try{await r.body.cancel();}catch{}throw interrupted();}
@@ -373,7 +376,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    const last=await reader.read(new Uint8Array(1));
    if(last.value?.byteLength||!last.done)throw Error('Unexpected scene stream bytes');
    if(typeof last.value?.buffer.transfer==='function')last.value.buffer.transfer(0);
-   if(received!==t.parts[part].bytes)throw Error('Incomplete scene stream');
+   if(received!==activeParts[part].bytes)throw Error('Incomplete scene stream');
    reader.releaseLock();reader=null;stats.parts++;
   }
   function fail(error){
@@ -406,6 +409,8 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   }
   function kick(){if(!running){running=pump().finally(()=>{running=null;if(!closed&&!failure&&demands.has(entries[cursor]?.index))kick();});}}
   return{stats,
+   order:t.version===2?entries.map(e=>e.index):null,
+   heroCount:t.version===2&&Number.isInteger(t.heroCount)&&t.heroCount>0&&t.heroCount<entries.length?t.heroCount:0,
    async start(){try{await openPart(0);return true;}catch(error){if(closed)throw error;stats.mode='legacy';stats.initialFallback=String(error);fail(error);return false;}},
    get(index){
     if(failure||closed)return Promise.reject(failure||interrupted());
@@ -424,16 +429,25 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   try{for(let i=0;i<2;i++)workers.push(new Worker(workerURL));}catch(error){dispose();throw error;}
   return{workers,dispose};
  }
- async function load(engine,onProgress=()=>{},prepared,m=Y.SCENE_PACKAGE46){
-  const uploadBudget=()=>Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7);
+ async function load(engine,onProgress=()=>{},prepared,m=Y.SCENE_PACKAGE46,options=null){
+  let heroFired=false;
+  const uploadBudget=()=>heroFired?18:(Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7));
   if(!m||(m.version!==2&&m.version!==3)||(m.version===3&&(![1,2].includes(m.normalTransformFormat194)||![1,2].includes(Y.Engine.normalTransformFormat194)||Y.Engine.normalTransformFormat194<m.normalTransformFormat194)))throw Error('Prepared scene manifest is missing or incompatible');
   const started=performance.now(),base=new URL(m.base,document.baseURI).href;
   const uploadStats={frameYields:0,taskYields:0},yieldUI=uploadYield(uploadStats);
+  const fastMacro=()=>{
+   if(typeof MessageChannel==='function')return new Promise(r=>{const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;r();};ch.port2.postMessage(0);});
+   return new Promise(r=>setTimeout(r,0));
+  };
+  const bgYield=async()=>{
+   while(engine.state?.interacting&&!stopped&&!engine.disposed)await new Promise(r=>setTimeout(r,50));
+   await fastMacro();
+  };
   if(engine.stats)engine.stats.sceneUploadSlices=uploadStats;
   const alternativeFor=codecOptions(m,base),codecStats={modernChunks:0,legacyChunks:0,fallbackChunks:0,selectedCompressedBytes:0};
   if(engine.stats)engine.stats.sceneCodec=codecStats;
   const pool=prepared||warmup(),workers=pool.workers,rejectJobs=new Set();let cursor=0,completed=0,stream,stopped=false;
-  const stop=()=>{if(stopped)return;stopped=true;stream?.dispose();for(const reject of rejectJobs)reject(Error('Scene loading was interrupted'));rejectJobs.clear();pool.dispose();};
+  const stop=()=>{if(stopped)return;stopped=true;engine.sceneStreaming46=false;stream?.dispose();for(const reject of rejectJobs)reject(Error('Scene loading was interrupted'));rejectJobs.clear();pool.dispose();};
   engine.sceneLoading46=stop;
   try{
   const chunks=m.chunks.map(()=>({meshes:[],indices:[],buckets:[]}));
@@ -454,7 +468,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    }
   }
   const order=decodeOrder(m.chunks,chunks);
-  stream=createTransport(m,base,order,alternativeFor);
+  stream=createTransport(m,base,order,alternativeFor,!!engine.state?.outerPlates);
   if(stream&&engine.stats)engine.stats.sceneTransport=stream.stats;
   engine.beginPrepared(m);
   const atlasSource=await textureSource('atlas',base+m.atlas),atlas=new Image();const atlasReady=new Promise((resolve,reject)=>{atlas.onload=resolve;atlas.onerror=()=>reject(Error('Scene lettering atlas could not load'));atlas.src=atlasSource;});
@@ -462,6 +476,23 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   atlasReady.catch(()=>{});
   if(stream&&!await stream.start()){stream.dispose();stream=null;}
   if(stopped||engine.disposed)throw Error('Scene loading was interrupted');
+  const activeOrder=stream?.order||order;
+  if(stream?.order){
+   const activeSet=new Set(activeOrder),skipped=new Set();
+   for(let i=0;i<m.chunks.length;i++)if(!activeSet.has(i))skipped.add(i);
+   engine.skippedChunks46=skipped.size?skipped:null;
+  }else engine.skippedChunks46=null;
+  const heroTarget=stream?.heroCount&&typeof options?.onHeroReady==='function'?stream.heroCount:0;
+  const heroRemaining=heroTarget?new Set(activeOrder.slice(0,heroTarget)):null;
+  let releaseHeroGate,heroGate=heroTarget?new Promise(r=>{releaseHeroGate=r;}):null;
+  let lastStreamParts=0,cachedCampus=null;
+  const buildCampus=()=>{
+   if(cachedCampus)return cachedCampus;
+   const features=new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f]));
+   cachedCampus={...m.campus,registry:new Map(m.campus.registryIds.map(id=>[id,features.get(id)]))};
+   delete cachedCampus.registryIds;
+   return cachedCampus;
+  };
   const decode=(worker,index,chunk,encoded,prefetchURL,prefetchAlternative,transport)=>new Promise((resolve,reject)=>{
    rejectJobs.add(reject);
    const alternative=alternativeFor(chunk);
@@ -469,67 +500,93 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    worker.onerror=e=>{rejectJobs.delete(reject);reject(Error(e.message||'Scene decoder failed'));};
    try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].splitFinishes||chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,splitFinishes:chunks[index].splitFinishes,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
   });
-   const takeIndex=()=>cursor<order.length?order[cursor++]:null,first=workers.map(takeIndex);
-   await Promise.all(workers.map(async(worker,wi)=>{
-    let reserved=first[wi];
-    // One pending decode per worker overlaps the current chunk's bounded upload.
-    const requestNext=()=>{
-     if(reserved===null)return null;
-     const index=reserved,chunk=m.chunks[index];reserved=takeIndex();
-     const prefetchURL=!stream&&location.protocol!=='file:'&&reserved!==null?base+m.chunks[reserved].file:undefined;
-     const result=(async()=>{const encoded=location.protocol==='file:'?await localChunk(base,index,chunk):undefined,transport=stream?await stream.get(index):undefined;if(stopped){if(transport){stream.release(transport.bytes);if(typeof transport.buffer.transfer==='function')transport.buffer.transfer(0);}throw Error('Scene loading was interrupted');}return decode(worker,index,chunk,encoded,prefetchURL,!stream&&reserved!==null?alternativeFor(m.chunks[reserved]):null,transport);})();
-     result.catch(()=>{});return{index,result};
-    };
-    // Carry the same upload budget across chunk boundaries. A small chunk
-    // need not add an idle frame immediately after an in-chunk UI yield.
-    let next=requestNext(),checkpoint=performance.now();
-    while(next){
-     const {index,result}=next,waiting=performance.now();
-     const {buffer,compiled,verifiedHash}=await result;
-     // Decoder wait does not consume the main-thread upload work budget.
-     // Preserve accumulated upload time across chunks, excluding only this await.
-     checkpoint+=performance.now()-waiting;next=requestNext();
-     const content=chunks[index];
-     if(engine.disposed)throw Error('Scene loading was interrupted');
-     for(const indexed of [false,true]){
-      const records=indexed?content.indices:content.meshes;
-      for(let ri=0;ri<records.length;){
-       const next=engine.publishGeometryPage?.(records,ri,buffer,indexed,verifiedHash)??ri;
-       if(next>ri)ri=next;
-       else{
-        const {mesh,index:mi}=records[ri++];
-        if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));}
-        else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length),null,verifiedHash);
+   const takeIndex=limit=>cursor<limit?activeOrder[cursor++]:null;
+   const runPhase=async(limit)=>{
+    const first=workers.map(()=>takeIndex(limit));
+    await Promise.all(workers.map(async(worker,wi)=>{
+     let reserved=first[wi];
+     const requestNext=()=>{
+      if(reserved===null)return null;
+      const index=reserved,chunk=m.chunks[index];reserved=takeIndex(limit);
+      const prefetchURL=!stream&&location.protocol!=='file:'&&reserved!==null?base+m.chunks[reserved].file:undefined;
+      const result=(async()=>{const encoded=location.protocol==='file:'?await localChunk(base,index,chunk):undefined,transport=stream?await stream.get(index):undefined;if(stopped){if(transport){stream.release(transport.bytes);if(typeof transport.buffer.transfer==='function')transport.buffer.transfer(0);}throw Error('Scene loading was interrupted');}return decode(worker,index,chunk,encoded,prefetchURL,!stream&&reserved!==null?alternativeFor(m.chunks[reserved]):null,transport);})();
+      result.catch(()=>{});return{index,result};
+     };
+     let next=requestNext(),checkpoint=performance.now();
+     while(next){
+      const {index,result}=next,waiting=performance.now();
+      const {buffer,compiled,verifiedHash}=await result;
+      checkpoint+=performance.now()-waiting;next=requestNext();
+      const content=chunks[index];
+      if(engine.disposed)throw Error('Scene loading was interrupted');
+      if(heroFired&&engine.state?.interacting){await bgYield();checkpoint=performance.now();}
+      for(const indexed of [false,true]){
+       const records=indexed?content.indices:content.meshes;
+       for(let ri=0;ri<records.length;){
+        const next=engine.publishGeometryPage?.(records,ri,buffer,indexed,verifiedHash)??ri;
+        if(next>ri)ri=next;
+        else{
+         const {mesh,index:mi}=records[ri++];
+         if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));}
+         else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length),null,verifiedHash);
+        }
+        if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}
        }
-       if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
       }
-     }
-     for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}}
-     for(const [bucket,field] of content.split||[]){
-      const ref=bucket[field],view=new Float32Array(buffer,ref.offset,ref.length),other=waitingParts.get(bucket);
-      if(!other)waitingParts.set(bucket,view);
-      else{
-       waitingParts.delete(bucket);
-       // Compile visibility from the complete pair. Each worker already
-       // verified its own bytes and applied colours on the instance side.
-       engine.preparedInstances(bucket,field==='data'?view:other,field==='spatial'?view:other,null,!!m.siteColours);
-       if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
+      for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}}
+      for(const [bucket,field] of content.split||[]){
+       const ref=bucket[field],view=new Float32Array(buffer,ref.offset,ref.length),other=waitingParts.get(bucket);
+       if(!other)waitingParts.set(bucket,view);
+       else{
+        waitingParts.delete(bucket);
+        engine.preparedInstances(bucket,field==='data'?view:other,field==='spatial'?view:other,null,!!m.siteColours);
+        if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}
+       }
       }
+      if(!content.buckets.length&&!content.split&&typeof buffer.transfer==='function')buffer.transfer(0);
+      completed++;
+      if(heroRemaining){
+       heroRemaining.delete(index);
+       if(!heroFired){
+        onProgress(heroTarget-heroRemaining.size,heroTarget);
+       }else{
+        const sp=stream?.stats?.parts||0;
+        if(sp>lastStreamParts&&!engine.state?.interacting){
+         lastStreamParts=sp;engine.visibilityCaches?.clear();engine.lastReflection=-1;engine._streamRepaint=true;
+        }
+       }
+      }else onProgress(completed,activeOrder.length);
+      if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}
      }
-     // WebGL has copied every vertex/index view by this point. Explicitly release
-     // geometry-only backing storage instead of retaining it until a later GC.
-     // Instance chunks stay attached: visibility caches still use their views.
-     if(!content.buckets.length&&!content.split&&typeof buffer.transfer==='function')buffer.transfer(0);
-     onProgress(++completed,m.chunks.length);if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
+    }));
+   };
+   if(heroTarget){
+    await runPhase(heroTarget);
+    heroFired=true;engine.sceneStreaming46=true;
+    lastStreamParts=stream?.stats?.parts||0;
+    await atlasReady;
+    if(!engine.disposed&&!stopped){
+     engine.setAtlas(atlas);
+     engine.visibilityCaches?.clear();
+     options.onHeroReady(buildCampus());
     }
-   }));
+    await new Promise(r=>typeof requestAnimationFrame==='function'?requestAnimationFrame(()=>setTimeout(r,32)):setTimeout(r,32));
+    if(stopped||engine.disposed)throw Error('Scene loading was interrupted');
+    await runPhase(activeOrder.length);
+   }else{
+    await runPhase(activeOrder.length);
+   }
    if(waitingParts.size)throw Error('Incomplete split scene bucket');
    if(stream)await stream.finish();
-   await atlasReady;if(engine.disposed)throw Error('Scene loading was interrupted');engine.setAtlas(atlas);await engine.finishPrepared(yieldUI);
+   if(!heroFired){await atlasReady;if(engine.disposed)throw Error('Scene loading was interrupted');engine.setAtlas(atlas);}
+   await engine.finishPrepared(heroFired?bgYield:yieldUI);
+   engine.sceneStreaming46=false;
    const by=new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f]));
-   const campus={...m.campus,registry:new Map(m.campus.registryIds.map(id=>[id,by.get(id)]))};delete campus.registryIds;
-   Y.sceneLoad46={ms:performance.now()-started,compressedBytes:m.packedStats.compressedBytes,chunks:m.chunks.length,sourceHash:m.sourceHash,codecStats};
+   const campus={...m.campus,registry:new Map(m.campus.registryIds.map(id=>[id,by.get(id)]))};
+   delete campus.registryIds;
+   Y.sceneLoad46={ms:performance.now()-started,compressedBytes:m.packedStats.compressedBytes,chunks:activeOrder.length,sourceHash:m.sourceHash,codecStats};
    engine.preparedSceneComplete?.(m);
+   engine.visibilityCaches?.clear();engine.lastReflection=-1;
    return campus;
   }finally{stop();if(engine.sceneLoading46===stop)delete engine.sceneLoading46;}
  }

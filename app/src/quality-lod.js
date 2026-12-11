@@ -13,7 +13,8 @@
  }
  function reorderByLod(engine,b,stream,count,levels,totals){
   const views=b.lodViews;
-  for(let lod=0;lod<3;lod++)if(totals[lod]===count)return[{b:views[lod]||views[views.length-1],count}];
+  const pick=lod=>{const v=views[lod]||views[views.length-1];return (!engine.sceneStreaming46||(v?.resource?.vertexBuffer&&(!v.resource.indexType||v.resource.indexBuffer)))?v:views[0];};
+  for(let lod=0;lod<3;lod++)if(totals[lod]===count)return[{b:pick(lod),count}];
   const size=count*28,offset=stream.used,data=stream.data;
   if(!engine.qualityScratch||engine.qualityScratch.length<size)engine.qualityScratch=new Float32Array(size);
   const source=engine.qualityScratch;
@@ -28,7 +29,7 @@
     data.set(source.subarray(k*28,k*28+runLen),write);
     write+=runLen;k=end;
    }
-   parts.push({b:views[lod]||views[views.length-1],count:totals[lod]});
+   parts.push({b:pick(lod),count:totals[lod]});
   }
   return parts;
  }

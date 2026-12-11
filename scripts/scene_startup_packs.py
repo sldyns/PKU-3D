@@ -98,8 +98,110 @@ def decode_order(manifest):
             for items in (first, meshes) if n < len(items)]
 
 
+def priority_plan(manifest, sizes, limit=MAX_PART_BYTES, hero_target=29 * 1024 * 1024):
+    """Order active chunks so Part 0 paints ~95% of campus instances immediately,
+    drop unreachable orphan chunks, and isolate culled outer-plate chunks as optional."""
+    buckets = manifest['buckets']
+    meshes = manifest['meshes']
+    inst_chunks = {b['data']['chunk'] for b in buckets}
+    for b in buckets:
+        sp = b.get('spatial', {})
+        if 'chunk' in sp:
+            inst_chunks.add(sp['chunk'])
+    outer_keys = {
+        'ground-plate-0-top-pond-ground-cut-0',
+        'ground-plate-0-sides',
+        'weixiu-west-ground-plate',
+        'geographic-basemap-pond-ground-cut-1',
+    }
+    chunk_buckets = {}
+    bucket_deps = []
+    for bi, b in enumerate(buckets):
+        deps = set()
+        for mi in [b['mesh'], *b.get('lods', [])]:
+            mesh = meshes[mi]
+            deps.add(mesh['buffer']['chunk'])
+            if mesh.get('indices'):
+                deps.add(mesh['indices']['chunk'])
+        bucket_deps.append((deps, b['count'], b['key']))
+        for ci in deps:
+            chunk_buckets.setdefault(ci, set()).add(bi)
+    outer_only = {
+        ci for ci, bis in chunk_buckets.items()
+        if ci not in inst_chunks and all(buckets[bi]['key'] in outer_keys for bi in bis)
+    }
+    hero_budget = min(limit, hero_target)
+    inst_sorted = sorted(inst_chunks, key=lambda i: (-manifest['chunks'][i]['rawBytes'], i))
+    hero_set = set(inst_sorted)
+    hero_order = list(inst_sorted)
+    hero_bytes = sum(sizes[c] for c in hero_set)
+
+    def add_chunks(candidates):
+        nonlocal hero_bytes
+        for ci in sorted(candidates, key=lambda c: (sizes[c], c)):
+            if ci in hero_set or ci in outer_only:
+                continue
+            if hero_bytes + sizes[ci] <= hero_budget:
+                hero_set.add(ci)
+                hero_order.append(ci)
+                hero_bytes += sizes[ci]
+
+    core_ground_keys = {
+        'campus-land-pond-ground-cut-2',
+        'mapped-green-pond-ground-cut-4',
+        'roads-pond-ground-cut-5',
+        'footpaths-pond-ground-cut-6',
+        'water-3',
+        'water-edge',
+        'water-238',
+        'water-242',
+        'water-244',
+        'water-245',
+        'water-246',
+        'water-252',
+        'water-275',
+        'water-278',
+        'water-280',
+    }
+    # Tier 1: core ground, roads, footpaths, Weiming Lake water & shores
+    tier1 = set()
+    for deps, _cnt, key in bucket_deps:
+        if key in core_ground_keys:
+            tier1 |= deps
+    add_chunks(tier1)
+
+    # Tier 2: core trees, Library (001/library) & Boya Pagoda (034/boya)
+    tier2 = set()
+    for deps, _cnt, key in bucket_deps:
+        if key in outer_keys:
+            continue
+        if key.startswith(('tree46-', 'veg46-', 'conifer42-', '001-', 'library', '034-')) or 'boya' in key:
+            tier2 |= deps
+    add_chunks(tier2)
+
+    # Tier 3: highest instance+bucket coverage per wire byte until Part 0 budget is filled
+    active_mesh = [c for c in chunk_buckets if c not in hero_set and c not in outer_only]
+    active_mesh.sort(
+        key=lambda c: (
+            -(sum(buckets[bi]['count'] for bi in chunk_buckets[c]) + 25 * len(chunk_buckets[c]))
+            / max(4096, sizes[c]),
+            c,
+        )
+    )
+    tail_order = []
+    for ci in active_mesh:
+        if hero_bytes + sizes[ci] <= hero_budget:
+            hero_set.add(ci)
+            hero_order.append(ci)
+            hero_bytes += sizes[ci]
+        else:
+            tail_order.append(ci)
+    optional_order = sorted(outer_only)
+    return hero_order, tail_order, optional_order
+
+
 def build_startup_packs(manifest, source, destination, pinned_hashes,
-                        limit=MAX_PART_BYTES, derived=None):
+                        limit=MAX_PART_BYTES, derived=None, priority=False):
     """Keep legacy/offline assets; generate only derived website transport."""
     source, destination = Path(source), Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -107,7 +209,7 @@ def build_startup_packs(manifest, source, destination, pinned_hashes,
     temporary = destination / '.startup-part.tmp'
     output = None
 
-    def close_part():
+    def close_part(optional=False):
         nonlocal output, entries, size
         if output is None:
             return
@@ -116,35 +218,60 @@ def build_startup_packs(manifest, source, destination, pinned_hashes,
         digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
         name = 'startup-' + digest[:24] + '.bin'
         temporary.replace(destination / name)
-        parts.append({'file': name, 'bytes': size, 'sha256': digest,
-                      'entries': entries})
+        part = {'file': name, 'bytes': size, 'sha256': digest, 'entries': entries}
+        if optional:
+            part['optional'] = True
+        parts.append(part)
         entries, size = [], 0
 
+    def select_chunk(index):
+        chunk = manifest['chunks'][index]
+        alternative = chunk.get('alternative', {})
+        modern = (alternative.get('codec') == CODEC
+                  and alternative.get('bytes', chunk['bytes']) < chunk['bytes'])
+        selected = (derived or {}).get(index) or (alternative if modern else chunk)
+        codec = selected['codec'] if index in (derived or {}) else CODEC if modern else 'legacy'
+        return selected, codec
+
+    def write_chunk(index, optional=False):
+        nonlocal output, size
+        selected, codec = select_chunk(index)
+        name = selected['file']
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', name):
+            raise ValueError('Invalid startup chunk path')
+        data = (source / name).read_bytes()
+        if (len(data) != selected['bytes'] or not 0 < len(data) <= limit
+                or hashlib.sha256(data).hexdigest() != pinned_hashes.get(name)):
+            raise ValueError('Unpinned or oversized startup chunk: ' + name)
+        if output is not None and size + len(data) > limit:
+            close_part(optional=optional)
+        if output is None:
+            output = temporary.open('wb')
+        output.write(data)
+        entries.append({'index': index, 'bytes': len(data), 'codec': codec})
+        size += len(data)
+
     try:
-        for index in decode_order(manifest):
-            chunk = manifest['chunks'][index]
-            alternative = chunk.get('alternative', {})
-            modern = (alternative.get('codec') == CODEC
-                      and alternative.get('bytes', chunk['bytes']) < chunk['bytes'])
-            selected = (derived or {}).get(index) or (alternative if modern else chunk)
-            name = selected['file']
-            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', name):
-                raise ValueError('Invalid startup chunk path')
-            data = (source / name).read_bytes()
-            if (len(data) != selected['bytes'] or not 0 < len(data) <= limit
-                    or hashlib.sha256(data).hexdigest() != pinned_hashes.get(name)):
-                raise ValueError('Unpinned or oversized startup chunk: ' + name)
-            if output is not None and size + len(data) > limit:
-                close_part()
-            if output is None:
-                output = temporary.open('wb')
-            output.write(data)
-            entries.append({'index': index, 'bytes': len(data),
-                            'codec': selected['codec'] if index in (derived or {}) else CODEC if modern else 'legacy'})
-            size += len(data)
+        if not priority:
+            for index in decode_order(manifest):
+                write_chunk(index)
+            close_part()
+            return {'version': 1, 'sourceHash': manifest['sourceHash'], 'parts': parts}
+
+        sizes = {i: select_chunk(i)[0]['bytes'] for i in range(len(manifest['chunks']))}
+        hero_order, tail_order, optional_order = priority_plan(manifest, sizes, limit=limit)
+        for index in hero_order:
+            write_chunk(index)
         close_part()
+        hero_count = len(hero_order)
+        for index in tail_order:
+            write_chunk(index)
+        close_part()
+        for index in optional_order:
+            write_chunk(index, optional=True)
+        close_part(optional=True)
     finally:
         if output is not None:
             output.close()
         temporary.unlink(missing_ok=True)
-    return {'version': 1, 'sourceHash': manifest['sourceHash'], 'parts': parts}
+    return {'version': 2, 'sourceHash': manifest['sourceHash'], 'heroCount': hero_count, 'parts': parts}

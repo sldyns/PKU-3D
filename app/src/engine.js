@@ -128,7 +128,7 @@ class Engine{
   for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving','springStone'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   this.releaseMaterialPrograms();
   this.releaseCoreMaterialPrograms?.();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)g.deleteProgram(this[key]._mega.p);g.deleteProgram(this[key].p);this[key]=null;}
+  for(const key of ['main','reflectOpaque','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)g.deleteProgram(this[key]._mega.p);if(this[key].p)g.deleteProgram(this[key].p);this[key]=null;}
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex?.();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
  }
@@ -486,6 +486,7 @@ class Engine{
   const mActiveKey=isReflMega?'_activePlan3':(isShadMega?'_activePlan2':'_activePlan'),mPrevMinKey=isReflMega?'_prevMinY3':(isShadMega?'_prevMinY2':'_prevMinY'),mPrevMaxKey=isReflMega?'_prevMaxY3':(isShadMega?'_prevMaxY2':'_prevMaxY');
   const defUnitCap=Math.min(16,this.caps?.maxVertexTexUnits??16,this.caps?.maxTexUnits??16);
   const defTable=defUnitCap>7?6:(defUnitCap>4?4:Math.max(0,defUnitCap-2)),defRemap=defUnitCap>7?7:(defUnitCap>1?1:Math.max(0,defUnitCap-1));
+  const distEye=this.state.interacting&&cached.lodEye?cached.lodEye:eye;
   const resolveOpaque=(item,b)=>{
    if(shadowGroups)return this.depthOnly;
    const {pageRange208,combinedBuckets}=item;
@@ -494,7 +495,7 @@ class Engine{
    const box=b.waterDrawBounds;
    const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
    const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
-   const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,eye);
+   const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,distEye);
    const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
    const sm=b.singleMaterial,overviewAtlasLess=usePrimary&&b.primaryOpaque&&!pageRange208&&sm!==null&&(pass===3||eye[1]>100)&&sm>=18&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
    const overviewArchNoGlass=usePrimary&&b.primaryOpaque&&!pageRange208&&!overviewAtlasLess&&sm!==null&&(pass===3||eye[1]>260)&&sm!==0&&sm!==3&&sm!==6&&sm!==15&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
@@ -504,7 +505,8 @@ class Engine{
     (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
     ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
     usePrimary&&b.primaryOpaque&&(!pageRange208||item.terrainOpaque)?
-     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&((useCoreMat?coreMat:null)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
+     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&((useCoreMat?coreMat:null)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):
+     (multiDraw&&pass===3&&b.primaryOpaque&&!b.hasSpecialMixed&&!pageRange208&&!combinedBuckets&&this.reflectOpaque?._mega?this.reflectOpaque:p);
   };
   const totalItems=shadowGroups?shadowGroups.total:drawItems.length;
   const opaqueLimit=shadowGroups?shadowGroups.opaque.length:drawClearStart;
@@ -518,7 +520,7 @@ class Engine{
    if(pass===0&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode){
     let rList=cached._distRoofItems;
     if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
-    for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,eye)?'1':'0';
+    for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,distEye)?'1':'0';
    }
    const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this._megaMatCount||0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
    const store=cached._dc||(cached._dc={});
@@ -556,10 +558,10 @@ class Engine{
     let dynUsed=0,minY=256,maxY=-1;
     for(let i=0;i<totalItems;i++){
      const it=drawItems[i],nb=it.b;
-     if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&nb.count!==1)||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads){it._megaOkPass=-1;continue;}
+     if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&nb.count!==1)||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,distEye))||nb.escalatorTreads){it._megaOkPass=-1;continue;}
      it._megaProg=(i>=opaqueLimit)?(nb.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(it,nb);
      const sl=nb.megaSlot,rc=it.record?.count||0;
-     if(usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
+     if(!it._megaProg?._mega||usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
      if(rc===(nb.megaInstCount||1)){usedSlots.add(sl);it._megaOkPass=pass;}
      else if(!it.record.staticBuffer&&dynStream?.data&&it.record.offset+rc*28<=dynStream.used&&dynUsed+rc<=mDynCap){
       mega.dynScratch.set(dynStream.data.subarray(it.record.offset,it.record.offset+rc*28),dynUsed*28);
@@ -628,10 +630,10 @@ class Engine{
    let dynUsed=0,minY=256,maxY=-1;
    for(let i=0;i<totalItems;i++){
     const it=shadowGroups?(i<shadowGroups.opaque.length?shadowGroups.opaque[i]:shadowGroups.generic[i-shadowGroups.opaque.length]):drawItems[i],nb=it.b;
-    if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))){it._megaOkPass=-1;continue;}
+    if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,distEye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))){it._megaOkPass=-1;continue;}
     it._megaProg=(i>=opaqueLimit)?(nb.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(it,nb);
     const sl=nb.megaSlot,rc=it.record?.count||0;
-    if(usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
+    if(!it._megaProg?._mega||usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
     if(rc===(nb.megaInstCount||1)){usedSlots.add(sl);it._megaOkPass=pass;}
     else if(!it.record.staticBuffer&&dynStream?.data&&it.record.offset+rc*28<=dynStream.used&&dynUsed+rc<=mDynCap){
      mega.dynScratch.set(dynStream.data.subarray(it.record.offset,it.record.offset+rc*28),dynUsed*28);
@@ -671,7 +673,7 @@ class Engine{
    }
    const item=at<0?(at===-depthCount?landDepth:depthItems[at+depthCount-1]):shadowGroups?(at<shadowGroups.opaque.length?shadowGroups.opaque[at]:shadowGroups.generic[at-shadowGroups.opaque.length]):drawItems[at];
    const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
-   if(!dcPlan&&multiDraw&&at>=0&&at<totalItems&&!pageRange208&&!combinedBuckets&&(!ranges||(!waterMask&&!groundWitness&&b.count===1))&&b.megaCount>0&&b.resource===b.megaResource&&!b.opticalCrown&&megaPartialOk(item)&&!b.escalatorTreads&&!(pass===0&&b.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(b,eye))&&!(pass===3&&(waterMask||groundWitness)&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&(blending?(b.uniformMaterial===44||b.uniformMaterial===47):(at<opaqueLimit&&(shadowGroups||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary)))){
+   if(!dcPlan&&multiDraw&&at>=0&&at<totalItems&&!pageRange208&&!combinedBuckets&&(!ranges||(!waterMask&&!groundWitness&&b.count===1))&&b.megaCount>0&&b.resource===b.megaResource&&!b.opticalCrown&&megaPartialOk(item)&&!b.escalatorTreads&&!(pass===0&&b.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(b,distEye))&&!(pass===3&&(waterMask||groundWitness)&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&(blending?(b.uniformMaterial===44||b.uniformMaterial===47):(at<opaqueLimit&&(shadowGroups||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary)))){
     const baseProg=item._megaProg||(blending?(b.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(item,b)),megaProg=baseProg?._mega;
     if(megaProg){
      const batchEnd=blending?totalItems:(at<opaqueSolidEnd?opaqueSolidEnd:opaqueLimit);
@@ -701,7 +703,7 @@ class Engine{
      pushMega(b,item);end++;
      while(end<batchEnd){
       const nit=shadowGroups?shadowGroups.opaque[end]:drawItems[end];if(!nit)break;const nb=nit.b;
-      if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!megaPartialOk(nit)||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))||(!blending&&canCullPass&&!!nb.cullBackSafe!==wantCull)||nBatch+(nit.ranges?.length||1)>maxBatch||nit._megaProg!==baseProg||(isLeafProg&&(nb.foliageIsotropic?0:1)!==wantGen))break;
+      if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!megaPartialOk(nit)||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,distEye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))||(!blending&&canCullPass&&!!nb.cullBackSafe!==wantCull)||nBatch+(nit.ranges?.length||1)>maxBatch||nit._megaProg!==baseProg||(isLeafProg&&(nb.foliageIsotropic?0:1)!==wantGen))break;
       pushMega(nb,nit);end++;
      }
      if(nBatch>0){
@@ -800,7 +802,7 @@ class Engine{
      const box=b.waterDrawBounds;
      const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
      const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
-     const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,eye);
+     const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,distEye);
      const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
      next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?ceramicProg:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:(foliage&&b.uniformMaterial===16&&this.foliage16)?this.foliage16:
       (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
@@ -859,14 +861,15 @@ class Engine{
     const wantCull=!blending&&!pageRange208&&!!b.cullBackSafe;
     if(wantCull!==culling){if(wantCull)g.enable(g.CULL_FACE);else g.disable(g.CULL_FACE);culling=wantCull;}
    }
+   if(record._vboOmitted)this.ensureFullInstanceBuffer?.(pass===1?0:pass,cached);
    const pending=cached.pendingDrawBindings;
    if(!pending)g.bindVertexArray(record.vao);
    else if(!instanceRuns){
     if(record.vao)g.bindVertexArray(record.vao);
-    else record.vao=this.instanceVAO(b,pass,pending,record.offset,record.count,true,record.staticBuffer).vao;
+    else record.vao=this.instanceVAO(b,pass,pending,record.vboOffset??record.offset,record.count,true,record.staticBuffer).vao;
    }
    if(instanceRuns){
-    const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
+    const stream=this.instanceStreams.get(pass),offset=record.vboOffset??record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
     for(const [first,count] of instanceRuns){
      const head=this.instanceVAO(b,pass,stream,offset+first*28,count,!!pending,record.staticBuffer);if(!pending)g.bindVertexArray(head.vao);
      if(item.roofIndices){
@@ -1064,30 +1067,52 @@ class Engine{
    captureVP=M.multiply(padded,M.lookAt(refEye,look,[0,-1,0]));
   }
   const calmReflAnim=state.treeSway!==false||state.people!==false;
-  if(mainVisible.hasWater&&(use||(Core.Hooks?.mirror?.needs(this,camera,state)??true))&&(use?refresh:(reflectKey!==this.lastReflectKey||(calmReflAnim&&this.frame++%30===0)||this.lastReflection<0))){
+  let waterInView=!!mainVisible.hasWater;
+  if(waterInView&&mainVisible.isPadded&&mainVisible.water?.length){
+   const livePlanes=M.frustum(this.vp);
+   waterInView=false;
+   for(let wi=0;wi<mainVisible.water.length;wi++){
+    const wb=mainVisible.water[wi],box=Core.VisibilityPlanner.ReflectionCoverage.staticBounds(wb);
+    if(box){
+     let vis=true;
+     for(let pi=0;pi<livePlanes.length;pi++){const p=livePlanes[pi];if(p[0]*box[0]+p[1]*box[1]+p[2]*box[2]+p[3]+Math.abs(p[0])*box[3]+Math.abs(p[1])*box[4]+Math.abs(p[2])*box[5]<-.05){vis=false;break;}}
+     if(vis){waterInView=true;break;}
+    }else{
+     const c=wb.coarse;
+     if(!c||livePlanes.every(p=>p[0]*c[0]+p[1]*c[1]+p[2]*c[2]+p[3]+c[3]>=-.05)){waterInView=true;break;}
+    }
+   }
+  }
+  if(waterInView&&(use||(Core.Hooks?.mirror?.needs(this,camera,state)??true))&&(use?refresh:(reflectKey!==this.lastReflectKey||(calmReflAnim&&this.frame++%30===0)||this.lastReflection<0))){
    this.lastReflectKey=reflectKey;this.refVP=captureVP;
    const t=use?this.probeTarget:this.reflectTarget;
    g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
    const descriptor=use?{scissor:Core.VisibilityPlanner.ReflectionCoverage.completeWindow(reflectionSources,this.refVP,t),footprintPlanes:null}:this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state);
    this.probeRasterTarget=use?t:null;
    this.reflectionCullRect=descriptor.scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;
-   this.activeWaterMask=(!use||shore)&&this.qualityPreset==='high'?Core.VisibilityPlanner.ReflectionCoverage.build(reflectionSources,this.vp,this.refVP,this.canvas,t,state,Core.Hooks?.mirror?.coverageStore(this,shore)??(this.waterCoverageStore||(this.waterCoverageStore={})),this.gardenReflectionWindow):null;
+   const skipMask=!!(this.megaArena?.ready&&state.interacting&&!shore);
+   this.activeWaterMask=(!use||shore)&&!skipMask&&this.qualityPreset==='high'?Core.VisibilityPlanner.ReflectionCoverage.build(reflectionSources,this.vp,this.refVP,this.canvas,t,state,Core.Hooks?.mirror?.coverageStore(this,shore)??(this.waterCoverageStore||(this.waterCoverageStore={})),this.gardenReflectionWindow):null;
    const raster=state.reflectionRasterMask===false?null:Core.VisibilityPlanner.ReflectionCoverage.rasterWindow(this.activeWaterMask,descriptor.scissor,t);
    const scissor=raster?.rect||descriptor.scissor;
    if(this.gardenReflectionWindow&&raster)this.reflectionCullRect=scissor;
-   if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
-   try{
-    g.clear(g.DEPTH_BUFFER_BIT);
-    if(raster?.holes.length){
-     g.clearDepth(0);
-     try{for(const hole of raster.holes){g.scissor(...hole);g.clear(g.DEPTH_BUFFER_BIT);}}
-     finally{g.clearDepth(1);g.scissor(...scissor);}
+   const emptyScissor=!!(!use&&scissor&&(scissor[2]<=0||scissor[3]<=0));
+   if(!emptyScissor){
+    if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
+    try{
+     g.clear(g.DEPTH_BUFFER_BIT);
+     if(raster?.holes.length){
+      g.clearDepth(0);
+      try{for(const hole of raster.holes){g.scissor(...hole);g.clear(g.DEPTH_BUFFER_BIT);}}
+      finally{g.clearDepth(1);g.scissor(...scissor);}
+     }
+     if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);
+     this.draw(this.main,this.refVP,refEye,3);
+    }finally{
+     this.activeWaterMask=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;this.probeRasterTarget=null;
+     if(scissor)g.disable(g.SCISSOR_TEST);
     }
-    if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);
-    this.draw(this.main,this.refVP,refEye,3);
-   }finally{
+   }else{
     this.activeWaterMask=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;this.probeRasterTarget=null;
-    if(scissor)g.disable(g.SCISSOR_TEST);
    }
   // Reflection color is sampled later; its depth renderbuffer is only a pass-local
   // visibility aid and is cleared before every subsequent reflection render.
@@ -1134,7 +1159,7 @@ class Engine{
   if(!this.pickTarget)this.pickTarget=this.target(this.canvas.width,this.canvas.height);
   const g=this.gl,t=this.pickTarget,rect=this.canvas.getBoundingClientRect(),px=M.clamp(Math.floor(x/rect.width*t.w),0,t.w-1),py=M.clamp(t.h-1-Math.floor(y/rect.height*t.h),0,t.h-1),pixel=new Uint8Array(4);
   g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);g.disable(g.BLEND);g.enable(g.SCISSOR_TEST);g.scissor(px,py,1,1);const pickR5Previous=Core.VisibilityPlanner.pickR5Begin(this,t,px,py);
-  try{g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);this.draw(this.main,this.vp,this.camera.eye,1);g.readPixels(px,py,1,1,g.RGBA,g.UNSIGNED_BYTE,pixel);}
+  try{this.ensureFullInstanceBuffer?.(0,this.visibilityCaches?.get(0));g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);this.draw(this.main,this.vp,this.camera.eye,1);g.readPixels(px,py,1,1,g.RGBA,g.UNSIGNED_BYTE,pixel);}
   finally{Core.VisibilityPlanner.pickR5End(this,pickR5Previous);g.disable(g.SCISSOR_TEST);g.bindFramebuffer(g.FRAMEBUFFER,null);}
   return pixel[0]+pixel[1]*256+pixel[2]*65536;
  }
@@ -1277,14 +1302,14 @@ const float PI=3.14159265,vMat=0.,vId=0.;
    +`float shadow(vec3 n,float directLight){
  vec3 p=vShadow.xyz/vShadow.w*.5+.5;
  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.||directLight<=0.)return 1.;
- float bias=.00018+.00024*(1.-max(0.,dot(n,uSun)));
+ float bias=min(.0018,.00018+.00024*(1.-max(0.,dot(n,uSun)))+.00022/max(uSun.y,.10));
  return texture(uShadowMap,vec3(p.xy,p.z-bias));
 }\n`
    +Core.Shaders.shaderSection(Core.Shaders.FRAG,'vec3 aces(','vec3 acesInput(')+`
 void main(){
- vec3 V=normalize(uEye-vWorld),n=normalize(vNormal);
+ vec3 eyeVec=uEye-vWorld;vec3 V=dot(eyeVec,eyeVec)>1e-12?normalize(eyeVec):vec3(0.,1.,0.),n=dot(vNormal,vNormal)>1e-12?normalize(vNormal):vec3(0.,1.,0.);
  if(!gl_FrontFacing)n=-n;
- n=normalize(mix(n,vec3(0.,1.,0.),.42));
+ vec3 nm=mix(n,vec3(0.,1.,0.),.42);n=dot(nm,nm)>1e-12?normalize(nm):vec3(0.,1.,0.);
  float ndl=max(0.,dot(n,uSun)),sh=shadow(vec3(0.,1.,0.),ndl),ndv=max(.001,dot(n,V));
  float openSky=vOpenSky;
  vec3 springCol=vec3(.28,.44,.17),summerCol=vec3(.23,.37,.15),autumnCol=vec3(.48,.41,.17);
@@ -1307,6 +1332,8 @@ void main(){
  float fog=min(.96,1.-exp2(-1.44269504*dFog*sqrt(dFog)));
  float sunDot=max(0.,dot(-V,uSolarDirection)),s2=sunDot*sunDot,sunScatter=s2*s2*s2*sunDot*smoothstep(.02,.28,uSun.y)*(1.-smoothstep(.4,.9,uWeather));
  col=mix(col,horizonLight(-V)+uSunColor*sunScatter*.085,fog);
+ if(any(isnan(col))||any(isinf(col)))col=vec3(0.);
+ col=max(col,vec3(0.));
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
  frag=vec4(col,1.);
 }`;

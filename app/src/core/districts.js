@@ -22,15 +22,51 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    try{
     const response=await fetch(new URL('districts.json',root));if(!response.ok)return null;
     const meta=await response.json();if(meta.scene!==Y.SCENE_PACKAGE46?.sourceHash)return null;
-    const packed=await fetch(new URL('districts.bin.gz',root));if(!packed.ok)return null;
-    let bytes=new Uint8Array(await packed.arrayBuffer());
-    if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    if(bytes.length!==meta.vertices*36+meta.indices*4)return null;
+    let bytes=null,prepacked24=null;
+    if(Core.RHI&&e.caps?.packedNormal10){
+     try{
+      const p2=await fetch(new URL('districts-v2.bin.gz',root));
+      if(p2.ok){
+       let raw=new Uint8Array(await p2.arrayBuffer());
+       if(raw.length>=2&&raw[0]===31&&raw[1]===139)raw=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+       const vBytes=meta.vertices*24,iBytes=meta.indices*4;
+       if(raw.length===8+vBytes+iBytes&&raw[0]===68&&raw[1]===75&&raw[2]===86&&raw[3]===50&&raw[4]===24){
+        const vSrc=raw.subarray(8,8+vBytes),vc=meta.vertices,vOut=new Uint32Array(vc*6);
+        for(let i=0,j=0;i<vc;i++,j+=6){
+         vOut[j  ]=vSrc[i]|(vSrc[vc+i]<<8)|(vSrc[2*vc+i]<<16)|(vSrc[3*vc+i]<<24);
+         vOut[j+1]=vSrc[4*vc+i]|(vSrc[5*vc+i]<<8)|(vSrc[6*vc+i]<<16)|(vSrc[7*vc+i]<<24);
+         vOut[j+2]=vSrc[8*vc+i]|(vSrc[9*vc+i]<<8)|(vSrc[10*vc+i]<<16)|(vSrc[11*vc+i]<<24);
+         vOut[j+3]=vSrc[12*vc+i]|(vSrc[13*vc+i]<<8)|(vSrc[14*vc+i]<<16)|(vSrc[15*vc+i]<<24);
+         vOut[j+4]=vSrc[16*vc+i]|(vSrc[17*vc+i]<<8)|(vSrc[18*vc+i]<<16)|(vSrc[19*vc+i]<<24);
+         vOut[j+5]=vSrc[20*vc+i]|(vSrc[21*vc+i]<<8)|(vSrc[22*vc+i]<<16)|(vSrc[23*vc+i]<<24);
+        }
+        const iSrc=raw.subarray(8+vBytes),ic=meta.indices,iOut=new Uint32Array(ic);
+        let prev=0;
+        for(let i=0;i<ic;i++){
+         const z=iSrc[i]|(iSrc[ic+i]<<8)|(iSrc[2*ic+i]<<16)|(iSrc[3*ic+i]<<24);
+         prev=(prev+((z>>>1)^-(z&1)))>>>0;
+         iOut[i]=prev;
+        }
+        prepacked24={verts:new Uint8Array(vOut.buffer),indices:new Uint8Array(iOut.buffer)};
+       }
+      }
+     }catch{}
+    }
+    if(!prepacked24){
+     const packed=await fetch(new URL('districts.bin.gz',root));if(!packed.ok)return null;
+     bytes=new Uint8Array(await packed.arrayBuffer());
+     if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+     if(bytes.length!==meta.vertices*36+meta.indices*4)return null;
+    }
     const table=new Float32Array(Math.ceil(meta.instances/256)*256*28);
+    const byPickId=new Map();
     for(const [name,[group,start,count]] of Object.entries(meta.members)){
      const b=e.buckets.get(name);if(!b||b.data.length!==count*28)throw Error('Campus batch mismatch');
      table.set(b.data,start*28);result.owners.set(b,group);
+     if(b.ids){for(const id of b.ids){let set=byPickId.get(id);if(!set){set=new Set();byPickId.set(id,set);}set.add(group);}}
+     else if(b.uniformId){let set=byPickId.get(b.uniformId);if(!set){set=new Set();byPickId.set(b.uniformId,set);}set.add(group);}
     }
+    result.byPickId=byPickId;
     result.groups=meta.groups;
     if(result.multi){
      result.counts=new Int32Array(meta.groups.length);result.offsets=new Int32Array(meta.groups.length);
@@ -42,7 +78,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     const ext=e.parallelShaderCompile;
     result.program=e.distantDistrictProgram(vertexSource,false,!!ext);if(!result.program)return null;
     result.opaque=e.distantDistrictProgram(vertexSource,true,!!ext);
-    await result.upload(bytes,meta.vertices*36,meta.vertices,table);
+    await result.upload(bytes,meta.vertices*36,meta.vertices,table,prepacked24);
     if(ext){
      const g=e.gl,progs=[result.program,result.opaque].filter(Boolean);
      for(let tries=0;tries<400;tries++){
@@ -50,7 +86,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
       if(progs.every(pr=>g.getProgramParameter(pr.p,ext.COMPLETION_STATUS_KHR)))break;
       await new Promise(resolve=>setTimeout(resolve,16));
      }
-     for(const pr of progs)if(!g.getProgramParameter(pr.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(pr.p));
+     for(const pr of progs)if(!g.getProgramParameter(pr.p,g.LINK_STATUS)||(e.finalizeDeferredProgram&&!e.finalizeDeferredProgram(pr)))throw Error(g.getProgramInfoLog(pr.p));
     }
     return result;
    }catch{result.dispose();return null;}
@@ -62,13 +98,15 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    const unitCap=Math.min(15,(e.caps?.maxTexUnits||16)-1,(e.caps?.maxVertexTexUnits||16)-1);
    this.tableUnit=[11,12,13,14,15,9,8,7,5,4,2,1].find(u=>u<=unitCap)??Math.max(0,unitCap);
   }
-  async upload(bytes,split,vertexCount,table){
+  async upload(bytes,split,vertexCount,table,prepacked24=null){
    const g=this.g,RHI=Core.RHI,useCompact=!!(RHI&&this.e.caps?.packedNormal10);
+   const waitIdle=async()=>{for(let w=0;w<40&&this.e.state?.interacting&&!this.e.disposed;w++)await new Promise(r=>setTimeout(r,60));};
+   await waitIdle();if(this.e.disposed)throw Error('District upload cancelled');
    const vao=this.vao=g.createVertexArray();g.bindVertexArray(vao);
    // Repack 36B vertices into 24B (pos 3*f32 + norm INT_2_10_10_10_REV + uv 2*f16 + row f32)
    // to save 33% VRAM and 33% vertex fetch bandwidth across Mac/Win/Android/iOS.
-   let vertBufData=bytes.subarray(0,split),stride=36,compactOk=false;
-   if(useCompact&&vertexCount>0){
+   let vertBufData=prepacked24?prepacked24.verts:bytes.subarray(0,split),idxBufData=prepacked24?prepacked24.indices:bytes.subarray(split),stride=prepacked24?24:36,compactOk=!!prepacked24;
+   if(!prepacked24&&useCompact&&vertexCount>0){
     const srcF32=new Float32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
     const srcU32=new Uint32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
     const dstBuf=new ArrayBuffer(vertexCount*24);
@@ -90,11 +128,12 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     }
     if(ok){vertBufData=new Uint8Array(dstBuf);stride=24;compactOk=true;}
    }
-   for(const [target,data] of [[g.ARRAY_BUFFER,vertBufData],[g.ELEMENT_ARRAY_BUFFER,bytes.subarray(split)]]){
+   for(const [target,data] of [[g.ARRAY_BUFFER,vertBufData],[g.ELEMENT_ARRAY_BUFFER,idxBufData]]){
     const buf=g.createBuffer();this.buffers.push(buf);g.bindBuffer(target,buf);g.bufferData(target,data.length,g.STATIC_DRAW);
     for(let i=0;i<data.length;i+=1048576){
+     await waitIdle();if(this.e.disposed)throw Error('District upload cancelled');
      g.bindVertexArray(vao);g.bindBuffer(target,buf);g.bufferSubData(target,i,data.subarray(i,i+1048576));
-     if(i%4194304===3145728)await new Promise(resolve=>setTimeout(resolve,0));
+     if(i%2097152===1048576)await new Promise(resolve=>setTimeout(resolve,0));
     }
     if(target===g.ARRAY_BUFFER){
      if(compactOk){
@@ -115,12 +154,15 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
   }
   active(context){
    const {lodEye:x,focal,state,slot}=context;
-   if((slot!==0&&slot!==3)||state.distantDetail||state.isolate||state.explode||state.selected)return null;
+   if((slot!==0&&slot!==3)||state.distantDetail||state.isolate||state.explode)return null;
+   const sel=state.selected||0;
    let p=this.passes.get(slot);
-   if(!p){p={flags:new Uint8Array(this.groups.length)};this.passes.set(slot,p);}
-   if(p.x===x[0]&&p.y===x[1]&&p.z===x[2]&&p.focal===focal)return p.flags;
-   [p.x,p.y,p.z]=x;p.focal=focal;
+   if(!p){p={flags:new Uint8Array(this.groups.length),sel:-1};this.passes.set(slot,p);}
+   if(p.x===x[0]&&p.y===x[1]&&p.z===x[2]&&p.focal===focal&&p.sel===sel)return p.flags;
+   [p.x,p.y,p.z]=x;p.focal=focal;p.sel=sel;
+   const skipGroups=sel?this.byPickId?.get(sel):null;
    for(let i=0;i<this.groups.length;i++){
+    if(skipGroups&&skipGroups.has(i)){p.flags[i]=0;continue;}
     const {box:b,error}=this.groups[i],dx=Math.max(b[0]-p.x,p.x-b[3],0),dy=Math.max(b[1]-p.y,p.y-b[4],0),dz=Math.max(b[2]-p.z,p.z-b[5],0);
     const cutoff=Math.max(40,error*focal);
     p.flags[i]=dx*dx+dy*dy+dz*dz>cutoff*cutoff?1:0;
@@ -169,7 +211,8 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
   dispose(){
    const g=this.g;for(const b of this.buffers)g.deleteBuffer(b);
    if(this.vao)g.deleteVertexArray(this.vao);if(this.table)g.deleteTexture(this.table);
-   if(this.opaque)g.deleteProgram(this.opaque.p);if(this.program)g.deleteProgram(this.program.p);
+   if(this.opaque){this.e.cleanupDeferredProgram?.(this.opaque);g.deleteProgram(this.opaque.p);}
+   if(this.program){this.e.cleanupDeferredProgram?.(this.program);g.deleteProgram(this.program.p);}
   }
  }
 

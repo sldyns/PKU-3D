@@ -211,7 +211,7 @@ void main(){
   }
  }
  if(uWeather>.5&&uWeather<1.5)base*=.873;
- vec3 n=normalize(vNormal),V=normalize(uEye-vWorld);
+ vec3 n=dot(vNormal,vNormal)>1e-12?normalize(vNormal):vec3(0.,1.,0.),eyeVec=uEye-vWorld,V=dot(eyeVec,eyeVec)>1e-12?normalize(eyeVec):vec3(0.,1.,0.);
  float ndl=max(0.,dot(n,uSun)),sh=shadow(n,ndl),hem=clamp(n.y*.5+.5,0.,1.);
  vec3 amb=mix(uAmbientGround,uAmbientSky,hem);
  vec3 directional=uAmbientSky*(.72*hem+.28*max(n.y,0.))+uAmbientGround*(.70*(1.-hem)+.30*max(-n.y,0.));
@@ -225,11 +225,12 @@ void main(){
    skyOcc=mix(.38,1.,mix(sf.r,sf.g,smoothstep(0.,12.,localY)));
   }
  }
- float rim=pow(1.-max(0.,dot(n,V)),3.5)*.11;
+ float rim=pow(clamp(1.-dot(n,V),0.,1.),3.5)*.11;
  vec3 col=base*(mix(amb,directional,uDaylightShape)*ao*skyOcc+(.96/3.14159265)*uSunColor*ndl*sh)+base*uAmbientSky*rim*skyOcc;
  vec3 sunBounce=uSunColor*vec3(.11,.095,.072)*max(0.,.45-.55*n.y)*(.35+.65*max(0.,dot(n,-uSun)))*smoothstep(.02,.30,uSun.y);
  col+=base*sunBounce*ao;
- float fog=min(.96,1.-exp(-pow(length(uEye-vWorld)*uFog,1.55)));col=mix(col,horizonLight(-V),fog);
+ float fog=min(.96,1.-exp(-pow(length(eyeVec)*uFog,1.55)));col=mix(col,horizonLight(-V),fog);
+ if(any(isnan(col))||any(isinf(col)))col=vec3(0.);col=max(col,vec3(0.));
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));frag=vec4(col,1.);
 }`;}
 function setFiltering(g,filter){
@@ -276,10 +277,13 @@ function requestAtlas(shared,model,e){
  // canvas before decoding another character. Context recovery reloads on demand.
  shared.job=shared.job.then(async()=>{
   if(!shared.refs||e.disposed)return;
+  for(let w=0;w<600&&(e.sceneStreaming46||e.state?.interacting)&&!e.disposed;w++)await new Promise(r=>setTimeout(r,100));
+  if(!shared.refs||e.disposed)return;
   let image=await Y.CampusActorMeshes.loadAtlas(model.name);
   if(typeof image==='string'){
    const img=new Image();img.src=image;await img.decode();image=img;
   }
+  for(let w=0;w<60&&(e.sceneStreaming46||e.state?.interacting)&&!e.disposed;w++)await new Promise(r=>setTimeout(r,100));
   if(!shared.refs||e.disposed||e.gl.isContextLost())return;
   const g=e.gl,active=g.getParameter(g.ACTIVE_TEXTURE);g.activeTexture(g.TEXTURE1);
   const old=g.getParameter(g.TEXTURE_BINDING_2D);

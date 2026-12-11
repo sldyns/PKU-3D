@@ -1377,7 +1377,7 @@ function tick(now){
  const beltDt=mode==='3d'&&animation&&!state.navigationBlurred?inputDt:0;
  if(beltDt)state.escalatorTime=(state.escalatorTime||0)+beltDt;
  if(mode==='3d'&&!engine.frameAvailable())return;
- if(now-lastDraw<(engine.software?90:mode==='3d'?0:33))return;
+ if(now-lastDraw<(engine.software?90:mode==='3d'?(engine.sceneStreaming46&&!state.interacting&&!browseCamera.goal?250:0):33))return;
  const dt=Math.min(.16,(now-(last||now))/1000);last=now;lastDraw=now;if(animation)state.time+=dt;
  if(mode==='3d'){
   if(typeof stepDaylightTimelapse==='function')stepDaylightTimelapse(inputDt);
@@ -1393,7 +1393,9 @@ function tick(now){
   const inertiaActive=!!(orbitInertia&&(Math.abs(orbitInertia.vyaw)>1e-3||Math.abs(orbitInertia.velev)>1e-3));
   const lv=tick.lv||(tick.lv={}),flying=!!browseCamera.goal,activeInteract=!!(state.interacting||flying||inertiaActive),actorVer=engine.actorAppearanceVersion||0,maskId=mask?.objectId,maskBuckets=mask?.buckets?[...mask.buckets].join('/'):null;
   const visualChanged=!lastVisualKey||lv.ex!==view.eye[0]||lv.ey!==view.eye[1]||lv.ez!==view.eye[2]||lv.tx!==view.target[0]||lv.ty!==view.target[1]||lv.tz!==view.target[2]||!Object.is(lv.ox,view.offsetX)||!Object.is(lv.oy,view.offsetY)||lv.hr!==state.hour||lv.sn!==state.season||lv.wt!==state.weather||lv.sel!==state.selected||lv.iso!==state.isolate||lv.exp!==state.explode||lv.ct!==state.contact||lv.lod!==state.detailLOD||lv.veg!==state.vegetation||lv.vegDensity!==state.vegetationDensity||lv.sway!==state.treeSway||lv.ppl!==state.people||lv.av!==actorVer||lv.qp!==qualityPreset||lv.dd!==state.distantDetail||lv.hb!==state.highVisibilityBatch||lv.mi!==maskId||lv.mb!==maskBuckets||lv.cw!==canvas.width||lv.ch!==canvas.height||lv.int!==activeInteract;
-  if(!animation&&!(typeof daylightPlaying!=='undefined'&&daylightPlaying)&&!(typeof tourActive!=='undefined'&&tourActive)&&!engine.shadowDirty&&!visualChanged&&!labelCameraChanged){if(panelsChanged||labelsPending&&now-labelTick>170){drawLabels();labelTick=now;labelsPending=false;}return;}
+  const streamPause=!!((engine.sceneStreaming46||(engine.deferMegaArena&&!engine.megaArena?.ready))&&root?.dataset?.painted==='true'&&!activeInteract&&!visualChanged&&!labelCameraChanged&&!engine.shadowDirty&&!engine._streamRepaint);
+  if(streamPause||(!animation&&!(typeof daylightPlaying!=='undefined'&&daylightPlaying)&&!(typeof tourActive!=='undefined'&&tourActive)&&!engine.shadowDirty&&!visualChanged&&!labelCameraChanged)){if(panelsChanged||labelsPending&&now-labelTick>170){drawLabels();labelTick=now;labelsPending=false;}return;}
+  engine._streamRepaint=false;
   lv.ex=view.eye[0];lv.ey=view.eye[1];lv.ez=view.eye[2];lv.tx=view.target[0];lv.ty=view.target[1];lv.tz=view.target[2];lv.ox=view.offsetX;lv.oy=view.offsetY;lv.hr=state.hour;lv.sn=state.season;lv.wt=state.weather;lv.sel=state.selected;lv.iso=state.isolate;lv.exp=state.explode;lv.ct=state.contact;lv.lod=state.detailLOD;lv.veg=state.vegetation;lv.vegDensity=state.vegetationDensity;lv.sway=state.treeSway;lv.ppl=state.people;lv.av=actorVer;lv.qp=qualityPreset;lv.dd=state.distantDetail;lv.hb=state.highVisibilityBatch;lv.mi=maskId;lv.mb=maskBuckets;lv.cw=canvas.width;lv.ch=canvas.height;lv.int=activeInteract;
   const renderState=(activeInteract!==!!state.interacting||flying)?{...state,interacting:activeInteract,flying}:state;
   lastVisualKey='ok';engine.people?.setPlayer?.(null);engine.people?.setMotion(dt,animation);engine.render(view,renderState);
@@ -1404,14 +1406,18 @@ function tick(now){
 }
 
 async function loadRenderResources(next,onProgress,prepared){
- const walking=Y.loadWalkSupport?.();
+ const hasPrepared=!!(Y.SceneCache46&&Y.SCENE_PACKAGE46);
+ const onHero=typeof next.onHeroReady==='function'?next.onHeroReady:null;
+ const walking=hasPrepared&&onHero?Promise.resolve():Y.loadWalkSupport?.();
+ const deps=Promise.allSettled([next.loadMaterials(),next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.(),walking]);
+ const sceneOpts=onHero?{onHeroReady:heroCampus=>{deps.then(rs=>{if(!next.disposed&&rs.every(r=>r.status==='fulfilled'))onHero(heroCampus);});}}:null;
  const scene=Promise.resolve().then(()=>{
-  if(Y.SceneCache46&&Y.SCENE_PACKAGE46)return Y.SceneCache46.load(next,onProgress,prepared);
+  if(hasPrepared)return Y.SceneCache46.load(next,onProgress,prepared,undefined,sceneOpts);
   return Promise.all([walking,Y.loadBuilderData318?.()]).then(()=>Y.CanopySurvey?Y.CanopySurvey.buildFallback(next,Y.createMetricCampus):Y.createMetricCampus(next));
  });
- const results=await Promise.allSettled([next.loadMaterials(),scene,next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.(),walking]);
- for(const result of results)if(result.status==='rejected')throw result.reason;
- return results[1].value;
+ const [depResults,sceneResult]=await Promise.all([deps,scene.then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))]);
+ for(const result of [...depResults,sceneResult])if(result.status==='rejected')throw result.reason;
+ return sceneResult.value;
 }
 function restorePlaceAddress(params,initial){
  const game=params.get('game'),matches=engine?.people?.matches;
@@ -1462,25 +1468,34 @@ async function init(recover=false){finishPanelOffset();
    planView.x=orbit.target[0];planView.z=orbit.target[2];if(typeof syncCompass==='function')syncCompass();
   }
  }
- const generation=++renderGeneration;let next,prepared;
+ const generation=++renderGeneration;let next,prepared,published=false;
  try{
-  const st=$('status'),setLoadUI=(pct,stage)=>{const p=Math.max(4,Math.min(100,Math.round(pct)));if(st){st.textContent=stage+' '+p+'%';st.style?.setProperty?.('--load-progress',p+'%');}root.style?.setProperty?.('--load-progress',p+'%');const lp=$('loading-pct'),ls=$('loading-stage');if(lp)lp.textContent=p+'%';if(ls)ls.textContent=stage;};
+  const st=$('status'),setLoadUI=(pct,stage)=>{if(published)return;const p=Math.max(4,Math.min(100,Math.round(pct)));if(st){st.textContent=stage+' '+p+'%';st.style?.setProperty?.('--load-progress',p+'%');}root.style?.setProperty?.('--load-progress',p+'%');const lp=$('loading-pct'),ls=$('loading-stage');if(lp)lp.textContent=p+'%';if(ls)ls.textContent=stage;};
   st?.classList?.add?.('loading');setLoadUI(4,recover?'正在恢复燕园场景…':'正在展开燕园画卷…');
   prepared=Y.SceneCache46&&Y.SCENE_PACKAGE46?Y.SceneCache46.warmup():undefined;
-  next=new Y.Engine(canvas,{deferPrograms:true,qualityPreset});engine=next;next.resize(innerWidth,innerHeight);
+  next=new Y.Engine(canvas,{deferPrograms:true,qualityPreset});engine=next;next.resize(innerWidth,innerHeight);next.deferMegaArena=true;
   next.onPrepareProgress=f=>{if(generation===renderGeneration)setLoadUI(82+15*f,recover?'正在重建几何缓冲…':'正在构建光影与几何…');};
   next.compilePrograms(true,state.people!==false&&!state.isolate);
   next.onInstanceDataReady=()=>{if(generation===renderGeneration&&!next.disposed&&mode==='3d')next.prepareInitialVisibility(camera(),state);};
-  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(4+78*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
+  const publishScene=scene=>{
+   if(published||generation!==renderGeneration||next.disposed)return;
+   published=true;
+   setLoadUI(98,'正在呈献第一帧画面…');
+   const firstScene=campus===undefined;
+   campus=scene;next.people=Y.Pedestrians46.create(next,campus,state);next.microDetail=Y.CampusMicroDetail?.create?.(next,D)||null;$('show-people').disabled=false;$('walkers-view').disabled=false;$('quality-preset').disabled=false;ready=true;syncHighCPUControl();lastVisualKey='';lastInput=null;last=lastDraw=0;root.dataset.ready='true';$('coverage').textContent=`${D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43).length} 个建筑对象`;const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='';
+   window.Yanyuan={version:document.getElementById('project-version')?.textContent||'development',data:D,engine,campus,state,orbit,planView,get mode(){return mode},select,changeMode,fitRegion};
+   if(firstScene)Y.placeAddress.start();
+   if(firstScene&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
+   cancelAnimationFrame(frameRequest);frameRequest=requestAnimationFrame(tick);
+   if(Y.YanyuanCore?.SceneryPipeline&&!next.scenery&&next.sceneStreaming46){const sc=next.scenery=new Y.YanyuanCore.SceneryPipeline(next);const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)void sc.loadEarly(scRoot,()=>generation===renderGeneration&&!next.disposed);},120);}
+  };
+  next.onHeroReady=publishScene;
+  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(4+92*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
   if(generation!==renderGeneration){next.dispose();return;}
-  setLoadUI(98,'正在呈献第一帧画面…');
-  const firstScene=campus===undefined;
-  campus=scene;if(Y.YanyuanCore?.SceneryPipeline){const sc=next.scenery=new Y.YanyuanCore.SceneryPipeline(next);const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');void sc.loadDetails(scRoot,()=>generation===renderGeneration&&!next.disposed);}next.people=Y.Pedestrians46.create(next,campus,state);next.microDetail=Y.CampusMicroDetail?.create?.(next,D)||null;$('show-people').disabled=false;$('walkers-view').disabled=false;$('quality-preset').disabled=false;ready=true;syncHighCPUControl();lastVisualKey='';lastInput=null;last=lastDraw=0;root.dataset.ready='true';$('coverage').textContent=`${D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43).length} 个建筑对象`;const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='';
-  window.Yanyuan={version:document.getElementById('project-version')?.textContent||'development',data:D,engine,campus,state,orbit,planView,get mode(){return mode},select,changeMode,fitRegion};
-  if(firstScene)Y.placeAddress.start();
-  if(firstScene&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
-  cancelAnimationFrame(frameRequest);frameRequest=requestAnimationFrame(tick);
- }catch(e){next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';root.dataset.painted='true';Y.placeAddress.start();}finally{prepared?.dispose();}
+  publishScene(scene);
+  if(next.deferMegaArena&&next.buildMegaArenaAsync){const idleYield=()=>new Promise(resolve=>{const wait=()=>{if(next.disposed)return resolve();if(state.interacting){setTimeout(wait,60);return;}if(typeof MessageChannel==='function'){const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;resolve();};ch.port2.postMessage(0);}else setTimeout(resolve,0);};wait();});setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)next.buildMegaArenaAsync(idleYield).then(async()=>{if(generation===renderGeneration&&!next.disposed){await next.scenery?.attachMegaLod?.(()=>generation===renderGeneration&&!next.disposed);if(generation===renderGeneration&&!next.disposed){next.visibilityCaches?.clear();next.lastReflection=-1;next._streamRepaint=true;next.scheduleCoreMegaWarmup?.();next.scheduleMaterialPrograms?.();}}}).catch(()=>{});},16);}
+  if(Y.YanyuanCore?.SceneryPipeline){const sc=next.scenery||(next.scenery=new Y.YanyuanCore.SceneryPipeline(next));const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');void sc.loadDetails(scRoot,()=>generation===renderGeneration&&!next.disposed);}
+ }catch(e){if(published){console.warn('Background scene streaming error:',e);return;}next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';root.dataset.painted='true';Y.placeAddress.start();}finally{prepared?.dispose();}
 }
 canvas.addEventListener('webglcontextlost',event=>{clearOrbitInertia();pendingWheelDelta=0;browseCamera.cancel();finishPanelOffset();event.preventDefault();renderGeneration++;ready=false;delete root.dataset.painted;syncHighCPUControl();$('quality-preset').disabled=true;cancelAnimationFrame(frameRequest);engine?.dispose();root.dataset.ready='recovering';$('status').textContent='正在恢复校园…';});
 canvas.addEventListener('webglcontextrestored',()=>init(true));

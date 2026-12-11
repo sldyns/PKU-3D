@@ -2,6 +2,8 @@
  'use strict';
  const M=Y.M;
  const Core=Y.YanyuanCore||(Y.YanyuanCore={});
+ const isRealWebGL2=g=>typeof WebGL2RenderingContext==='function'&&g instanceof WebGL2RenderingContext;
+ const checkBufSize=(g,target,expected)=>isRealWebGL2(g)?!g.isContextLost?.():g.getBufferParameter(target,g.BUFFER_SIZE)===expected;
 function exactHalfUV(word){
  const magnitude=word&0x7fffffff;
  return magnitude===0||magnitude>=0x38800000&&magnitude<=0x477fe000&&(word&0x1fff)===0;
@@ -176,7 +178,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   // slice contributes a marker to the single contiguous GPU vertex store.
   const total=vertexBytes(vertices.length,24),perSlice=Math.floor((storage.byteLength-4)/24);
   gl.bufferData(gl.ARRAY_BUFFER,total,gl.STATIC_DRAW);
-  if(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)!==total)return false;
+  if(!checkBufSize(gl,gl.ARRAY_BUFFER,total))return false;
   for(let first=0;first<count;first+=perSlice){
    const end=Math.min(first+perSlice,count);
    const packed=Y.VertexUV.pack(vertices.subarray(8*first,8*end),mode,storage);
@@ -213,7 +215,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);return true;
   }
   gl.bufferData(gl.ARRAY_BUFFER,total,gl.STATIC_DRAW);
-  if(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)!==total)return false;
+  if(!checkBufSize(gl,gl.ARRAY_BUFFER,total))return false;
   const perSlice=Math.floor((storage.byteLength-(projected?4:0))/stride);
   for(let first=0;first<count;first+=perSlice){
    const end=Math.min(first+perSlice,count);
@@ -350,7 +352,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    g.bindBuffer(target,owner.buffer);
    if(fresh){
     g.bufferData(target,single?source:owner.bytes,g.STATIC_DRAW);
-    if(g.getBufferParameter(target,g.BUFFER_SIZE)!==owner.bytes)throw Error('Incomplete geometry allocation');
+    if(!checkBufSize(g,target,owner.bytes))throw Error('Incomplete geometry allocation');
    }
    if(!single)g.bufferSubData(target,dest,source);
   }catch{
@@ -544,9 +546,10 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if((b.materials.has(44)||b.materials.has(47))&&(![44,47].includes(b.uniformMaterial)||b.count!==1))throw Error('Clear glass requires one pane per bucket');}
  async finishPrepared(yieldUI){this.vertexUploadScratch=null;let checkpoint=performance.now();for(const b of this.buckets.values()){
   if(this.disposed)throw Error('Scene loading was interrupted');
+  if(this.skippedChunks46?.has(b.resource.buffer?.chunk))continue;
   if(!b.resource.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)||!b.data||b.data.length!==b.count*28||b.spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
   if(!b.preparedCompiled){this.compileBucket(b);this.prepareRanges(b);b.preparedCompiled=true;}if(b.lodResources){if(b.lodResources.length!==2||b.lodResources.some(m=>!m?.vertexBuffer||(m.indexType&&!m.indexBuffer)))throw Error('Incomplete quality meshes');if(!b.lodViews)Y.QualityLOD.attach(b,b.lodResources);}if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
- }if(yieldUI&&this.buildMegaArenaAsync)await this.buildMegaArenaAsync(yieldUI,this.onPrepareProgress);else this.buildMegaArena?.();this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
+ }if(this.sceneStreaming46||this.deferMegaArena){if(this.staticInstanceBindings?.buffer)this.gl.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings=undefined;for(const b of this.buckets.values()){b._staticEntry=null;b._staticRecord=null;}this.prepareStaticInstanceBindings();}if(!this.deferMegaArena){if(yieldUI&&this.buildMegaArenaAsync)await this.buildMegaArenaAsync(yieldUI,this.onPrepareProgress);else this.buildMegaArena?.();}this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
  upload(){Core.VisibilityPlanner?.pickR5Publication?.(this,'fallback-upload');
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
   for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
@@ -631,7 +634,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(!stream){stream={buffer:this.gl.createBuffer(),data:initialData||new Float32Array(65536),used:0,capacity:0};this.instanceStreams.set(pass,stream);}
   if(stream.baseBuffer239===undefined)stream.baseBuffer239=stream.buffer;
   stream.buffer=stream.baseBuffer239;stream.poolEntry239=null;stream.poolPrepared239=false;stream.poolPass239=pass;
-  stream.used=0;return stream;
+  stream.used=0;stream.vboUsed=undefined;return stream;
  }
  instanceCache(bucket,pass,count,stream,visible=bucket.visible,deferVAO=false){
   const offset=stream.used,next=offset+count*28;
@@ -681,7 +684,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    g.bindBuffer(g.ARRAY_BUFFER,buffer);g.bufferData(g.ARRAY_BUFFER,words,g.STATIC_DRAW);
    // WebGL allocation failure need not throw. Query only this optional startup
    // buffer's size, without consuming an unrelated gl.getError() flag.
-   if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==words.byteLength){g.deleteBuffer(buffer);return this.staticInstanceBindings=null;}
+   if(!checkBufSize(g,g.ARRAY_BUFFER,words.byteLength)){g.deleteBuffer(buffer);return this.staticInstanceBindings=null;}
    for(const [b,entry] of entries){entry.buffer=buffer;b._staticEntry=entry;b._staticRecord={offset:entry.offset,count:b.count,staticBuffer:buffer,vao:null};}
    return this.staticInstanceBindings={buffer,words,entries,count:totalInstances,bytes:words.byteLength};
   }catch(error){if(buffer)g.deleteBuffer(buffer);this.staticInstanceBindingsError=String(error);return this.staticInstanceBindings=null;}
@@ -841,7 +844,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    let checkpoint=performance.now();
    for(let r=0;r<candidates.length;r++){
     this._packMegaCandidate(candidates[r],st);
-    if((r&63)===63&&performance.now()-checkpoint>6){
+    if((r&63)===63&&performance.now()-checkpoint>(this.state?.interacting?5:16)){
      onProgress?.(0.05+0.50*(r/candidates.length));
      await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
      checkpoint=performance.now();
@@ -934,9 +937,9 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
  // Lower-tier storage reuse has its own pass fences. It does not admit frames.
  // Keep at most two extra stores per pass, within one 64 MiB engine budget.
  prepareInstancePool239(stream,pass,state=this.state){
-  const g=this.gl,pooled=this.qualityPreset==='high'||this.qualityPreset==='medium'||this.qualityPreset==='low',bytes=stream.used*4;
+  const g=this.gl,pooled=this.qualityPreset==='high'||this.qualityPreset==='medium'||this.qualityPreset==='low',uploadLen=stream.vboUsed!==undefined?stream.vboUsed:stream.used,bytes=uploadLen*4;
   if(!['fenceInstancePool239','recordInstancePoolPlan239','restoreInstanceBase239','releaseInstancePool239'].every(k=>typeof this[k]==='function'))return;
-  if(!pooled||this.disposed||state?.deferredInstanceVAO===false||![0,2,3].includes(pass)||this.instanceStreams?.get(pass)!==stream||!stream.baseBuffer239||!Number.isSafeInteger(bytes)||bytes<=0||bytes>32*1024*1024||stream.used>stream.data.length)return;
+  if(!pooled||this.disposed||state?.deferredInstanceVAO===false||![0,2,3].includes(pass)||this.instanceStreams?.get(pass)!==stream||!stream.baseBuffer239||!Number.isSafeInteger(bytes)||bytes<=0||bytes>32*1024*1024||uploadLen>(stream.vboUsed!==undefined?stream.vboData.length:stream.data.length))return;
   if(!['createBuffer','bufferData','getBufferParameter','fenceSync','clientWaitSync','deleteSync'].every(k=>typeof g[k]==='function')||![g.ALREADY_SIGNALED,g.CONDITION_SATISFIED,g.TIMEOUT_EXPIRED,g.WAIT_FAILED].every(Number.isInteger)||g.isContextLost?.())return;
   const owner=this.instancePool239||(this.instancePool239={passes:new Map(),plans:new WeakMap(),reservedBytes:0,allocations:0,reuseUploads:0,busyFallbacks:0,budgetFallbacks:0,allocationFailures:0,fenceFailures:0,externalFallbacks:0});
   let pool=owner.passes.get(pass);if(!pool){pool={entries:[]};owner.passes.set(pass,pool);}
@@ -970,7 +973,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
     g.bindBuffer(g.ARRAY_BUFFER,entry.buffer);g.bufferData(g.ARRAY_BUFFER,capacity,g.DYNAMIC_DRAW);
     // Do not consume an unrelated error flag. A failed optional allocation keeps
     // its reservation and retires this store, then uses the original base path.
-    if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==capacity)throw Error('Optional instance store allocation');
+    if(!checkBufSize(g,g.ARRAY_BUFFER,capacity))throw Error('Optional instance store allocation');
    }catch{entry.failed=true;owner.allocationFailures++;return;}
   }
   stream.buffer=entry.buffer;stream.poolEntry239=entry;stream.poolPrepared239=true;
@@ -1024,15 +1027,29 @@ fenceInstancePool239(pass,cached=null){
   // Clear stale CPU aliases even when this visibility rebuild has no eligible
   // singleton. Fallback browsers may grow streams without buffer.transfer().
   if(stream.staticInstanceBindingWords&&stream.staticInstanceBindingWords.buffer!==stream.data.buffer)stream.staticInstanceBindingWords=null;
-  if(!stream.used)return;const g=this.gl,bytes=stream.used*4,entry=stream.poolEntry239;
+  const useVbo=stream.vboUsed!==undefined,uploadLen=useVbo?stream.vboUsed:stream.used,uploadData=useVbo?stream.vboData:stream.data;
+  if(!uploadLen)return;const g=this.gl,bytes=uploadLen*4,entry=stream.poolEntry239;
   if(entry&&stream.poolPrepared239&&!entry.failed&&(this.qualityPreset==='high'||this.qualityPreset==='medium'||this.qualityPreset==='low')&&bytes<=entry.capacity){
    stream.poolPrepared239=false;stream.capacity=Math.max(stream.capacity,bytes);g.bindBuffer(g.ARRAY_BUFFER,stream.buffer);
-   g.bufferSubData(g.ARRAY_BUFFER,0,stream.data,0,stream.used);this.stats.instanceUploadBytes+=bytes;this.instancePool239.reuseUploads++;return;
+   g.bufferSubData(g.ARRAY_BUFFER,0,uploadData,0,uploadLen);this.stats.instanceUploadBytes+=bytes;this.instancePool239.reuseUploads++;return;
   }
   if(entry)this.restoreInstanceBase239(stream);
   g.bindBuffer(g.ARRAY_BUFFER,stream.buffer);
   stream.capacity=Math.max(stream.capacity,bytes);g.bufferData(g.ARRAY_BUFFER,stream.capacity,g.DYNAMIC_DRAW);
-  g.bufferSubData(g.ARRAY_BUFFER,0,stream.data,0,stream.used);this.stats.instanceUploadBytes+=bytes;
+  g.bufferSubData(g.ARRAY_BUFFER,0,uploadData,0,uploadLen);this.stats.instanceUploadBytes+=bytes;
+ }
+ ensureFullInstanceBuffer(slot,cached){
+  const stream=this.instanceStreams?.get(slot);
+  if(!stream||stream.vboUsed===undefined)return;
+  stream.vboUsed=undefined;
+  if(cached?.drawItems){
+   for(const it of cached.drawItems){if(it.record){it.record.vboOffset=undefined;it.record._vboOmitted=false;it.record.vao=null;}}
+  }
+  this.prepareInstancePool239?.(stream,slot,this.state);
+  this.uploadInstances(stream);
+  if(cached&&!cached.pendingDrawBindings&&this.state?.deferredInstanceVAO!==false){
+   for(const it of cached.drawItems)if(!it.record.vao)it.record.vao=this.instanceVAO(it.b,slot,stream,it.record.offset,it.record.count,false,it.record.staticBuffer).vao;
+  }
  }
  }
  function install(Engine){

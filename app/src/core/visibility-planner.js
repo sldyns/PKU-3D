@@ -1156,7 +1156,7 @@ function staticAboveFloor(b,floor){
     planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
    const crossingPlanes=[];
    const scenery=this.activeScenery?.(),sceneryDepth=context.isPadded?null:scenery?.walls?.forView(context),sceneryBatches=scenery?.batches,sceneryBatchFlags=sceneryBatches?.active(context);
-   const interactSkipCull=false;
+   const interactSkipCull=!!state.interacting;
    const courtCheck=state.courtyardOcclusion!==false&&state.meshCulling!==false&&!state.isolate&&!state.explode&&!hidden&&
     this.qualityPreset==='high'&&(slot===0||slot===3)&&!interactSkipCull;
    const roofParts=Y.RoofCourses&&state.roofCourseOcclusion!==false&&state.meshCulling!==false&&
@@ -1170,6 +1170,7 @@ function staticAboveFloor(b,floor){
    let batch=0;try{
    for(const[name,b]of (state.bucketSpatialIndex===false?this.buckets:querySpatialGrid64(this,planes,state,cooperative?[]:null))){
     if(cooperative&&++batch%16===0)yield;
+    if((this.sceneStreaming46&&(!b.preparedCompiled||!b.resource?.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)))||this.skippedChunks46?.has(b.resource?.buffer?.chunk))continue;
     if(sceneryBatchFlags?.[sceneryBatches.owners.get(b)]===1||scenery?.walls?.hidden(b,sceneryDepth))continue;
     if((state.vegetation===false||state.vegetationDensity==='off')&&b.isVegetationBucket){culled+=b.count;continue;}
     if(b.plantSeasons&&!(b.plantSeasons&plantSeason)){culled+=b.count;continue;}
@@ -1199,7 +1200,7 @@ function staticAboveFloor(b,floor){
         let outside=false,inside=true;
         for(let pi=0;pi<planes.length;pi++){const p=planes[pi],d=p[0]*c[0]+p[1]*c[1]+p[2]*c[2]+p[3];if(d<-c[3]){outside=true;break;}if(instCount>1&&d<c[3]+.002)inside=false;}
         if(outside){culled+=instCount;continue;}
-        if(instCount===1||inside||instCount<=4){
+        if(instCount===1||inside||instCount<=4||(state.interacting&&instCount<=128)){
          const dx=c[0]-lodEye[0],dy=c[1]-lodEye[1],dz=c[2]-lodEye[2],distSq=dx*dx+dy*dy+dz*dz;
          let needPerInst=false;
          if(state.detailLOD!==false){
@@ -1514,12 +1515,12 @@ function staticAboveFloor(b,floor){
  visibleScene(vp,slot,deferDrawBindings=false){
   if(this.qualityPreset==='high')this.scheduleHighVisibilityBatch?.();
   const context=this.visiblePlanContext(vp,slot),{key,state}=context;let cached=this.visibilityCaches.get(slot);
-  const canPad=(slot===0&&vp===this.vp&&this.view||slot===3&&state.interacting&&!this.probeRasterTarget&&vp===this.refVP)&&this.projection&&this.camera?.eye&&!this.opticalPicking&&!state.isolate&&!state.explode&&state.paddedFrustumCache!==false&&this.projection[11]===-1&&this.projection[0]>0&&this.projection[5]>0;
+  const canPad=(slot===0&&vp===this.vp&&this.view||slot===3&&state.interacting&&vp===this.refVP)&&this.projection&&this.camera?.eye&&!this.opticalPicking&&!state.isolate&&!state.explode&&state.paddedFrustumCache!==false&&this.projection[11]===-1&&this.projection[0]>0&&this.projection[5]>0;
   let hit=!!(cached&&cached.key===key);
   if(!hit&&canPad&&cached?.paddedPlanes&&cached.padNonCameraKey===context.padNonCameraKey&&cached.generation===(this.bucketIndexGeneration||0)){
    const pe=cached.paddedEye,ce=context.lodEye,dx=ce[0]-pe[0],dy=ce[1]-pe[1],dz=ce[2]-pe[2],md=cached.paddedMaxDrift;
    const tgt=this.camera?.target,ceDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
-   const distTol=state.interacting?Math.max(24,cached.paddedTargetDist*(cached.paddedTargetDist>400?.35:.25)):Math.max(12,cached.paddedTargetDist*.12);
+   const distTol=state.interacting?Math.max(22,cached.paddedTargetDist*.28):Math.max(12,cached.paddedTargetDist*.12);
    if(dx*dx+dy*dy+dz*dz<=md*md&&Math.abs(ceDist-cached.paddedTargetDist)<=distTol&&Math.abs(context.focal-cached.paddedFocal)<=cached.paddedFocal*.03){
     const sb=this.sceneBounds(),ro=slot===3?[ce[0],2*context.waterLevel-ce[1],ce[2]]:ce;
     const maxRay=sb?Math.hypot(Math.max(Math.abs(ro[0]-sb[0]),Math.abs(ro[0]-sb[3])),Math.max(Math.abs(ro[1]-sb[1]),Math.abs(ro[1]-sb[4])),Math.max(Math.abs(ro[2]-sb[2]),Math.abs(ro[2]-sb[5]))):Infinity;
@@ -1542,19 +1543,57 @@ function staticAboveFloor(b,floor){
      const ce=context.lodEye,tgt=this.camera?.target;
      const targetDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
      const padProj=this._padProj||(this._padProj=new Float32Array(16));
-     const padScale=state.interacting?(slot===3?(targetDist>400?1.52:(targetDist>140?1.46:1.26)):(targetDist>400?1.40:(targetDist>140?1.30:1.15))):1.0;
-     padProj.set(this.projection);padProj[0]/=padScale;padProj[5]/=padScale;
+     const padScaleX=state.interacting?(slot===3?1.52:1.46):1.0;
+     const padScaleY=state.interacting?(slot===3?1.44:1.38):1.0;
+     padProj.set(this.projection);padProj[0]=Math.max(.38,this.projection[0]/padScaleX);padProj[5]=Math.max(.44,this.projection[5]/padScaleY);
+     padProj[8]=this.projection[8]/padScaleX;padProj[9]=this.projection[9]/padScaleY;
      const padView=slot===3?M.lookAt([this.camera.eye[0],2*context.waterLevel-this.camera.eye[1],this.camera.eye[2]],[this.camera.target[0],2*context.waterLevel-this.camera.target[1],this.camera.target[2]],[0,-1,0]):this.view;
      const padVP=M.multiply(padProj,padView),padPlanes=M.frustum(padVP);
-     const maxDrift=state.interacting?(targetDist>400?targetDist*.85:(targetDist>140?Math.max(48.0,targetDist*.72):Math.max(12.0,targetDist*.24))):0.0;
-     const sideExpand=targetDist>400?maxDrift*1.05:Math.min(130,maxDrift*.85),nearExpand=targetDist>400?maxDrift*1.05:Math.min(36,maxDrift*.22),farExpand=Math.max(sideExpand,900);
+     const maxDrift=state.interacting?(slot===3?Math.min(115,Math.max(28,targetDist*.42)):Math.min(95,Math.max(24,targetDist*.36))):0.0;
+     const sideExpand=state.interacting?Math.min(28,maxDrift*.42):0;
+     const nearExpand=state.interacting?Math.min(14,maxDrift*.22):0;
+     const farExpand=state.interacting?Math.min(180,maxDrift*1.5):0;
      for(let k=0;k<padPlanes.length;k++)padPlanes[k][3]+=(k<4?sideExpand:(k===4?nearExpand:farExpand));
      context.cullPlanes=padPlanes;context.isPadded=maxDrift>0;
-     paddedMeta={paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
+     paddedMeta={isPadded:maxDrift>0,paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
     }
     plan=this.buildVisiblePlan(context,stream).next().value;
    }
    const{stream:cpuStream,...records}=plan;
+   // Compact only non-MegaArena dynamic records into stream.vboData during interaction
+   // so huge MegaArena buckets (box, v30-box, foliage) are not uploaded redundantly to
+   // an unused VBO; pick() and fallback draws call ensureFullInstanceBuffer() if needed.
+   const mega=this.megaArena;
+   if(mega?.ready&&this.caps?.multiDraw&&(slot===0||slot===3)&&state.interacting&&stream.used>0&&state.deferredInstanceVAO!==false&&!this.opticalPicking&&!this.activeWaterMask&&!this.groundWitness){
+    let megaBudget=slot===3?(mega.dynCap3||0):(mega.dynCap0??mega.dynCap??0);
+    const seenMega=this._vboSkipSlots||(this._vboSkipSlots=new Set());seenMega.clear();
+    let vboNeed=0;
+    const vboItems=[],omittedRecs=[];
+    for(const item of records.drawItems){
+     const rec=item.record,b=item.b;
+     if(!rec||rec.staticBuffer||rec.count<=0)continue;
+     const rc=rec.count;
+     const megaOwn=!b.opticalCrown&&!b.escalatorTreads&&!b.waterMaterial&&b.uniformMaterial!==47&&!(slot===3&&b.hasSpecialMixed)&&b.megaCount>0&&b.resource===b.megaResource&&b.megaSlot>=0&&!item.pageRange208&&!item.combinedBuckets&&(!item.ranges||b.count===1)&&!(slot===0&&b.distantRoofFit)&&!(slot===3&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&!seenMega.has(b.megaSlot)&&(rc===(b.megaInstCount||1)||rc<=megaBudget);
+     if(megaOwn){
+      seenMega.add(b.megaSlot);
+      if(rc!==(b.megaInstCount||1))megaBudget-=rc;
+      omittedRecs.push(rec);
+     }else{
+      vboItems.push(item);vboNeed+=rc*28;
+     }
+    }
+    if(omittedRecs.length&&vboNeed<stream.used){
+     if(!stream.vboData||stream.vboData.length<vboNeed)stream.vboData=new Float32Array(Math.max(vboNeed,65536));
+     let dst=0;
+     for(const item of vboItems){
+      const rec=item.record,len=rec.count*28;
+      stream.vboData.set(stream.data.subarray(rec.offset,rec.offset+len),dst);
+      rec.vboOffset=dst;rec._vboOmitted=false;dst+=len;
+     }
+     for(const rec of omittedRecs)rec._vboOmitted=true;
+     stream.vboUsed=dst;
+    }
+   }
    // Only emitted draw heads need VAOs; retain every logical stream segment.
    // High can bind a head at its actual draw, after pass-specific culling.
    // Other consumers receive the original immediately usable VAOs.
@@ -1562,14 +1601,14 @@ function staticAboveFloor(b,floor){
    if(state.deferredInstanceVAO!==false){
     if(deferDrawBindings&&this.qualityPreset==='high'&&(slot===0||slot===3))
      records.pendingDrawBindings=stream;
-    else for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.offset,item.record.count,false,item.record.staticBuffer).vao;
+    else for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.vboOffset??item.record.offset,item.record.count,false,item.record.staticBuffer).vao;
    }
    this.uploadInstances(stream);cached={key,generation:this.bucketIndexGeneration||0,lodEye:context.lodEye?[context.lodEye[0],context.lodEye[1],context.lodEye[2]]:null,...(paddedMeta||{}),...records};this.recordInstancePoolPlan239?.(cached,stream);this.visibilityCaches.set(slot,cached);this.stats.visibilityBuilds++;
   }
   if(!deferDrawBindings&&cached.pendingDrawBindings){
    const stream=cached.pendingDrawBindings;
    for(const {b,record} of cached.drawItems)if(!record.vao)
-    record.vao=this.instanceVAO(b,slot,stream,record.offset,record.count,false,record.staticBuffer).vao;
+    record.vao=this.instanceVAO(b,slot,stream,record.vboOffset??record.offset,record.count,false,record.staticBuffer).vao;
    delete cached.pendingDrawBindings;
   }
   return cached;
@@ -1593,20 +1632,28 @@ function staticAboveFloor(b,floor){
  reflectionScissor(visible,vp,state=this.state,target=this.reflectTarget){
   if(state.reflectionScissor===false)return null;
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  const livePlanes=visible.isPadded&&this.vp?M.frustum(this.vp):null;
   for(const {b} of visible.items){
    if(!b.materials.has(4))continue;
    // Unknown/mixed or animated water falls back to the full target. Only
    // single-instance static meshes have conservative world-space range boxes.
    if(b.uniformMaterial!==4||b.count!==1||!b.waterRanges?.length)return null;
    const lift=b.data[21]===state.selected?(state.explode||0)*b.data[23]:0;
-   for(const r of b.waterRanges)for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){
-    const x=r[2]+sx*r[5],y=r[3]+lift+sy*r[6],z=r[4]+sz*r[7];
-    const w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
-    if(!(w>1e-5))return null; // Bounds cross the eye plane.
-    const u=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w*.5+.5;
-    const v=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w*.5+.5;
-    if(!Number.isFinite(u)||!Number.isFinite(v))return null;
-    x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);
+   for(const r of b.waterRanges){
+    if(livePlanes){
+     let vis=true;
+     for(let pi=0;pi<livePlanes.length;pi++){const pl=livePlanes[pi];if(pl[0]*r[2]+pl[1]*(r[3]+lift)+pl[2]*r[4]+pl[3]+Math.abs(pl[0])*r[5]+Math.abs(pl[1])*r[6]+Math.abs(pl[2])*r[7]<-.05){vis=false;break;}}
+     if(!vis)continue;
+    }
+    for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){
+     const x=r[2]+sx*r[5],y=r[3]+lift+sy*r[6],z=r[4]+sz*r[7];
+     const w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+     if(!(w>1e-5))return null; // Bounds cross the eye plane.
+     const u=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w*.5+.5;
+     const v=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w*.5+.5;
+     if(!Number.isFinite(u)||!Number.isFinite(v))return null;
+     x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);
+    }
    }
   }
   if(!Number.isFinite(x0))return null;

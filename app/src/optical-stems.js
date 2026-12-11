@@ -164,7 +164,7 @@
   try{
    gl.bindVertexArray(null);buffer=gl.createBuffer();if(!buffer)return;
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data,gl.STATIC_DRAW);
-   ready=gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER,gl.BUFFER_SIZE)===data.byteLength;
+   ready=(typeof WebGL2RenderingContext==='function'&&gl instanceof WebGL2RenderingContext)?!gl.isContextLost?.():gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER,gl.BUFFER_SIZE)===data.byteLength;
   }catch{ready=false;}finally{
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);if(buffer&&!ready)gl.deleteBuffer(buffer);
   }

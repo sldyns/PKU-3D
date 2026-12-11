@@ -1,6 +1,7 @@
 """Build the release website and its original-quality local assets."""
+from array import array
 from pathlib import Path
-import base64, gzip, hashlib, html, io, json, re, shutil, subprocess, sys
+import base64, gzip, hashlib, html, io, json, math, re, shutil, struct, subprocess, sys
 
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R.parent / 'scripts'))
@@ -14,6 +15,142 @@ MAP_LINKS = {
     'satellite': ('卫星地图 ↗', 'https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https%3A%2F%2Fservices.arcgisonline.com%2FArcGIS%2Frest%2Fservices%2FWorld_Imagery%2FMapServer&center=116.304%2C39.992&level=17'),
     'standard': ('标准地图 ↗', 'https://www.openstreetmap.org/#map=17/39.992/116.304'),
 }
+
+def _js_round(v):
+    return int(math.floor(v + 0.5))
+
+
+def _quantize10(v):
+    q = _js_round(v * 511.0)
+    if q < -511:
+        q = -511
+    elif q > 511:
+        q = 511
+    return q & 0x3FF
+
+
+def _float_to_half_bits(v):
+    if not math.isfinite(v):
+        return 0
+    x = struct.unpack('<I', struct.pack('<f', v))[0]
+    sign = (x >> 16) & 0x8000
+    exp = ((x >> 23) & 0xFF) - 112
+    mant = x & 0x7FFFFF
+    if exp <= 0:
+        if exp < -10:
+            return sign
+        mant = (mant | 0x800000) >> (1 - exp)
+        return sign | ((mant + 0x1000 + ((mant >> 13) & 1)) >> 13)
+    if exp >= 31:
+        return sign | 0x7BFF
+    mant += 0x1000 + ((mant >> 13) & 1)
+    if mant & 0x800000:
+        mant = 0
+        exp += 1
+        if exp >= 31:
+            return sign | 0x7BFF
+    return sign | (exp << 10) | (mant >> 13)
+
+
+def _shuffle_bytes(raw, width):
+    return b''.join(raw[i::width] for i in range(width))
+
+
+def build_scenery_v2(scenery_src, scenery_dst):
+    """Build cached lossless v2 compressed scenery assets for fast HTTP delivery."""
+    scenery_src, scenery_dst = Path(scenery_src), Path(scenery_dst)
+    scenery_dst.mkdir(parents=True, exist_ok=True)
+    stamp_path = scenery_src / '.v2-cache.json'
+    stamp = json.loads(stamp_path.read_text()) if stamp_path.is_file() else {}
+    new_stamp = dict(stamp)
+
+    def ensure_cached(key, src_path, out_name, builder):
+        if not src_path.is_file():
+            return None
+        digest = hashlib.sha256(src_path.read_bytes()).hexdigest()
+        cached_path = scenery_src / out_name
+        if stamp.get(key) != digest or not cached_path.is_file():
+            payload = builder(src_path)
+            if payload is None:
+                return None
+            cached_path.write_bytes(payload)
+            new_stamp[key] = digest
+        dst_path = scenery_dst / out_name
+        copy_artifact(cached_path, dst_path)
+        return out_name
+
+    # 1. walls.bin -> walls.bin.gz (bit-for-bit lossless)
+    ensure_cached('walls', scenery_src / 'walls.bin', 'walls.bin.gz',
+                  lambda p: gzip.compress(p.read_bytes(), compresslevel=9, mtime=0))
+
+    # 2. indices.bin -> indices-v2.bin.gz (u16 delta-zigzag + 2-byte shuffle + gzip-9, bit-for-bit lossless)
+    def encode_indices_v2(p):
+        raw = p.read_bytes()
+        if len(raw) % 2:
+            return None
+        arr = array('H')
+        arr.frombytes(raw)
+        if sys.byteorder != 'little':
+            arr.byteswap()
+        prev = 0
+        for i in range(len(arr)):
+            cur = arr[i]
+            d = (cur - prev) & 0xFFFF
+            arr[i] = ((d << 1) ^ (0xFFFF if d >= 0x8000 else 0)) & 0xFFFF
+            prev = cur
+        if sys.byteorder != 'little':
+            arr.byteswap()
+        return gzip.compress(_shuffle_bytes(arr.tobytes(), 2), compresslevel=9, mtime=0)
+
+    ensure_cached('indices', scenery_src / 'indices.bin', 'indices-v2.bin.gz', encode_indices_v2)
+
+    # 3. districts.bin.gz -> districts-v2.bin.gz (exact 24B GPU vertex layout + 24B shuffle + u32 delta-zigzag indices)
+    def encode_districts_v2(p):
+        meta_path = scenery_src / 'districts.json'
+        if not meta_path.is_file():
+            return None
+        meta = json.loads(meta_path.read_bytes())
+        vcount, icount = meta['vertices'], meta['indices']
+        raw = gzip.decompress(p.read_bytes())
+        if len(raw) != vcount * 36 + icount * 4:
+            return None
+        f32 = array('f')
+        f32.frombytes(raw[:vcount * 36])
+        u32 = array('I')
+        u32.frombytes(raw[:vcount * 36])
+        if sys.byteorder != 'little':
+            f32.byteswap()
+            u32.byteswap()
+        out_v = bytearray(vcount * 24)
+        pack_v = struct.Struct('<4I2HI').pack_into
+        for i in range(vcount):
+            s = i * 9
+            u, v = f32[s + 6], f32[s + 7]
+            if abs(u) > 65000.0 or abs(v) > 65000.0:
+                return None
+            n10 = _quantize10(f32[s + 3]) | (_quantize10(f32[s + 4]) << 10) | (_quantize10(f32[s + 5]) << 20)
+            pack_v(out_v, i * 24, u32[s], u32[s + 1], u32[s + 2], n10,
+                   _float_to_half_bits(u), _float_to_half_bits(v), u32[s + 8])
+        idx = array('I')
+        idx.frombytes(raw[vcount * 36:])
+        if sys.byteorder != 'little':
+            idx.byteswap()
+        prev = 0
+        for i in range(len(idx)):
+            cur = idx[i]
+            d = (cur - prev) & 0xFFFFFFFF
+            idx[i] = ((d << 1) ^ (0xFFFFFFFF if d >= 0x80000000 else 0)) & 0xFFFFFFFF
+            prev = cur
+        if sys.byteorder != 'little':
+            idx.byteswap()
+        body = b'DKV2' + struct.pack('<I', 24) + _shuffle_bytes(bytes(out_v), 24) + _shuffle_bytes(idx.tobytes(), 4)
+        return gzip.compress(body, compresslevel=9, mtime=0)
+
+    ensure_cached('districts', scenery_src / 'districts.bin.gz', 'districts-v2.bin.gz', encode_districts_v2)
+
+    if new_stamp != stamp:
+        stamp_path.write_text(json.dumps(new_stamp, indent=2))
+
 
 def runtime_scene_package(source, transport=None):
     """Keep recovery metadata; omit only unused per-bucket audit hashes."""
@@ -205,7 +342,8 @@ scene_transport = build_startup_packs(
     scene_manifest, R / 'assets/runtime-v46/scene',
     destination / 'runtime/scene',
     pinned,
-    derived=active_codecs)
+    derived=active_codecs,
+    priority=True)
 # Fitted island corners can be restored byte for byte, independently of the
 # files fetched for drawing. Verify the optional recovery payload on copy.
 for bucket in scene_manifest['buckets']:
@@ -523,9 +661,11 @@ if offline_mode:
         scene_paths.extend([chunk['file'], chunk['fallback']])
 paths.update('assets/runtime-v46/scene/' + file for file in scene_paths)
 scenery_dir = R / 'assets/runtime-v46/scenery'
+LEGACY_SCENERY_SKIP = {'indices.bin', 'districts.bin.gz', 'walls.bin', '.v2-cache.json'}
 if scenery_dir.is_dir():
+    build_scenery_v2(scenery_dir, destination / 'runtime/scenery')
     for file in sorted(scenery_dir.iterdir()):
-        if file.is_file() and file.name != '.DS_Store':
+        if file.is_file() and file.name != '.DS_Store' and file.name not in LEGACY_SCENERY_SKIP:
             paths.add('assets/runtime-v46/scenery/' + file.name)
 for file in sorted(paths):
     assert file.startswith('assets/'), file
@@ -572,13 +712,16 @@ if R.parent.name == 'pku' and (game / 'scripts/campus.py').is_file():
         for file in sorted(game_scenery.iterdir()):
             if file.is_file() and file.name != '.DS_Store':
                 dst_cache = scenery_dir / file.name
-                dst_dist = dist_scenery / file.name
                 src_bytes = file.read_bytes()
                 if not dst_cache.is_file() or dst_cache.read_bytes() != src_bytes:
                     copy_artifact(file, dst_cache)
-                if not dst_dist.is_file() or dst_dist.read_bytes() != src_bytes:
-                    copy_artifact(file, dst_dist)
                     scenery_updated = True
+                if file.name not in LEGACY_SCENERY_SKIP:
+                    dst_dist = dist_scenery / file.name
+                    if not dst_dist.is_file() or dst_dist.read_bytes() != src_bytes:
+                        copy_artifact(file, dst_dist)
+                        scenery_updated = True
         if scenery_updated:
+            build_scenery_v2(scenery_dir, dist_scenery)
             subprocess.run([sys.executable, str(game / 'scripts/campus.py'), 'build', str(R.parent)], check=True)
     subprocess.run([sys.executable, str(R.parent / 'scripts/verify_shared_campus.py'), str(game)], check=True)
