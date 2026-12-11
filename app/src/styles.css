@@ -625,7 +625,7 @@ dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
 /* 3D World Labels (Adaptive Day/Night Frosted Pills) */
 #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
 .world-label {
-  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto; contain: layout style;
   white-space: nowrap; max-width: 205px; overflow: hidden; text-overflow: ellipsis;
   padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 550; line-height: 1.55;
   background: var(--label-bg); border: 1px solid var(--label-border); color: var(--ink);

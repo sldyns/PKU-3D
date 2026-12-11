@@ -567,7 +567,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  }
  async function load(engine,onProgress=()=>{},prepared,m=Y.SCENE_PACKAGE46,options=null){
   let heroFired=false;
-  const uploadBudget=()=>heroFired?3:(Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7));
+  const uploadBudget=()=>heroFired?(engine.state?.interacting?2:5):(Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7));
   if(!m||(m.version!==2&&m.version!==3)||(m.version===3&&(![1,2].includes(m.normalTransformFormat194)||![1,2].includes(Y.Engine.normalTransformFormat194)||Y.Engine.normalTransformFormat194<m.normalTransformFormat194)))throw Error('Prepared scene manifest is missing or incompatible');
   const started=performance.now(),base=new URL(m.base,document.baseURI).href;
   const uploadStats={frameYields:0,taskYields:0},yieldUI=uploadYield(uploadStats);

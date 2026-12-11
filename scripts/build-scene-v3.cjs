@@ -543,8 +543,8 @@ async function main() {
     if (fs.existsSync(rbPath)) srcDerived = JSON.parse(fs.readFileSync(rbPath, 'utf8')).derived || {};
   }
   const stampPath = path.join(cacheDir, 'v3-index.json');
-  const stamp = fs.existsSync(stampPath) ? JSON.parse(fs.readFileSync(stampPath, 'utf8')) : { version: 11, entries: {} };
-  if (stamp.version !== 11) { stamp.version = 11; stamp.entries = {}; }
+  const stamp = fs.existsSync(stampPath) ? JSON.parse(fs.readFileSync(stampPath, 'utf8')) : { version: 13, entries: {} };
+  if (stamp.version !== 13) { stamp.version = 13; stamp.entries = {}; }
 
   // Load scenery LOD catalog hashes so non-indexed meshes referenced by external LOD index
   // buffers NEVER rotate triangle vertex slots via encodeIndexBuffer (candMode = 1).
@@ -623,7 +623,12 @@ async function main() {
     const hasInst = info.buckets.length > 0 || info.split.length > 0;
     if (!hasMesh && !hasInst) continue;
 
-    const cacheKey = `${ch.sha256}:${info.vMeshes.length}:${info.iMeshes.length}:${info.buckets.length}:${info.split.length}`;
+    const hasFixed32 = info.vMeshes.some(m => {
+      const b = m.bounds;
+      if (b && b.length === 6) return Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) > F32_SPAN_THRESHOLD;
+      return m.buffer && m.buffer.length >= 24000;
+    });
+    const cacheKey = `${ch.sha256}:${info.vMeshes.length}:${info.iMeshes.length}:${info.buckets.length}:${info.split.length}${hasFixed32 ? ':f32o31' : ''}`;
     const cached = stamp.entries[cacheKey];
     let row = null;
     if (cached && fs.existsSync(path.join(cacheDir, cached.file))) {

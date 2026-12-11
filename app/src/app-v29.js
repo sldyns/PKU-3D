@@ -822,7 +822,7 @@ function bankView(eye,target,fov){
 }
 const scenicViews={
  // On the mapped north-bank path, looking over the water toward Boya Pagoda.
- lake:bankView([-22.12,2.05,-253.39],[144,9,-72],.50),
+ lake:bankView([-4.0,2.05,-253.84],[144,9,-72],.50),
  hills:{target:[-65,15,-173],distance:265,elevation:.09,yaw:1.07},
  gate:{target:[-461,4.1,-142],distance:29,elevation:.09,yaw:-1.95},
  garden:{target:[-171,3,156],distance:88,elevation:.18,yaw:-2.57}
@@ -832,7 +832,7 @@ function openScenicView(name,initial=false){
  let view=scenicViews[name];
  if(view&&Y.CampusTerrain?.ready){
   if(name==='lake'){
-   const eye=[-22.12,2.05+Y.CampusTerrain.height(-22.12,-253.39),-253.39];
+   const eye=[-4.0,2.05+Y.CampusTerrain.height(-4.0,-253.84),-253.84];
    view=bankView(eye,[144,9+Y.CampusTerrain.objectHeight(96,144,-72),-72],.50);
   }else{
    const [x,y,z]=view.target;view={...view,target:[x,y+Y.CampusTerrain.height(x,z),z]};
@@ -845,9 +845,8 @@ function openScenicView(name,initial=false){
   planView.x=view.target[0];planView.z=view.target[2];
   planView.w=2*view.distance*Math.tan(orbit.fov/2)*innerWidth/innerHeight;
  };
- if(initial){browseCamera.cancel();apply();}else browseCamera.focus(apply);
+ if(initial){browseCamera.cancel();apply();if(engine)engine.shadowDirty=true;}else browseCamera.focus(apply);
  finishPanelOffset();
- if(engine)engine.shadowDirty=true;
 }
 function daylightHours(season){
  const angle=Y.CampusSunset(season);
@@ -996,17 +995,19 @@ function labelFootprint(m){
 let visibleLabelIds=new Set(),cachedLabelPanels=null;
 function labelPanels(){
  const rectangles=[];
- for(const id of ['catalog','detail','environment','more-menu']){
+ for(const id of ['catalog','detail','environment','more-menu','scene-views']){
   const panel=$(id);
-  if(panel&&!panel.hidden&&(id!=='catalog'||!root.classList.contains('catalog-hidden')))rectangles.push(panel.getBoundingClientRect());
+  if(panel&&!panel.hidden&&(id!=='catalog'||!root.classList.contains('catalog-hidden'))){
+   const r=panel.getBoundingClientRect?.();if(r&&r.right>r.left&&r.bottom>r.top)rectangles.push(r);
+  }
  }
  cachedLabelPanels=rectangles;
  return rectangles;
 }
 function blocked(q,w,h,occupied,panels){
- if(q[0]<w/2+10||q[0]>innerWidth-w/2-10||q[1]<72||q[1]>innerHeight-76)return true;
- for(const r of panels)if(q[0]+w/2>r.left&&q[0]-w/2<r.right&&q[1]+h/2>r.top&&q[1]-h/2<r.bottom)return true;
- return occupied.some(r=>q[0]+w/2>r[0]-6&&q[0]-w/2<r[0]+r[2]+6&&q[1]+h/2>r[1]-5&&q[1]-h/2<r[1]+r[3]+5);
+ if(q[0]<w/2+12||q[0]>innerWidth-w/2-12||q[1]<86||q[1]>innerHeight-82)return true;
+ for(const r of panels)if(q[0]+w/2+6>r.left&&q[0]-w/2-6<r.right&&q[1]+h/2+6>r.top&&q[1]-h/2-6<r.bottom)return true;
+ return occupied.some(r=>q[0]+w/2>r[0]-10&&q[0]-w/2<r[0]+r[2]+10&&q[1]+h/2>r[1]-9&&q[1]-h/2<r[1]+r[3]+9);
 }
 let labelNodes=new Map();
 function drawLabels(){
@@ -1021,7 +1022,19 @@ function drawLabels(){
  }
  Y.Dorm45Basement338?.hide();
  Y.Dorm45Basement338?.draw3D({engine:{project:p=>engine.project([p[0],p[1]+(Y.CampusTerrain?.objectHeight(139,p[0],p[2])||0),p[2]])},state,selected,ready,mode,container:$('labels'),viewport:{width:innerWidth,height:innerHeight}});
- const occupied=engine.people?.labelBoxes()||[],chosen=[],panels=(state.interacting&&cachedLabelPanels)||labelPanels();
+ const occupied=engine.people?.labelBoxes()||[],chosen=[],towerSils=[],panels=(state.interacting&&cachedLabelPanels)||labelPanels();
+ const camEye=engine.camera?.eye;
+ const addTowerSil=(sp)=>{
+  if(!sp||!(sp.height>=24)||!(orbit.distance<320)||state.isolate)return;
+  const sa=sp.labelPoint||sp.centre,[sx,sz]=sa;
+  const sy0=(Y.Landscape42?.elevation(sx,sz)||0)+(Y.CampusTerrain?.objectHeight(sp.pickId,sx,sz)||0);
+  const qb=engine.project([sx,sy0,sz],innerWidth,innerHeight),qt=engine.project([sx,sy0+(sp.labelHeight??sp.height+4),sz],innerWidth,innerHeight);
+  if(qb.visible&&qt.visible&&qb.y>qt.y+24){
+   const dist=camEye?Math.hypot(sx-camEye[0],sz-camEye[2]):orbit.distance;
+   towerSils.push({id:sp.pickId,x0:Math.min(qb.x,qt.x)-38,x1:Math.max(qb.x,qt.x)+38,y0:qt.y-16,y1:qb.y+8,dist});
+  }
+ };
+ if(selected&&!state.isolate&&typeof by!=='undefined')addTowerSil(by.get(selected)?.properties);
  const withinView=orbit.distance<=1500?labelFootprint(engine.vp):null;
  for(const f of labelCandidates(orbit.distance>1500)){
   const p=f.properties;
@@ -1032,7 +1045,9 @@ function drawLabels(){
   const y=(p.labelHeight??p.height+4)+(Y.Landscape42?.elevation(x,z)||0)+(Y.CampusTerrain?.objectHeight(p.pickId,x,z)||0);
   const q=engine.project([x,y,z],innerWidth,innerHeight),w=Math.min(205,p.label.length*10+14),h=22;
   if(!q.visible||blocked([q.x,q.y],w,h,occupied,panels))continue;
+  if(towerSils.length&&!(p.height>=24)&&towerSils.some(s=>s.id!==p.pickId&&q.x+w/2>s.x0&&q.x-w/2<s.x1&&q.y+h/2>s.y0&&q.y-h/2<s.y1&&(camEye?Math.hypot(x-camEye[0],z-camEye[2]):Infinity)>s.dist-6))continue;
   occupied.push([q.x-w/2,q.y-h/2,w,h]);chosen.push({p,q});
+  if(p.height>=24&&!towerSils.some(s=>s.id===p.pickId))addTowerSil(p);
   if(occupied.length>=(innerWidth<=650?8:18))break;
  }
  const chosenIds=new Set(chosen.map(({p})=>p.pickId));
@@ -1053,9 +1068,9 @@ function drawLabels(){
 }
 function zoom(f,smooth=true){finishPanelOffset();if(mode==='3d'){if(smooth)browseCamera.zoom(f);else{browseCamera.cancel();orbit.distance=Math.max(3,Math.min(10000,orbit.distance*f));}}else{planView.w=Math.max(55,Math.min(6500,planView.w*f));drawPlan();}}
 const pointers=new Map();
-const orbitInertia={vyaw:0,velev:0,lastAt:0};
+const orbitInertia={vyaw:0,velev:0,vx:0,vz:0,lastAt:0};
 let lastMoveEventAt=0,pendingWheelDelta=0;
-function clearOrbitInertia(){orbitInertia.vyaw=0;orbitInertia.velev=0;orbitInertia.lastAt=0;}
+function clearOrbitInertia(){orbitInertia.vyaw=0;orbitInertia.velev=0;orbitInertia.vx=0;orbitInertia.vz=0;orbitInertia.lastAt=0;}
 function orbitMinElevation(){return Math.min(.18,Math.asin(M.clamp((1.68-orbit.target[1])/orbit.distance,-1,1)));}
 const touchPan=$('touch-pan');
 root.classList.toggle('touch-capable',navigator.maxTouchPoints>0);
@@ -1155,14 +1170,21 @@ function pointerMove(e){
   const m=planView.w/innerWidth;planView.x-=dx*m;planView.z-=dy*m;drawPlan();
  }else if(gesture.pan){
   const m=orbit.distance*.0008,c=Math.cos(orbit.yaw),s=Math.sin(orbit.yaw);
-  orbit.target[0]-=(dx*c+dy*s)*m;orbit.target[2]-=(-dx*s+dy*c)*m;
+  const pdx=-(dx*c+dy*s)*m,pdz=-(-dx*s+dy*c)*m;
+  orbit.target[0]+=pdx;orbit.target[2]+=pdz;
+  if(dt>0&&!(typeof browseMotion==='object'&&browseMotion.matches)){
+   const alpha=1-Math.exp(-dt/.045);
+   orbitInertia.vx=(orbitInertia.vx||0)*(1-alpha)+(pdx/dt)*alpha;
+   orbitInertia.vz=(orbitInertia.vz||0)*(1-alpha)+(pdz/dt)*alpha;
+   orbitInertia.vyaw=0;orbitInertia.velev=0;orbitInertia.lastAt=now;
+  }
  }else{
   orbit.yaw-=dx*.006;orbit.elevation=M.clamp(orbit.elevation+dy*.005,orbitMinElevation(),1.56);
   if(dt>0&&!(typeof browseMotion==='object'&&browseMotion.matches)){
    const alpha=1-Math.exp(-dt/.045),vy=-dx*.006/dt,ve=dy*.005/dt;
    orbitInertia.vyaw=orbitInertia.vyaw*(1-alpha)+vy*alpha;
    orbitInertia.velev=orbitInertia.velev*(1-alpha)+ve*alpha;
-   orbitInertia.lastAt=now;
+   orbitInertia.vx=0;orbitInertia.vz=0;orbitInertia.lastAt=now;
   }
  }
  gesture.x=p.x;gesture.y=p.y;
@@ -1182,6 +1204,7 @@ function planPlaceAt(q,metresPerPixel){
 function pointerUp(e){
  if(!pointers.has(e.pointerId))return;
  const wasOrbit=mode==='3d'&&gesture?.moved&&!gesture.pan&&!gesture.map&&pointers.size===1;
+ const wasPan=mode==='3d'&&gesture?.moved&&gesture.pan&&!gesture.map&&pointers.size===1;
  const now=typeof performance==='object'?performance.now():Date.now();
  const click=e.type==='pointerup'&&e.button===0&&!gesture.moved&&pointers.size===1&&
   Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY)<=5;
@@ -1189,8 +1212,9 @@ function pointerUp(e){
  if(pointers.size){clearOrbitInertia();rebaseGesture(true);}
  else{
   gesture=null;setInteracting(false);if(dragFadeTimer&&typeof clearTimeout==='function')clearTimeout(dragFadeTimer);dragFadeTimer=0;root.classList.remove('dragging','dragging-fade');
-  if(!wasOrbit||(typeof browseMotion==='object'&&browseMotion.matches)||now-lastMoveEventAt>65){clearOrbitInertia();}
-  else{orbitInertia.vyaw=M.clamp(orbitInertia.vyaw,-4.5,4.5);orbitInertia.velev=M.clamp(orbitInertia.velev,-2.5,2.5);}
+  if((!wasOrbit&&!wasPan)||(typeof browseMotion==='object'&&browseMotion.matches)||now-lastMoveEventAt>75){clearOrbitInertia();}
+  else if(wasOrbit){orbitInertia.vyaw=M.clamp(orbitInertia.vyaw,-4.5,4.5);orbitInertia.velev=M.clamp(orbitInertia.velev,-2.5,2.5);orbitInertia.vx=0;orbitInertia.vz=0;}
+  else{const cap=Math.max(40,orbit.distance*2.4);orbitInertia.vx=M.clamp(orbitInertia.vx||0,-cap,cap);orbitInertia.vz=M.clamp(orbitInertia.vz||0,-cap,cap);orbitInertia.vyaw=0;orbitInertia.velev=0;}
  }
  if(!click||!ready)return;
  if(mode==='3d'){
@@ -1367,12 +1391,15 @@ function tick(now){
  if(mode!=='3d'&&now-lastDraw<(engine.software?90:33))return;
  const inputDt=lastInput===null?0:Math.min(.16,Math.max(0,(now-lastInput)/1000));lastInput=now;
  if(pendingWheelDelta){const d=pendingWheelDelta;pendingWheelDelta=0;zoom(Math.exp(d*.001));}
- if(mode==='3d'&&!gesture&&!browseCamera.goal&&!browseMotion.matches&&inputDt>0&&(Math.abs(orbitInertia.vyaw)>1e-3||Math.abs(orbitInertia.velev)>1e-3)){
-  const decay=Math.exp(-inputDt/.10),span=.10*(1-decay);
+ if(mode==='3d'&&!gesture&&!browseCamera.goal&&!browseMotion.matches&&inputDt>0&&(Math.abs(orbitInertia.vyaw)>1e-3||Math.abs(orbitInertia.velev)>1e-3||Math.abs(orbitInertia.vx||0)>1e-2||Math.abs(orbitInertia.vz||0)>1e-2)){
+  const decay=Math.exp(-inputDt/.13),span=.13*(1-decay);
   orbit.yaw+=orbitInertia.vyaw*span;
   orbit.elevation=M.clamp(orbit.elevation+orbitInertia.velev*span,orbitMinElevation(),1.56);
+  orbit.target[0]+=(orbitInertia.vx||0)*span;
+  orbit.target[2]+=(orbitInertia.vz||0)*span;
   orbitInertia.vyaw*=decay;orbitInertia.velev*=decay;
-  if(Math.hypot(orbitInertia.vyaw,orbitInertia.velev)<1e-3)clearOrbitInertia();
+  orbitInertia.vx=(orbitInertia.vx||0)*decay;orbitInertia.vz=(orbitInertia.vz||0)*decay;
+  if(Math.hypot(orbitInertia.vyaw,orbitInertia.velev)<1e-3&&Math.hypot(orbitInertia.vx||0,orbitInertia.vz||0)<1e-2)clearOrbitInertia();
  }
  const beltDt=mode==='3d'&&animation&&!state.navigationBlurred?inputDt:0;
  if(beltDt)state.escalatorTime=(state.escalatorTime||0)+beltDt;
@@ -1390,7 +1417,7 @@ function tick(now){
   const moreEl=$('more-menu');
   const labelPanelKey=(state.labels?1:0)|($('environment').hidden?2:0)|((!moreEl||moreEl.hidden)?4:0);
   const panelsChanged=labelPanelKey!==tick.labelPanelKey;tick.labelPanelKey=labelPanelKey;
-  const inertiaActive=!!(orbitInertia&&(Math.abs(orbitInertia.vyaw)>1e-3||Math.abs(orbitInertia.velev)>1e-3));
+  const inertiaActive=!!(orbitInertia&&(Math.abs(orbitInertia.vyaw)>1e-3||Math.abs(orbitInertia.velev)>1e-3||Math.abs(orbitInertia.vx||0)>1e-2||Math.abs(orbitInertia.vz||0)>1e-2));
   const lv=tick.lv||(tick.lv={}),flying=!!browseCamera.goal,activeInteract=!!(state.interacting||flying||inertiaActive),actorVer=engine.actorAppearanceVersion||0,maskId=mask?.objectId,maskBuckets=mask?.buckets?[...mask.buckets].join('/'):null;
   const visualChanged=!lastVisualKey||lv.ex!==view.eye[0]||lv.ey!==view.eye[1]||lv.ez!==view.eye[2]||lv.tx!==view.target[0]||lv.ty!==view.target[1]||lv.tz!==view.target[2]||!Object.is(lv.ox,view.offsetX)||!Object.is(lv.oy,view.offsetY)||lv.hr!==state.hour||lv.sn!==state.season||lv.wt!==state.weather||lv.sel!==state.selected||lv.iso!==state.isolate||lv.exp!==state.explode||lv.ct!==state.contact||lv.lod!==state.detailLOD||lv.veg!==state.vegetation||lv.vegDensity!==state.vegetationDensity||lv.sway!==state.treeSway||lv.ppl!==state.people||lv.av!==actorVer||lv.qp!==qualityPreset||lv.dd!==state.distantDetail||lv.hb!==state.highVisibilityBatch||lv.mi!==maskId||lv.mb!==maskBuckets||lv.cw!==canvas.width||lv.ch!==canvas.height||lv.int!==activeInteract;
   const streamPause=!!((engine.sceneStreaming46||(engine.deferMegaArena&&!engine.megaArena?.ready))&&root?.dataset?.painted==='true'&&!activeInteract&&!visualChanged&&!labelCameraChanged&&!engine.shadowDirty&&!engine._streamRepaint);
@@ -1482,6 +1509,7 @@ async function init(recover=false){finishPanelOffset();
   next.onPrepareProgress=f=>{if(generation===renderGeneration)setLoadUI(88+9*f,recover?'正在重建几何缓冲…':'正在构建光影与几何…');};
   next.compilePrograms(true,state.people!==false&&!state.isolate);
   next.onInstanceDataReady=()=>{if(generation===renderGeneration&&!next.disposed&&mode==='3d')next.prepareInitialVisibility(camera(),state);};
+  const makeIdleYield=()=>new Promise(resolve=>{const wait=()=>{if(next.disposed)return resolve();if(state.interacting){setTimeout(wait,32);return;}if(typeof MessageChannel==='function'){const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;resolve();};ch.port2.postMessage(0);}else setTimeout(resolve,0);};wait();});
   const publishScene=scene=>{
    if(published||generation!==renderGeneration||next.disposed)return;
    published=true;
@@ -1498,7 +1526,7 @@ async function init(recover=false){finishPanelOffset();
   const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(28+68*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
   if(generation!==renderGeneration){next.dispose();return;}
   publishScene(scene);
-  if(next.deferMegaArena&&next.buildMegaArenaAsync){const idleYield=()=>new Promise(resolve=>{const wait=()=>{if(next.disposed)return resolve();if(state.interacting){setTimeout(wait,60);return;}if(typeof MessageChannel==='function'){const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;resolve();};ch.port2.postMessage(0);}else setTimeout(resolve,0);};wait();});setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)Promise.resolve().then(async()=>{await next.compileMegaProgramsAsync?.(idleYield);if(generation!==renderGeneration||next.disposed)return;await next.buildMegaArenaAsync(idleYield);if(generation===renderGeneration&&!next.disposed){await next.scenery?.attachMegaLod?.(()=>generation===renderGeneration&&!next.disposed);if(generation===renderGeneration&&!next.disposed){next.visibilityCaches?.clear();next.lastReflection=-1;next._streamRepaint=true;next.scheduleCoreMegaWarmup?.();next.scheduleMaterialPrograms?.();}}}).catch(()=>{});},16);}
+  if(next.deferMegaArena&&next.buildMegaArenaAsync){setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)Promise.resolve().then(async()=>{await next.compileMegaProgramsAsync?.(makeIdleYield);if(generation!==renderGeneration||next.disposed)return;await next.buildMegaArenaAsync(makeIdleYield);if(generation===renderGeneration&&!next.disposed){await next.scenery?.attachMegaLod?.(()=>generation===renderGeneration&&!next.disposed);if(generation===renderGeneration&&!next.disposed){next.visibilityCaches?.clear();next.lastReflection=-1;next._streamRepaint=true;next.scheduleCoreMegaWarmup?.();next.scheduleMaterialPrograms?.();}}}).catch(()=>{});},16);}
   if(Y.YanyuanCore?.SceneryPipeline){const sc=next.scenery||(next.scenery=new Y.YanyuanCore.SceneryPipeline(next));const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');void sc.loadDetails(scRoot,()=>generation===renderGeneration&&!next.disposed);}
  }catch(e){if(published){console.warn('Background scene streaming error:',e);return;}next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';root.dataset.painted='true';Y.placeAddress.start();}finally{prepared?.dispose();}
 }

@@ -560,13 +560,13 @@ void main(){${primaryPass0?'':`
    base*=vec3(.74,.82,.65)*(1.+.24*macroG+.16*clumpG)*mix(vec3(.86,.92,.79),vec3(1.01,.97,.82),patchG);
    base=mix(base,base*vec3(1.05,.96,.83),dryWarm*.26);
   }
-  if(uSeason>2.5)base=vec3(.86,.89,.88);if(uSeason>1.5&&uSeason<2.5)base*=vec3(1.05,1.,.92);}`:''}${has(3,16)?`
+  if(uSeason>2.5)base=vec3(.86,.89,.88);if(uSeason>1.5&&uSeason<2.5)base*=vec3(1.08,.96,.78);}`:''}${has(3,16)?`
  if(mat==16.){vec2 leaf=fract(vUV*3.)-.5;float vein=1.-smoothstep(.007,.021,abs(leaf.y));base*=1.-vein*.11;} if(mat==3.||mat==16.){float gNoise3=.91+.13*leafNoise(vWorld.xz*1.7);base*=gNoise3;float tone=hash(vec2(vId,vId*.41));if(uSeason>1.5&&uSeason<2.5)base=mix(vec3(.58,.23,.052),vec3(.89,.61,.14),tone);if(mat==3.&&(vId==849.||vId==842.||vId==390.)&&vUV.y< -2.){
    float dry=filteredNoise(vWorld.xz*4.1);
    if(vUV.y< -6.)base=mix(vec3(.37,.31,.19),vec3(.72,.56,.26),dry)*(uSeason==2.?1.:.82);
    else if(uSeason>1.5)base=mix(vec3(.43,.40,.27),vec3(.67,.61,.41),dry);
   }
-  if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.50,vec3(.88,.91,.90),smoothstep(.15,.7,gn.y));
+  if(uSeason<.5)base=mix(base,vec3(.45,.63,.21),.22);if(uSeason>2.5)base=mix(base*.52,vec3(.86,.89,.91),smoothstep(.10,.65,gn.y)*.82);
   if(mat==3.&&vId==179.&&vUV.y< -3.&&dist<35.){
    if(vUV.y> -6.){
     base*=mix(.66,1.12,vUV.x);
@@ -624,7 +624,7 @@ void main(){${primaryPass0?'':`
                                (inner?vec3(106.,120.,80.):vec3(141.,145.,84.));
      greenLeaf*=leafRGB/(inner?vec3(106.,135.,77.):vec3(128.,155.,89.));
     }
-    base=mix(greenLeaf*vec3(.86,.98,.93),vec3(.59,.57,.19),.12+.36*fringe);
+    base=mix(greenLeaf*vec3(.92,.90,.66),vec3(.74,.60,.18),.32+.48*fringe);
     if(vId==800011.)base=mix(base,mix(vec3(.52,.49,.14),vec3(.88,.77,.21),branch),.69+.20*fringe);
     if(vId==800200.||vId==800422.){
      float spray=vUV.y< -5.?fract(floor(fract(vUV.x)*15.)*.618+tone):branch;
@@ -658,7 +658,8 @@ void main(){${primaryPass0?'':`
    float neutral=dot(base,vec3(.25,.60,.15));
    base=mix(base,vec3(neutral),uSeason>2.5?.40:.12);
    if(uSeason>2.5)base*=vec3(1.06,.965,.94);
-   if(uWeather==3.)base=mix(base,vec3(.83,.87,.86),smoothstep(.72,.98,gn.y)*.22);
+   if(uSeason>2.5)base=mix(base,vec3(.84,.88,.90),smoothstep(.52,.94,gn.y)*.24);
+   if(uWeather==3.)base=mix(base,vec3(.88,.91,.93),smoothstep(.24,.84,gn.y)*.68);
   }
   float backLit=max(0.,dot(V,-uSun));backLit=backLit*backLit*backLit;
   base*=1.+backLit*(!evergreen?.16:.08);
@@ -767,8 +768,8 @@ void main(){${primaryPass0?'':`
   }
   col+=leafSpec*sunCol*sh+base*uAmbientSky*rimLeaf*.055;
   if(uAmbientSky.g<.22&&vId>799999.){
-   float nightGlow=smoothstep(.22,.08,uAmbientSky.g)*exp(-max(0.,vWorld.y-1.5)*.18);
-   col+=base*vec3(.95,.60,.24)*nightGlow*.34;
+   float nightGlow=smoothstep(.22,.08,uAmbientSky.g)*exp(-max(0.,vWorld.y-1.5)*.20);
+   col+=base*vec3(.95,.60,.24)*nightGlow*.15;
   }
  }`:''}${needsGlass?`
  if(mat==5.||mat==28.){
@@ -853,7 +854,7 @@ void main(){${primaryPass0?'':`
  // Keep the existing sunken garden pool waves; lake ripples use metre-space phases.
  // Pixel filtering removes unresolved ripple frequencies, not reflection detail.
  if(mat==4.){
-  bool gardenPool=vId==uCalmWaterId,inkstone=vId==1343.;vec2 w;
+  bool gardenPool=vId==uCalmWaterId,inkstone=vId==1343.;vec2 w;float rainRingHi=0.;
   vec2 mappedBank=vec2(1.);
   if(vId==uShoreId)mappedBank=texture(uShoreDistance,(vWorld.xz-uShoreBounds.xy)*uShoreBounds.zw).rg;
   float bankDistance=mappedBank.r*uShoreRange;
@@ -874,14 +875,18 @@ void main(){${primaryPass0?'':`
    float swell=dot(p,vec2(1.91,.79))-uTime*1.22;
    w=(.115*broad+.064*transpose(turn)*fine+vec2(.006,.002)*cos(swell)*(1.-smoothstep(.7,2.5,fwidth(swell))))*gust;
    if(uWeather==1.){
-    w*=1.24;
-    vec2 grid=p*1.70,cell=floor(grid);
-    vec2 centre=.32+.36*vec2(leafHash(cell),leafHash(cell+27.));
-    vec2 offset=fract(grid)-centre;float r=length(offset);
-    float age=fract(uTime*.91+leafHash(cell+71.)),radius=.035+.245*age;
-    float ring=exp(-620.*(r-radius)*(r-radius))*sin((r-radius)*102.);
-    float filterRing=1.-smoothstep(.018,.085,max(length(dFdx(grid)),length(dFdy(grid))));
-    w+=offset/max(r,.012)*ring*.052*filterRing*(1.-age)*smoothstep(.0,.12,age)*(1.-smoothstep(.29,.32,r));
+    w*=1.30;
+    vec2 g1=p*1.45,c1=floor(g1),o1=fract(g1)-(.30+.40*vec2(leafHash(c1),leafHash(c1+27.)));
+    float r1=length(o1),a1=fract(uTime*.96+leafHash(c1+71.)),rad1=.035+.285*a1;
+    float env1=exp(-380.*(r1-rad1)*(r1-rad1))*(1.-a1)*smoothstep(.0,.10,a1)*(1.-smoothstep(.30,.36,r1));
+    float f1=1.-smoothstep(.04,.26,max(length(dFdx(g1)),length(dFdy(g1))));
+    w+=o1/max(r1,.012)*env1*sin((r1-rad1)*82.)*.20*f1;
+    vec2 g2=p*.46+vec2(7.3,3.1),c2=floor(g2),o2=fract(g2)-(.28+.44*vec2(leafHash(c2+19.),leafHash(c2+53.)));
+    float r2=length(o2),a2=fract(uTime*.72+leafHash(c2+89.)),rad2=.045+.34*a2;
+    float env2=exp(-200.*(r2-rad2)*(r2-rad2))*(1.-a2)*smoothstep(.0,.12,a2)*(1.-smoothstep(.36,.42,r2));
+    float f2=1.-smoothstep(.05,.62,max(length(dFdx(g2)),length(dFdy(g2))));
+    w+=o2/max(r2,.015)*env2*sin((r2-rad2)*52.)*.30*f2;
+    rainRingHi=(env1*f1*.65+env2*f2*1.15)*openWater;
    }
   }
   w*=mix(.45,1.,openWater);
@@ -940,15 +945,17 @@ void main(){${primaryPass0?'':`
    water+=vec3(.026,.030,.025)*uDay;
   }
   col=mix(water,ref,f);
+  if(uWeather==1.&&!gardenPool&&!inkstone)col+=(uAmbientSky*.22+vec3(.035))*rainRingHi;
   vec3 whRaw=V+uSun;vec3 wH=dot(whRaw,whRaw)>1e-12?normalize(whRaw):n;float wNH=max(0.,dot(n,wH));
   float glint=pow(wNH,gardenPool?240.:520.)*.95+pow(wNH,85.)*.14;
   col+=glint*uSunColor*(gardenPool?.39:.66)*sh;
   if(uSeason>2.5){
-   float drift=smoothstep(.26,.78,noise(vWorld.xz*.075)*.62+filteredNoise(vWorld.xz*.55)*.38);
-   vec3 iceTint=mix(vec3(.26,.40,.47),vec3(.78,.84,.88),drift);
-   vec3 iceLit=iceTint*(uAmbientSky*.95+uAmbientGround*.45+uSunColor*max(0.,uSun.y)*.28*sh);
-   float iceSpec=pow(wNH,96.)*.22*(1.-drift*.65);
-   col=mix(col,iceLit,mix(.58,.90,drift))+iceSpec*uSunColor*sh;
+   float bankFrost=1.-smoothstep(.4,4.2,bankDistance);
+   float drift=clamp(smoothstep(.24,.76,noise(vWorld.xz*.075)*.62+filteredNoise(vWorld.xz*.55)*.38)+bankFrost*.32,0.,1.);
+   vec3 iceTint=mix(vec3(.28,.43,.50),vec3(.83,.88,.92),drift);
+   vec3 iceLit=iceTint*(uAmbientSky*.98+uAmbientGround*.48+uSunColor*max(0.,uSun.y)*.32*sh);
+   float iceSpec=pow(wNH,72.)*.34*(1.-drift*.55);
+   col=mix(col,iceLit,mix(.64,.93,drift))+iceSpec*uSunColor*sh;
   }
  }`:''}${has(17)?`
  if(mat==17.)col=pow(vec3(.22,.64,.57),vec3(2.2))*.8;`:''}${has(62)?`
@@ -961,17 +968,21 @@ void main(){${primaryPass0?'':`
  if(uDay<.88&&uIsolate<.5&&mat!=4.&&mat!=12.&&mat!=17.){
   float duskLit=smoothstep(.88,.12,uDay);
   if(vId==96.){
-   float eaveWash=pow(max(0.,.65-n.y),1.4)+.35*smoothstep(.5,11.,shelter.z);
-   float tier=.65+.35*smoothstep(.2,.85,fract((vWorld.y-11.3)/1.7));
-   col+=base*vec3(2.2,1.48,.72)*duskLit*(mat==2.?1.15:.85)*eaveWash*tier;
+   float eaveWash=pow(max(0.,.65-n.y),1.4)+.30*smoothstep(.5,9.,shelter.z);
+   float tier=.62+.38*smoothstep(.2,.85,fract((vWorld.y-11.3)/1.7));
+   float towerFade=mix(1.,.52,smoothstep(10.,34.,shelter.z));
+   col+=min(base,vec3(.34))*vec3(2.05,1.38,.66)*duskLit*(mat==2.?1.10:.82)*eaveWash*tier*towerFade;
+  }else if(vId==54.){
+   float gateFace=1.-smoothstep(.45,.82,abs(gn.y));
+   col+=min(base,vec3(.24))*vec3(1.70,1.02,.42)*duskLit*.34*gateFace*exp(-max(0.,vWorld.y-1.2)*.15);
   }else if(vId==1.||vId==45.||vId==105.||vId==154.||vId==1108.||vId==1109.||vId==1102.){
-   float wallUplight=1.-smoothstep(.35,.70,abs(gn.y));
-   col+=min(base,vec3(.20))*vec3(1.35,.88,.42)*duskLit*.18*wallUplight*exp(-max(0.,shelter.z)*.16);
+   float wallUplight=1.-smoothstep(.25,.55,abs(gn.y));
+   col+=min(base,vec3(.19))*vec3(1.32,.86,.40)*duskLit*.16*wallUplight*exp(-max(0.,shelter.z)*.18);
   }
   float gDist=length(vWorld.xz-vec2(-461.16,-142.34));
-  if(gDist<28.){
-   float gWash=(1.-smoothstep(10.,28.,gDist))*exp(-max(0.,vWorld.y-1.5)*.18);
-   col+=min(base,vec3(.26))*vec3(1.75,1.04,.44)*duskLit*gWash*.48;
+  if(gDist<13.5&&mat!=0.&&vId!=54.){
+   float gWash=(1.-smoothstep(3.5,13.5,gDist))*exp(-max(0.,vWorld.y-1.2)*.24);
+   col+=min(base,vec3(.13))*vec3(1.55,.94,.40)*duskLit*gWash*.17;
   }${has(7,15)?`
   if(mat==15.||(mat==7.&&vId<.5)){
    // Continuous warm streetlamp ambient restricted to ground-level campus roads and unowned footpaths
@@ -981,8 +992,8 @@ void main(){${primaryPass0?'':`
    float inCampus=(1.-smoothstep(.76,1.02,max(abs(cp.x),abs(cp.y))))*groundBand;
    vec2 rA=mat2(.80,-.60,.60,.80)*vWorld.xz,rB=mat2(-.60,-.80,.80,-.60)*vWorld.xz;
    float lampGlow=.35+.65*smoothstep(.26,.78,leafNoise(rA*.042)*.58+leafNoise(rB*.085)*.42);
-   vec3 lampBase=mat==15.?base:min(base,vec3(.042));
-   col+=lampBase*vec3(1.18,.78,.36)*duskLit*lampGlow*inCampus*(mat==15.?.24:.10)*mix(.55,1.,shelter.x);
+   vec3 lampBase=mat==15.?min(base,vec3(.055)):min(base,vec3(.020));
+   col+=lampBase*vec3(1.18,.78,.36)*duskLit*lampGlow*inCampus*(mat==15.?.13:.055)*mix(.55,1.,shelter.x);
   }`:''}
  }`:''}
  if(uWeather>1.5&&uWeather<2.5)col*=.88;
@@ -994,12 +1005,12 @@ void main(){${primaryPass0?'':`
  if(uWeather==1.&&(mat==6.||mat==7.||mat==10.||mat==15.||mat==21.||mat==26.||mat==34.||mat==40.||mat==55.||mat==60.)){
   float flatUp=smoothstep(.36,.92,gn.y);
   float macro=noise(vWorld.xz*.17)*.62+noise(vWorld.xz*.58)*.38;
-  float puddle=smoothstep(.52,.76,macro)*flatUp;
-  col*=1.-.18*puddle*shelter.y;
-  float fres=pow(max(0.,1.-ndv),4.2);
-  float dampSheen=flatUp*(.012+.065*fres)*(1.-puddle);
-  float poolRefl=puddle*(.06+.52*fres);
-  float wet=clamp(dampSheen+poolRefl,0.,.62)*shelter.y;
+  float puddle=smoothstep(.42,.68,macro)*flatUp;
+  col*=1.-.26*puddle*shelter.y;
+  float fres=pow(max(0.,1.-ndv),3.8);
+  float dampSheen=flatUp*(.024+.10*fres)*(1.-puddle);
+  float poolRefl=puddle*(.14+.62*fres);
+  float wet=clamp(dampSheen+poolRefl,0.,.72)*shelter.y;
   vec3 pnRaw=mix(n,gn,puddle*.92);vec3 pn=dot(pnRaw,pnRaw)>1e-12?normalize(pnRaw):gn;
   vec3 r=reflect(-V,pn);
   vec3 h=horizonLight(r),wetSky=mix(h,uZenith,smoothstep(.0,.82,r.y));
@@ -1391,8 +1402,9 @@ void main(){${primaryPass0?'':'\n if(uPass==3&&vWorld.y<uWaterLevel-.025)discard
  if(mat==63.)col+=vec3(2.1,1.43,.84)*(1.-uDay);
  if(uDay<.88&&mat!=12.&&mat!=17.){
   float duskLit=smoothstep(.88,.12,uDay);
-  if(vId==96.)col+=base*vec3(2.2,1.48,.72)*duskLit*(mat==2.?1.15:.85)*(pow(max(0.,.65-n.y),1.4)+.35*smoothstep(.5,11.,shelter.z));
-  else if(vId==1.||vId==45.||vId==105.||vId==154.||vId==1108.||vId==1109.||vId==1102.)col+=min(base,vec3(.20))*vec3(1.35,.88,.42)*duskLit*.18*(1.-smoothstep(.35,.70,abs(gn.y)))*exp(-max(0.,shelter.z)*.16);
+  if(vId==96.)col+=min(base,vec3(.34))*vec3(2.05,1.38,.66)*duskLit*(mat==2.?1.10:.82)*(pow(max(0.,.65-n.y),1.4)+.30*smoothstep(.5,9.,shelter.z))*mix(1.,.52,smoothstep(10.,34.,shelter.z));
+  else if(vId==54.)col+=min(base,vec3(.24))*vec3(1.70,1.02,.42)*duskLit*.34*(1.-smoothstep(.45,.82,abs(gn.y)))*exp(-max(0.,vWorld.y-1.2)*.15);
+  else if(vId==1.||vId==45.||vId==105.||vId==154.||vId==1108.||vId==1109.||vId==1102.)col+=min(base,vec3(.19))*vec3(1.32,.86,.40)*duskLit*.16*(1.-smoothstep(.25,.55,abs(gn.y)))*exp(-max(0.,shelter.z)*.18);
  }
  if(uWeather>1.5&&uWeather<2.5)col*=.88;
  float dFog=dist*uFog*mix(1.10,.64,smoothstep(6.,165.,max(0.,(uEye.y+vWorld.y)*.5-uWaterLevel)));
@@ -1613,21 +1625,21 @@ layout(location=0) in vec4 aP;
 uniform mat4 uVP;uniform vec3 uEye;uniform float uTime;uniform float uWeather;uniform float uWeatherNear;
 out float vAlpha;
 void main(){
- float snow=step(2.5,uWeather),span=650.,range=max(170.,uEye.y+70.);
+ float snow=step(2.5,uWeather),span=mix(230.,260.,snow),range=max(110.,uEye.y+55.);
  vec2 wind=mix(vec2(3.4,.85),vec2(1.10,.54),snow);
  vec2 seed=aP.xz+wind*uTime;
  vec2 xz=uEye.xz+mod(seed-uEye.xz+span*.5,span)-span*.5;
  xz+=snow*.25*vec2(sin(aP.y*27.+uTime*.75),cos(aP.y*31.+uTime*.58));
  float y=mod(aP.y*range-uTime*mix(28.,4.3,snow),range);
  vec3 p=vec3(xz.x,y,xz.y);
- float trail=aP.w*mix(.75+.70*aP.y,0.,snow);
+ float trail=aP.w*mix(1.35+.95*aP.y,0.,snow);
  p-=vec3(-.12,1.,-.032)*trail;
  float distanceToEye=length(p-uEye);
  gl_Position=uVP*vec4(p,1.);
  // Rain and snow can fall between the eye and the nearest campus surface.
  gl_Position.z=max(gl_Position.z,-gl_Position.w+min(0.,gl_Position.w-uWeatherNear));
- gl_PointSize=clamp(410./max(distanceToEye,1.),1.3,4.);
- vAlpha=mix(.145,.62,snow)*smoothstep(.8,5.,distanceToEye)*(1.-smoothstep(140.,325.,distanceToEye));
+ gl_PointSize=clamp(520./max(distanceToEye,1.),1.6,5.2);
+ vAlpha=mix(.28,.82,snow)*smoothstep(.8,4.,distanceToEye)*(1.-smoothstep(90.,210.,distanceToEye));
 }`;
 const PARTICLEF=`#version 300 es
 precision highp float;in float vAlpha;uniform float uWeather;uniform float uHDR;out vec4 frag;
@@ -1672,15 +1684,18 @@ out vec4 frag;
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 contactPosition(vec2 uv,float depth){float z=uProjectionDepth.z/(depth*2.-1.+uProjectionDepth.w);return vec3((uv*2.-1.+uProjectionOffset)*uProjectionDepth.xy*z,-z);}
 void main(){
- float depth=texture(uSceneDepth,vUV).r;
+ // Snap to exact full-resolution uSceneDepth texel centers so NEAREST depth
+ // lookups and contactPosition rays never beat across texel boundaries on flat ground.
+ vec2 cUV=(floor(gl_FragCoord.xy)*2.+.5)/uResolution;
+ float depth=texture(uSceneDepth,cUV).r;
  if(depth>.999995){frag=vec4(1.,0.,1.,1.);return;}
- vec3 p=contactPosition(vUV,depth);
+ vec3 p=contactPosition(cUV,depth);
  if(-p.z>285.){frag=vec4(1.,0.,1.,1.);return;}
  vec2 stepUV=2./uResolution;
- vec3 dxF=contactPosition(vUV+vec2(stepUV.x,0.),texture(uSceneDepth,vUV+vec2(stepUV.x,0.)).r)-p;
- vec3 dxB=p-contactPosition(vUV-vec2(stepUV.x,0.),texture(uSceneDepth,vUV-vec2(stepUV.x,0.)).r);
- vec3 dyF=contactPosition(vUV+vec2(0.,stepUV.y),texture(uSceneDepth,vUV+vec2(0.,stepUV.y)).r)-p;
- vec3 dyB=p-contactPosition(vUV-vec2(0.,stepUV.y),texture(uSceneDepth,vUV-vec2(0.,stepUV.y)).r);
+ vec3 dxF=contactPosition(cUV+vec2(stepUV.x,0.),texture(uSceneDepth,cUV+vec2(stepUV.x,0.)).r)-p;
+ vec3 dxB=p-contactPosition(cUV-vec2(stepUV.x,0.),texture(uSceneDepth,cUV-vec2(stepUV.x,0.)).r);
+ vec3 dyF=contactPosition(cUV+vec2(0.,stepUV.y),texture(uSceneDepth,cUV+vec2(0.,stepUV.y)).r)-p;
+ vec3 dyB=p-contactPosition(cUV-vec2(0.,stepUV.y),texture(uSceneDepth,cUV-vec2(0.,stepUV.y)).r);
  vec3 dx=dot(dxF,dxF)<dot(dxB,dxB)?dxF:dxB,dy=dot(dyF,dyF)<dot(dyB,dyB)?dyF:dyB;
  vec3 cr=cross(dx,dy);vec3 n=dot(cr,cr)>1e-12?normalize(cr):vec3(0.,0.,1.);if(dot(n,-p)<0.)n=-n;
  float viewDist=length(p),radius=clamp(viewDist*.0038,.36,2.2);
@@ -1690,7 +1705,7 @@ void main(){
  const vec2 aoK[4]=vec2[4](vec2(.169706,0.),vec2(-.451754,.413667),vec2(.031214,-.378061),vec2(.697542,.624136));
  for(int i=0;i<4;i++){
   float scale=((i&1)==0)?.48:1.;
-  vec2 uv2=clamp(vUV+(rotM*aoK[i])*pxScale,vec2(.001),vec2(.999));
+  vec2 uv2=(floor(clamp(cUV+(rotM*aoK[i])*pxScale,vec2(.001),vec2(.999))*uResolution)+.5)/uResolution;
   float d=texture(uSceneDepth,uv2).r;
   if(d<.999995){
    vec3 q=contactPosition(uv2,d)-p;float facingDot=dot(q,n),dist2=dot(q,q);weight+=1.;
@@ -1717,7 +1732,7 @@ void main(){
   }
   cs*=csFade*uDirect*uContact;
  }
- float linKey=clamp((-p.z)/320.,0.,1.)*255.,hi=floor(linKey)/255.,lo=fract(linKey);
+ float qKey=floor(clamp((-p.z)/320.,0.,1.)*65535.+.5),hi=floor(qKey/256.)/255.,lo=mod(qKey,256.)/255.;
  frag=vec4(ao,cs,hi,lo);
 }`;
 const POSTF=`#version 300 es
@@ -1731,12 +1746,12 @@ vec2 bilateralAO(vec2 uv,float depth){
  if(depth>.999995)return vec2(1.,0.);
  float z=uProjectionDepth.z/(depth*2.-1.+uProjectionDepth.w),linZ=clamp(z/320.,0.,1.);
  vec2 halfRes=max(vec2(1.),floor(uResolution*.5)),texel=1./halfRes;
- vec2 base=(floor(uv*halfRes-.5)+.5)*texel;
+ vec2 base=(floor((uv*uResolution-.5)*.5)+.5)*texel;
  vec2 acc=vec2(0.);float wSum=0.;
  for(int y=0;y<2;y++)for(int x=0;x<2;x++){
   vec2 suv=clamp(base+vec2(float(x),float(y))*texel,texel*.5,1.-texel*.5);
   vec4 tap=texture(uAO,suv);
-  float tapZ=tap.b+tap.a/255.;
+  float tapZ=(tap.b*65280.+tap.a*255.)/65535.;
   float dz=abs(linZ-tapZ)*48.;
   float w=1./(1.+dz*dz);
   acc+=tap.rg*w;wSum+=w;
@@ -1759,7 +1774,7 @@ vec2 contactShade(vec2 uv,float depth){
  float pix=clamp(radius*uResolution.y/(viewDist*.84),1.8,12.);float occ=0.,weight=0.;
  float jitter=ign(gl_FragCoord.xy),rot=jitter*6.2831853;
  for(int i=0;i<8;i++){float a=float(i)*2.399963+rot;float scale=((i&1)==0)?.45:1.;float rr=sqrt((float(i)+.5)/8.)*scale;vec2 offset=vec2(cos(a),sin(a))*pix*rr/uResolution;
- vec2 uv2=clamp(uv+offset,vec2(.001),vec2(.999));float d=texture(uSceneDepth,uv2).r;
+ vec2 uv2=(floor(clamp(uv+offset,vec2(.001),vec2(.999))*uResolution)+.5)/uResolution;float d=texture(uSceneDepth,uv2).r;
  if(d<.999995){
   vec3 q=contactPosition(uv2,d)-p;float facingDot=dot(q,n),dist2=dot(q,q);
   weight+=1.;
@@ -1977,6 +1992,7 @@ class ShadersMethods {
    }
   }
   attachMega(this.depthOnly,true);
+  attachMega(this.shadow,false);
   const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
   if(this.coreMaterialPrograms)for(const [mat,prog] of this.coreMaterialPrograms){
    if(!this.parallelShaderCompile||EAGER_MEGA_MATS.has(mat))attachMega(prog);
@@ -2001,6 +2017,7 @@ class ShadersMethods {
    if(refUnits)jobs.push({isReflect:true,vs:megaVertexSource(PAVING_VERT,packed24),fs:REFLECT_OPAQUE_FRAG,units:refUnits});
   }
   queue(this.depthOnly,true);
+  queue(this.shadow,false);
   const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
   if(this.coreMaterialPrograms)for(const [mat,prog] of this.coreMaterialPrograms){
    if(!ext||EAGER_MEGA_MATS.has(mat))queue(prog);
@@ -2074,19 +2091,26 @@ class ShadersMethods {
   this.coreMaterialPrograms=null;
  }
  scheduleCoreMegaWarmup(){
-  if(this.disposed||this.sceneStreaming46||(this.deferMegaArena&&!this.megaArena?.ready)||!this.programsReady||!this.materialFrameReady||!this.parallelShaderCompile||!this.caps?.multiDraw||(!this._pendingCoreMega?.length&&!this._coreMegaInFlight?.length)||this._coreMegaIdle!=null)return;
+  if(this.disposed||this.sceneStreaming46||(this.deferMegaArena&&!this.megaArena?.ready)||this.state?.interacting||!this.programsReady||!this.materialFrameReady||!this.parallelShaderCompile||!this.caps?.multiDraw||(!this._pendingCoreMega?.length&&!this._coreMegaInFlight?.length)||this._coreMegaIdle!=null)return;
   const run=deadline=>{
    this._coreMegaIdle=null;
    const g=this.gl,ext=this.parallelShaderCompile;
    if(this.disposed||!g||g.isContextLost()||!ext)return;
+   if(this.state?.interacting){this._coreMegaIdle=setTimeout(()=>run(null),96);return;}
    if(this._coreMegaInFlight?.length){
     const remain=[];
     for(const item of this._coreMegaInFlight){
      if(!g.getProgramParameter(item.mp.p,ext.COMPLETION_STATUS_KHR)){remain.push(item);continue;}
-     if(g.getProgramParameter(item.mp.p,g.LINK_STATUS)&&this.finalizeDeferredProgram(item.mp)){
-      item.prog._mega=item.mp;
-      this._megaMatCount=(this._megaMatCount||0)+1;
-     }else{this.cleanupDeferredProgram(item.mp);g.deleteProgram(item.mp.p);}
+     if(!g.getProgramParameter(item.mp.p,g.LINK_STATUS)){this.cleanupDeferredProgram(item.mp);g.deleteProgram(item.mp.p);continue;}
+     if(item.mp._relinkShaders&&!item.relinking){
+      item.relinking=true;
+      g.linkProgram(item.mp.p);
+      remain.push(item);
+      continue;
+     }
+     this.cleanupDeferredProgram(item.mp);
+     item.prog._mega=item.mp;
+     this._megaMatCount=(this._megaMatCount||0)+1;
     }
     this._coreMegaInFlight=remain.length?remain:null;
    }
@@ -2143,6 +2167,7 @@ class ShadersMethods {
    job.cancel=null;
    const g=this.gl;
    if(this.disposed||g.isContextLost()||globalThis.document?.hidden||!this.overviewMaterialView(this.camera?.eye))return;
+   if(this.state?.interacting){job.nextPoll=performance.now()+80;return;}
    if(deadline&&deadline.timeRemaining()<2)return;
    try{
     if(job.pending){
@@ -2151,7 +2176,15 @@ class ShadersMethods {
       if(++job.pendingPolls>=1875)throw Error('Overview program timed out');
       job.nextPoll=performance.now()+32;return;
      }
-     if(!g.getProgramParameter(job.pending.p,g.LINK_STATUS)||!this.finalizeDeferredProgram(job.pending))throw Error(g.getProgramInfoLog(job.pending.p));
+     if(!g.getProgramParameter(job.pending.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(job.pending.p));
+     // Async two-phase ANGLE Metal relink: never call LINK_STATUS synchronously right after linkProgram().
+     if(job.pending._relinkShaders&&!job.relinking){
+      job.relinking=true;
+      g.linkProgram(job.pending.p);
+      job.pendingPolls=0;job.nextPoll=performance.now()+24;return;
+     }
+     this.cleanupDeferredProgram(job.pending);
+     job.relinking=false;
      // The completion flag alone does not establish a successful link.
      if(job.linkingFoliage)this.summerFoliage=job.pending;
      else job.staged.set(specializedMaterials[job.staged.size],job.pending);

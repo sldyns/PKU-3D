@@ -930,20 +930,28 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    const canChunk=typeof g.bufferSubData==='function'&&totalVerts>65536;
    const vbBytes=new Uint8Array(vertBytes),ibBytes=new Uint8Array(indices.buffer,indices.byteOffset,indices.byteLength);
    if(canChunk){
-    const SLICE=2*1024*1024;
+    const SLICE=1024*1024;
+    const drainFrame=()=>typeof requestAnimationFrame==='function'?new Promise(requestAnimationFrame):yieldUI();
+    let ringBytes=0;
     g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,vbBytes.byteLength,g.STATIC_DRAW);
     for(let off=0;off<vbBytes.byteLength;off+=SLICE){
      g.bindVertexArray(null);g.bindBuffer(g.ARRAY_BUFFER,vb);
-     g.bufferSubData(g.ARRAY_BUFFER,off,vbBytes.subarray(off,Math.min(off+SLICE,vbBytes.byteLength)));
-     onProgress?.(0.55+0.25*Math.min(1,(off+SLICE)/vbBytes.byteLength));
-     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+     const len=Math.min(SLICE,vbBytes.byteLength-off);
+     g.bufferSubData(g.ARRAY_BUFFER,off,vbBytes.subarray(off,off+len));
+     ringBytes+=len;
+     onProgress?.(0.55+0.25*Math.min(1,(off+len)/vbBytes.byteLength));
+     if(ringBytes>=4*1024*1024){ringBytes=0;g.flush?.();await drainFrame();}else await yieldUI();
+     if(this.disposed)throw Error('Scene loading was interrupted');
     }
     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,ibBytes.byteLength,g.STATIC_DRAW);
     for(let off=0;off<ibBytes.byteLength;off+=SLICE){
      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);
-     g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,ibBytes.subarray(off,Math.min(off+SLICE,ibBytes.byteLength)));
-     onProgress?.(0.80+0.10*Math.min(1,(off+SLICE)/ibBytes.byteLength));
-     await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
+     const len=Math.min(SLICE,ibBytes.byteLength-off);
+     g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,ibBytes.subarray(off,off+len));
+     ringBytes+=len;
+     onProgress?.(0.80+0.10*Math.min(1,(off+len)/ibBytes.byteLength));
+     if(ringBytes>=4*1024*1024){ringBytes=0;g.flush?.();await drainFrame();}else await yieldUI();
+     if(this.disposed)throw Error('Scene loading was interrupted');
     }
    }else{
     g.bindVertexArray(vao);
@@ -1119,6 +1127,18 @@ fenceInstancePool239(pass,cached=null){
  ensureFullInstanceBuffer(slot,cached){
   const stream=this.instanceStreams?.get(slot);
   if(!stream||stream.vboUsed===undefined)return;
+  if(cached?.drawItems&&stream.localIdx){
+   const li=stream.localIdx;
+   for(const it of cached.drawItems){
+    const rec=it.record;
+    if(!rec||!rec._dataOmitted)continue;
+    const rc=rec.count,need=rec.offset+rc*28;
+    if(need>stream.data.length){const g=new Float32Array(Math.max(need,Math.ceil(stream.data.length*1.25)));g.set(stream.data);stream.data=g;}
+    const srcOff=rec.offset/28,bd=it.b.data,sd=stream.data;
+    for(let k=0;k<rc;k++){const s=li[srcOff+k]*28,d=rec.offset+k*28;for(let t=0;t<28;t++)sd[d+t]=bd[s+t];}
+    rec._dataOmitted=false;
+   }
+  }
   stream.vboUsed=undefined;
   if(cached?.drawItems){
    for(const it of cached.drawItems){if(it.record){it.record.vboOffset=undefined;it.record._vboOmitted=false;it.record.vao=null;}}

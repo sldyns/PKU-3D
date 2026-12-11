@@ -23,22 +23,25 @@ function groupRunProof(b){
 function ensureLocalIdxVP(s,need){let a=s.localIdx;if(!a||a.length<need){const next=new Int32Array(Math.max(need,a?Math.ceil(a.length*1.25):4096));if(a)next.set(a);s.localIdx=a=next;}return a;}
 function gatherGroups(b,planes,eye,focal,state,stream,result,cut){
  const data=b.data,sp=b.spatial,groups=b.groups,detail=b.groupDetail,flags=b.essentialFlags,selected=state.selected;
- const offset=stream.used,idxOff=offset/28,trackLi=!!stream.trackLocalIdx;let out=stream.data;
- if(data.buffer===out.buffer)return null;
- result.count=0;result.culled=0;
+ const offset=stream.used,idxOff=offset/28,trackLi=!!stream.trackLocalIdx,omit=!!(trackLi&&stream.omitData);let out=stream.data;
+ if(!omit&&data.buffer===out.buffer)return null;
+ result.count=0;result.culled=0;result.dataOmitted=false;
  if(!Y.Visibility.sphereVisible(planes,b.coarse[0],b.coarse[1],b.coarse[2],b.coarse[3]))return result;
  const enabled=state.detailLOD!==false,ownsSelected=b.ids.has(selected);
  let kept=0,culled=0,run=-1,end=0,written=0;
  const flush=()=>{
   if(run<0)return;
-  const n=end-run,needed=offset+(written+n)*28;
-  if(needed>out.length){
-   const length=Math.max(needed,Math.ceil(out.length*1.25));
-   if(typeof out.buffer.transfer==='function'&&!out.byteOffset&&out.byteLength===out.buffer.byteLength)out=new Float32Array(out.buffer.transfer(length*4));
-   else{const grown=new Float32Array(length);grown.set(out);out=grown;}
-   stream.data=out;
+  const n=end-run;
+  if(!omit){
+   const needed=offset+(written+n)*28;
+   if(needed>out.length){
+    const length=Math.max(needed,Math.ceil(out.length*1.25));
+    if(typeof out.buffer.transfer==='function'&&!out.byteOffset&&out.byteLength===out.buffer.byteLength)out=new Float32Array(out.buffer.transfer(length*4));
+    else{const grown=new Float32Array(length);grown.set(out);out=grown;}
+    stream.data=out;
+   }
+   out.set(data.subarray(run*28,end*28),offset+written*28);
   }
-  out.set(data.subarray(run*28,end*28),offset+written*28);
   if(trackLi){const li=ensureLocalIdxVP(stream,idxOff+written+n);for(let t=0;t<n;t++)li[idxOff+written+t]=run+t;}
   written+=n;run=-1;
  };
@@ -72,38 +75,74 @@ function gatherGroups(b,planes,eye,focal,state,stream,result,cut){
    if(run>=0&&end!==n)flush();if(run<0)run=n;end=n+1;kept++;
   }
  }
- flush();result.count=kept;result.culled=culled;result.trackedLi=trackLi;return result;
+ flush();result.count=kept;result.culled=culled;result.trackedLi=trackLi;result.dataOmitted=omit;return result;
 }
 function selectSmallTracked(b,planes,eye,focal,state,stream,result){
- const data=b.data,sp=b.spatial,n=b.count,offset=stream.used,idxOff=offset/28;
- result.count=0;result.culled=0;result.trackedLi=false;
- if(n<2||data.buffer===stream.data.buffer)return null;
- if(!Y.Visibility.sphereVisible(planes,b.coarse[0],b.coarse[1],b.coarse[2],b.coarse[3]))return result;
+ const data=b.data,sp=b.spatial,n=b.count,offset=stream.used,idxOff=offset/28,omit=!!stream.omitData;
+ result.count=0;result.culled=0;result.trackedLi=false;result.dataOmitted=false;
+ if(n<2||(!omit&&data.buffer===stream.data.buffer))return null;
+ const coarse=b.coarse;
+ if(!Y.Visibility.sphereVisible(planes,coarse[0],coarse[1],coarse[2],coarse[3]))return result;
  const enabled=state.detailLOD!==false,selected=state.selected,surface=b.surfaceWidths,flags=b.essentialFlags,only=b.uniformId;
- if(only!==null&&state.vegetation===false&&only>=800000&&only<900000)return result;
+ const vegOff=state.vegetation===false,routes=state.routeEdges;
+ if(only!==null&&vegOff&&only>=800000&&only<900000)return result;
  let out=stream.data,kept=0,culled=0;
  const li=ensureLocalIdxVP(stream,idxOff+n);
- if(offset+n*28>out.length){
+ if(!omit&&offset+n*28>out.length){
   const len=Math.max(offset+n*28,Math.ceil(out.length*1.25));
   if(typeof out.buffer.transfer==='function'&&!out.byteOffset&&out.byteLength===out.buffer.byteLength)out=new Float32Array(out.buffer.transfer(len*4));
   else{const g=new Float32Array(len);g.set(out);out=g;}
   stream.data=out;
  }
- for(let k=0,i=0,j=0;k<n;k++,i+=28,j+=5){
-  const id=data[i+21];
-  if((state.vegetation===false&&id>=800000&&id<900000)||(id>=950000&&id<960000&&!state.routeEdges?.has(id-950000)))continue;
-  const x=sp[j],y=sp[j+1],z=sp[j+2],r=sp[j+3];
-  if(!Y.Visibility.sphereVisible(planes,x,y,z,r))continue;
-  if(enabled){
-   const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],ds=dx*dx+dy*dy+dz*dz,w=data[i+20]===38?sp[j+4]:(surface?surface[k]:0);
-   const sl=w*focal/.85;
-   if(w&&Math.max(1,ds)>sl*sl){culled++;continue;}
-   if(id!==selected&&!flags[k]&&ds>=260*260){const lim=sp[j+4]*focal/1.6;if(ds>lim*lim){culled++;continue;}}
-  }
-  out.set(data.subarray(i,i+28),offset+kept*28);
-  li[idxOff+kept]=k;kept++;
+ const pLen=planes.length,fast6=pLen===6;
+ let p00=0,p01=0,p02=0,p03=0,p10=0,p11=0,p12=0,p13=0,p20=0,p21=0,p22=0,p23=0,p30=0,p31=0,p32=0,p33=0,p40=0,p41=0,p42=0,p43=0,p50=0,p51=0,p52=0,p53=0;
+ if(fast6){
+  const q0=planes[0],q1=planes[1],q2=planes[2],q3=planes[3],q4=planes[4],q5=planes[5];
+  p00=q0[0];p01=q0[1];p02=q0[2];p03=q0[3];p10=q1[0];p11=q1[1];p12=q1[2];p13=q1[3];
+  p20=q2[0];p21=q2[1];p22=q2[2];p23=q2[3];p30=q3[0];p31=q3[1];p32=q3[2];p33=q3[3];
+  p40=q4[0];p41=q4[1];p42=q4[2];p43=q4[3];p50=q5[0];p51=q5[1];p52=q5[2];p53=q5[3];
  }
- result.count=kept;result.culled=culled;result.trackedLi=true;return result;
+ const ex=eye[0],ey=eye[1],ez=eye[2],f85=focal/.85,f16=focal/1.6,noRoute=!b.hasRouteId;
+ let run=-1,runEnd=0,written=0;
+ const flushRun=()=>{
+  if(run<0)return;
+  const cnt=runEnd-run;
+  if(!omit){
+   if(cnt===1){
+    const s=run*28,d=offset+written*28;
+    for(let t=0;t<28;t++)out[d+t]=data[s+t];
+   }else out.set(data.subarray(run*28,runEnd*28),offset+written*28);
+  }
+  written+=cnt;run=-1;
+ };
+ for(let k=0,i=0,j=0;k<n;k++,i+=28,j+=5){
+  let id=only;
+  if(id===null){
+   id=data[i+21];
+   if((vegOff&&id>=800000&&id<900000)||(!noRoute&&id>=950000&&id<960000&&!routes?.has(id-950000)))continue;
+  }else if(!noRoute&&id>=950000&&id<960000&&!routes?.has(id-950000))continue;
+  const x=sp[j],y=sp[j+1],z=sp[j+2],r=sp[j+3],nr=-r;
+  if(fast6){
+   if(p00*x+p01*y+p02*z+p03<nr||p10*x+p11*y+p12*z+p13<nr||p20*x+p21*y+p22*z+p23<nr||p30*x+p31*y+p32*z+p33<nr||p40*x+p41*y+p42*z+p43<nr||p50*x+p51*y+p52*z+p53<nr)continue;
+  }else{
+   let vis=true;
+   for(let pi=0;pi<pLen;pi++){const pl=planes[pi];if(pl[0]*x+pl[1]*y+pl[2]*z+pl[3]<nr){vis=false;break;}}
+   if(!vis)continue;
+  }
+  if(enabled){
+   const dx=x-ex,dy=y-ey,dz=z-ez,ds=dx*dx+dy*dy+dz*dz,w=data[i+20]===38?sp[j+4]:(surface?surface[k]:0);
+   if(w){const sl=w*f85;if((ds>1?ds:1)>sl*sl){culled++;continue;}}
+   if(ds>=67600&&id!==selected&&!flags[k]){const lim=sp[j+4]*f16;if(ds>lim*lim){culled++;continue;}}
+  }
+  li[idxOff+kept]=k;kept++;
+  if(!omit){
+   if(run>=0&&runEnd!==k)flushRun();
+   if(run<0)run=k;
+   runEnd=k+1;
+  }
+ }
+ if(!omit)flushRun();
+ result.count=kept;result.culled=culled;result.trackedLi=true;result.dataOmitted=omit;return result;
 }
 let highBatchHasProof=()=>false;
 const HighVisibilityBatch=(()=>{
@@ -190,7 +229,7 @@ const HighVisibilityBatch=(()=>{
   const tick=deadline=>{
    if(jobs.get(e)!==j)return;j.idle=undefined;
    if(typeof scalarSelect!=='function'||e.disposed||!enabled(e)||e.qualityPreset!=='high'||!packedIdleState206(e)||e.bucketIndexEpoch!==j.epoch||e.bucketIndex!==j.index||e.buckets!==buckets){close(e);return;}
-   const end=performance.now()+2;
+   const end=performance.now()+5;
    try{
     if(!j.arena){if(module===undefined){try{module=new WebAssembly.Module(kernelBytes);}catch{module=false;}}if(!module){j.failed=true;return;}const instance=new WebAssembly.Instance(module,{env:{hypot3:Math.hypot}}),buffer=instance.exports.memory.buffer;if(buffer.byteLength!==16777216)throw Error('High visibility arena size');j.arena={instance,buffer,f32:new Float32Array(buffer),f64:new Float64Array(buffer),u32:new Uint32Array(buffer),u8:new Uint8Array(buffer),classifyCalls:0,used:528384,buckets:0,instances:0,failed:false,token:null,batchCalls:0,spans:0};}
     while(deadline.timeRemaining()>.5&&performance.now()<end){if(!j.steps){const next=j.entries.next();if(next.done){j.ready=true;j.entries=null;return;}j.steps=prepareWasm195(next.value,j.epoch,j.arena);}if(j.steps.next().done)j.steps=null;}
@@ -232,12 +271,12 @@ const HighVisibilityBatch=(()=>{
     }
     }
     culled+=a.instance.exports.batch(proof.base,proof.stride,start,length,enabled?1:0,planes.length,4096,8192);a.batchCalls++;
-    const runs=a.u32[514],selected=a.u32[515],needed=offset+(count+selected)*28;if(runs>32768||selected>length)throw Error('High visibility span bounds');
-    if(needed>output.length){const capacity=Math.max(needed,Math.ceil(output.length*1.25));if(output.byteOffset===0&&output.byteLength===output.buffer.byteLength&&typeof output.buffer.transfer==='function')output=new Float32Array(output.buffer.transfer(capacity*4));else{const next=new Float32Array(capacity);next.set(output);output=next;}scratch.data=output;}
+    const runs=a.u32[514],selected=a.u32[515],omit=!!(scratch.trackLocalIdx&&scratch.omitData);if(runs>32768||selected>length)throw Error('High visibility span bounds');
+    if(!omit){const needed=offset+(count+selected)*28;if(needed>output.length){const capacity=Math.max(needed,Math.ceil(output.length*1.25));if(output.byteOffset===0&&output.byteLength===output.buffer.byteLength&&typeof output.buffer.transfer==='function')output=new Float32Array(output.buffer.transfer(capacity*4));else{const next=new Float32Array(capacity);next.set(output);output=next;}scratch.data=output;}}
     const li=scratch.trackLocalIdx?ensureLocalIdxVP(scratch,offset/28+count+selected):null,idxOff=offset/28;
-    const before=count;for(let i=0;i<runs;i++){const first=a.u32[2048+i*2],size=a.u32[2049+i*2];if(!size||first<start||first+size>start+length)throw Error('High visibility span range');output.set(data.subarray(first*28,(first+size)*28),offset+count*28);if(li)for(let t=0;t<size;t++)li[idxOff+count+t]=first+t;count+=size;}if(count-before!==selected)throw Error('High visibility selected count');a.spans+=runs;
+    const before=count;for(let i=0;i<runs;i++){const first=a.u32[2048+i*2],size=a.u32[2049+i*2];if(!size||first<start||first+size>start+length)throw Error('High visibility span range');if(!omit)output.set(data.subarray(first*28,(first+size)*28),offset+count*28);if(li)for(let t=0;t<size;t++)li[idxOff+count+t]=first+t;count+=size;}if(count-before!==selected)throw Error('High visibility selected count');a.spans+=runs;
    }
-   result.count=count;result.culled=culled;result.trackedLi=!!scratch.trackLocalIdx;return result;
+   result.count=count;result.culled=culled;result.trackedLi=!!scratch.trackLocalIdx;result.dataOmitted=!!(scratch.trackLocalIdx&&scratch.omitData);return result;
   }catch{a.failed=true;return scalarSelect(bucket,planes,eye,focal,state,scratch,ownedScratch,appendToStream,result,epoch);}
  }
  highBatchHasProof=(bucket,epoch)=>{const p=wasmProofs195.get(bucket);return !!(p&&p.epoch===epoch&&!p.arena?.failed);};
@@ -1098,7 +1137,7 @@ function staticAboveFloor(b,floor){
   const tick=deadline=>{
    this.bucketIndexIdle=undefined;
    if(this.disposed||this.bucketIndexEpoch!==epoch||this.buckets!==buckets||this.state.bucketSpatialIndex===false){if(this.bucketIndexJob===job)this.bucketIndexJob=null;return;}
-   const end=performance.now()+2;
+   const end=performance.now()+5;
    while(deadline.timeRemaining()>.5&&performance.now()<end){const step=job.next();if(step.done){this.bucketIndex=step.value;this.bucketIndexJob=null;if(this.qualityPreset==='low'||this.qualityPreset==='medium')this.schedulePackedVisibility206();else if(this.qualityPreset==='high')this.scheduleHighVisibilityBatch?.();this.cancelInitialVisibility(true);for(const[slot,cache]of this.visibilityCaches)if(cache.generation!==epoch.generation)this.visibilityCaches.delete(slot);return;}}
    this.bucketIndexIdle=requestIdleCallback(tick);
   };
@@ -1185,10 +1224,15 @@ function staticAboveFloor(b,floor){
     else if(!hasWater&&b.uniformMaterial==null&&b.materials.has(4))hasWater=true;
    }
    const fullVeg=!state.vegetationDensity||state.vegetationDensity==='full';
-   stream.trackLocalIdx=!!(!cooperative&&this.megaArena?.ready&&(slot===0||slot===2||slot===3));
+   const mega=this.megaArena,megaReady=!!(!cooperative&&mega?.ready&&this.caps?.multiDraw);
+   stream.trackLocalIdx=!!(!cooperative&&mega?.ready&&(slot===0||slot===2||slot===3));
+   stream.omitData=false;
+   const canOmitPass=!!(megaReady&&stream.trackLocalIdx&&fullVeg&&!state.isolate&&!state.explode&&state.deferredInstanceVAO!==false&&!this.opticalPicking&&!this.groundWitness&&(slot===0||(slot===2&&state.shadowFastPath!==false&&!!this.depthOnly)||(slot===3&&state.interacting)));
+   let megaIdxLeft=mega?.idxCap||196608;
+   const seenOmitSlots=canOmitPass?(this._omitSlots||(this._omitSlots=new Set())):null;seenOmitSlots?.clear();
    const fastContext195=fullVeg&&!cooperative&&(this.qualityPreset==='low'||this.qualityPreset==='medium')&&M.frustum===wasmFrustum195?Y.Visibility.wasmContext195?.(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
    const highContext=!cooperative&&this.qualityPreset==='high'&&M.frustum===wasmFrustum195?HighVisibilityBatch.context(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
-   const wholeRuns=state.compactGroupPlanes!==false&&!fastContext195&&!highContext&&state.explode===0&&!state.isolate&&state.vegetation!==false&&(!state.vegetationDensity||state.vegetationDensity==='full')&&
+   const wholeRuns=state.compactGroupPlanes!==false&&!fastContext195&&state.explode===0&&!state.isolate&&state.vegetation!==false&&(!state.vegetationDensity||state.vegetationDensity==='full')&&
     Y.Visibility.select===originalVisibilitySelect&&Y.Visibility.sphereVisible===originalSphereVisible&&M.frustum===wasmFrustum195&&
     Object.getPrototypeOf(this)===Y.Engine.prototype&&Number.isFinite(focal)&&focal>0&&
     planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
@@ -1209,7 +1253,12 @@ function staticAboveFloor(b,floor){
    for(const[name,b]of (state.bucketSpatialIndex===false?this.buckets:querySpatialGrid64(this,planes,state,cooperative?[]:null))){
     if(cooperative&&++batch%16===0)yield;
     if((this.sceneStreaming46&&(!b.preparedCompiled||!b.resource?.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)))||this.skippedChunks46?.has(b.resource?.buffer?.chunk))continue;
-    if(sceneryBatchFlags?.[sceneryBatches.owners.get(b)]===1||scenery?.walls?.hidden(b,sceneryDepth))continue;
+    if(sceneryBatchFlags){
+     let bid=b._distBatchOwner===sceneryBatches&&b._distBatchSelf===b?b._distBatchId:undefined;
+     if(bid===undefined){bid=sceneryBatches.owners.get(b)??-1;b._distBatchOwner=sceneryBatches;b._distBatchSelf=b;b._distBatchId=bid;}
+     if(bid>=0&&sceneryBatchFlags[bid]===1)continue;
+    }
+    if(sceneryDepth&&scenery.walls.hidden(b,sceneryDepth))continue;
     if((state.vegetation===false||state.vegetationDensity==='off')&&b.isVegetationBucket){culled+=b.count;continue;}
     if(b.plantSeasons&&!(b.plantSeasons&plantSeason)){culled+=b.count;continue;}
     if(state.vegetationDensity==='low'&&b.isUnderstoryBucket){culled+=b.count;continue;}
@@ -1303,13 +1352,18 @@ function staticAboveFloor(b,floor){
      }
     }
     const prevStreamUsed=stream.used;
-    selectionResult.trackedLi=false;
-    const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext&&(!stream.trackLocalIdx||b.megaSlot<0||highBatchHasProof(b,this.bucketIndexEpoch))?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):null)||(stream.trackLocalIdx&&!state.isolate&&!state.explode&&b.megaSlot>=0&&b.count>=2?selectSmallTracked(b,planes,lodEye,focal,state,stream,selectionResult):null)||(fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));
+    selectionResult.trackedLi=false;selectionResult.dataOmitted=false;
+    const scOpt=scenery?.records?scenery.prepare(b):null;
+    const scOmitOk=!scOpt||(scOpt.mid?.megaSlot>=0&&(scOpt.distantTrunk||scOpt.far)?.megaSlot>=0);
+    const omitBucket=!!(canOmitPass&&b.count>=2&&megaIdxLeft>=8192&&b.megaCount>0&&b.resource===b.megaResource&&b.megaSlot>=0&&!seenOmitSlots.has(b.megaSlot)&&!b.opticalCrown&&!b.escalatorTreads&&!b.waterMaterial&&b.uniformMaterial!==47&&!b.lodViews&&!b.resource?.opticalCrowns&&!b.resource?.opticalStems?.indices&&!(roofParts&&b.roofRole)&&!(sightWalls&&b.landmarkWallOwner)&&!b.ranges&&!b.worldRanges&&!(slot===3&&b.hasSpecialMixed)&&!(slot===0&&b.distantRoofFit)&&!(slot===2&&!this.shadow?._mega&&(!b.shadowOpaqueSafe||!staticAboveFloor(b,clipFloor)))&&scOmitOk);
+    stream.omitData=omitBucket;
+    const result=(highContext&&highBatchHasProof(b,this.bucketIndexEpoch)?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):null)||(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(stream.trackLocalIdx&&!state.isolate&&!state.explode&&b.megaSlot>=0&&b.count>=2?selectSmallTracked(b,planes,lodEye,focal,state,stream,selectionResult):null)||(fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));
+    stream.omitData=false;
     if(result.count&&!fullVeg&&(state.vegetationDensity==='medium'||state.vegetationDensity==='low'))culled+=Y.QualityLOD?.filterDensity?.(b,state,stream,result)||0;
     culled+=result.culled;if(!result.count){stream.used=prevStreamUsed;continue;}
-    const sceneryParts=scenery?.select(b,context,result.count,stream,result.trackedLi);
-    const optical=sceneryParts||((b.resource?.opticalCrowns||b.resource?.opticalStems?.indices)&&(!state.vegetationDensity||state.vegetationDensity==='full')&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count));
-    const qualityParts=!optical&&(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
+    const sceneryParts=scenery?.select(b,context,result.count,stream,result.trackedLi,result.dataOmitted);
+    const optical=sceneryParts||(!result.dataOmitted&&(b.resource?.opticalCrowns||b.resource?.opticalStems?.indices)&&(!state.vegetationDensity||state.vegetationDensity==='full')&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count));
+    const qualityParts=!optical&&!result.dataOmitted&&(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
      (state.vegetationDensity==='medium'||state.vegetationDensity==='low')&&b.lodViews&&b.qualityRole==='tree'?Y.QualityLOD?.partitionDensity?.(this,b,context,stream,result.count):
      b.lodViews&&!state.isolate&&!state.explode?Y.QualityLOD.partition(this,b,context,stream,result.count):null);
     const parts=optical||qualityParts;
@@ -1321,9 +1375,10 @@ function staticAboveFloor(b,floor){
       const usePartStatic=state.staticInstanceBindings!==false&&pb.megaCount>0&&pb.resource===pb.megaResource&&pb._staticRecord?.staticBuffer&&part.count===(pb.megaInstCount||1);
       if(!usePartStatic)allStatic=false;
       const record=usePartStatic?pb._staticRecord:this.instanceCache(pb,slot,part.count,stream,null,state.deferredInstanceVAO!==false);
-      if(!usePartStatic&&preserveLi)record.hasLocalIdx=true;
+      if(!usePartStatic&&preserveLi){record.hasLocalIdx=true;if(result.dataOmitted){record._dataOmitted=true;megaIdxLeft-=part.count;}}
       items.push({b:pb,record,ranges:null});submitted+=part.count;triangles+=pb.vertexCount/3*part.count;
      }
+     if(result.dataOmitted&&parts.length===1&&parts[0].b.megaSlot>=0)seenOmitSlots.add(parts[0].b.megaSlot);
      if(allStatic)stream.used=prevStreamUsed;
      continue;
     }
@@ -1331,7 +1386,7 @@ function staticAboveFloor(b,floor){
     const useMegaStatic=state.staticInstanceBindings!==false&&(!ranges||b.count===1)&&b.megaCount>0&&b.resource===b.megaResource&&b._staticRecord?.staticBuffer&&result.count===(b.megaInstCount||1)&&!state.explode&&!state.isolate&&!(courtCheck&&(b.resource?.courtWall||b.uniformId===92))&&!(roofParts&&b.roofRole)&&!(sightWalls&&b.landmarkWallOwner);
     if(useMegaStatic)stream.used=prevStreamUsed;
     const record=useMegaStatic?b._staticRecord:this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};recordWater(b);
-    if(!useMegaStatic&&result.trackedLi)record.hasLocalIdx=true;
+    if(!useMegaStatic&&result.trackedLi){record.hasLocalIdx=true;if(result.dataOmitted){record._dataOmitted=true;seenOmitSlots.add(b.megaSlot);megaIdxLeft-=result.count;}}
     if(sightWalls&&b.landmarkWallOwner&&!ranges)sightWalls.push(item);
     if(roofParts&&b.roofRole&&!ranges)roofParts.set(name,item);
     if(courtCheck&&!ranges){
@@ -1467,7 +1522,7 @@ function staticAboveFloor(b,floor){
     grouped.opaqueSolidEnd=opaqueSolidEnd;
    }
   return{items,clearStart,...grouped,submitted,triangles:Math.round(triangles),culled,courtHidden,roofHidden,landmarkHidden,hasWater,water,stream,sceneryBatchFlags:sceneryBatchFlags?new Uint8Array(sceneryBatchFlags):null};
-  }finally{if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
+  }finally{stream.omitData=false;if(fastContext195)Y.Visibility.endWasmContext195(fastContext195);HighVisibilityBatch.end(highContext);}
  }
  cancelInitialVisibility(clearPlans=false){
   if(this.initialVisibilityIdle!==undefined&&typeof cancelIdleCallback==='function')cancelIdleCallback(this.initialVisibilityIdle);
@@ -1560,13 +1615,13 @@ function staticAboveFloor(b,floor){
  visibleScene(vp,slot,deferDrawBindings=false){
   if(this.qualityPreset==='high')this.scheduleHighVisibilityBatch?.();
   const context=this.visiblePlanContext(vp,slot),{key,state}=context;let cached=this.visibilityCaches.get(slot);
-  const canPad=(slot===0&&vp===this.vp&&this.view||slot===3&&state.interacting&&vp===this.refVP)&&this.projection&&this.camera?.eye&&!this.opticalPicking&&!state.isolate&&!state.explode&&state.paddedFrustumCache!==false&&this.projection[11]===-1&&this.projection[0]>0&&this.projection[5]>0;
+  const canPad=(slot===0&&vp===this.vp&&this.view||slot===3&&(state.interacting||!!(this.megaArena?.ready&&this.caps?.multiDraw))&&vp===this.refVP)&&this.projection&&this.camera?.eye&&!this.opticalPicking&&!state.isolate&&!state.explode&&state.paddedFrustumCache!==false&&this.projection[11]===-1&&this.projection[0]>0&&this.projection[5]>0;
   let hit=!!(cached&&cached.key===key);
   if(!hit&&canPad&&cached?.paddedPlanes&&cached.padNonCameraKey===context.padNonCameraKey&&cached.generation===(this.bucketIndexGeneration||0)){
    const pe=cached.paddedEye,ce=context.lodEye,dx=ce[0]-pe[0],dy=ce[1]-pe[1],dz=ce[2]-pe[2],md=cached.paddedMaxDrift;
    const tgt=this.camera?.target,ceDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
-   const distTol=state.interacting?Math.max(22,cached.paddedTargetDist*.28):Math.max(12,cached.paddedTargetDist*.12);
-   if(dx*dx+dy*dy+dz*dz<=md*md&&Math.abs(ceDist-cached.paddedTargetDist)<=distTol&&Math.abs(context.focal-cached.paddedFocal)<=cached.paddedFocal*.03){
+   const distTol=state.interacting?Math.max(36,cached.paddedTargetDist*.38):Math.max(14,cached.paddedTargetDist*.14);
+   if(dx*dx+dy*dy+dz*dz<=md*md&&Math.abs(ceDist-cached.paddedTargetDist)<=distTol&&Math.abs(context.focal-cached.paddedFocal)<=cached.paddedFocal*(state.interacting?.25:.03)){
     const sb=this.sceneBounds(),ro=slot===3?[ce[0],2*context.waterLevel-ce[1],ce[2]]:ce;
     const maxRay=sb?Math.hypot(Math.max(Math.abs(ro[0]-sb[0]),Math.abs(ro[0]-sb[3])),Math.max(Math.abs(ro[1]-sb[1]),Math.abs(ro[1]-sb[4])),Math.max(Math.abs(ro[2]-sb[2]),Math.abs(ro[2]-sb[5]))):Infinity;
     if(this.frustumInsidePlanes(vp,cached.paddedPlanes,ro,maxRay))hit=true;
@@ -1588,16 +1643,17 @@ function staticAboveFloor(b,floor){
      const ce=context.lodEye,tgt=this.camera?.target;
      const targetDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
      const padProj=this._padProj||(this._padProj=new Float32Array(16));
-     const padScaleX=state.interacting?(slot===3?1.40:1.36):1.0;
-     const padScaleY=state.interacting?(slot===3?1.34:1.30):1.0;
-     padProj.set(this.projection);padProj[0]=Math.max(.38,this.projection[0]/padScaleX);padProj[5]=Math.max(.44,this.projection[5]/padScaleY);
+     const prePadIdle=(slot===0||slot===3)&&!state.interacting&&!!(this.megaArena?.ready&&this.caps?.multiDraw);
+     const padScaleX=state.interacting?(slot===3?1.62:1.58):(prePadIdle?1.20:1.0);
+     const padScaleY=state.interacting?(slot===3?1.54:1.50):(prePadIdle?1.18:1.0);
+     padProj.set(this.projection);padProj[0]=Math.max(.34,this.projection[0]/padScaleX);padProj[5]=Math.max(.40,this.projection[5]/padScaleY);
      padProj[8]=this.projection[8]/padScaleX;padProj[9]=this.projection[9]/padScaleY;
      const padView=slot===3?M.lookAt([this.camera.eye[0],2*context.waterLevel-this.camera.eye[1],this.camera.eye[2]],[this.camera.target[0],2*context.waterLevel-this.camera.target[1],this.camera.target[2]],[0,-1,0]):this.view;
      const padVP=M.multiply(padProj,padView),padPlanes=M.frustum(padVP);
-     const maxDrift=state.interacting?Math.min(320,Math.max(18,targetDist*(slot===3?.24:.22))):0.0;
-     const sideExpand=state.interacting?Math.min(28,maxDrift*.24):0;
-     const nearExpand=state.interacting?Math.min(12,maxDrift*.12):0;
-     const farExpand=state.interacting?Math.min(120,maxDrift*.85):0;
+     const maxDrift=state.interacting?Math.min(520,Math.max(32,targetDist*(slot===3?.42:.40))):(prePadIdle?Math.min(180,Math.max(12,targetDist*.16)):0.0);
+     const sideExpand=maxDrift>0?Math.min(42,maxDrift*.28):0;
+     const nearExpand=maxDrift>0?Math.min(16,maxDrift*.14):0;
+     const farExpand=maxDrift>0?Math.min(160,maxDrift*.90):0;
      for(let k=0;k<padPlanes.length;k++)padPlanes[k][3]+=(k<4?sideExpand:(k===4?nearExpand:farExpand));
      context.cullPlanes=padPlanes;context.isPadded=maxDrift>0;
      paddedMeta={isPadded:maxDrift>0,paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
@@ -1605,12 +1661,14 @@ function staticAboveFloor(b,floor){
     plan=this.buildVisiblePlan(context,stream).next().value;
    }
    const{stream:cpuStream,...records}=plan;
-   // Compact only non-MegaArena dynamic records into stream.vboData during interaction
+   // Compact only non-MegaArena dynamic records into stream.vboData
    // so huge MegaArena buckets (box, v30-box, foliage) are not uploaded redundantly to
    // an unused VBO; pick() and fallback draws call ensureFullInstanceBuffer() if needed.
    const mega=this.megaArena;
-   if(mega?.ready&&this.caps?.multiDraw&&(slot===0||slot===3)&&state.interacting&&stream.used>0&&state.deferredInstanceVAO!==false&&!this.opticalPicking&&!this.groundWitness){
-    let megaBudget=slot===3?(mega.dynCap3||0):(mega.dynCap0??mega.dynCap??0),megaIdxBudget=mega.idxCap||196608;
+   const shadowCompact=slot===2&&!!this.depthOnly&&!state.isolate&&!state.explode&&state.shadowFastPath!==false;
+   const shadowFloorCompact=shadowCompact?(Y.CampusTerrain?.shadowFloor??.48):-Infinity;
+   if(mega?.ready&&this.caps?.multiDraw&&((slot===0||slot===3)||shadowCompact)&&stream.used>0&&state.deferredInstanceVAO!==false&&!this.opticalPicking&&!this.groundWitness){
+    let megaBudget=slot===3?(mega.dynCap3||0):(slot===2?(mega.dynCap2||0):(mega.dynCap0??mega.dynCap??0)),megaIdxBudget=mega.idxCap||196608;
     const seenMega=this._vboSkipSlots||(this._vboSkipSlots=new Set());seenMega.clear();
     let vboNeed=0;
     const vboItems=[],omittedRecs=[];
@@ -1619,12 +1677,19 @@ function staticAboveFloor(b,floor){
      if(!rec||rec.staticBuffer||rec.count<=0)continue;
      const rc=rec.count;
      const useIdx=!!(rec.hasLocalIdx&&stream.localIdx&&rc<=megaIdxBudget);
-     const megaOwn=!b.opticalCrown&&!b.escalatorTreads&&!b.waterMaterial&&b.uniformMaterial!==47&&!(slot===3&&b.hasSpecialMixed)&&b.megaCount>0&&b.resource===b.megaResource&&b.megaSlot>=0&&!item.pageRange208&&!item.combinedBuckets&&(!item.ranges||b.count===1)&&!(slot===0&&b.distantRoofFit)&&!(slot===3&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&!seenMega.has(b.megaSlot)&&(rc===(b.megaInstCount||1)||useIdx||rc<=megaBudget);
+     const megaOwn=!b.opticalCrown&&!b.escalatorTreads&&!b.waterMaterial&&b.uniformMaterial!==47&&!(slot===3&&b.hasSpecialMixed)&&!(slot===2&&!this.shadow?._mega&&(!b.shadowOpaqueSafe||!staticAboveFloor(b,shadowFloorCompact)))&&b.megaCount>0&&b.resource===b.megaResource&&b.megaSlot>=0&&!item.pageRange208&&!item.combinedBuckets&&(!item.ranges||b.count===1)&&!(slot===0&&b.distantRoofFit)&&!(slot===3&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&!seenMega.has(b.megaSlot)&&(rc===(b.megaInstCount||1)||useIdx||(!rec._dataOmitted&&rc<=megaBudget));
      if(megaOwn){
       seenMega.add(b.megaSlot);
       if(rc!==(b.megaInstCount||1)){if(useIdx)megaIdxBudget-=rc;else megaBudget-=rc;}
       omittedRecs.push(rec);
      }else{
+      if(rec._dataOmitted&&stream.localIdx){
+       const need=rec.offset+rc*28;
+       if(need>stream.data.length){const g=new Float32Array(Math.max(need,Math.ceil(stream.data.length*1.25)));g.set(stream.data);stream.data=g;}
+       const srcOff=rec.offset/28,bd=b.data,sd=stream.data,li=stream.localIdx;
+       for(let k=0;k<rc;k++){const s=li[srcOff+k]*28,d=rec.offset+k*28;for(let t=0;t<28;t++)sd[d+t]=bd[s+t];}
+       rec._dataOmitted=false;
+      }
       vboItems.push(item);vboNeed+=rc*28;
      }
     }
@@ -1645,7 +1710,7 @@ function staticAboveFloor(b,floor){
    // Other consumers receive the original immediately usable VAOs.
    this.prepareInstancePool239?.(stream,slot,state);
    if(state.deferredInstanceVAO!==false){
-    if(deferDrawBindings&&this.qualityPreset==='high'&&(slot===0||slot===3))
+    if(deferDrawBindings&&this.qualityPreset==='high'&&(slot===0||slot===3||(slot===2&&this.megaArena?.ready&&this.caps?.multiDraw)))
      records.pendingDrawBindings=stream;
     else for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.vboOffset??item.record.offset,item.record.count,false,item.record.staticBuffer).vao;
    }

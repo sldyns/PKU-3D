@@ -219,6 +219,20 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   vec2 face=smoothstep(inner-fw*.5,outer+fw*.5,edge);
   float fade=1.-smoothstep(.30,1.15,max(fw.x,fw.y)),joint=(1.-face.x*face.y)*fade;
   base*=1.-(ashlar?.29:.24)*joint+.052*(hash(floor(b))-.5)*fade;
+  rough=.88+.09*joint;
+  if(mat==55.&&!museumGrid&&!guide&&!teachingBridge&&!hallPaving&&vId<.5){
+   // Mid-to-far Beijing granite plaza masonry courses and warm mineral grain
+   // so open plazas (such as Library East Plaza) stay crisp beyond paver-joint distance.
+   vec2 bay=chart/2.4,bfw=max(fwidth(bay),vec2(.0001));
+   vec2 bedge=min(fract(bay),1.-fract(bay));
+   vec2 bface=smoothstep(vec2(.007)-bfw*.5,vec2(.020)+bfw*.5,bedge);
+   float bfade=1.-smoothstep(.25,1.15,max(bfw.x,bfw.y));
+   float bjoint=(1.-bface.x*bface.y)*bfade;
+   float btone=(hash(floor(bay)+vec2(11.3,5.7))-.5)*bfade;
+   float mineral=(filteredNoise(st*.42)-.5)*.075+(filteredNoise(st*2.1)-.5)*.060;
+   base*=vec3(1.07,1.01,.90)*(1.-.17*bjoint+.070*btone+mineral);
+   rough=clamp(rough+.05*bjoint-.03*btone,.78,.96);
+  }
   if(teachingBridge){
    // The rectified daylight photograph resolves variations between stones
    // and within a single stone. All signals affect only reflected albedo.
@@ -238,7 +252,6 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
    base*=1.+resolved*(contrast*(core-.34)-.025+.069*seed.y+.14*cloud+.14*grit);
   }
   if(ashlar)base*=1.+.065*(filteredNoise(st*16.)-.5)*fade;
-  rough=.88+.09*joint;
   if(hallPaving){
    vec2 gritUV=st*.86;
    float grit=textureGrad(uSurfaceRelief,gritUV,dFdx(gritUV),dFdy(gritUV)).r-.5;

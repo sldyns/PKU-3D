@@ -114,11 +114,11 @@
    await waitIdle();if(!current())return;
    this.buffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.buffer);
    g.bufferData(g.ELEMENT_ARRAY_BUFFER,bytes.length,g.STATIC_DRAW);
-   for(let offset=0;offset<bytes.length;offset+=1048576){
+   for(let offset=0;offset<bytes.length;offset+=524288){
     await waitIdle();if(!current())return;
     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.buffer);
-    g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,offset,bytes.subarray(offset,offset+1048576));
-    if(offset+1048576<bytes.length){
+    g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,offset,bytes.subarray(offset,offset+524288));
+    if(offset+524288<bytes.length){
      await new Promise(requestAnimationFrame);
      if(!current())return;
     }
@@ -174,13 +174,17 @@
     if(nextIb){
      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
      g.bufferData(g.ELEMENT_ARRAY_BUFFER,mergedBytes.byteLength,g.STATIC_DRAW);
-     const SLICE=1*1024*1024;
+     const SLICE=1024*1024;
+     let uploaded=0;
      for(let off=0;off<mergedBytes.byteLength;off+=SLICE){
       await waitIdle();if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
       g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
-      g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,mergedBytes.subarray(off,Math.min(off+SLICE,mergedBytes.byteLength)));
+      const len=Math.min(SLICE,mergedBytes.byteLength-off);
+      g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,mergedBytes.subarray(off,off+len));
+      uploaded+=len;
       if(off+SLICE<mergedBytes.byteLength){
-       await (off%(2*SLICE)===SLICE&&typeof requestAnimationFrame==='function'?new Promise(requestAnimationFrame):yieldSlice());
+       if(uploaded>=4*1024*1024){uploaded=0;g.flush?.();await (typeof requestAnimationFrame==='function'?new Promise(requestAnimationFrame):yieldSlice());}
+       else await yieldSlice();
        if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
       }
      }
@@ -198,10 +202,11 @@
    this._megaLodQueue=null;
   }
   prepare(b){
-   if(this.byBucket.has(b))return this.byBucket.get(b);
+   if(b._scPipe===this&&b._scSelf===b)return b._scOpt;
+   if(this.byBucket.has(b)){const c=this.byBucket.get(b);b._scPipe=this;b._scSelf=b;b._scOpt=c;return c;}
    const key=b.qualityKey||'';
    if(key.includes('-pond-ground-cut-')||/^(?:ground-plate|geographic-basemap|campus-land|mapped-green|lawn-|roads-|footpaths-|road-plazas|water-edge|site-verge-campus-|site-walk-campus-)/.test(key)){
-    this.byBucket.set(b,null);return null;
+    this.byBucket.set(b,null);b._scPipe=this;b._scSelf=b;b._scOpt=null;return null;
    }
    const r=b.resource,entry=this.records?.[r.hash];
    let choice=null;
@@ -239,7 +244,7 @@
     }
     Object.assign(choice,{box,reach,maxScale,unitReach});
    }
-   this.byBucket.set(b,choice);return choice;
+   this.byBucket.set(b,choice);b._scPipe=this;b._scSelf=b;b._scOpt=choice;return choice;
   }
   fastView(b,context){
    if(!this.records||(context.slot!==0&&context.slot!==2&&context.slot!==3)||context.state.distantDetail||context.state.isolate||context.state.explode)return undefined;
@@ -265,7 +270,7 @@
    if(boxDistance<=(mid-option.reach)*(mid-option.reach)&&mid>option.reach)return b;
    return undefined;
   }
-  select(b,context,count,stream,trackedLi=true){
+  select(b,context,count,stream,trackedLi=true,dataOmitted=false){
    if(!this.records||(context.slot!==0&&context.slot!==2&&context.slot!==3)||context.state.distantDetail||context.state.isolate||context.state.explode)return null;
    if(context.state.selected&&b.ids?.has(context.state.selected))return null;
    const option=this.prepare(b);if(!option)return null;
@@ -289,36 +294,40 @@
    const boxDistance=dx*dx+dy*dy+dz*dz;
    if(boxDistance>far*far)return [{b:farView,count}];
    if(count===1&&b.count===1)return boxDistance>mid*mid?[{b:option.mid,count}]:null;
-   const offset=stream.used,data=stream.data;
+   const offset=stream.used,data=stream.data,liOff=offset/28;
+   const li=trackedLi&&stream.trackLocalIdx&&stream.localIdx&&liOff+count<=stream.localIdx.length?stream.localIdx:null;
+   const srcData=dataOmitted&&li?b.data:data;
    if(this.levels.length<count)this.levels=new Uint8Array(count);
    const totals=[0,0,0];
    if(option.tree&&option.unitReach>0){
     const trunkErrScale=trunkView?option.trunkError*(adaptive?.7:1.05)*focal:0;
     const farBase=trunkView&&!adaptive?85:farFloor;
-    for(let n=0,i=offset;n<count;n++,i+=28){
-     const s=Math.sqrt(data[i]*data[i]+data[i+1]*data[i+1]+data[i+2]*data[i+2]+data[i+4]*data[i+4]+data[i+5]*data[i+5]+data[i+6]*data[i+6]+data[i+8]*data[i+8]+data[i+9]*data[i+9]+data[i+10]*data[i+10])||1;
+    for(let n=0;n<count;n++){
+     const i=dataOmitted&&li?li[liOff+n]*28:offset+n*28;
+     const s=Math.sqrt(srcData[i]*srcData[i]+srcData[i+1]*srcData[i+1]+srcData[i+2]*srcData[i+2]+srcData[i+4]*srcData[i+4]+srcData[i+5]*srcData[i+5]+srcData[i+6]*srcData[i+6]+srcData[i+8]*srcData[i+8]+srcData[i+9]*srcData[i+9]+srcData[i+10]*srcData[i+10])||1;
      const r=option.unitReach*s;
      const iMid=Math.max(midFloor,r*focal/270);
      const iFar=Math.max(iMid+22,farBase,trunkErrScale*s,r*focal/115);
-     const dist2=(data[i+12]-x)**2+(data[i+13]-y)**2+(data[i+14]-z)**2;
+     const dist2=(srcData[i+12]-x)**2+(srcData[i+13]-y)**2+(srcData[i+14]-z)**2;
      const tier=dist2>(iFar+r)**2?2:dist2>(iMid+r)**2?1:0;
      this.levels[n]=tier;totals[tier]++;
     }
    }else{
     const far2=(far+option.reach)**2,near2=(mid+option.reach)**2;
-    for(let n=0,i=offset;n<count;n++,i+=28){
-     const distance=(data[i+12]-x)**2+(data[i+13]-y)**2+(data[i+14]-z)**2;
+    for(let n=0;n<count;n++){
+     const i=dataOmitted&&li?li[liOff+n]*28:offset+n*28;
+     const distance=(srcData[i+12]-x)**2+(srcData[i+13]-y)**2+(srcData[i+14]-z)**2;
      const tier=distance>far2?2:distance>near2?1:0;
      this.levels[n]=tier;totals[tier]++;
     }
    }
    if(totals[0]===count)return null;
    const views=[b,option.mid,farView],only=totals.indexOf(count);if(only>=0)return [{b:views[only],count}];
-   if(this.scratch.length<count*28)this.scratch=new Float32Array(count*28);
-   this.scratch.set(data.subarray(offset,offset+count*28));
+   if(!dataOmitted){
+    if(this.scratch.length<count*28)this.scratch=new Float32Array(count*28);
+    this.scratch.set(data.subarray(offset,offset+count*28));
+   }
    const write=[offset,offset+totals[0]*28,offset+(totals[0]+totals[1])*28];
-   const liOff=offset/28;
-   const li=trackedLi&&stream.trackLocalIdx&&stream.localIdx&&liOff+count<=stream.localIdx.length?stream.localIdx:null;
    let liSrc=null,liWrite=null;
    if(li){
     if(!this.liScratch||this.liScratch.length<count)this.liScratch=new Int32Array(count);
@@ -327,7 +336,7 @@
    }
    for(let i=0;i<count;){
     const tier=this.levels[i];let j=i+1;while(j<count&&this.levels[j]===tier)j++;
-    data.set(this.scratch.subarray(i*28,j*28),write[tier]);write[tier]+=(j-i)*28;
+    if(!dataOmitted){data.set(this.scratch.subarray(i*28,j*28),write[tier]);write[tier]+=(j-i)*28;}
     if(li){li.set(liSrc.subarray(i,j),liWrite[tier]);liWrite[tier]+=j-i;}
     i=j;
    }
