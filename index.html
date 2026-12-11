@@ -1,32 +1,69 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1d3335"><link rel="icon" type="image/png" href="assets/brand/ink-swallow.png"><meta name="description" content="由 GPT-6 Astra 构建的燕园三维漫游。走近未名湖、校园建筑与四季光影。"><meta name="author" content="Kun Qian"><meta name="application-name" content="PKU-3D"><title>燕园 · PKU-3D</title><link rel="stylesheet" href="assets/style-33c6258146ac94bb.css"><link rel="preload" as="image" href="assets/materials-display.jpg"><script>if(location.protocol!=='file:'){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='assets/runtime/scene/startup-f69654bf28528fb2ca0f5a42.bin';document.head.appendChild(l);}</script></head><body>
-<div id="app"><canvas id="scene" aria-label="燕园三维校园。触屏单指拖动旋转，点「平移」切换单指操作，双指拖动平移、捏合缩放。鼠标左键拖动旋转，右键拖动平移，滚轮缩放。点选建筑查看详情。" tabindex="0"></canvas><svg id="plan" aria-label="燕园平面地图，可拖动缩放和点选建筑" hidden></svg><div id="labels" aria-label="三维地点标注"></div><div id="tap-ripple" aria-hidden="true"></div><div id="loading-screen" aria-live="polite"><div class="loading-frame"><div class="loading-seal" aria-hidden="true"><img src="assets/brand/ink-swallow.png" alt="" width="52" height="48"></div><div class="loading-title">燕 园</div><div class="loading-sub">PKU-3D · 燕园三维漫游</div><div class="loading-bar-wrap" aria-hidden="true"><div class="loading-bar-fill"></div></div><div class="loading-meta"><span id="loading-stage">正在展开燕园画卷…</span><span id="loading-pct">4%</span></div></div></div>
-<header class="topbar">
- <button id="catalog-toggle" aria-label="展开或收起地点目录" class="brand" aria-controls="catalog" aria-expanded="true"><img class="brand-logo" src="assets/brand/ink-swallow.png" alt="" width="48" height="44" aria-hidden="true"><span class="brand-wordmark">燕园<small>PKU-3D</small></span></button>
- <nav id="modes" aria-label="地图视图">
-  <button data-mode="3d" aria-label="三维校园" aria-pressed="true">三维<span class="mode-suffix">校园</span></button>
-  <button data-mode="plan" aria-label="平面布局" aria-pressed="false">平面<span class="mode-suffix">布局</span></button>
-  <details id="map-sources"><summary aria-label="其他地图">底图<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg></summary><div class="source-menu"><a href="https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https%3A%2F%2Fservices.arcgisonline.com%2FArcGIS%2Frest%2Fservices%2FWorld_Imagery%2FMapServer&amp;center=116.304%2C39.992&amp;level=17" target="_blank" rel="noopener" title="在地图官网打开">卫星地图 ↗</a><a href="https://www.openstreetmap.org/#map=17/39.992/116.304" target="_blank" rel="noopener" title="在地图官网打开">标准地图 ↗</a></div></details>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1d3335"><link rel="icon" type="image/png" href="assets/brand/ink-swallow.png"><meta name="description" content="由 GPT-6 Astra 构建的燕园三维数字孪生。走近未名湖、校园建筑与四季光影。"><meta name="author" content="Kun Qian"><meta name="application-name" content="PKU-3D"><title>燕园 · PKU-3D</title><link rel="stylesheet" href="assets/style-a7864e68c2739765.css"><link rel="preload" as="image" href="assets/materials-display.jpg"><script>if(location.protocol!=='file:'){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='assets/runtime/scene/startup-f69654bf28528fb2ca0f5a42.bin';document.head.appendChild(l);}</script></head><body>
+<div id="app" data-theme="light"><canvas id="scene" aria-label="燕园三维校园。触屏单指拖动旋转，点右侧平移按钮切换单指平移，双指拖动平移、捏合缩放。鼠标左键拖动旋转，右键拖动平移，滚轮缩放。点选建筑查看详情。" tabindex="0"></canvas><svg id="plan" aria-label="燕园平面地图，可拖动缩放和点选建筑" hidden></svg><div id="labels" aria-label="三维地点标注"></div><div id="tap-ripple" aria-hidden="true"></div><div id="loading-screen" aria-live="polite"><div class="loading-frame"><div class="loading-seal" aria-hidden="true"><img src="assets/brand/ink-swallow.png" alt="" width="52" height="48"></div><div class="loading-title">燕 园</div><div class="loading-sub">PKU-3D · 燕园三维漫游</div><div class="loading-bar-wrap" aria-hidden="true"><div class="loading-bar-fill"></div></div><div class="loading-meta"><span id="loading-stage">正在展开燕园画卷…</span><span id="loading-pct">4%</span></div></div></div>
+<header class="hud-top">
+ <div class="island island-search">
+  <button id="catalog-toggle" type="button" class="brand-chip" aria-label="展开或收起地点目录" aria-controls="catalog" aria-expanded="false" title="展开或收起地点目录"><img class="brand-logo" src="assets/brand/ink-swallow.png" alt="" width="32" height="30" aria-hidden="true"><span class="brand-wordmark">燕园</span></button>
+  <span class="island-sep" aria-hidden="true"></span>
+  <label class="search-inline"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="搜索建筑、院系、地点" aria-label="搜索地点" autocomplete="off"><kbd class="search-kbd" aria-hidden="true">/</kbd></label>
+ </div>
+ <nav id="modes" class="island island-modes" aria-label="地图视图">
+  <button type="button" data-mode="3d" aria-label="三维校园" aria-pressed="true">三维</button>
+  <button type="button" data-mode="plan" aria-label="平面布局" aria-pressed="false">平面</button>
+  <button type="button" data-mode="satellite" aria-label="公开卫星" aria-pressed="false">卫星</button>
+  <details id="map-sources"><summary aria-label="更多底图" title="更多底图">底图<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg></summary><div class="source-menu"><button type="button" data-mode="satellite" aria-pressed="false">公开卫星</button><button type="button" data-mode="standard" aria-pressed="false">公开标准图</button></div></details>
  </nav>
- <div class="top-actions"><button id="catalog-restore" type="button" aria-label="查找地点" title="查找地点（/）" aria-controls="catalog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.3" cy="10.3" r="6.4"/><path d="m15.1 15.1 5.1 5.1"/></svg><span class="tool-label">查找地点</span><kbd class="catalog-key" aria-hidden="true">/</kbd></button><button id="share-view" type="button" aria-label="分享当前视角" title="复制当前视角链接"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.2 4.7"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07l1.6-1.6"/></svg><span class="tool-label">分享视角</span></button><button id="environment-open" aria-label="光照与天气" class="quiet" aria-controls="environment" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 1.8v2.6m0 15.2v2.6M1.8 12h2.6m15.2 0h2.6M4.8 4.8l1.9 1.9m10.6 10.6 1.9 1.9M4.8 19.2l1.9-1.9M17.3 6.7l1.9-1.9"/></svg><span class="tool-label">光照与天气</span><time id="toolbar-time">18:30</time></button></div>
+ <div class="island-actions">
+  <button id="environment-open" type="button" class="island pill-btn" aria-label="光照与天气" title="光照、季节与画质" aria-controls="environment" aria-expanded="false"><span class="sky-dot" aria-hidden="true"></span><time id="toolbar-time">18:30</time></button>
+  <button id="share-view" type="button" class="island icon-btn" aria-label="分享当前视角" title="复制当前视角链接"><svg class="icon-link" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.2 4.7"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07l1.6-1.6"/></svg><svg class="icon-check" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+  <button id="more-open" type="button" class="island icon-btn" aria-label="信息与操作指南" title="操作指南与关于" aria-controls="more-menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9.4a2.4 2.4 0 1 1 3.5 2.1c-.9.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.8" r=".7" fill="currentColor" stroke="none"/></svg></button>
+ </div>
 </header>
-<aside id="catalog" class="panel"><button id="catalog-collapse" type="button" aria-label="收起地点目录" title="收起地点目录"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 10h12"/></svg></button><h1>地点目录</h1><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="搜索楼名、院系、食堂…" aria-label="搜索地点"><kbd>/</kbd></label><nav id="filters" aria-label="地点类别"><button data-filter="精选" aria-pressed="true">精选</button><button data-filter="教学">教学</button><button data-filter="园林">园林</button><button data-filter="体育">体育</button><button data-filter="生活">生活</button><button data-filter="食堂">食堂</button><button data-filter="全部">全部</button></nav><p id="result-count" class="small"></p><div id="place-list"></div><footer class="catalog-foot"><span id="coverage"></span><button id="sources-open">数据来源 ↗</button></footer></aside>
-<aside id="detail" class="panel" aria-label="地点详情" hidden><button id="detail-close" class="close" aria-label="关闭地点详情">×</button><div class="eyebrow" id="detail-category"></div><h2 id="detail-title" tabindex="-1"></h2><div id="detail-overview"><p id="detail-summary"></p><div class="action-grid detail-primary"><button id="focus" class="primary">走近看看</button><button id="isolate">单体欣赏</button></div></div>
-<div id="place-views" class="viewpoints" role="group" aria-label="建筑观察角度"><button id="front-view" aria-label="正面观察">正面</button><button id="side-view" aria-label="侧面观察">侧面</button><button id="back-view" aria-label="背面观察">背面</button><button id="roof-view" aria-label="屋顶观察">屋顶</button><button id="ne-view" hidden>东北角</button></div>
-<button id="detail-expand" type="button" aria-expanded="true" aria-controls="detail-category detail-overview detail-information" hidden>查看资料 <span aria-hidden="true">↗</span></button>
-<div id="detail-information"><div class="place-walks"><button id="walk-here" class="walk-here">在附近步行</button><button id="walk-south" class="walk-here" aria-label="从新太阳南侧台阶下行" hidden>南侧台阶</button><button id="walk-stone" class="walk-here" aria-label="步行查看新太阳南侧语录碑" hidden>南侧语录碑</button><button id="walk-north-tablet" class="walk-here" aria-label="步行查看新太阳北侧语录碑" hidden>北侧语录碑</button></div><div class="detail-explore"><button id="show-plan">平面布局 <span aria-hidden="true">↗</span></button><button id="route-open">沿路探索 <span aria-hidden="true">→</span></button></div>
-<div id="reference-gallery"></div><details class="place-information"><summary>地点资料 <span aria-hidden="true">＋</span></summary><dl id="detail-facts"></dl><p class="small" id="detail-note"></p><div id="detail-links"></div><p class="small" id="detail-reference"></p></details></div></aside>
-<section id="environment" class="panel floating" hidden><button class="close" data-close="environment" aria-label="关闭光影设置">×</button><h2>光照与天气</h2>
-<div id="light-presets" role="group" aria-label="日光场景">
- <button type="button" data-light="morning"><i aria-hidden="true"></i>晨光</button>
- <button type="button" data-light="noon"><i aria-hidden="true"></i>晴昼</button>
- <button type="button" data-light="sunset"><i aria-hidden="true"></i>落日</button>
- <button type="button" data-light="dusk"><i aria-hidden="true"></i>蓝调</button>
- <button type="button" data-light="night"><i aria-hidden="true"></i>夜色</button>
-</div><label class="daylight-control">日照时间 <output id="hour-value">18:30</output><input id="hour" type="range" min="5" max="21" value="18.5" step=".25"></label><div class="daylight-actions"><button type="button" id="beijing-now" title="同步北京时间（UTC+8）">北京时间</button><button type="button" id="timelapse-toggle" aria-pressed="false" title="播放或暂停日光变化">日照演示</button></div><div class="environment-selects"><label>季节<select id="season"><option value="0">春</option><option value="1" selected>夏</option><option value="2">秋</option><option value="3">冬</option></select></label><label>天气<select id="weather"><option value="0">晴朗</option><option value="1">细雨</option><option value="2">薄雾</option><option value="3">落雪</option></select></label></div><div class="environment-selects"><label>画质<select id="quality-preset" disabled><option value="low">低 · 更流畅</option><option value="medium">中 · 均衡</option><option value="high" selected>高 · 更清晰</option><option value="high-distant">高 · 流畅远景</option></select></label><label>植被密度<select id="vegetation-density"><option value="full" selected>完整</option><option value="medium">适中（约 50%）</option><option value="low">精简（约 25%）</option><option value="off">关闭</option></select></label></div><div class="environment-toggles"><label class="inline"><input id="show-labels" type="checkbox" checked>显示地点名称</label><label class="inline"><input id="tree-sway" type="checkbox" checked>树叶摆动</label><label class="inline"><input id="show-people" type="checkbox" checked disabled>校园行人</label><label class="inline"><input id="animation" type="checkbox" checked>环境动画</label></div><button id="walkers-view" class="walkers-view" disabled>湖畔近景 <span aria-hidden="true">↗</span></button><p class="small environment-note">季节、天气与校园行人为场景模拟。</p><details class="environment-advanced"><summary>性能设置</summary><label class="inline"><input id="cpu-optimization" type="checkbox" disabled aria-describedby="cpu-optimization-note">CPU 优化（实验）</label><p id="cpu-optimization-note" class="small">仅用于高画质。启用后，部分设备的操作响应可能变慢。</p></details></section>
-<section id="route-panel" class="panel floating" hidden><button class="close" data-close="route-panel" aria-label="关闭沿路探索">×</button><h2>沿路探索</h2><label>出发地点<select id="route-from" aria-label="路线起点"></select></label><label>前往<select id="route-to" aria-label="路线终点"></select></label><div class="route-tools"><button type="button" id="route-use-selected" hidden>从当前地点出发</button><button type="button" id="route-swap">互换起终点</button></div><button id="route-plan" class="primary">显示地图路线</button><p id="route-status" role="status" class="small">按公开道路网络连接附近路段。</p><input id="route-progress" aria-label="沿路浏览进度" type="range" min="0" max="1000" value="0" disabled><div class="action-grid"><button id="route-play" class="primary" disabled>开始步行</button><button id="route-clear">清除路线</button></div><p class="small">路线沿图中的校园道路绘制，实际开放与通行情况以现场为准。</p></section>
-<nav id="scene-views" aria-label="校园取景">
- <span class="scene-view-label">取景</span>
- <button type="button" data-view="lake">未名湖畔</button>
+<aside id="more-menu" class="panel floating-menu" aria-label="更多信息" hidden>
+ <div class="more-brand"><strong>燕园 · PKU-3D</strong><small id="more-hint">左键旋转 · 右键平移 · 滚轮缩放</small></div>
+ <div class="more-actions">
+  <button id="controls-open" type="button" aria-haspopup="dialog" aria-controls="controls-help"><span>操作指南与快捷键</span><span aria-hidden="true">↗</span></button>
+  <button id="sources-open" type="button" aria-haspopup="dialog" aria-controls="sources"><span>地图与数据来源</span><span aria-hidden="true">↗</span></button>
+  <a class="more-portal" href="https://sldyns.github.io/PKU-GTA/" target="_blank" rel="noopener noreferrer"><span>前往 PKU-GTA 漫游体验</span><span aria-hidden="true">↗</span></a>
+ </div>
+ <div class="more-foot"><span id="map-credit"></span><a class="author-link" href="https://sldyns.github.io/" target="_blank" rel="noopener noreferrer">Kun Qian ↗</a></div>
+</aside>
+<aside id="catalog" class="panel" aria-label="地点目录">
+ <div class="catalog-head"><nav id="filters" aria-label="地点类别"><button type="button" data-filter="精选" aria-pressed="true">精选</button><button type="button" data-filter="教学">教学</button><button type="button" data-filter="园林">园林</button><button type="button" data-filter="体育">体育</button><button type="button" data-filter="生活">生活</button><button type="button" data-filter="食堂">食堂</button><button type="button" data-filter="全部">全部</button></nav><button id="catalog-collapse" type="button" class="close-mini" aria-label="收起地点目录" title="收起地点目录">×</button></div>
+ <p id="result-count" class="small"></p>
+ <div id="place-list"></div>
+ <footer class="catalog-foot"><span id="coverage"></span><button id="catalog-sources" type="button">数据来源 ↗</button></footer>
+</aside>
+<aside id="detail" class="panel" aria-label="地点详情" hidden>
+ <div class="sheet-grip" id="sheet-grip" aria-hidden="true"><span></span></div>
+ <button id="detail-close" class="close" type="button" aria-label="关闭地点详情">×</button>
+ <div class="detail-head"><div class="eyebrow" id="detail-category"></div><h2 id="detail-title" tabindex="-1"></h2></div>
+ <div id="detail-overview"><p id="detail-summary"></p><div class="action-grid detail-primary"><button id="focus" type="button" class="primary">走近看看</button><button id="isolate" type="button">单体欣赏</button></div></div>
+ <div id="place-views" class="viewpoints" role="group" aria-label="建筑观察角度"><button id="front-view" type="button" aria-label="正面观察">正面</button><button id="side-view" type="button" aria-label="侧面观察">侧面</button><button id="back-view" type="button" aria-label="背面观察">背面</button><button id="roof-view" type="button" aria-label="屋顶观察">屋顶</button><button id="ne-view" type="button" hidden>东北角</button></div>
+ <button id="detail-expand" type="button" aria-expanded="true" aria-controls="detail-category detail-overview detail-information" hidden><span class="expand-label">上滑查看介绍与资料</span><span class="expand-arrow" aria-hidden="true">↑</span></button>
+ <div id="detail-information"><div class="detail-explore"><button id="show-plan" type="button">平面布局 <span aria-hidden="true">↗</span></button></div><div id="reference-gallery"></div><details class="place-information"><summary>地点资料 <span aria-hidden="true">＋</span></summary><dl id="detail-facts"></dl><p class="small" id="detail-note"></p><div id="detail-links"></div><p class="small" id="detail-reference"></p></details></div>
+</aside>
+<section id="environment" class="panel floating" hidden>
+ <div class="sheet-grip" aria-hidden="true"><span></span></div>
+ <button class="close" type="button" data-close="environment" aria-label="关闭光影设置">×</button>
+ <h2>光照与天气</h2>
+ <div id="light-presets" role="group" aria-label="日光场景">
+  <button type="button" data-light="morning"><i aria-hidden="true"></i>晨光</button>
+  <button type="button" data-light="noon"><i aria-hidden="true"></i>晴昼</button>
+  <button type="button" data-light="sunset"><i aria-hidden="true"></i>落日</button>
+  <button type="button" data-light="dusk"><i aria-hidden="true"></i>蓝调</button>
+  <button type="button" data-light="night"><i aria-hidden="true"></i>夜色</button>
+ </div>
+ <label class="daylight-control">日照时间 <output id="hour-value">18:30</output><input id="hour" type="range" min="5" max="21" value="18.5" step=".25"></label>
+ <div class="daylight-actions"><button type="button" id="beijing-now" title="同步北京时间（UTC+8）">北京时间</button><button type="button" id="timelapse-toggle" aria-pressed="false" title="播放或暂停日光变化">日照演示</button></div>
+ <div class="environment-selects"><label>季节<select id="season"><option value="0">春</option><option value="1" selected>夏</option><option value="2">秋</option><option value="3">冬</option></select></label><label>天气<select id="weather"><option value="0">晴朗</option><option value="1">细雨</option><option value="2">薄雾</option><option value="3">落雪</option></select></label></div>
+ <div class="environment-selects"><label>画质<select id="quality-preset" disabled><option value="low">低 · 更流畅</option><option value="medium">中 · 均衡</option><option value="high" selected>高 · 更清晰</option><option value="high-distant">高 · 流畅远景</option></select></label><label>植被密度<select id="vegetation-density"><option value="full" selected>完整</option><option value="medium">适中（约 50%）</option><option value="low">精简（约 25%）</option><option value="off">关闭</option></select></label></div>
+ <div class="environment-toggles"><label class="inline"><input id="show-labels" type="checkbox" checked>显示地点名称</label><label class="inline"><input id="tree-sway" type="checkbox" checked>树叶摆动</label><label class="inline"><input id="show-people" type="checkbox" checked disabled>校园行人</label><label class="inline"><input id="animation" type="checkbox" checked>环境动画</label></div>
+ <button id="walkers-view" type="button" class="walkers-view" disabled>湖畔近景 <span aria-hidden="true">↗</span></button>
+ <p class="small environment-note">季节、天气与校园行人为场景模拟。</p>
+ <details class="environment-advanced"><summary>性能设置</summary><label class="inline"><input id="cpu-optimization" type="checkbox" disabled aria-describedby="cpu-optimization-note">CPU 优化（实验）</label><p id="cpu-optimization-note" class="small">仅用于高画质。启用后，部分设备的操作响应可能变慢。</p></details>
+</section>
+<nav id="scene-views" class="island" aria-label="校园取景">
+ <button type="button" data-view="lake">未名湖</button>
  <button type="button" data-view="gate">西校门</button>
  <button type="button" data-view="garden">静园</button>
  <button type="button" data-view="hills">望西山</button>
@@ -34,25 +71,36 @@
  <span class="scene-view-sep" aria-hidden="true"></span>
  <button type="button" id="tour-toggle" aria-pressed="false" title="自动导览燕园经典取景">导览</button>
 </nav>
-<div id="map-options" class="glass" hidden><label><input type="checkbox" id="overlay">本项目轮廓</label><label><input type="checkbox" id="raw-overlay">原始 OSM 轮廓</label></div>
-<div id="plan-scale" class="glass" aria-hidden="true" hidden><span id="plan-scale-label">100 m</span><i id="plan-scale-bar"></i></div>
-<div id="isolation-banner" class="glass" hidden>单体观察 <button id="isolation-exit">返回校园 ↗</button></div>
-<div id="map-controls" class="glass"><button type="button" id="touch-pan" aria-pressed="false" title="切换单指平移"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pan-arrows" d="M12 2v20M2 12h20M8.5 5.5 12 2l3.5 3.5M8.5 18.5 12 22l3.5-3.5M5.5 8.5 2 12l3.5 3.5M18.5 8.5 22 12l-3.5 3.5"/><path class="pan-check" d="m5 12 4.5 4.5L19 7"/></svg><span>平移</span></button><button id="walk-start" aria-label="第一人称步行" title="第一人称步行"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m6 12 4-4 4 1 3 4 3 1M10 8l-1 7-3 6m4-6 5 2 1 4m-3-12-1 5"/></svg><span>步行</span></button><span class="control-divider"></span><button id="north" aria-label="恢复正北朝上" title="正北朝上"><svg class="compass" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 6 17-6-4-6 4Z"/><path class="compass-half" d="M12 3v13l-6 4Z"/></svg><small>N</small></button><button id="top" aria-label="垂直俯视" title="垂直俯视"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 5-9 5-9-5Z M3 14l9 5 9-5"/></svg></button><span class="control-divider"></span><button id="zoom-in" aria-label="放大" title="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><button id="zoom-out" aria-label="缩小" title="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="home" aria-label="返回全校" title="返回全校"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
-<section id="walk-hud" class="glass" aria-label="步行控制" hidden><div class="walk-status"><span id="walk-mode">自由步行</span><small id="walk-distance" hidden></small></div><button id="walk-view" aria-label="第三人称视角" aria-keyshortcuts="V" title="切换视角（V）" aria-pressed="false"><span class="walk-view-wide">第三人称</span><span class="walk-view-touch" aria-hidden="true">视角</span></button><button id="walk-pause" hidden>继续步行</button><button id="walk-exit" aria-label="退出步行" aria-keyshortcuts="Escape" title="退出步行（Esc）">退出</button></section>
-<div id="walk-pad" role="group" aria-label="触屏步行方向" hidden><button data-walk-key="KeyW" aria-label="向前走">↑</button><button data-walk-key="KeyA" aria-label="向左走">←</button><button data-walk-key="KeyS" aria-label="向后走">↓</button><button data-walk-key="KeyD" aria-label="向右走">→</button><button type="button" id="walk-sprint" aria-pressed="false" aria-label="切换快速步行">快走</button></div>
-<footer id="map-footer"><span id="map-credit"></span><div class="map-footer-actions"><span id="view-hint">左键拖动旋转 · 右键拖动平移 · 滚轮缩放</span><a class="author-link" href="https://sldyns.github.io/" target="_blank" rel="noopener noreferrer" aria-label="Kun Qian 的个人主页（新窗口打开）">Kun Qian <span class="author-arrow" aria-hidden="true">↗</span></a><button id="controls-open" aria-label="操作指南" type="button" aria-haspopup="dialog" aria-controls="controls-help"><span aria-hidden="true">?</span><span class="help-label">操作指南</span></button></div></footer><div id="status" role="status">正在走进燕园…</div>
+<div id="map-options" class="island" hidden><label><input type="checkbox" id="overlay">本项目轮廓</label><label><input type="checkbox" id="raw-overlay">原始 OSM 轮廓</label></div>
+<div id="plan-scale" class="island" aria-hidden="true" hidden><span id="plan-scale-label">100 m</span><i id="plan-scale-bar"></i></div>
+<div id="isolation-banner" class="island" hidden>单体观察 <button id="isolation-exit" type="button">返回校园 ↗</button></div>
+<div id="mobile-layer-menu" class="island" role="group" aria-label="视图切换" hidden>
+ <button type="button" data-mode="3d" aria-pressed="true">三维</button>
+ <button type="button" data-mode="plan" aria-pressed="false">平面</button>
+ <button type="button" data-mode="satellite" aria-pressed="false">卫星</button>
+ <button type="button" data-mode="standard" aria-pressed="false">标准</button>
+</div>
+<div id="map-controls" class="control-stack">
+ <button type="button" id="mobile-layers" class="island round-btn" aria-label="切换地图视图" title="切换三维/平面/卫星" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 5-9 5-9-5Z"/><path d="m3 14 9 5 9-5"/></svg></button>
+ <button type="button" id="north" class="island round-btn" aria-label="恢复正北朝上" title="正北朝上"><svg class="compass" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 5.5 16.5-5.5-3.6-5.5 3.6Z"/><path class="compass-half" d="M12 3v12.9l-5.5 3.6Z"/></svg></button>
+ <button type="button" id="touch-pan" class="island round-btn" aria-pressed="false" aria-label="切换单指平移" title="切换单指平移"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pan-arrows" d="M12 3v18M3 12h18M8.5 6.5 12 3l3.5 3.5M8.5 17.5 12 21l3.5-3.5M6.5 8.5 3 12l3.5 3.5M17.5 8.5 21 12l-3.5 3.5"/><path class="pan-check" d="m5 12 4.5 4.5L19 7"/></svg></button>
+ <button type="button" id="top" class="island round-btn" aria-label="垂直俯视" title="垂直俯视"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 5-9 5-9-5Z"/><path d="m3 14 9 5 9-5"/></svg></button>
+ <div class="island zoom-group"><button type="button" id="zoom-in" aria-label="放大" title="放大（+）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button><span class="zoom-sep" aria-hidden="true"></span><button type="button" id="zoom-out" aria-label="缩小" title="缩小（-）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button></div>
+ <button type="button" id="home" class="island round-btn" aria-label="返回全校" title="返回全校全景"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+</div>
+<div id="corner-credit" aria-hidden="false"><span id="corner-credit-text">© OSM · ODbL</span></div>
+<div id="status" role="status">正在走进燕园…</div>
 <dialog id="controls-help" aria-labelledby="controls-title">
-  <button class="close" data-close="controls-help" aria-label="关闭操作说明" autofocus>×</button>
+  <button class="close" type="button" data-close="controls-help" aria-label="关闭操作说明" autofocus>×</button>
   <h2 id="controls-title">操作说明</h2>
   <div class="controls-sections">
   <section class="controls-touch" aria-labelledby="touch-help-title">
     <h3 id="touch-help-title">触屏手势</h3>
     <dl class="touch-gestures">
-      <dt>单指拖动</dt><dd>旋转三维视角。点「平移」后，单指拖动即可平移，再点一次恢复旋转。</dd>
-      <dt>双指操作</dt><dd>两指一起拖动可平移，捏合或张开可缩放。拖动的同时也能缩放。</dd>
-      <dt>步行环顾</dt><dd>点「步行」，按住屏幕方向键移动，同时用另一指拖动画面环顾。</dd>
+      <dt>单指拖动</dt><dd>旋转三维视角。点右侧平移按钮后切换为单指平移，再点恢复旋转。</dd>
+      <dt>双指操作</dt><dd>双指拖动平移画面，捏合或张开缩放，双击画面快速推进。</dd>
+      <dt>地点详情</dt><dd>轻点建筑或地标呼出底部简卡，上滑展开完整介绍、参考照片与建筑资料。</dd>
     </dl>
-    <p class="controls-note">平面布局中单指拖动即可平移。轻点建筑或地点名称查看详情。</p>
   </section>
   <section class="controls-desktop" aria-labelledby="desktop-help-title">
   <h3 id="desktop-help-title">鼠标与键盘</h3>
@@ -61,21 +109,20 @@
     <div><svg viewBox="0 0 32 44" aria-hidden="true"><path class="mouse-highlight" d="M16 4c8 0 12 5 12 12v6H16Z"/><rect x="4" y="4" width="24" height="36" rx="12"/><path d="M4 22h24M16 4v18"/></svg><strong>右键拖动</strong><span>平移视角</span></div>
     <div><svg viewBox="0 0 32 44" aria-hidden="true"><rect x="4" y="4" width="24" height="36" rx="12"/><path d="M4 22h24"/><rect class="mouse-highlight" x="13" y="10" width="6" height="10" rx="3"/></svg><strong>滚动滚轮</strong><span>向上放大 · 向下缩小</span></div>
   </div>
-  <p class="controls-note">平面布局中，左键拖动为平移。单击建筑或地点名称，即可查看详情。</p>
+  <p class="controls-note">平面布局中左键拖动即可平移。单击建筑或地点名称查看详情。</p>
   <dl class="controls-shortcuts">
-    <dt><kbd>Shift</kbd> + 左键拖动</dt><dd>平移，也可代替右键</dd>
+    <dt><kbd>Shift</kbd> + 左键拖动</dt><dd>平移视角，也可代替右键</dd>
     <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>平移视角</dd>
     <dt><kbd>+</kbd> / <kbd>−</kbd></dt><dd>放大 / 缩小</dd>
-    <dt><kbd>/</kbd></dt><dd>搜索地点</dd>
-    <dt><kbd>Esc</kbd></dt><dd>关闭弹窗或详情</dd>
+    <dt><kbd>/</kbd></dt><dd>快速搜索全校建筑</dd>
+    <dt><kbd>Esc</kbd></dt><dd>关闭弹窗或详情卡</dd>
   </dl>
-  <p class="controls-note">步行时用 WASD 或方向键移动，按住 Shift 可加速至 8.4 米/秒。拖动画面环顾，按 V 切换第一、第三人称，第三人称下可用滚轮调整跟随距离。</p>
   </section>
   </div>
-  <p class="controls-note">点「退出」或按 Esc 结束步行。地点详情中的「沿路探索」可自动步行。点「返回全校」恢复全景。</p>
+  <p class="controls-note">如需第一人称校园步行与骑行漫游，欢迎访问配套项目 <a href="https://sldyns.github.io/PKU-GTA/" target="_blank" rel="noopener noreferrer">PKU-GTA ↗</a>。</p>
 </dialog>
-<dialog id="sources"><button class="close" data-close="sources" aria-label="关闭数据来源">×</button><div class="eyebrow">DATA SOURCES</div><h2>地图与数据</h2><p class="project-credit">PKU-3D <span id="project-version">2.1.0</span> · 由 GPT-6 Astra 构建。全部基础数据与建模参考均来自公开来源。</p><div class="source-cards"><section><h3>校园数据</h3><p>建筑占地、道路与水系源于 OpenStreetMap，并结合公开资料校对。部分尺寸和建筑细节为近似。</p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap · ODbL ↗</a></section><section><h3>地图对照</h3><p>卫星影像与标准地图在提供方官网查看。</p><a href="https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https%3A%2F%2Fservices.arcgisonline.com%2FArcGIS%2Frest%2Fservices%2FWorld_Imagery%2FMapServer&amp;center=116.304%2C39.992&amp;level=17" target="_blank" rel="noopener">Esri 卫星地图 ↗</a><br><a href="https://www.openstreetmap.org/#map=17/39.992/116.304" target="_blank" rel="noopener">OpenStreetMap ↗</a></section><section><h3>天空、材质与西山</h3><p>云层与表面纹理取自 Poly Haven 的 CC0 素材。西山轮廓由 Copernicus GLO-90 地表高程计算。</p><a href="DATA_LICENSE.md" target="_blank" rel="noopener">查看高程数据署名与许可 ↗</a></section><section><h3>来源与许可</h3><p>软件采用 MIT；OSM 衍生数据采用 ODbL。</p><a href="https://github.com/sldyns/PKU-3D/blob/main/docs/SOURCES.zh-CN.md" target="_blank" rel="noopener">查看来源与许可 ↗</a><a href="DATA_LICENSE.md#centennial-hall-carved-stone" target="_blank" rel="noopener">百讲石刻图像署名 ↗</a><a href="DATA_LICENSE.md#ciji-temple-gate-inscription" target="_blank" rel="noopener">慈济寺门额题字署名 ↗</a></section></div><a href="https://github.com/sldyns/PKU-3D/issues/new/choose" target="_blank" rel="noopener">反馈与贡献 ↗</a><p>树冠高度参考 Meta 与 WRI 的 CHMv2，校园源影像采集于 2019 年。<a href="https://registry.opendata.aws/dataforgood-fb-forestsv2/" target="_blank" rel="noopener">数据与 CC BY 4.0 许可 ↗</a></p></dialog>
-<dialog id="photo-viewer"><button class="close" data-close="photo-viewer" aria-label="关闭参考照片">×</button><h2 id="photo-title"></h2><img id="photo-large" alt=""><p id="photo-caption"></p><a id="photo-source" target="_blank" rel="noopener">查看照片来源 ↗</a></dialog></div>
+<dialog id="sources"><button class="close" type="button" data-close="sources" aria-label="关闭数据来源">×</button><div class="eyebrow">DATA SOURCES</div><h2>地图与数据</h2><p class="project-credit">PKU-3D <span id="project-version">2.1.0</span> · 由 GPT-6 Astra 构建。全部基础数据与建模参考均来自公开来源。</p><div class="source-cards"><section><h3>校园数据</h3><p>建筑占地、道路与水系源于 OpenStreetMap，并结合公开资料校对。部分尺寸和建筑细节为近似。</p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap · ODbL ↗</a></section><section><h3>地图对照</h3><p>卫星影像与标准地图在提供方官网查看。</p><a href="https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https%3A%2F%2Fservices.arcgisonline.com%2FArcGIS%2Frest%2Fservices%2FWorld_Imagery%2FMapServer&amp;center=116.304%2C39.992&amp;level=17" target="_blank" rel="noopener">Esri 卫星地图 ↗</a><br><a href="https://www.openstreetmap.org/#map=17/39.992/116.304" target="_blank" rel="noopener">OpenStreetMap ↗</a></section><section><h3>天空、材质与西山</h3><p>云层与表面纹理取自 Poly Haven 的 CC0 素材。西山轮廓由 Copernicus GLO-90 地表高程计算。</p><a href="DATA_LICENSE.md" target="_blank" rel="noopener">查看高程数据署名与许可 ↗</a></section><section><h3>来源与许可</h3><p>软件采用 MIT；OSM 衍生数据采用 ODbL。</p><a href="https://github.com/sldyns/PKU-3D/blob/main/docs/SOURCES.zh-CN.md" target="_blank" rel="noopener">查看来源与许可 ↗</a><a href="DATA_LICENSE.md#centennial-hall-carved-stone" target="_blank" rel="noopener">百讲石刻图像署名 ↗</a><a href="DATA_LICENSE.md#ciji-temple-gate-inscription" target="_blank" rel="noopener">慈济寺门额题字署名 ↗</a></section></div><p><a href="https://github.com/sldyns/PKU-3D/issues/new/choose" target="_blank" rel="noopener">反馈与贡献 ↗</a> · <a href="https://sldyns.github.io/PKU-GTA/" target="_blank" rel="noopener noreferrer">PKU-GTA 漫游体验 ↗</a> · <a href="https://sldyns.github.io/" target="_blank" rel="noopener noreferrer">Kun Qian ↗</a></p><p>树冠高度参考 Meta 与 WRI 的 CHMv2，校园源影像采集于 2019 年。<a href="https://registry.opendata.aws/dataforgood-fb-forestsv2/" target="_blank" rel="noopener">数据与 CC BY 4.0 许可 ↗</a></p></dialog>
+<dialog id="photo-viewer"><button class="close" type="button" data-close="photo-viewer" aria-label="关闭参考照片">×</button><h2 id="photo-title"></h2><img id="photo-large" alt=""><p id="photo-caption"></p><a id="photo-source" target="_blank" rel="noopener">查看照片来源 ↗</a></dialog></div>
 
 
 
@@ -124,4 +171,4 @@
 
 
 
-<script defer src="assets/data-38020f117bc2d1c8.js"></script><script defer src="assets/data-da27e94b3f5c9de8.js"></script><script defer src="assets/data-64000b288ad43f6b.js"></script><script defer src="assets/data-4d6a445f833be94d.js"></script><script defer src="assets/campus-actors-62be4827417f99e1.js"></script><script defer src="assets/app-7b584f4aff4d0f53.js"></script></body></html>
+<script defer src="assets/data-38020f117bc2d1c8.js"></script><script defer src="assets/data-da27e94b3f5c9de8.js"></script><script defer src="assets/data-64000b288ad43f6b.js"></script><script defer src="assets/data-4d6a445f833be94d.js"></script><script defer src="assets/campus-actors-62be4827417f99e1.js"></script><script defer src="assets/app-24461e10c807d1ee.js"></script></body></html>
