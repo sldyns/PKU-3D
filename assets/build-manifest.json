@@ -1,9 +1,9 @@
 {
   "version": "2.1.0",
   "mode": "http-lean",
-  "htmlBytes": 21007,
-  "scriptBytes": 15296404,
-  "appBundleBytes": 5110130,
+  "htmlBytes": 21008,
+  "scriptBytes": 14168043,
+  "appBundleBytes": 4990228,
   "deferredBuilderScripts": 31,
   "runtimeData": [
     {
@@ -22,9 +22,9 @@
       "sha256": "64000b288ad43f6b846b9213887859874da2d926db189716dbf8286fc9c2ad1b"
     },
     {
-      "file": "data-a88c082b91f810c9.js",
-      "bytes": 6394621,
-      "sha256": "a88c082b91f810c9b48fb6940d02c0e79ed9ab31cfdc11ad819c47edb6b7da09"
+      "file": "data-cfa133fa6a0d7ac6.js",
+      "bytes": 5386162,
+      "sha256": "cfa133fa6a0d7ac6fc49759ee854dd2184f44de02aafeee0e0ab18b2e8364642"
     },
     {
       "file": "campus-actors-62be4827417f99e1.js",
@@ -33,10 +33,10 @@
     }
   ],
   "sceneCompressedBytes": 165696307,
-  "sceneSourceHash": "0ac4c1a5a9ae25c6d8dd1ea830787acd218d66a7731f020f96b7041c1f5217e7",
+  "sceneSourceHash": "cffb13de5665b0d6480cd9ee3b66de5843f3d254c1a9bb133f88a4b108bad9e2",
   "images": 0,
-  "copiedAssets": 66,
-  "bundle": "app-986efc6e6c8c9ec4.js",
+  "copiedAssets": 64,
+  "bundle": "app-1943787463f61a14.js",
   "walkSupport": {
     "sha256": "dd9d37061c4134b3647d22275a66d093bb46d700ecd1a4af546bad522978dddf",
     "gzip": "walk-support-7d30b2d1d5b9e535.json.gz",
@@ -47,7 +47,7 @@
   },
   "sceneTransport": {
     "parts": 5,
-    "bytes": 130016411,
-    "maxPartBytes": 33380105
+    "bytes": 38004194,
+    "maxPartBytes": 12447716
   }
 }
