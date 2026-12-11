@@ -230,7 +230,7 @@ const [tip, anchor] = footway.geometry.coordinates; assert.equal(footway.propert
 const route = Y.CampusArrivals.plan(campus, start, 294), end = route.points.at(-1); assert.equal(route.arrivalKind, 'road'); assert.equal(route.arrivalRoad, '哲学门西侧院道');
 assert.equal(route.arrivalOverlay, 9294); assert.ok(dist(route.points.at(-2), anchor) < .001); assert.ok(Math.abs(dist(anchor, end) - 28.7) < .001 && dist(tip, end) > 4.5);
 assert.ok(Math.abs(dist(anchor, end) + dist(end, tip) - dist(anchor, tip)) < .001); assert(!Y.Network.routeEdges(network, route).some(id => {
-const edge = network.edges[id]; return edge.source === footway.properties.id && [edge.a, edge.b].some(n => dist(network.nodes[n].p, tip) < .001); })); const app = H.readSrc('app-v29.js');
+const edge = network.edges[id]; return edge.source === footway.properties.id && [edge.a, edge.b].some(n => dist(network.nodes[n].p, tip) < .001); })); const app = H.readWalkAudit();
 const c = vm.createContext({ Y: { ...Y, PhilosophyPorch: { approach: aspect => ({ porch: aspect }) } }, by, campus, innerWidth: 1200, innerHeight: 800 });
 vm.runInContext(app.slice(app.indexOf('const diningApproaches='), app.indexOf('function syncLandmarkWalks(')) + '\n' + app.slice(app.indexOf('function landmarkApproach('), app.indexOf('function enterFirstPerson(')), c);
 for (const width of [1200, 390]) { c.innerWidth = width; const pose = c.landmarkApproach(294); assert.ok(Math.abs(dist(anchor, pose.p) + dist(pose.p, tip) - dist(anchor, tip)) < .001);
@@ -265,7 +265,7 @@ assert.equal(route.arrivalOverlay, overlay); assert.deepEqual(Array.from(route.n
 const end = route.points.at(-1); assert(dist(end, point) < .0001); assert.deepEqual(Array.from(draw.mesh.points[1]), Array.from(end)); assert.deepEqual(Array.from(draw.mesh.v), Array.from(ribbon([edge.points[side], end], 1.8, .32).v));
 covered += route.length; }
 assert(Math.abs(covered - edge.length) < .00001); } });
-test('narrow Courtyard 3 entry looks back at the gate from the paved road shoulder', () => { const app = H.readSrc('app-v29.js');
+test('narrow Courtyard 3 entry looks back at the gate from the paved road shoulder', () => { const app = H.readWalkAudit();
 const body = app.slice(app.indexOf('const diningApproaches='), app.indexOf('function syncLandmarkWalks(')) + '\n' + app.slice(app.indexOf('function landmarkApproach('), app.indexOf('function enterFirstPerson('));
 const browser = vm.createContext({ Y, by, campus, innerWidth: 390, innerHeight: 844 }); vm.runInContext(body, browser); const portrait = browser.landmarkApproach(167); assert.deepEqual(Array.from(portrait.p), [-196.4, 223]);
 const [a, b] = roads.find(r => r.properties.id === 'way/272360501').geometry.coordinates.filter(([, z]) => z >= 216.95 && z <= 233.916); const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
@@ -294,12 +294,12 @@ assert(Math.abs(p.walkApproach.yaw - Math.atan2(367.571 - stop[0], stop[1] - 475
 const node = network.nodes.find(n => dist(n.p, stop) < .002); assert(node); assert(node.links.some(l => network.edges[l.edge].source === 'way/595592769')); for (const gate of [get(762), get(764)]) {
 for (const [a, b] of [[gate.properties.centre, stop], [stop, gate.properties.centre]]) { const route = Y.WalkNetwork.plan(campus, a, b); assert(route && !route.mapOnly && route.length > 0);
 assert.equal(route.nodeIds[a === stop ? 0 : route.nodeIds.length - 1], node.id); assert(route.points.every(q => !inside(q))); } } });
-test('East Gate routes reach the four verified classroom landings on complete mapped edges', () => { const app = H.readSrc('app-v29.js');
+test('East Gate routes reach the four verified classroom landings on complete mapped edges', () => { const app = H.readSrc('app-v29.js'), audit = H.readWalkAudit();
 const destinations = [[48, '1151227555', [29.123, 59.859], '一教南门平台'], [91, '1159607775', [299.819, 484.355], '三教西南门平台'], [183, '1159305374', [232.811, 183.529], '理教西门石阶上方的平台'], [185, '1159305376', [148.842, 182.685], '老地学楼南侧宽门平台']];
 const records = new Map([764, ...destinations.map(d => d[0])].map(id => [id, structuredClone(by.get(id))])); const ui = { 'route-from': { value: '764' }, 'route-to': {}, 'route-progress': {}, 'route-play': {}, 'route-status': {} };
 const browser = vm.createContext({ Y, by: records, campus: { network, walkAccess: [] }, route: null, routePlaying: false, routeDistance: 0, state: {}, point: f => f.properties.centre, $: id => ui[id], drawPlan() {} });
 vm.runInContext(app.slice(app.indexOf('const classroomBuildings='), app.indexOf('// Retain the original footprints')), browser);
-vm.runInContext(app.slice(app.indexOf('const browseBridgeSources='), app.indexOf('function moveAlong(')), browser); for (const [id, way, landing, name] of destinations) { ui['route-to'].value = String(id); browser.planRoute();
+vm.runInContext(audit.slice(audit.indexOf('const browseBridgeSources='), audit.indexOf('function moveAlong(')), browser); for (const [id, way, landing, name] of destinations) { ui['route-to'].value = String(id); browser.planRoute();
 const route = browser.route, edge = network.edges.find(e => e.source === 'way/' + way); assert(!route.mapOnly); assert.equal(ui['route-play'].disabled, false); assert.deepEqual(Array.from(route.points.at(-1)), landing);
 assert.deepEqual(Array.from(route.nodeIds.slice(-2)), [edge.a, edge.b]); assert(browser.state.routeEdges.has(edge.id)); assert(ui['route-status'].textContent.includes('终点在' + name + '。')); assert.equal(route.arrivalOverlay, undefined); }
 }); }
@@ -434,7 +434,7 @@ checkContact(Y, T, paths, graph, null, false); checkContact(Y, T, paths, graph, 
 test('prepared garden paving owns both branches and the three-way junction without opening the lake', { skip: !fs.existsSync(prepared) }, () => { const { Y, T, paths, graph } = setup();
 checkContact(Y, T, paths, graph, JSON.parse(fs.readFileSync(prepared, 'utf8')), true); T.registerDecks(null); for (const id of paths.source.values()) assert.equal(T.hasFittedPath(id), false); });
 test('the pond entry follows the open east bend and the dry shoulder around the canopy stem', { skip: !fs.existsSync(prepared) || !fs.existsSync(scene) }, () => {
-const { scope, Y, T, paths } = setup(), { campus } = JSON.parse(fs.readFileSync(scene, 'utf8')), visitor = H.readSrc('app-v29.js'); T.registerDecks(JSON.parse(fs.readFileSync(prepared, 'utf8')));
+const { scope, Y, T, paths } = setup(), { campus } = JSON.parse(fs.readFileSync(scene, 'utf8')), visitor = H.readWalkAudit(); T.registerDecks(JSON.parse(fs.readFileSync(prepared, 'utf8')));
 const walker = Y.WalkNetwork.createWalker(Y.CAMPUS, campus); scope.by = new Map(Y.CAMPUS.features.map(f => [f.properties.pickId, f])); scope.Y = Y;
 vm.runInContext(visitor.slice(visitor.indexOf('const diningApproaches='), visitor.indexOf('function syncLandmarkWalks(')) + '\n' + visitor.slice(visitor.indexOf('function landmarkApproach('), visitor.indexOf('function enterFirstPerson(')), scope);
 const entry = scope.landmarkApproach(392), branch = paths.paths.branch481; assert.deepEqual(Array.from(entry.p), Array.from(branch[7])); assert(Math.abs(entry.yaw - Math.atan2(4.3, -3.5)) < 1e-8); assert.equal(entry.pitch, -.09);
@@ -455,7 +455,7 @@ const len = route.points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - 
 assert(walker.enter(a, 0)); for (let d = 0; d < len + .105; d += .105) assert(walker.follow(route, Math.min(d, len), .05), 'edge ' + edge.id + ' at ' + d); assert(Math.hypot(walker.position[0] - b[0], walker.position[1] - b[1]) < .001); } }
 });
 test('both overlapping garden entrances retain a single highlight and continuous bridge playback', { skip: !fs.existsSync(scene) }, () => {
-const { scope, Y } = setup(), visitor = H.readSrc('app-v29.js'), { campus } = JSON.parse(fs.readFileSync(scene, 'utf8')); const g = Y.WalkNetwork.walkingGraph(campus.network); scope.Y = Y;
+const { scope, Y } = setup(), visitor = H.readWalkAudit(), { campus } = JSON.parse(fs.readFileSync(scene, 'utf8')); const g = Y.WalkNetwork.walkingGraph(campus.network); scope.Y = Y;
 vm.runInContext(visitor.slice(visitor.indexOf('const browseBridgeSources='), visitor.indexOf('function planRoute(')), scope); for (const [entry, bridgeId, otherEnd, shared] of [[1181, 696, 644, 690], [1188, 393, 376, 694]]) {
 const entrance = g.edges[entry], start = entry === 1181 ? entrance.b : entrance.a; for (const [a, b] of [[start, otherEnd], [otherEnd, start]]) {
 const r = Y.Network.routeNodes(g, g.nodes[a], g.nodes[b]), physical = Y.Network.pathEdges(g, r.nodeIds); assert(physical.includes(bridgeId) && physical.includes(entry) && !physical.includes(shared));

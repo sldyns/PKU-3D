@@ -21,9 +21,11 @@ class DetailMarkup(unittest.TestCase):
   assert ids['detail-title']['attrs']['tabindex']=='-1'
   assert ids['detail-expand']['attrs']['aria-expanded']=='true'
   assert 'hidden' in ids['detail-expand']['attrs']
-  for name,parent in [('detail-summary','detail-overview'),('walk-here','detail-information'),('reference-gallery','detail-information'),('front-view','detail'),('side-view','detail'),('back-view','detail'),('roof-view','detail')]:
+  for name,parent in [('detail-summary','detail-overview'),('show-plan','detail-information'),('reference-gallery','detail-information'),('front-view','detail'),('side-view','detail'),('back-view','detail'),('roof-view','detail')]:
    node=ids[name]['parent']
    while node and node['attrs'].get('id')!=parent:node=node['parent']
    assert node,(name,parent)
+  for removed in ['id="walk-start"','id="walk-hud"','id="walk-pad"','id="walk-here"','id="route-panel"','id="map-footer"']:
+   assert removed not in s,removed
 
 if __name__=='__main__':unittest.main()

@@ -368,17 +368,17 @@ const load = resources({ SCENE_PACKAGE46: {}, SceneCache46: { load() { events.pu
 const ready = load({ loadMaterials() { events.push('texture'); return jobs.texture.promise; }, waitForPrograms() { events.push('program-wait'); return jobs.programs.promise; } }).then(value => { settled = true; return value; });
 await Promise.resolve(); assert.deepEqual(events, ['texture', 'program-wait', 'scene']); for (const name of Object.keys(jobs)) if (name !== last) jobs[name].resolve(expected);
 await new Promise(resolve => setImmediate(resolve)); assert.equal(settled, false); jobs[last].resolve(expected); assert.equal(await ready, expected); assert.equal(settled, true); } });
-test('a context recovery applies the walking bookmark on the first published scene only', async () => {
+test('a context recovery applies the place bookmark on the first published scene only', async () => {
 const app = H.readSrc('app-v29'), init = app.match(/async function init\(recover=false\)\{[\s\S]*?\n\}/)[0], visits = [], noop = () => {}; const context = vm.createContext({
 Y: { Engine: class { resize() {} compilePrograms() {} dispose() {} }, Pedestrians46: { create: () => ({}) } },
 document: { getElementById: () => null }, root: { dataset: {} }, state: {}, window: {}, D: { features: [] }, canvas: {}, campus: undefined,
 qualityPreset: 'high', innerWidth: 864, innerHeight: 678, renderGeneration: 0, frameRequest: 0, orbit: {}, planView: {}, developmentReferences: false, URLSearchParams,
 location: { search: '?place=195&walk=inscription' }, by: new Map([[195, { properties: { kind: 'building', pickId: 195 } }]]), selected: 0,
-openPlaceWalk: (_id, visit) => visits.push(visit), select: id => visits.push(id), landmarkApproach: (id, close) => ({ id, close }), enterFirstPerson: (_, p) => visits.push(p.close ? 'inscription' : 'stairs'),
+select: id => visits.push(id),
 finishPanelOffset: noop, syncHighCPUControl: noop, fitRegion: noop, changeMode: noop, loadRenderResources: async () => ({ trees: [] }), cancelAnimationFrame: noop, requestAnimationFrame: noop, tick: noop, $: () => ({}), console: { error: e => { throw e; } }
 }); vm.runInContext(app.slice(app.indexOf('function restorePlaceAddress('), app.indexOf('Y.placeAddress=Y.PlaceHistory.create(')), context);
 context.Y.placeAddress = { start: () => context.restorePlaceAddress(new URLSearchParams(context.location.search), true) }; vm.runInContext(init, context); await context.init(true);
-assert.equal(context.root.dataset.ready, 'true'); assert.deepEqual(visits, [195, 'inscription']); assert.equal(context.window.Yanyuan.version, 'development'); await context.init(true); assert.deepEqual(visits, [195, 'inscription']); });
+assert.equal(context.root.dataset.ready, 'true'); assert.deepEqual(visits, [195]); assert.equal(context.window.Yanyuan.version, 'development'); await context.init(true); assert.deepEqual(visits, [195]); });
 const walkLoaderSource = H.readSrc('walk-support'); function walkingPacketHarness(protocol, gzip, options = {}) { const { createHash, webcrypto } = crypto, packet = JSON.stringify({ version: 2, tiles: [[7, { indexCount: 12 }]] });
 const YY = { walkSupportFiles: { gzip: 'test.json.gz', script: 'test.js', sha256: createHash('sha256').update(packet).digest('hex') }, CampusTerrain: { registerDecks(value) { results.push(JSON.stringify(value)); } } };
 const requests = [], results = [], scripts = [];

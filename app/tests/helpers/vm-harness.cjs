@@ -278,10 +278,19 @@ function loadEngineEnv({ scripts = ['math', 'material-detail', 'engine'], extra 
   return { Y: ctx.YY, ctx, e, canvas, ...mgl };
 }
 
+function readWalkAudit() {
+  return readApp('tests/helpers/walk-surface-audit.js');
+}
+
 function loadAppSlice(ctx, startMarker = null, endMarker = '/* Time-based orbit transitions', inclusiveEnd = false) {
-  const src = readSrc('app-v29');
-  const start = startMarker ? src.indexOf(startMarker) : 0;
+  let src = readSrc('app-v29');
+  let start = startMarker ? src.indexOf(startMarker) : 0;
   let end = endMarker ? src.indexOf(endMarker, start) : src.length;
+  if (start < 0 || end <= start) {
+    src = readWalkAudit();
+    start = startMarker ? src.indexOf(startMarker) : 0;
+    end = endMarker ? src.indexOf(endMarker, start) : src.length;
+  }
   assert.ok(start >= 0 && end > start, `app-v29 slice ${startMarker}..${endMarker}`);
   if (inclusiveEnd) end += endMarker.length;
   vm.runInContext(src.slice(start, end), ctx, { filename: 'app-v29-slice.js' });
@@ -355,7 +364,7 @@ function isolateSiteEmit(Y, keep, fn) {
 
 module.exports = {
   test, assert, fs, path, vm, crypto, zlib,
-  APP, ROOT, CORE_ENGINE_DEPS, readApp, readSrc, readJSON, readEngineAndCore,
+  APP, ROOT, CORE_ENGINE_DEPS, readApp, readSrc, readWalkAudit, readJSON, readEngineAndCore,
   getScript, mockCanvas2D, createContext, loadScripts, indexScripts, loadIndexChain,
   captureModel, mockGL, loadEngineEnv, loadAppSlice, loadWalkEnv, approx,
   loadWinterFoliageEngine, buildRawNetwork, isolateSiteEmit

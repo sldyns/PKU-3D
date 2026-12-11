@@ -121,10 +121,11 @@ vp[15]=35;assert.equal(renderer.tier(p,vp,300),2); renderer.dispose(); }); }
 { const APP = H.APP, _chain = H.loadIndexChain(), { Y } = _chain, rawCampus = structuredClone(Y.CAMPUS), source = H.readApp('src/app-v29.js');
 // Run the maintained navigation and walker factory, without starting the UI.
 const nav = H.createContext({ YY: { Footprints: Y.Footprints } }); H.loadScripts(nav, ['m2c1-bake-core', 'walk-route-search']); vm.runInContext(source.split('/* Campus viewer */')[0],nav);
-const factoryStart=source.indexOf('function makeWalker(){'),factoryEnd=source.indexOf('function enterFirstPerson('); assert(factoryStart>0&&factoryEnd>factoryStart,'maintained makeWalker boundary exists');
+const walkAudit = H.readWalkAudit();
+const factoryStart=walkAudit.indexOf('function makeWalker(){'),factoryEnd=walkAudit.indexOf('function enterFirstPerson('); assert(factoryStart>0&&factoryEnd>factoryStart,'maintained makeWalker boundary exists');
 function setup(roads,features=Y.CAMPUS.features,runtime=Y,fenceRuns=[]){
 const graph = nav.YY.Network.build(roads), ctx = H.createContext({ Y: { ...runtime, FirstPerson: nav.YY.FirstPerson }, D: { features }, by: new Map(features.map(f => [f.properties.pickId, f])), F: Y.Footprints, campus: { network: graph, fenceRuns }, stoneCrossings: new Map(), engine: { buckets: new Map() } });
-ctx.YY=ctx.Y; H.loadScripts(ctx, ['walk-network']); vm.runInContext(source.slice(factoryStart,factoryEnd),ctx); return {walk:ctx.makeWalker(),graph,approach:ctx.landmarkApproach}; }
+ctx.YY=ctx.Y; H.loadScripts(ctx, ['walk-network']); vm.runInContext(walkAudit.slice(factoryStart,factoryEnd),ctx); return {walk:ctx.makeWalker(),graph,approach:ctx.landmarkApproach}; }
 const cutModules=[['008',Y.Building008],['080',Y.Building080],['195',Y.StudentCenterSouth46]]; function cutFixture(model){ const ring=model.groundCut.excavationRing||model.groundCut.ring;
 const inside=ring.slice(0,-1).reduce((p,q)=>[p[0]+q[0]/(ring.length-1),p[1]+q[1]/(ring.length-1)],[0,0]); assert(Y.Footprints.inside(inside,{type:'Polygon',coordinates:[ring]}),'fixture seed lies in actual registered excavation');
 const outside=[Math.max(...ring.map(p=>p[0]))+4,inside[1]],far=[outside[0]+15,outside[1]]; return {inside,outside,roads:[{points:[inside,outside,far],w:4}]}; }
@@ -257,47 +258,9 @@ walk.yaw=Math.PI-.02;walk.follow({points:[[0,0],[-.02,10]],length:10},1,.1);asse
 test('enter uses nearest road projection, skips blocked road segments and handles empty network',()=>{
 const {walk,Y}=setup([{points:[[0,0],[0,-10]],w:3},{points:[[20,0],[20,-10]],w:3}],{blocked:p=>p[0]<10});near(walk.position[0],20);assert(walk.enter([21,-4]));near(walk.position[1],-4);assert.equal(new Y.FirstPerson({nodes:[],edges:[]}).enter([0,0]),false);
 });
-test('route scrub captures requested progress before pause updates the controls',()=>{ const node={value:'999'},route={length:200};let handler; const assignment=source.match(/\$\('route-progress'\)\.oninput=([^\n]*?);\n/)[1];
-const c=vm.createContext({$:()=>node,route,routeDistance:40,pauseTravel:()=>{node.value='200'},moveAlong:()=>{},syncWalkUI:()=>{}}); vm.runInContext('handler='+assignment,c);c.handler();near(c.routeDistance,199.8); });
-// Execute the maintained tick and event handlers with a real walker and GPU gate;
-// only DOM, rAF scheduling and GL fence completion are simulated.
-const engineSource=fs.readFileSync('app/src/engine.js','utf8'); function navigationClock({gpuBusy=false}={}){ const {walk}=setup(),events=new Map();let renders=0;
-const line=prefix=>{const found=source.split('\n').find(s=>s.startsWith(prefix));assert(found,`Missing viewer hook: ${prefix}`);return found;}; const engine={software:false,shadowDirty:false,frameFences:[],
-gl:{TIMEOUT_EXPIRED:1,clientWaitSync:f=>f.ready?2:1,deleteSync(){}}, render(){renders++;this.frameFences.push({ready:!gpuBusy});assert(this.frameFences.length<=2,'GPU queue must remain bounded');}}; const context=vm.createContext({
-YY:{},qualityPreset:'high',performance,innerWidth:800,innerHeight:600,browseMotion:{matches:false},lastLabelCameraKey:'',
-ready:true,mode:'3d',animation:true,last:0,lastDraw:0,lastInput:null,labelTick:0,frameRequest:0,lastVisualKey:'',labelsPending:false,
-state:{firstPerson:true,time:0,routeEdges:new Set()},keys:new Set(),pointers:new Map(),gesture:null,walker:walk,engine,noWalkRoute:new Set(),pendingWheelDelta:0,orbitInertia:{vyaw:0,velev:0,lastAt:0},clearOrbitInertia(){},zoom(){},
-route:null,routePlaying:false,routeDistance:0,walkDetached:false, document:{hidden:false,querySelectorAll:()=>[],addEventListener:(name,callback)=>events.set(name,callback)},
-window:{addEventListener:(name,callback)=>events.set(name,callback)},root:{querySelector:()=>null,classList:{contains:()=>true,remove(){}}},canvas:{width:800,height:600},
-requestAnimationFrame:()=>1,camera:()=>walk.camera(),$:()=>({hidden:true}),browseCamera:{step(){},cancel(){}}, syncWalkUI(){},syncWalkProgress(){},syncWalkPosition(){},drawLabels(){},moveAlong(){},say(){} });
-const helperStart=source.indexOf('/* Time-based orbit transitions.'),helperEnd=source.indexOf('/* Campus viewer */',helperStart);assert(helperStart>=0&&helperEnd>helperStart); vm.runInContext(source.slice(helperStart,helperEnd),context);
-vm.runInContext(line('function panelLayoutOffset(')+'\n'+line('function finishPanelOffset('),context); context.panelOffset=new context.YY.PanelOffset(context.panelLayoutOffset());
-const gate=engineSource.match(/ frameAvailable\(\)\{[\s\S]*?\n \}/);assert(gate,'Missing GPU frame gate'); engine.frameAvailable=vm.runInContext('({'+gate[0]+'}).frameAvailable',context);
-const start=source.indexOf('function tick(now){'),end=source.indexOf('\nasync function loadRenderResources',start);assert(start>=0&&end>start); vm.runInContext([
-line('function resetMapPointers(){'),line('function pauseTravel(){'),line('function detachFromRoute(){'),line('function stopWalkInput(){'),
-line("window.addEventListener('blur'"),line("window.addEventListener('focus'"),line("document.addEventListener('visibilitychange'"),source.slice(start,end)].join('\n'),context);
-return {context,walk,step:now=>context.tick(now),emit:name=>events.get(name)(),get renders(){return renders;}}; }
-test('sustained manual walking detaches from a route and updates its controls only once',()=>{ const f=navigationClock();let updates=0; f.context.syncWalkUI=()=>{updates++;}; f.context.routePlaying=true;f.context.keys.add('KeyW');
-for(let i=0;i<=60;i++)f.step(100+i*1000/60); assert.equal(f.context.walkDetached,true);assert.equal(f.context.routePlaying,false);assert.equal(updates,1); });
-test('viewer navigation preserves one-second walking distance at 10, 15, 20 and 60 Hz',()=>{ for(const hz of [10,15,20,60]){ const f=navigationClock();f.context.keys.add('KeyW'); for(let i=0;i<=hz;i++)f.step(100+i*1000/hz);
-near(-f.walk.position[1],2.1); } });
-test('blur and hidden events discard held input and elapsed time even without a hidden rAF',()=>{ for(const event of ['blur','visibilitychange']){
-const f=navigationClock();f.context.keys.add('KeyW');f.step(100);f.step(110);near(-f.walk.position[1],.021); f.context.routePlaying=true;f.context.pointers.set(7,{x:32,y:12});f.context.gesture={moved:true};
-if(event==='visibilitychange')f.context.document.hidden=true; f.emit(event);assert.equal(f.context.pointers.size,0);assert.equal(f.context.gesture,null);assert.equal(f.context.keys.size,0);assert.equal(f.context.routePlaying,false);
-// No background rAF is delivered. A fresh press before the first resumed tick
-// must not inherit the interval before blur/hidden; the next tick moves normally.
-f.context.document.hidden=false;f.context.keys.add('KeyW');f.step(10000);near(-f.walk.position[1],.021); f.step(10010);near(-f.walk.position[1],.042); } });
-test('two in-flight GPU frames do not stop navigation or accumulate a recovery jump',()=>{ const f=navigationClock({gpuBusy:true});f.context.keys.add('KeyW'); for(let i=0;i<=60;i++)f.step(100+i*1000/60);
-assert.equal(f.renders,2);assert.equal(f.context.engine.frameFences.length,2);near(-f.walk.position[1],2.1); for(const fence of f.context.engine.frameFences)fence.ready=true;
-f.step(1120);assert.equal(f.renders,3);near(-f.walk.position[1],2.142); });
 test('the approached level survives camera switches under a landing and resets on a new entry',()=>{ const surface=(x,z,ceiling=Infinity)=>z<-.45&&ceiling>=3.1?3.1:.12;
 const {walk}=setup(undefined,{surface,stepFloor:(w,p)=>surface(...p,w.supportHeight()+.26)}); for(let i=0;i<10;i++)walk.move(1,0,.08); assert.ok(walk.position[1]<-.45);near(walk.camera().eye[1],1.8);
-walk.resetCamera();near(walk.camera().eye[1],1.8);near(walk.thirdCamera().target[1],1.47);near(walk.footSurface(...walk.position),.12); assert.ok(walk.enterNearby([0,-1]));near(walk.camera().eye[1],4.78); });
-test('hands-free carriage uses visible navigation time even with a full GPU queue',()=>{ for(const hz of [10,15,60]){ const f=navigationClock({gpuBusy:true});f.context.walkDetached=true;
-f.walk.rideEscalator=dt=>f.walk.tryStep([f.walk.position[0]+.45*dt,f.walk.position[1]]); for(let i=0;i<=hz;i++)f.step(100+i*1000/hz); near(f.walk.position[0],.45);assert.equal(f.renders,2);assert.equal(f.walk.moving,false);
-f.context.document.hidden=true;f.emit('visibilitychange');f.step(4000); f.context.document.hidden=false;f.step(8400);near(f.walk.position[0],.45); f.step(8500);near(f.walk.position[0],.495);
-f.context.animation=false;f.step(8600);near(f.walk.position[0],.495);near(f.context.state.escalatorTime,1.1); f.context.animation=true;f.emit('blur');f.step(8700);f.step(8800);near(f.walk.position[0],.495);
-f.emit('focus');f.step(9100);near(f.walk.position[0],.495);f.step(9200);near(f.walk.position[0],.54); f.context.routePlaying=true;f.step(9300);near(f.walk.position[0],.54); } }); }
+walk.resetCamera();near(walk.camera().eye[1],1.8);near(walk.thirdCamera().target[1],1.47);near(walk.footSurface(...walk.position),.12); assert.ok(walk.enterNearby([0,-1]));near(walk.camera().eye[1],4.78); }); }
 // === player-third-person.test.cjs ===
 { function setup(native=false){ const c = H.createContext({ matchMedia: () => ({ matches: false }) }); c.window = c; const files = ['math.js', 'geometry.js', 'campus-actor-walk.js', 'pedestrians-v46.js'];
 if (native) files.push('campus-actor-meshes.js', 'campus-actor-renderer.js', 'footprints.js', 'm2c1-runtime-core.js'); H.loadScripts(c, files);
@@ -348,8 +311,9 @@ arm.forEach((v,k)=>assert(Math.abs(v-(clip.samples[j+6+k]-clip.samples[j+k]))<1e
 const networkScripts=[...index.matchAll(/<script (?:data-runtime-only )?src="src\/(m2c1-bake-core|walk-route-search)\.js"><\/script>/g)].map(m=>m[1]+'.js'); assert.deepEqual(networkScripts,['m2c1-bake-core.js','walk-route-search.js']);
 assert(index.includes('<script data-runtime-only src="src/walk-route-search.js"></script>')); function loadNetwork(ctx){ H.loadScripts(ctx, ['footprints', 'm2c1-bake-core', 'walk-route-search']); const baseRoute = ctx.YY.Network.route;
 H.loadScripts(ctx, ['walk-network']); return baseRoute; }
-function appFunction(name){ const start=appSource.indexOf('function '+name+'('),firstEnd=appSource.indexOf('\n',start); const end=appSource.slice(start,firstEnd).endsWith('}')?firstEnd:appSource.indexOf('\n}',firstEnd)+2;
-assert(start>=0&&end>start); return appSource.slice(start,end); }
+const walkAuditSource=H.readWalkAudit();
+function appFunction(name){ const srcText=appSource.includes('function '+name+'(')?appSource:walkAuditSource; const start=srcText.indexOf('function '+name+'('),firstEnd=srcText.indexOf('\n',start); const end=srcText.slice(start,firstEnd).endsWith('}')?firstEnd:srcText.indexOf('\n}',firstEnd)+2;
+assert(start>=0&&end>start); return srcText.slice(start,end); }
 function setup(){ const ctx=H.createContext();loadNetwork(ctx);const Y=ctx.YY;
 // Actual Network.build computes intersections, node identities and shortest paths.
 const network=Y.Network.build([{points:[[0,0],[10,0],[20,0]],w:3},{points:[[10,-10],[10,10]],w:3},{points:[[100,100],[110,100]],w:3}]);
@@ -359,7 +323,7 @@ Object.assign(ctx,{performance,innerWidth:1440,root:{classList:{contains:()=>tru
 const helperStart=appSource.indexOf('/* Time-based orbit transitions.'),helperEnd=appSource.indexOf('/* Campus viewer */',helperStart);assert(helperStart>=0&&helperEnd>helperStart);
 vm.runInContext(appSource.slice(helperStart,helperEnd),ctx,{filename:'app-v29.js:BrowseCamera'}); vm.runInContext(appFunction('panelLayoutOffset')+'\n'+appFunction('finishPanelOffset'),ctx);
 ctx.panelOffset=new Y.PanelOffset(ctx.panelLayoutOffset()); ctx.browseCamera=new Y.BrowseCamera(orbit,{clock:()=>0});
-vm.runInContext(appSource.slice(appSource.indexOf('const browseBridgeSources='),appSource.indexOf('function planRoute(')),ctx);
+vm.runInContext(walkAuditSource.slice(walkAuditSource.indexOf('const browseBridgeSources='),walkAuditSource.indexOf('function planRoute(')),ctx);
 vm.runInContext(appFunction('planRoute')+'\n'+appFunction('moveAlong'),ctx,{filename:'app-v29.js:selected-functions'}); const plan=id=>{elements['route-to'].value=String(id);vm.runInContext('planRoute()',ctx)};
 return{ctx,elements,plan,move:()=>vm.runInContext('moveAlong()',ctx),Y,network,by,orbit}; }
 test('distinct objects snapped to the same road point have no playable segment',()=>{const h=setup();assert.notDeepEqual(h.by.get(1).properties.centre,h.by.get(2).properties.centre);const a=h.Y.Network.nearest(h.network,h.by.get(1).properties.centre),b=h.Y.Network.nearest(h.network,h.by.get(2).properties.centre);assert.equal(a.id,b.id);assert.equal(h.Y.Network.route(h.network,a.p,b.p).length,0);h.plan(2);assert.equal(h.ctx.route,null);assert.equal(h.elements['route-play'].disabled,true);assert.equal(h.elements['route-progress'].disabled,true);assert.equal(Number(h.elements['route-progress'].value),0);h.move();assert.equal(Number(h.elements['route-progress'].value),0);assert.equal(h.elements['route-status'].textContent,'这两个位置之间没有需要浏览的路段。');});
