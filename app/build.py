@@ -400,11 +400,11 @@ scene_transport = build_startup_packs(
     scene_manifest, R / 'assets/runtime-v46/scene',
     destination / 'runtime/scene',
     pinned,
-    limit=12 * 1024 * 1024 if not offline_mode else 32 * 1024 * 1024,
+    limit=15 * 1024 * 1024 if not offline_mode else 32 * 1024 * 1024,
     derived=active_codecs,
     priority=True,
     derived_dir=v3_derived_dir,
-    hero_target=9 * 1024 * 1024 if not offline_mode else 29 * 1024 * 1024)
+    hero_target=14.8 * 1024 * 1024 if not offline_mode else 29 * 1024 * 1024)
 # Fitted island corners can be restored byte for byte, independently of the
 # files fetched for drawing. Verify the optional recovery payload on copy.
 for bucket in scene_manifest['buckets']:

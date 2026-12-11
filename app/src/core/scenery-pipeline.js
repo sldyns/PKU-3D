@@ -191,6 +191,7 @@
       view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=offBytes;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
       if(owner._staticRecord&&!view._staticRecord)view._staticRecord={offset:owner._staticRecord.offset,count:owner._staticRecord.count,staticBuffer:owner._staticRecord.staticBuffer,vao:null};
      }
+     mega._activePlan=null;mega._activePlan2=null;mega._activePlan3=null;
      e.visibilityCaches?.clear();e.lastReflection=-1;
     }
    }

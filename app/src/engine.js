@@ -252,9 +252,10 @@ class Engine{
     // Wait briefly so texImage2D+generateMipmap never stalls behind parallel shader compilation.
     for(let w=0;w<200&&!this.programsReady&&!this.disposed&&!g.isContextLost?.();w++)await new Promise(r=>setTimeout(r,20));
     if(this.disposed||g.isContextLost?.())return;
-    await new Promise(r=>typeof requestAnimationFrame==='function'?requestAnimationFrame(r):setTimeout(r,0));
+    await new Promise(r=>this.firstFrameRendered&&typeof requestAnimationFrame==='function'?requestAnimationFrame(r):setTimeout(r,0));
     if(this.disposed||g.isContextLost?.())return;
     fn();
+    this._streamRepaint=true;
    });
    uploadChain=next.catch(()=>{});
    return next;
@@ -510,8 +511,8 @@ class Engine{
   if(canCullPass){g.cullFace(g.BACK);g.frontFace(pass===3?g.CW:g.CCW);}
   const mega=this.megaArena,multiDraw=mega?.ready&&(pass===0||pass===3||pass===2)?(this.caps?.multiDraw||null):null;let megaClobbered=false;
   const isReflMega=pass===3&&!!mega?.remapTex3,isShadMega=pass===2&&!!mega?.remapTex2;
+  const mRemapRing=mega?(isReflMega?mega.remapRing3:(isShadMega?mega.remapRing2:mega.remapRing)):null;
   const mRemapTexA=mega?(isReflMega?mega.remapTex3:(isShadMega?mega.remapTex2:mega.remapTex)):null;
-  const mRemapTexB=mega?(isReflMega?mega.remapTex3B:(isShadMega?mega.remapTex2B:mega.remapTexB)):null;
   const mBoundKey=isReflMega?'remapBound3':(isShadMega?'remapBound2':'remapBound');
   const mFlipKey=isReflMega?'remapFlip3':(isShadMega?'remapFlip2':'remapFlip');
   let mRemapTex=mega?(mega[mBoundKey]||mRemapTexA):null;
@@ -521,8 +522,18 @@ class Engine{
   const mDynCap=mega?(isReflMega?mega.dynCap3:(isShadMega?mega.dynCap2:(mega.dynCap0??mega.dynCap))):0;
   const mIdxCap=mega?.idxCap||196608;
   const mActiveKey=isReflMega?'_activePlan3':(isShadMega?'_activePlan2':'_activePlan');
+  const restoreUnit0=()=>{
+   if(pass!==2&&this.shadowTarget?.tex){
+    g.bindTexture(g.TEXTURE_2D,this.shadowTarget.tex);
+    textureState[0]=g.TEXTURE_2D;textureState[1]=this.shadowTarget.tex;
+   }else{
+    g.bindTexture(g.TEXTURE_2D,null);
+    textureState[0]=undefined;textureState[1]=undefined;
+   }
+   textureState.activeUnit=0;megaClobbered=true;active=null;
+  };
   const uploadRemap=(idxUsed)=>{
-   if(mRemapTexB){mega[mFlipKey]^=1;mRemapTex=mega[mFlipKey]?mRemapTexB:mRemapTexA;mega[mBoundKey]=mRemapTex;}
+   if(mRemapRing?.length>1){mega[mFlipKey]=((mega[mFlipKey]||0)+1)%mRemapRing.length;mRemapTex=mRemapRing[mega[mFlipKey]];mega[mBoundKey]=mRemapTex;}
    g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mRemapTex);textureState[0]=undefined;textureState[1]=undefined;
    const slotRows=mega.slotRows||256;
    g.texSubImage2D(g.TEXTURE_2D,0,0,0,256,slotRows,g.RED_INTEGER,g.INT,mRemapData.subarray(0,slotRows*256));
@@ -530,8 +541,7 @@ class Engine{
     const idxRows=Math.ceil(idxUsed/256);
     g.texSubImage2D(g.TEXTURE_2D,0,0,256,256,idxRows,g.RED_INTEGER,g.INT,mRemapData.subarray(65536,65536+idxRows*256));
    }
-   g.bindTexture(g.TEXTURE_2D,null);
-   textureState.activeUnit=0;
+   restoreUnit0();
   };
   const defUnitCap=Math.min(16,this.caps?.maxVertexTexUnits??16,this.caps?.maxTexUnits??16);
   const defTable=defUnitCap>7?6:(defUnitCap>4?4:Math.max(0,defUnitCap-2)),defRemap=defUnitCap>7?7:(defUnitCap>1?1:Math.max(0,defUnitCap-1));
@@ -572,7 +582,7 @@ class Engine{
     if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
     for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,distEye)?'1':'0';
    }
-   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this._megaMatCount||0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]<95?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
+   const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this._megaMatCount||0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
    const store=cached._dc||(cached._dc={});
    dcPlan=store[pass];
    if(dcPlan&&dcPlan.key===dcKey){
@@ -583,7 +593,7 @@ class Engine{
       mega.dynScratch.set(dcPlan.dynData,0);
       g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mega.tableTex);textureState[0]=undefined;textureState[1]=undefined;
       g.texSubImage2D(g.TEXTURE_2D,0,0,mDynBase,1792,dcPlan.dynRows,g.RGBA,g.FLOAT,mega.dynScratch.subarray(0,dcPlan.dynRows*1792*4));
-      g.bindTexture(g.TEXTURE_2D,null);
+      restoreUnit0();
      }
      if(dcPlan.idxUsed>0)mRemapData.set(dcPlan.idxData,65536);
      for(let i=0;i<dcPlan.dirtySlots.length;i++){
@@ -625,12 +635,10 @@ class Engine{
     if(dynUsed>0){
      g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mega.tableTex);textureState[0]=undefined;textureState[1]=undefined;
      g.texSubImage2D(g.TEXTURE_2D,0,0,mDynBase,1792,dynRows,g.RGBA,g.FLOAT,mega.dynScratch.subarray(0,dynRows*1792*4));
-     g.bindTexture(g.TEXTURE_2D,null);
+     restoreUnit0();
     }
     uploadRemap(idxUsed);
     const steps=[];
-    const wantFullDepth=pass===0&&eye[1]<95&&!!this.depthOnly?._mega&&!this.state.isolate&&!this.state.explode&&this.state.depthOnlyPrepass!==false;
-    const dp0C=[],dp0O=[],dp0I=[],dp1C=[],dp1O=[],dp1I=[];let dp0Inst=false,dp1Inst=false;
     let si=0;
     while(si<totalItems){
      if(si===opaqueSolidEnd){steps.push({kind:'districts'});}
@@ -641,11 +649,10 @@ class Engine{
       if(megaProg){
        const batchEnd=isBlend?totalItems:(si<opaqueSolidEnd?opaqueSolidEnd:opaqueLimit);
        const wantCull=!isBlend&&canCullPass&&!!nb.cullBackSafe,isLeafProg=!isBlend&&foliage&&(baseProg===leafProgram),wantGen=isLeafProg?(nb.foliageIsotropic?0:1):0;
-       const solidForDepth=wantFullDepth&&!isBlend&&si<opaqueSolidEnd&&!nb.groundMaterial&&nb.qualityRole!=='tree'&&(nb.vertexCount>=180||nb.count>=4)&&!nb.foliageMaterial&&!nb.waterMaterial&&nb.uniformMaterial!==4&&nb.uniformMaterial!==8&&nb.uniformMaterial!==16&&nb.uniformMaterial!==45&&nb.uniformMaterial!==46;
        const cList=[],oList=[],icList=[];let hasInst=false,end=si;
        const pushItem=(xb,xit)=>{
-        if(xit.ranges){for(const r of xit.ranges){cList.push(r[1]);oList.push(xb.megaOffsetBytes+r[0]*4);icList.push(1);if(solidForDepth){if(wantCull){dp1C.push(r[1]);dp1O.push(xb.megaOffsetBytes+r[0]*4);dp1I.push(1);}else{dp0C.push(r[1]);dp0O.push(xb.megaOffsetBytes+r[0]*4);dp0I.push(1);}}}}
-        else{cList.push(xb.megaCount);oList.push(xb.megaOffsetBytes);const ic=xit.record.count||1;icList.push(ic);if(ic>1)hasInst=true;if(solidForDepth){if(wantCull){dp1C.push(xb.megaCount);dp1O.push(xb.megaOffsetBytes);dp1I.push(ic);if(ic>1)dp1Inst=true;}else{dp0C.push(xb.megaCount);dp0O.push(xb.megaOffsetBytes);dp0I.push(ic);if(ic>1)dp0Inst=true;}}}
+        if(xit.ranges){for(const r of xit.ranges){cList.push(r[1]);oList.push(xb.megaOffsetBytes+r[0]*4);icList.push(1);}}
+        else{cList.push(xb.megaCount);oList.push(xb.megaOffsetBytes);const ic=xit.record.count||1;icList.push(ic);if(ic>1)hasInst=true;}
        };
        pushItem(nb,it);end++;
        while(end<batchEnd){
@@ -661,11 +668,7 @@ class Engine{
     }
     if(totalItems<=opaqueSolidEnd)steps.push({kind:'districts'});
     if(totalItems<=drawClearStart)steps.push({kind:'clear',bindGlass:false});
-    const depthPrepass=(dp0C.length||dp1C.length)?{
-     b0:dp0C.length?{counts:new Int32Array(dp0C),offsets:new Int32Array(dp0O),instCounts:new Int32Array(dp0I),nBatch:dp0C.length,hasInst:dp0Inst}:null,
-     b1:dp1C.length?{counts:new Int32Array(dp1C),offsets:new Int32Array(dp1O),instCounts:new Int32Array(dp1I),nBatch:dp1C.length,hasInst:dp1Inst}:null
-    }:null;
-    dcPlan={key:dcKey,dynUsed,dynRows,dynData:dynUsed>0?new Float32Array(mega.dynScratch.subarray(0,dynUsed*28)):null,idxUsed,idxData:idxUsed>0?new Int32Array(mRemapData.subarray(65536,65536+idxUsed)):null,dirtySlots:Int32Array.from(dynSlots),dirtyVals:Int32Array.from(dynVals),depthPrepass,steps};
+    dcPlan={key:dcKey,dynUsed,dynRows,dynData:dynUsed>0?new Float32Array(mega.dynScratch.subarray(0,dynUsed*28)):null,idxUsed,idxData:idxUsed>0?new Int32Array(mRemapData.subarray(65536,65536+idxUsed)):null,dirtySlots:Int32Array.from(dynSlots),dirtyVals:Int32Array.from(dynVals),steps};
     store[pass]=dcPlan;mega[mActiveKey]=dcPlan;
    }
   }else if(multiDraw&&(shadowGroups||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary)){
@@ -701,7 +704,7 @@ class Engine{
     const dynRows=Math.ceil(dynUsed/256);
     g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,mega.tableTex);textureState[0]=undefined;textureState[1]=undefined;
     g.texSubImage2D(g.TEXTURE_2D,0,0,mDynBase,1792,dynRows,g.RGBA,g.FLOAT,mega.dynScratch.subarray(0,dynRows*1792*4));
-    g.bindTexture(g.TEXTURE_2D,null);
+    restoreUnit0();
    }
    uploadRemap(idxUsed);
    if(fallbackCacheKey){cached._megaFallbackKey=fallbackCacheKey;mega[mActiveKey]=cached;}
@@ -948,34 +951,8 @@ class Engine{
   };
   try{
   if(dcPlan){
-   const dp=dcPlan.depthPrepass;
-   if(dp&&this.depthOnly?._mega){
-    const dpProg=this.depthOnly._mega;
-    this.depthUniforms(dpProg,vp);
-    this.sampler(dpProg,'uMegaTable',dpProg.tableUnit??defTable,mega.tableTex,textureState,true);
-    this.sampler(dpProg,'uMegaRemap',dpProg.remapUnit??defRemap,mRemapTex,textureState,true);
-    megaClobbered=true;active=dpProg;
-    g.colorMask(false,false,false,false);depthMasked=true;
-    g.depthFunc(g.LESS);
-    g.bindVertexArray(mega.vao);
-    if(dp.b0){
-     if(dp.b0.hasInst||!multiDraw.multiDrawElementsWEBGL)multiDraw.multiDrawElementsInstancedWEBGL(g.TRIANGLES,dp.b0.counts,0,g.UNSIGNED_INT,dp.b0.offsets,0,dp.b0.instCounts,0,dp.b0.nBatch);
-     else multiDraw.multiDrawElementsWEBGL(g.TRIANGLES,dp.b0.counts,0,g.UNSIGNED_INT,dp.b0.offsets,0,dp.b0.nBatch);
-     calls++;
-    }
-    if(dp.b1){
-     if(canCullPass){g.enable(g.CULL_FACE);culling=true;}
-     if(dp.b1.hasInst||!multiDraw.multiDrawElementsWEBGL)multiDraw.multiDrawElementsInstancedWEBGL(g.TRIANGLES,dp.b1.counts,0,g.UNSIGNED_INT,dp.b1.offsets,0,dp.b1.instCounts,0,dp.b1.nBatch);
-     else multiDraw.multiDrawElementsWEBGL(g.TRIANGLES,dp.b1.counts,0,g.UNSIGNED_INT,dp.b1.offsets,0,dp.b1.nBatch);
-     calls++;
-    }
-    if(culling){g.disable(g.CULL_FACE);culling=false;}
-    g.depthFunc(g.LEQUAL);
-    g.colorMask(true,true,true,true);depthMasked=false;
-   }else{
-    if(index<0)runFallbackRange(index,0);
-    if(depthMasked){g.colorMask(true,true,true,true);depthMasked=false;}
-   }
+   if(index<0)runFallbackRange(index,0);
+   if(depthMasked){g.colorMask(true,true,true,true);depthMasked=false;}
    index=0;
    const steps=dcPlan.steps;
    for(let si=0;si<steps.length;si++){
@@ -1220,7 +1197,7 @@ class Engine{
   this.draw(this.main,this.vp,camera.eye,0);Core.Hooks?.mirror?.observe(this,shore,use,camera,mainVisible);
   if((state.weather===1||state.weather===3)&&!state.isolate){let p=this.particles;g.useProgram(p.p);this.uniform(p,'uWeatherNear',frame.weatherNear);this.uniform(p,'uVP',this.vp);this.uniform(p,'uEye',camera.eye);this.uniform(p,'uTime',state.time);this.uniform(p,'uWeather',state.weather);this.uniform(p,'uHDR',this.hdr?1:0);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);g.bindVertexArray(this.particleVAO);g.drawArrays(state.weather===3?g.POINTS:g.LINES,0,this.particleCount);g.bindVertexArray(null);g.depthMask(true);g.disable(g.BLEND)}
  }catch(error){this._interactiveFrame=null;throw error;}
- const sceneFence=Core.Hooks?.captureSceneFence(this,g)??null;this.present();
+ const sceneFence=Core.Hooks?.captureSceneFence(this,g)??null;this.present();this.firstFrameRendered=true;
  this.frameAvailable();const presentedFence=sceneFence||g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);this.frameFences.push(presentedFence);Core.Hooks?.recordFenceTime(this,presentedFence);g.flush();
  if(this.parallelShaderCompile&&!this.materialFrameReady&&!this.materialFrameFence)this.materialFrameFence=presentedFence;
  if(this.materialFrameReady)this.scheduleCoreMegaWarmup?.();
@@ -1234,7 +1211,7 @@ class Engine{
   const g=this.gl,t=this.pickTarget,rect=this.canvas.getBoundingClientRect(),px=M.clamp(Math.floor(x/rect.width*t.w),0,t.w-1),py=M.clamp(t.h-1-Math.floor(y/rect.height*t.h),0,t.h-1),pixel=new Uint8Array(4);
   g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);g.disable(g.BLEND);g.enable(g.SCISSOR_TEST);g.scissor(px,py,1,1);const pickR5Previous=Core.VisibilityPlanner.pickR5Begin(this,t,px,py);
   try{this.ensureFullInstanceBuffer?.(0,this.visibilityCaches?.get(0));g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);this.draw(this.main,this.vp,this.camera.eye,1);g.readPixels(px,py,1,1,g.RGBA,g.UNSIGNED_BYTE,pixel);}
-  finally{Core.VisibilityPlanner.pickR5End(this,pickR5Previous);g.disable(g.SCISSOR_TEST);g.bindFramebuffer(g.FRAMEBUFFER,null);}
+  finally{g.clearColor(.831,.886,.894,1);Core.VisibilityPlanner.pickR5End(this,pickR5Previous);g.disable(g.SCISSOR_TEST);g.bindFramebuffer(g.FRAMEBUFFER,null);}
   return pixel[0]+pixel[1]*256+pixel[2]*65536;
  }
 

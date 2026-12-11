@@ -136,9 +136,10 @@ def priority_plan(manifest, sizes, limit=MAX_PART_BYTES, hero_target=29 * 1024 *
     hero_order = list(inst_sorted)
     hero_bytes = sum(sizes[c] for c in hero_set)
 
-    def add_chunks(candidates):
+    def add_chunks(candidates, sort_key=None):
         nonlocal hero_bytes
-        for ci in sorted(candidates, key=lambda c: (sizes[c], c)):
+        ordered = sorted(candidates, key=sort_key or (lambda c: (sizes[c], c)))
+        for ci in ordered:
             if ci in hero_set or ci in outer_only:
                 continue
             if hero_bytes + sizes[ci] <= hero_budget:
@@ -170,14 +171,56 @@ def priority_plan(manifest, sizes, limit=MAX_PART_BYTES, hero_target=29 * 1024 *
             tier1 |= deps
     add_chunks(tier1)
 
-    # Tier 2: core trees, Library (001/library) & Boya Pagoda (034/boya)
-    tier2 = set()
+    # Tier 1b: top shared primitive mesh/index chunks (e.g. chunk #81 = 546k
+    # instances in 470 KiB!) so 95%+ of building geometry is ready immediately.
+    mega_shared = {
+        ci for ci, bis in chunk_buckets.items()
+        if ci not in hero_set and ci not in outer_only
+        and sum(buckets[bi]['count'] for bi in bis) >= 5000
+    }
+    add_chunks(
+        mega_shared,
+        sort_key=lambda c: (
+            -(sum(buckets[bi]['count'] for bi in chunk_buckets[c]) + 25 * len(chunk_buckets[c]))
+            / max(4096, sizes[c]),
+            c,
+        ),
+    )
+
+    # Tier 2a: Boya Pagoda (034/boya/pagoda — includes shaft, eaves, finial!)
+    tier2_boya = set()
     for deps, _cnt, key in bucket_deps:
         if key in outer_keys:
             continue
-        if key.startswith(('tree46-', 'veg46-', 'conifer42-', '001-', 'library', '034-')) or 'boya' in key:
-            tier2 |= deps
-    add_chunks(tier2)
+        if key.startswith('034-') or 'boya' in key or 'pagoda' in key:
+            tier2_boya |= deps
+    add_chunks(tier2_boya, sort_key=lambda c: (sizes[c], c))
+
+    # Tier 2b: all campus trees (qualityRole=='tree') + lakeside willows & reeds
+    tier2_lake = set()
+    for bi, (deps, _cnt, key) in enumerate(bucket_deps):
+        if key in outer_keys:
+            continue
+        if (buckets[bi].get('qualityRole') == 'tree'
+                or key.startswith(('tree46-', 'veg46-', 'conifer42-', 'site-willow', 'site-north-reeds'))
+                or 'reed' in key):
+            tier2_lake |= deps
+    add_chunks(tier2_lake, sort_key=lambda c: (sizes[c], c))
+
+    # Tier 2c: remaining shared building wall/roof/cylinder/pole chunks
+    tier2_rest = {
+        ci for ci, bis in chunk_buckets.items()
+        if ci not in hero_set and ci not in outer_only
+        and (len(bis) >= 25 or sum(buckets[bi]['count'] for bi in bis) >= 500)
+    }
+    add_chunks(
+        tier2_rest,
+        sort_key=lambda c: (
+            -(sum(buckets[bi]['count'] for bi in chunk_buckets[c]) + 25 * len(chunk_buckets[c]))
+            / max(4096, sizes[c]),
+            c,
+        ),
+    )
 
     # Tier 3: highest instance+bucket coverage per wire byte until Part 0 budget is filled
     active_mesh = [c for c in chunk_buckets if c not in hero_set and c not in outer_only]

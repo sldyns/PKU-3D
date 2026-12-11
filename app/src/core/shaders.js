@@ -1898,29 +1898,9 @@ class ShadersMethods {
     const prog=this.program(vs,overviewFragments.get(mat));
     prog.singleMaterial=true;this.coreMaterialPrograms.set(mat,prog);
    }
-   if(this.caps?.multiDraw&&(this.caps?.maxVertexTexUnits??16)>=2){
-    const packed24=!!this.caps?.packedNormal10;
-    const attachMega=(prog,isDepth=false)=>{
-     const src=prog&&shaderSources.get(prog.p);
-     if(!src)return;
-     const units=assignMegaUnits(src.fragment,this.caps);
-     if(!units)return;
-     const mp=this.program((isDepth?megaDepthVertexSource:megaVertexSource)(src.vertex,packed24),src.fragment);
-     mp.tableUnit=units.tableUnit;mp.remapUnit=units.remapUnit;mp.usedSamplers=units.usedSamplers;
-     prog._mega=mp;
-    };
-    for(const key of ['primaryCeramic','distantCeramic','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','stone','mapped','ground','ceramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','glass'])attachMega(this[key]);
-    const refUnits=assignMegaUnits(REFLECT_OPAQUE_FRAG,this.caps);
-    if(refUnits){
-     const rmp=this.program(megaVertexSource(PAVING_VERT,packed24),REFLECT_OPAQUE_FRAG);
-     rmp.tableUnit=refUnits.tableUnit;rmp.remapUnit=refUnits.remapUnit;rmp.usedSamplers=refUnits.usedSamplers;
-     this.reflectOpaque={_mega:rmp};
-    }
-    attachMega(this.depthOnly,true);
-    const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
-    for(const [mat,prog] of this.coreMaterialPrograms){
-     if(!this.parallelShaderCompile||EAGER_MEGA_MATS.has(mat))attachMega(prog);
-    }
+   if(!this.deferMegaArena&&this.caps?.multiDraw&&(this.caps?.maxVertexTexUnits??16)>=2){
+    this._compileMegaProgramsSync();
+   }else{
     this._pendingCoreMega=null;
     this._megaMatCount=0;
    }
@@ -1942,6 +1922,111 @@ class ShadersMethods {
   // Submit compilation now, but allow texture and scene loading to overlap the
   // driver work. Startup must call finishPrograms before publishing readiness.
   if(!deferValidation)this.finishPrograms();
+ }
+ _compileMegaProgramsSync(){
+  const packed24=!!this.caps?.packedNormal10;
+  const attachMega=(prog,isDepth=false)=>{
+   const src=prog&&shaderSources.get(prog.p);
+   if(!src||prog._mega)return;
+   const units=assignMegaUnits(src.fragment,this.caps);
+   if(!units)return;
+   const mp=this.program((isDepth?megaDepthVertexSource:megaVertexSource)(src.vertex,packed24),src.fragment);
+   mp.tableUnit=units.tableUnit;mp.remapUnit=units.remapUnit;mp.usedSamplers=units.usedSamplers;
+   prog._mega=mp;
+  };
+  for(const key of ['primaryCeramic','distantCeramic','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','stone','mapped','ground','ceramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','glass'])attachMega(this[key]);
+  if(!this.reflectOpaque?._mega){
+   const refUnits=assignMegaUnits(REFLECT_OPAQUE_FRAG,this.caps);
+   if(refUnits){
+    const rmp=this.program(megaVertexSource(PAVING_VERT,packed24),REFLECT_OPAQUE_FRAG);
+    rmp.tableUnit=refUnits.tableUnit;rmp.remapUnit=refUnits.remapUnit;rmp.usedSamplers=refUnits.usedSamplers;
+    this.reflectOpaque={_mega:rmp};
+   }
+  }
+  attachMega(this.depthOnly,true);
+  const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
+  if(this.coreMaterialPrograms)for(const [mat,prog] of this.coreMaterialPrograms){
+   if(!this.parallelShaderCompile||EAGER_MEGA_MATS.has(mat))attachMega(prog);
+  }
+  this._pendingCoreMega=null;
+  this._megaMatCount=0;
+ }
+ async compileMegaProgramsAsync(yieldUI){
+  if(this.disposed||this.gl?.isContextLost?.()||!this.caps?.multiDraw||(this.caps?.maxVertexTexUnits??16)<2)return;
+  if(this.primaryOpaque?._mega)return;
+  const g=this.gl,ext=this.parallelShaderCompile,packed24=!!this.caps?.packedNormal10;
+  const jobs=[];
+  const queue=(prog,isDepth=false,targetObj=null)=>{
+   if(!prog||prog._mega)return;
+   const src=shaderSources.get(prog.p);if(!src)return;
+   const units=assignMegaUnits(src.fragment,this.caps);if(!units)return;
+   jobs.push({owner:targetObj||prog,vs:(isDepth?megaDepthVertexSource:megaVertexSource)(src.vertex,packed24),fs:src.fragment,units});
+  };
+  for(const key of ['primaryCeramic','distantCeramic','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','stone','mapped','ground','ceramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','glass'])queue(this[key]);
+  if(!this.reflectOpaque?._mega){
+   const refUnits=assignMegaUnits(REFLECT_OPAQUE_FRAG,this.caps);
+   if(refUnits)jobs.push({isReflect:true,vs:megaVertexSource(PAVING_VERT,packed24),fs:REFLECT_OPAQUE_FRAG,units:refUnits});
+  }
+  queue(this.depthOnly,true);
+  const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
+  if(this.coreMaterialPrograms)for(const [mat,prog] of this.coreMaterialPrograms){
+   if(!ext||EAGER_MEGA_MATS.has(mat))queue(prog);
+  }
+  if(!jobs.length)return;
+  const built=[];
+  const waitPool=async(progs)=>{
+   if(!ext)return;
+   for(let tries=0;tries<1200&&!this.disposed&&!g.isContextLost();tries++){
+    if(progs.every(mp=>g.getProgramParameter(mp.p,ext.COMPLETION_STATUS_KHR)))return;
+    await new Promise(r=>setTimeout(r,16));
+   }
+  };
+  const prevCache=this.shaderCache,localCache=new Map();
+  this.shaderCache=localCache;
+  try{
+   for(let i=0;i<jobs.length;i++){
+    if(this.disposed||g.isContextLost())return;
+    const j=jobs[i];
+    const mp=this.program(j.vs,j.fs,!!ext);
+    mp.tableUnit=j.units.tableUnit;mp.remapUnit=j.units.remapUnit;mp.usedSamplers=j.units.usedSamplers;
+    built.push({j,mp});
+    if((i&3)===3&&yieldUI)await yieldUI();
+   }
+  }finally{this.shaderCache=prevCache;}
+  const detachOnly=mp=>{const st=mp?._relinkShaders;if(!st)return;mp._relinkShaders=null;g.detachShader(mp.p,st[0]);g.detachShader(mp.p,st[1]);};
+  try{
+   if(this.disposed||g.isContextLost()){
+    for(const {mp} of built){detachOnly(mp);g.deleteProgram(mp.p);}
+    return;
+   }
+   if(ext){
+    await waitPool(built.map(x=>x.mp));
+    if(this.disposed||g.isContextLost()){for(const {mp} of built){detachOnly(mp);g.deleteProgram(mp.p);}return;}
+    const needRelink=[];
+    for(const item of built){
+     if(!g.getProgramParameter(item.mp.p,g.LINK_STATUS)){detachOnly(item.mp);g.deleteProgram(item.mp.p);item.failed=true;continue;}
+     if(item.mp._relinkShaders){g.linkProgram(item.mp.p);needRelink.push(item);}
+    }
+    if(needRelink.length){
+     await waitPool(needRelink.map(x=>x.mp));
+     if(this.disposed||g.isContextLost()){for(const {mp} of built){detachOnly(mp);g.deleteProgram(mp.p);}return;}
+     for(const item of needRelink){
+      const ok=!!g.getProgramParameter(item.mp.p,g.LINK_STATUS);
+      detachOnly(item.mp);
+      if(!ok){g.deleteProgram(item.mp.p);item.failed=true;}
+     }
+    }
+   }
+   for(const item of built){
+    if(item.failed)continue;
+    if(item.j.isReflect)this.reflectOpaque={_mega:item.mp};
+    else item.j.owner._mega=item.mp;
+   }
+   this._megaMatCount=(this._megaMatCount||0)+1;
+  }finally{
+   for(const {mp} of built)detachOnly(mp);
+   for(const sh of localCache.values())g.deleteShader(sh);
+  }
  }
  releaseCoreMaterialPrograms(){
   if(this._coreMegaIdle!=null&&typeof cancelIdleCallback==='function')cancelIdleCallback(this._coreMegaIdle);
@@ -2098,15 +2183,33 @@ class ShadersMethods {
    if(error){this.programError=error;reject(error);}else resolve();
   };
   const wait={promise,cancel:()=>settle(interrupted())};this.programWait=wait;
+  let relinking=false;
   const poll=()=>{
    timer=null;
    try{
     if(this.disposed||this.gl.isContextLost()||this.pendingPrograms!==pending)throw interrupted();
     if(extension){
-     const complete=pending.programs.every(p=>this.gl.getProgramParameter(p,extension.COMPLETION_STATUS_KHR));
-     if(!complete){
+     const list=relinking?pending.links.map(l=>l[0]):pending.programs;
+     let done=0;
+     for(let i=0;i<list.length;i++)if(this.gl.getProgramParameter(list[i],extension.COMPLETION_STATUS_KHR))done++;
+     if(this.onShaderProgress){
+      const frac=pending.links?.length?(relinking?.6+.4*(done/Math.max(1,list.length)):.6*(done/Math.max(1,list.length))):(done/Math.max(1,list.length));
+      this.onShaderProgress(frac);
+     }
+     if(done<list.length){
       if(performance.now()>=deadline)throw Error('Shader compilation timed out');
       timer=setTimeout(poll,delay);return;
+     }
+     if(!relinking&&pending.links?.length){
+      for(const shader of pending.shaders)if(!this.gl.getShaderParameter(shader,this.gl.COMPILE_STATUS))throw Error(this.gl.getShaderInfoLog(shader));
+      for(const p of pending.programs)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
+      for(const [p] of pending.links)this.gl.linkProgram(p);
+      relinking=true;
+      timer=setTimeout(poll,delay);return;
+     }
+     if(relinking&&pending.links?.length){
+      for(const [p] of pending.links)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
+      pending.relinkedAsync=true;
      }
     }
     // Unsupported contexts retain the existing synchronous validation. On the
@@ -2128,7 +2231,7 @@ class ShadersMethods {
    for(const p of pending.programs)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
    // Work around a Chrome ANGLE-Metal cold-GPUCache bug where a first-link
    // program permanently runs ~20x slower until relinked against the warm cache.
-   if(pending.links?.length){
+   if(pending.links?.length&&!pending.relinkedAsync){
     for(const [p] of pending.links)this.gl.linkProgram(p);
     for(const [p] of pending.links)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
    }

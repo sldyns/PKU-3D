@@ -697,7 +697,8 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(m.vb)g.deleteBuffer(m.vb);
   if(m.ib)g.deleteBuffer(m.ib);
   if(m.tableTex)g.deleteTexture(m.tableTex);
-  for(const rt of [m.remapTex,m.remapTexB,m.remapTex2,m.remapTex2B,m.remapTex3,m.remapTex3B])if(rt)g.deleteTexture(rt);
+  const delRemaps=new Set([...(m.remapRing||[]),...(m.remapRing2||[]),...(m.remapRing3||[]),m.remapTex,m.remapTexB,m.remapTex2,m.remapTex2B,m.remapTex3,m.remapTex3B]);
+  for(const rt of delRemaps)if(rt)g.deleteTexture(rt);
  }
  _collectMegaCandidates(){
   const staging=this._megaStaging;this._megaStaging=null;
@@ -830,7 +831,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   state.rCur+=cnt;
  }
  _finishMegaState(info,res){
-  const{candidates,use24,totalSlots}=info,{vb,ib,tableTex,remapTex,remapTexB,remapTex2,remapTex2B,remapTex3,remapTex3B,vao,remapData,staticRows,dynCapRows,indices}=res;
+  const{candidates,use24,totalSlots}=info,{vb,ib,tableTex,remapRing,remapRing2,remapRing3,vao,remapData,staticRows,dynCapRows,indices}=res;
   const g=this.gl;
   g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,vb);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);
   if(use24){
@@ -846,7 +847,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
   const remapH=1024,idxCap=(remapH-256)*256;
   const fullRemap=new Int32Array(256*remapH);fullRemap.set(remapData,0);
-  for(const rt of [remapTex,remapTexB,remapTex2,remapTex2B,remapTex3,remapTex3B]){
+  for(const rt of [...remapRing,...remapRing2,...remapRing3]){
    g.bindTexture(g.TEXTURE_2D,rt);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
@@ -856,12 +857,12 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   const halfDyn=Math.max(8,Math.floor(dynCapRows/2)),remDyn=Math.max(8,dynCapRows-halfDyn);
   const dynRows2=Math.max(4,Math.floor(remDyn/2)),dynRows3=Math.max(4,remDyn-dynRows2);
   const maxDynRows=Math.max(halfDyn,dynRows2,dynRows3);
-  return this.megaArena={ready:true,packed24:use24,vb,ib,tableTex,remapTex,remapTexB,remapTex2,remapTex2B,remapTex3,remapTex3B,remapBound:remapTex,remapBound2:remapTex2,remapBound3:remapTex3,remapFlip:0,remapFlip2:0,remapFlip3:0,remapData:fullRemap,remapData2:new Int32Array(fullRemap),remapData3:new Int32Array(fullRemap),baseRemap:new Int32Array(remapData),slotRows,idxCap,staticRows,dynCapRows,dynBase0:staticRows,dynCap0:halfDyn*256,dynBase2:staticRows+halfDyn,dynCap2:dynRows2*256,dynBase3:staticRows+halfDyn+dynRows2,dynCap3:dynRows3*256,dynCap:halfDyn*256,dynScratch:new Float32Array(maxDynRows*256*28),dirtySlots:[],dirtySlots2:[],dirtySlots3:[],vao,count:candidates.length,_rawIndices:indices,counts:new Int32Array(candidates.length*4),offsets:new Int32Array(candidates.length*4),instCounts:new Int32Array(candidates.length*4)};
+  return this.megaArena={ready:true,packed24:use24,vb,ib,tableTex,remapRing,remapRing2,remapRing3,remapTex:remapRing[0],remapTex2:remapRing2[0],remapTex3:remapRing3[0],remapBound:remapRing[0],remapBound2:remapRing2[0],remapBound3:remapRing3[0],remapFlip:0,remapFlip2:0,remapFlip3:0,remapData:fullRemap,remapData2:new Int32Array(fullRemap),remapData3:new Int32Array(fullRemap),baseRemap:new Int32Array(remapData),slotRows,idxCap,staticRows,dynCapRows,dynBase0:staticRows,dynCap0:halfDyn*256,dynBase2:staticRows+halfDyn,dynCap2:dynRows2*256,dynBase3:staticRows+halfDyn+dynRows2,dynCap3:dynRows3*256,dynCap:halfDyn*256,dynScratch:new Float32Array(maxDynRows*256*28),dirtySlots:[],dirtySlots2:[],dirtySlots3:[],vao,count:candidates.length,_rawIndices:indices,counts:new Int32Array(candidates.length*4),offsets:new Int32Array(candidates.length*4),instCounts:new Int32Array(candidates.length*4)};
  }
  buildMegaArena(){
   const info=this._collectMegaCandidates();if(!info)return null;
   const g=this.gl,{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI}=info;
-  let vb=null,ib=null,tableTex=null,remapTex=null,remapTexB=null,remapTex2=null,remapTex2B=null,remapTex3=null,remapTex3B=null,vao=null;
+  let vb=null,ib=null,tableTex=null,remapRing=[],remapRing2=[],remapRing3=[],vao=null;
   try{
    const vertBytes=use24?new ArrayBuffer(totalVerts*24):new ArrayBuffer(totalVerts*36);
    const verts=use24?null:new Float32Array(vertBytes),u32=use24?new Uint32Array(vertBytes):null,u16=use24?new Uint16Array(vertBytes):null,f32=use24?new Float32Array(vertBytes):null;
@@ -870,8 +871,11 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    const table=new Float32Array(staticRows*1792*4),remapData=new Int32Array(256*256);
    const st={use24,RHI,table,remapData,verts,u32,u16,f32,indices,vCur:0,iCur:0,rCur:0,slotCur:0};
    for(let r=0;r<candidates.length;r++)this._packMegaCandidate(candidates[r],st);
-   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTexB=g.createTexture();remapTex2=g.createTexture();remapTex2B=g.createTexture();remapTex3=g.createTexture();remapTex3B=g.createTexture();vao=g.createVertexArray();
-   if(!vb||!ib||!tableTex||!remapTex||!remapTexB||!remapTex2||!remapTex2B||!remapTex3||!remapTex3B||!vao)throw Error('MegaArena allocation failed');
+   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();vao=g.createVertexArray();
+   remapRing=[g.createTexture(),g.createTexture(),g.createTexture()];
+   remapRing2=[g.createTexture(),g.createTexture(),g.createTexture()];
+   remapRing3=[g.createTexture(),g.createTexture(),g.createTexture()];
+   if(!vb||!ib||!tableTex||!vao||[...remapRing,...remapRing2,...remapRing3].some(t=>!t))throw Error('MegaArena allocation failed');
    g.bindVertexArray(vao);
    g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,use24?new Uint8Array(vertBytes):verts,g.STATIC_DRAW);
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW);
@@ -880,16 +884,16 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
    g.texImage2D(g.TEXTURE_2D,0,g.RGBA32F,1792,staticRows+dynCapRows,0,g.RGBA,g.FLOAT,null);
    g.texSubImage2D(g.TEXTURE_2D,0,0,0,1792,staticRows,g.RGBA,g.FLOAT,table);
-   return this._finishMegaState(info,{vb,ib,tableTex,remapTex,remapTexB,remapTex2,remapTex2B,remapTex3,remapTex3B,vao,remapData,staticRows,dynCapRows,indices});
+   return this._finishMegaState(info,{vb,ib,tableTex,remapRing,remapRing2,remapRing3,vao,remapData,staticRows,dynCapRows,indices});
   }catch{
-   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);for(const rt of [remapTex,remapTexB,remapTex2,remapTex2B,remapTex3,remapTex3B])if(rt)g.deleteTexture(rt);
+   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);for(const rt of [...remapRing,...remapRing2,...remapRing3])if(rt)g.deleteTexture(rt);
    return null;
   }
  }
  async buildMegaArenaAsync(yieldUI,onProgress){
   const info=await this._collectMegaCandidatesAsync(yieldUI);if(!info)return null;
   const g=this.gl,{candidates,use24,lowV,maxTexH,totalVerts,totalIdx,totalRows,RHI}=info;
-  let vb=null,ib=null,tableTex=null,remapTex=null,remapTexB=null,remapTex2=null,remapTex2B=null,remapTex3=null,remapTex3B=null,vao=null;
+  let vb=null,ib=null,tableTex=null,remapRing=[],remapRing2=[],remapRing3=[],vao=null;
   try{
    const vertBytes=use24?new ArrayBuffer(totalVerts*24):new ArrayBuffer(totalVerts*36);
    const verts=use24?null:new Float32Array(vertBytes),u32=use24?new Uint32Array(vertBytes):null,u16=use24?new Uint16Array(vertBytes):null,f32=use24?new Float32Array(vertBytes):null;
@@ -906,8 +910,11 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
      checkpoint=performance.now();
     }
    }
-   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();remapTex=g.createTexture();remapTexB=g.createTexture();remapTex2=g.createTexture();remapTex2B=g.createTexture();remapTex3=g.createTexture();remapTex3B=g.createTexture();vao=g.createVertexArray();
-   if(!vb||!ib||!tableTex||!remapTex||!remapTexB||!remapTex2||!remapTex2B||!remapTex3||!remapTex3B||!vao)throw Error('MegaArena allocation failed');
+   vb=g.createBuffer();ib=g.createBuffer();tableTex=g.createTexture();vao=g.createVertexArray();
+   remapRing=[g.createTexture(),g.createTexture(),g.createTexture()];
+   remapRing2=[g.createTexture(),g.createTexture(),g.createTexture()];
+   remapRing3=[g.createTexture(),g.createTexture(),g.createTexture()];
+   if(!vb||!ib||!tableTex||!vao||[...remapRing,...remapRing2,...remapRing3].some(t=>!t))throw Error('MegaArena allocation failed');
    const canChunk=typeof g.bufferSubData==='function'&&totalVerts>65536;
    const vbBytes=new Uint8Array(vertBytes),ibBytes=new Uint8Array(indices.buffer,indices.byteOffset,indices.byteLength);
    if(canChunk){
@@ -947,9 +954,9 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
     }
    }
    onProgress?.(1);
-   return this._finishMegaState(info,{vb,ib,tableTex,remapTex,remapTexB,remapTex2,remapTex2B,remapTex3,remapTex3B,vao,remapData,staticRows,dynCapRows,indices});
+   return this._finishMegaState(info,{vb,ib,tableTex,remapRing,remapRing2,remapRing3,vao,remapData,staticRows,dynCapRows,indices});
   }catch{
-   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);for(const rt of [remapTex,remapTexB,remapTex2,remapTex2B,remapTex3,remapTex3B])if(rt)g.deleteTexture(rt);
+   if(vao)g.deleteVertexArray(vao);if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);if(tableTex)g.deleteTexture(tableTex);for(const rt of [...remapRing,...remapRing2,...remapRing3])if(rt)g.deleteTexture(rt);
    return null;
   }
  }

@@ -468,7 +468,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  // Transport contains the same separately verified compressed chunks. Read only
  // requested chunks; decoder jobs, original record order and upload budgets stay
  // unchanged. Legacy files and local-file scripts remain independently usable.
- function createTransport(m,base,order,alternativeFor,includeOptional=false){
+ function createTransport(m,base,order,alternativeFor,includeOptional=false,onBytes=null){
   const t=m.transport,limit=32*1024*1024;
   if(!t||(t.version!==1&&t.version!==2)||t.sourceHash!==m.sourceHash||!Array.isArray(t.parts)||!t.parts.length||!/^https?:$/.test(globalThis.location?.protocol)||typeof ReadableStream!=='function'||typeof DecompressionStream!=='function'||typeof WebAssembly!=='object'||!globalThis.crypto?.subtle)return null;
   const activeParts=t.version===2&&!includeOptional?t.parts.filter(p=>!p.optional):t.parts;
@@ -496,7 +496,8 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   if(entries.some(e=>e.codec==='gzip-u32x8-zigzag-v1')&&(typeof WebAssembly.validate!=='function'||!WebAssembly.validate(deltaKernelBytes)))return null;
   const transportDecoderURL=localCodecURL(base,m.codecResources?.decoder?.file);
   const controller=new AbortController(),demands=new Map(),requested=new Set(),stats={version:t.version,mode:'stream',requests:0,parts:0,chunks:0,bytes:0,heldBytes:0,peakCompressedBytes:0,disposed:false};
-  let reader,part=-1,received=0,cursor=0,running=null,closed=false,failure;
+  let reader,part=-1,received=0,cursor=0,running=null,closed=false,failure,lastBytePing=0;
+  const heroTotalBytes=activeParts[0]?.bytes||0;
   const peak=()=>{stats.peakCompressedBytes=Math.max(stats.peakCompressedBytes,stats.heldBytes);};
   const interrupted=()=>Error('Scene stream loading was interrupted');
   async function openPart(index){
@@ -532,7 +533,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
        if(r.value)buffer=r.value.buffer;
        if(closed)throw interrupted();
        if(!r.value||r.value.byteOffset!==used||buffer.byteLength!==e.bytes)throw Error('Invalid scene stream ownership');
-       if(r.value.byteLength){used+=r.value.byteLength;received+=r.value.byteLength;stats.byobReads=(stats.byobReads||0)+1;if(target.buffer.byteLength===0)stats.byobTransfers=(stats.byobTransfers||0)+1;}
+       if(r.value.byteLength){used+=r.value.byteLength;received+=r.value.byteLength;stats.byobReads=(stats.byobReads||0)+1;if(target.buffer.byteLength===0)stats.byobTransfers=(stats.byobTransfers||0)+1;if(onBytes&&part===0&&heroTotalBytes>0){const now=performance.now();if(now-lastBytePing>=64||received>=heroTotalBytes){lastBytePing=now;onBytes(received,heroTotalBytes);}}}
        if(r.done&&used<e.bytes)throw Error('Incomplete scene stream chunk');
       }
      }catch(error){stats.heldBytes-=e.bytes;if(typeof buffer.transfer==='function')buffer.transfer(0);throw error;}
@@ -603,7 +604,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    }
   }
   const order=decodeOrder(m.chunks,chunks);
-  stream=createTransport(m,base,order,alternativeFor,!!engine.state?.outerPlates);
+  stream=createTransport(m,base,order,alternativeFor,!!engine.state?.outerPlates,typeof options?.onBytes==='function'?options.onBytes:null);
   if(stream&&engine.stats)engine.stats.sceneTransport=stream.stats;
   engine.beginPrepared(m);
   const atlasSource=await textureSource('atlas',base+m.atlas),atlas=new Image();const atlasReady=new Promise((resolve,reject)=>{atlas.onload=resolve;atlas.onerror=()=>reject(Error('Scene lettering atlas could not load'));atlas.src=atlasSource;});

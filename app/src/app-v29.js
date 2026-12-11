@@ -1410,7 +1410,8 @@ async function loadRenderResources(next,onProgress,prepared){
  const onHero=typeof next.onHeroReady==='function'?next.onHeroReady:null;
  const walking=hasPrepared&&onHero?Promise.resolve():Y.loadWalkSupport?.();
  const deps=Promise.allSettled([next.loadMaterials(),next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.(),walking]);
- const sceneOpts=onHero?{onHeroReady:heroCampus=>{deps.then(rs=>{if(!next.disposed&&rs.every(r=>r.status==='fulfilled'))onHero(heroCampus);});}}:null;
+ const onBytes=typeof next.onStreamBytes==='function'?next.onStreamBytes:null;
+ const sceneOpts=(onHero||onBytes)?{...(onHero?{onHeroReady:heroCampus=>{deps.then(rs=>{if(!next.disposed&&rs.every(r=>r.status==='fulfilled'))onHero(heroCampus);});}}:null),...(onBytes?{onBytes}:null)}:null;
  const scene=Promise.resolve().then(()=>{
   if(hasPrepared)return Y.SceneCache46.load(next,onProgress,prepared,undefined,sceneOpts);
   return Promise.all([walking,Y.loadBuilderData318?.()]).then(()=>Y.CanopySurvey?Y.CanopySurvey.buildFallback(next,Y.createMetricCampus):Y.createMetricCampus(next));
@@ -1470,11 +1471,15 @@ async function init(recover=false){finishPanelOffset();
  }
  const generation=++renderGeneration;let next,prepared,published=false;
  try{
-  const st=$('status'),setLoadUI=(pct,stage)=>{if(published)return;const p=Math.max(4,Math.min(100,Math.round(pct)));if(st){st.textContent=stage+' '+p+'%';st.style?.setProperty?.('--load-progress',p+'%');}root.style?.setProperty?.('--load-progress',p+'%');const lp=$('loading-pct'),ls=$('loading-stage');if(lp)lp.textContent=p+'%';if(ls)ls.textContent=stage;};
-  st?.classList?.add?.('loading');setLoadUI(4,recover?'正在恢复燕园场景…':'正在展开燕园画卷…');
+  globalThis.__pkuAppBooted=true;
+  let loadPctMax=Math.max(4,Number(globalThis.__pkuPrePct)||4);
+  const st=$('status'),setLoadUI=(pct,stage)=>{if(published)return;const p=Math.max(recover?4:loadPctMax,Math.min(100,Math.round(pct)));if(!recover)loadPctMax=Math.max(loadPctMax,p);if(st){st.textContent=stage+' '+p+'%';st.style?.setProperty?.('--load-progress',p+'%');}root.style?.setProperty?.('--load-progress',p+'%');const lp=$('loading-pct'),ls=$('loading-stage');if(lp)lp.textContent=p+'%';if(ls)ls.textContent=stage;};
+  st?.classList?.add?.('loading');setLoadUI(recover?4:Math.max(18,loadPctMax),recover?'正在恢复燕园场景…':'正在初始化三维引擎…');
   prepared=Y.SceneCache46&&Y.SCENE_PACKAGE46?Y.SceneCache46.warmup():undefined;
   next=new Y.Engine(canvas,{deferPrograms:true,qualityPreset});engine=next;next.resize(innerWidth,innerHeight);next.deferMegaArena=true;
-  next.onPrepareProgress=f=>{if(generation===renderGeneration)setLoadUI(82+15*f,recover?'正在重建几何缓冲…':'正在构建光影与几何…');};
+  next.onShaderProgress=f=>{if(generation===renderGeneration)setLoadUI(18+10*f,recover?'正在恢复着色器…':'正在编译光影着色器…');};
+  next.onStreamBytes=(got,tot)=>{if(generation===renderGeneration&&tot>0)setLoadUI(24+46*(got/tot),recover?'正在恢复燕园场景…':'正在下载燕园三维数据…');};
+  next.onPrepareProgress=f=>{if(generation===renderGeneration)setLoadUI(88+9*f,recover?'正在重建几何缓冲…':'正在构建光影与几何…');};
   next.compilePrograms(true,state.people!==false&&!state.isolate);
   next.onInstanceDataReady=()=>{if(generation===renderGeneration&&!next.disposed&&mode==='3d')next.prepareInitialVisibility(camera(),state);};
   const publishScene=scene=>{
@@ -1490,10 +1495,10 @@ async function init(recover=false){finishPanelOffset();
    if(Y.YanyuanCore?.SceneryPipeline&&!next.scenery&&next.sceneStreaming46){const sc=next.scenery=new Y.YanyuanCore.SceneryPipeline(next);const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)void sc.loadEarly(scRoot,()=>generation===renderGeneration&&!next.disposed);},120);}
   };
   next.onHeroReady=publishScene;
-  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(4+92*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
+  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(28+68*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
   if(generation!==renderGeneration){next.dispose();return;}
   publishScene(scene);
-  if(next.deferMegaArena&&next.buildMegaArenaAsync){const idleYield=()=>new Promise(resolve=>{const wait=()=>{if(next.disposed)return resolve();if(state.interacting){setTimeout(wait,60);return;}if(typeof MessageChannel==='function'){const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;resolve();};ch.port2.postMessage(0);}else setTimeout(resolve,0);};wait();});setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)next.buildMegaArenaAsync(idleYield).then(async()=>{if(generation===renderGeneration&&!next.disposed){await next.scenery?.attachMegaLod?.(()=>generation===renderGeneration&&!next.disposed);if(generation===renderGeneration&&!next.disposed){next.visibilityCaches?.clear();next.lastReflection=-1;next._streamRepaint=true;next.scheduleCoreMegaWarmup?.();next.scheduleMaterialPrograms?.();}}}).catch(()=>{});},16);}
+  if(next.deferMegaArena&&next.buildMegaArenaAsync){const idleYield=()=>new Promise(resolve=>{const wait=()=>{if(next.disposed)return resolve();if(state.interacting){setTimeout(wait,60);return;}if(typeof MessageChannel==='function'){const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;resolve();};ch.port2.postMessage(0);}else setTimeout(resolve,0);};wait();});setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)Promise.resolve().then(async()=>{await next.compileMegaProgramsAsync?.(idleYield);if(generation!==renderGeneration||next.disposed)return;await next.buildMegaArenaAsync(idleYield);if(generation===renderGeneration&&!next.disposed){await next.scenery?.attachMegaLod?.(()=>generation===renderGeneration&&!next.disposed);if(generation===renderGeneration&&!next.disposed){next.visibilityCaches?.clear();next.lastReflection=-1;next._streamRepaint=true;next.scheduleCoreMegaWarmup?.();next.scheduleMaterialPrograms?.();}}}).catch(()=>{});},16);}
   if(Y.YanyuanCore?.SceneryPipeline){const sc=next.scenery||(next.scenery=new Y.YanyuanCore.SceneryPipeline(next));const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');void sc.loadDetails(scRoot,()=>generation===renderGeneration&&!next.disposed);}
  }catch(e){if(published){console.warn('Background scene streaming error:',e);return;}next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';root.dataset.painted='true';Y.placeAddress.start();}finally{prepared?.dispose();}
 }
