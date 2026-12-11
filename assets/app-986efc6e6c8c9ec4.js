@@ -570,7 +570,8 @@ YY.MATERIAL_ATLAS="assets/materials-display.jpg";YY.TEXTURE_FALLBACK46="assets/r
  }
  function reorderByLod(engine,b,stream,count,levels,totals){
   const views=b.lodViews;
-  for(let lod=0;lod<3;lod++)if(totals[lod]===count)return[{b:views[lod]||views[views.length-1],count}];
+  const pick=lod=>{const v=views[lod]||views[views.length-1];return (!engine.sceneStreaming46||(v?.resource?.vertexBuffer&&(!v.resource.indexType||v.resource.indexBuffer)))?v:views[0];};
+  for(let lod=0;lod<3;lod++)if(totals[lod]===count)return[{b:pick(lod),count}];
   const size=count*28,offset=stream.used,data=stream.data;
   if(!engine.qualityScratch||engine.qualityScratch.length<size)engine.qualityScratch=new Float32Array(size);
   const source=engine.qualityScratch;
@@ -585,7 +586,7 @@ YY.MATERIAL_ATLAS="assets/materials-display.jpg";YY.TEXTURE_FALLBACK46="assets/r
     data.set(source.subarray(k*28,k*28+runLen),write);
     write+=runLen;k=end;
    }
-   parts.push({b:views[lod]||views[views.length-1],count:totals[lod]});
+   parts.push({b:pick(lod),count:totals[lod]});
   }
   return parts;
  }
@@ -960,7 +961,7 @@ YY.OpticalCrownData={"waterDraws":{"island42-water-under-bridge":["87119dd214e70
   try{
    gl.bindVertexArray(null);buffer=gl.createBuffer();if(!buffer)return;
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data,gl.STATIC_DRAW);
-   ready=gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER,gl.BUFFER_SIZE)===data.byteLength;
+   ready=(typeof WebGL2RenderingContext==='function'&&gl instanceof WebGL2RenderingContext)?!gl.isContextLost?.():gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER,gl.BUFFER_SIZE)===data.byteLength;
   }catch{ready=false;}finally{
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);if(buffer&&!ready)gl.deleteBuffer(buffer);
   }
@@ -1121,7 +1122,7 @@ YY.OpticalCrownData={"waterDraws":{"island42-water-under-bridge":["87119dd214e70
    g.bindVertexArray(null);vb=g.createBuffer();ib=g.createBuffer();if(!vb||!ib)return;
    g.bindBuffer(g.ARRAY_BUFFER,vb);g.bufferData(g.ARRAY_BUFFER,data,g.STATIC_DRAW);
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,elements,g.STATIC_DRAW);
-   valid=g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)===data.byteLength&&g.getBufferParameter(g.ELEMENT_ARRAY_BUFFER,g.BUFFER_SIZE)===elements.byteLength;
+   valid=(typeof WebGL2RenderingContext==='function'&&g instanceof WebGL2RenderingContext)?!g.isContextLost?.():(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)===data.byteLength&&g.getBufferParameter(g.ELEMENT_ARRAY_BUFFER,g.BUFFER_SIZE)===elements.byteLength);
   }catch{valid=false;}finally{
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
    if(!valid){if(vb)g.deleteBuffer(vb);if(ib)g.deleteBuffer(ib);}
@@ -3262,15 +3263,51 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    try{
     const response=await fetch(new URL('districts.json',root));if(!response.ok)return null;
     const meta=await response.json();if(meta.scene!==Y.SCENE_PACKAGE46?.sourceHash)return null;
-    const packed=await fetch(new URL('districts.bin.gz',root));if(!packed.ok)return null;
-    let bytes=new Uint8Array(await packed.arrayBuffer());
-    if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    if(bytes.length!==meta.vertices*36+meta.indices*4)return null;
+    let bytes=null,prepacked24=null;
+    if(Core.RHI&&e.caps?.packedNormal10){
+     try{
+      const p2=await fetch(new URL('districts-v2.bin.gz',root));
+      if(p2.ok){
+       let raw=new Uint8Array(await p2.arrayBuffer());
+       if(raw.length>=2&&raw[0]===31&&raw[1]===139)raw=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+       const vBytes=meta.vertices*24,iBytes=meta.indices*4;
+       if(raw.length===8+vBytes+iBytes&&raw[0]===68&&raw[1]===75&&raw[2]===86&&raw[3]===50&&raw[4]===24){
+        const vSrc=raw.subarray(8,8+vBytes),vc=meta.vertices,vOut=new Uint32Array(vc*6);
+        for(let i=0,j=0;i<vc;i++,j+=6){
+         vOut[j  ]=vSrc[i]|(vSrc[vc+i]<<8)|(vSrc[2*vc+i]<<16)|(vSrc[3*vc+i]<<24);
+         vOut[j+1]=vSrc[4*vc+i]|(vSrc[5*vc+i]<<8)|(vSrc[6*vc+i]<<16)|(vSrc[7*vc+i]<<24);
+         vOut[j+2]=vSrc[8*vc+i]|(vSrc[9*vc+i]<<8)|(vSrc[10*vc+i]<<16)|(vSrc[11*vc+i]<<24);
+         vOut[j+3]=vSrc[12*vc+i]|(vSrc[13*vc+i]<<8)|(vSrc[14*vc+i]<<16)|(vSrc[15*vc+i]<<24);
+         vOut[j+4]=vSrc[16*vc+i]|(vSrc[17*vc+i]<<8)|(vSrc[18*vc+i]<<16)|(vSrc[19*vc+i]<<24);
+         vOut[j+5]=vSrc[20*vc+i]|(vSrc[21*vc+i]<<8)|(vSrc[22*vc+i]<<16)|(vSrc[23*vc+i]<<24);
+        }
+        const iSrc=raw.subarray(8+vBytes),ic=meta.indices,iOut=new Uint32Array(ic);
+        let prev=0;
+        for(let i=0;i<ic;i++){
+         const z=iSrc[i]|(iSrc[ic+i]<<8)|(iSrc[2*ic+i]<<16)|(iSrc[3*ic+i]<<24);
+         prev=(prev+((z>>>1)^-(z&1)))>>>0;
+         iOut[i]=prev;
+        }
+        prepacked24={verts:new Uint8Array(vOut.buffer),indices:new Uint8Array(iOut.buffer)};
+       }
+      }
+     }catch{}
+    }
+    if(!prepacked24){
+     const packed=await fetch(new URL('districts.bin.gz',root));if(!packed.ok)return null;
+     bytes=new Uint8Array(await packed.arrayBuffer());
+     if(bytes[0]===31&&bytes[1]===139)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+     if(bytes.length!==meta.vertices*36+meta.indices*4)return null;
+    }
     const table=new Float32Array(Math.ceil(meta.instances/256)*256*28);
+    const byPickId=new Map();
     for(const [name,[group,start,count]] of Object.entries(meta.members)){
      const b=e.buckets.get(name);if(!b||b.data.length!==count*28)throw Error('Campus batch mismatch');
      table.set(b.data,start*28);result.owners.set(b,group);
+     if(b.ids){for(const id of b.ids){let set=byPickId.get(id);if(!set){set=new Set();byPickId.set(id,set);}set.add(group);}}
+     else if(b.uniformId){let set=byPickId.get(b.uniformId);if(!set){set=new Set();byPickId.set(b.uniformId,set);}set.add(group);}
     }
+    result.byPickId=byPickId;
     result.groups=meta.groups;
     if(result.multi){
      result.counts=new Int32Array(meta.groups.length);result.offsets=new Int32Array(meta.groups.length);
@@ -3282,7 +3319,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     const ext=e.parallelShaderCompile;
     result.program=e.distantDistrictProgram(vertexSource,false,!!ext);if(!result.program)return null;
     result.opaque=e.distantDistrictProgram(vertexSource,true,!!ext);
-    await result.upload(bytes,meta.vertices*36,meta.vertices,table);
+    await result.upload(bytes,meta.vertices*36,meta.vertices,table,prepacked24);
     if(ext){
      const g=e.gl,progs=[result.program,result.opaque].filter(Boolean);
      for(let tries=0;tries<400;tries++){
@@ -3290,7 +3327,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
       if(progs.every(pr=>g.getProgramParameter(pr.p,ext.COMPLETION_STATUS_KHR)))break;
       await new Promise(resolve=>setTimeout(resolve,16));
      }
-     for(const pr of progs)if(!g.getProgramParameter(pr.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(pr.p));
+     for(const pr of progs)if(!g.getProgramParameter(pr.p,g.LINK_STATUS)||(e.finalizeDeferredProgram&&!e.finalizeDeferredProgram(pr)))throw Error(g.getProgramInfoLog(pr.p));
     }
     return result;
    }catch{result.dispose();return null;}
@@ -3302,13 +3339,15 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    const unitCap=Math.min(15,(e.caps?.maxTexUnits||16)-1,(e.caps?.maxVertexTexUnits||16)-1);
    this.tableUnit=[11,12,13,14,15,9,8,7,5,4,2,1].find(u=>u<=unitCap)??Math.max(0,unitCap);
   }
-  async upload(bytes,split,vertexCount,table){
+  async upload(bytes,split,vertexCount,table,prepacked24=null){
    const g=this.g,RHI=Core.RHI,useCompact=!!(RHI&&this.e.caps?.packedNormal10);
+   const waitIdle=async()=>{for(let w=0;w<40&&this.e.state?.interacting&&!this.e.disposed;w++)await new Promise(r=>setTimeout(r,60));};
+   await waitIdle();if(this.e.disposed)throw Error('District upload cancelled');
    const vao=this.vao=g.createVertexArray();g.bindVertexArray(vao);
    // Repack 36B vertices into 24B (pos 3*f32 + norm INT_2_10_10_10_REV + uv 2*f16 + row f32)
    // to save 33% VRAM and 33% vertex fetch bandwidth across Mac/Win/Android/iOS.
-   let vertBufData=bytes.subarray(0,split),stride=36,compactOk=false;
-   if(useCompact&&vertexCount>0){
+   let vertBufData=prepacked24?prepacked24.verts:bytes.subarray(0,split),idxBufData=prepacked24?prepacked24.indices:bytes.subarray(split),stride=prepacked24?24:36,compactOk=!!prepacked24;
+   if(!prepacked24&&useCompact&&vertexCount>0){
     const srcF32=new Float32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
     const srcU32=new Uint32Array(bytes.buffer,bytes.byteOffset,vertexCount*9);
     const dstBuf=new ArrayBuffer(vertexCount*24);
@@ -3330,11 +3369,12 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     }
     if(ok){vertBufData=new Uint8Array(dstBuf);stride=24;compactOk=true;}
    }
-   for(const [target,data] of [[g.ARRAY_BUFFER,vertBufData],[g.ELEMENT_ARRAY_BUFFER,bytes.subarray(split)]]){
+   for(const [target,data] of [[g.ARRAY_BUFFER,vertBufData],[g.ELEMENT_ARRAY_BUFFER,idxBufData]]){
     const buf=g.createBuffer();this.buffers.push(buf);g.bindBuffer(target,buf);g.bufferData(target,data.length,g.STATIC_DRAW);
     for(let i=0;i<data.length;i+=1048576){
+     await waitIdle();if(this.e.disposed)throw Error('District upload cancelled');
      g.bindVertexArray(vao);g.bindBuffer(target,buf);g.bufferSubData(target,i,data.subarray(i,i+1048576));
-     if(i%4194304===3145728)await new Promise(resolve=>setTimeout(resolve,0));
+     if(i%2097152===1048576)await new Promise(resolve=>setTimeout(resolve,0));
     }
     if(target===g.ARRAY_BUFFER){
      if(compactOk){
@@ -3355,12 +3395,15 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
   }
   active(context){
    const {lodEye:x,focal,state,slot}=context;
-   if((slot!==0&&slot!==3)||state.distantDetail||state.isolate||state.explode||state.selected)return null;
+   if((slot!==0&&slot!==3)||state.distantDetail||state.isolate||state.explode)return null;
+   const sel=state.selected||0;
    let p=this.passes.get(slot);
-   if(!p){p={flags:new Uint8Array(this.groups.length)};this.passes.set(slot,p);}
-   if(p.x===x[0]&&p.y===x[1]&&p.z===x[2]&&p.focal===focal)return p.flags;
-   [p.x,p.y,p.z]=x;p.focal=focal;
+   if(!p){p={flags:new Uint8Array(this.groups.length),sel:-1};this.passes.set(slot,p);}
+   if(p.x===x[0]&&p.y===x[1]&&p.z===x[2]&&p.focal===focal&&p.sel===sel)return p.flags;
+   [p.x,p.y,p.z]=x;p.focal=focal;p.sel=sel;
+   const skipGroups=sel?this.byPickId?.get(sel):null;
    for(let i=0;i<this.groups.length;i++){
+    if(skipGroups&&skipGroups.has(i)){p.flags[i]=0;continue;}
     const {box:b,error}=this.groups[i],dx=Math.max(b[0]-p.x,p.x-b[3],0),dy=Math.max(b[1]-p.y,p.y-b[4],0),dz=Math.max(b[2]-p.z,p.z-b[5],0);
     const cutoff=Math.max(40,error*focal);
     p.flags[i]=dx*dx+dy*dy+dz*dz>cutoff*cutoff?1:0;
@@ -3409,7 +3452,8 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
   dispose(){
    const g=this.g;for(const b of this.buffers)g.deleteBuffer(b);
    if(this.vao)g.deleteVertexArray(this.vao);if(this.table)g.deleteTexture(this.table);
-   if(this.opaque)g.deleteProgram(this.opaque.p);if(this.program)g.deleteProgram(this.program.p);
+   if(this.opaque){this.e.cleanupDeferredProgram?.(this.opaque);g.deleteProgram(this.opaque.p);}
+   if(this.program){this.e.cleanupDeferredProgram?.(this.program);g.deleteProgram(this.program.p);}
   }
  }
 
@@ -3429,6 +3473,33 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    this.engine=engine;this.records=null;this.views=[];this.byBucket=new WeakMap();
    this.walls=null;this.terrain=null;this.batches=null;this.buffer=null;
   }
+  async loadEarly(rootUrl,current=()=>!this.engine.disposed){
+   const e=this.engine;
+   if(typeof fetch!=='function'||(typeof location==='object'&&location.protocol==='file:'))return;
+   const root=typeof rootUrl==='string'?new URL(rootUrl,document.baseURI):rootUrl;
+   const load=async(name,method)=>{try{const r=await fetch(new URL(name,root));return r.ok?r[method]():null;}catch{return null;}};
+   const loadGz=async(name)=>{
+    if(typeof DecompressionStream!=='function')return null;
+    try{
+     const r=await fetch(new URL(name,root));if(!r.ok)return null;
+     const buf=await r.arrayBuffer(),u8=new Uint8Array(buf);
+     if(u8.length>=2&&u8[0]===31&&u8[1]===139)return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+     return buf;
+    }catch{return null;}
+   };
+   const invalidate=()=>{e.visibilityCaches?.clear();e.lastReflection=-1;};
+   const scene=Y.SCENE_PACKAGE46?.sourceHash;if(!scene)return;
+   const [walls,terrain]=await Promise.all([this.walls?null:loadGz('walls.bin.gz').then(b=>b||load('walls.bin','arrayBuffer')),this.terrain?null:load('terrain.json','json')]);
+   if(!current())return;
+   if(!this.walls&&walls&&walls.byteLength%48===0&&Core.Occlusion)this.walls=new Core.Occlusion(new Float32Array(walls));
+   if(!this.terrain&&terrain?.scene===scene&&Core.TerrainRanges)this.terrain=new Core.TerrainRanges(terrain,e);
+   if(this.walls||this.terrain)invalidate();
+   if(!this.batches&&Core.Districts){
+    const batches=await Core.Districts.load(e,root);
+    if(!current()){batches?.dispose();return;}
+    if(batches){this.batches=batches;invalidate();}
+   }
+  }
   async loadDetails(rootUrl,current=()=>!this.engine.disposed,regional=null){
    const e=this.engine,g=e.gl;
    if(typeof fetch!=='function'||(typeof location==='object'&&location.protocol==='file:'))return;
@@ -3436,18 +3507,47 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    const load=async(name,method)=>{
     try{const r=await fetch(new URL(name,root));return r.ok?r[method]():null;}catch{return null;}
    };
+   const loadGz=async(name)=>{
+    if(typeof DecompressionStream!=='function')return null;
+    try{
+     const r=await fetch(new URL(name,root));
+     if(!r.ok)return null;
+     const buf=await r.arrayBuffer();
+     const u8=new Uint8Array(buf);
+     if(u8.length>=2&&u8[0]===31&&u8[1]===139)return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+     return buf;
+    }catch{return null;}
+   };
+   const waitIdle=async()=>{
+    for(let w=0;w<40&&e.state?.interacting&&current();w++)await new Promise(r=>setTimeout(r,60));
+   };
    const invalidate=()=>{e.visibilityCaches?.clear();e.lastReflection=-1;};
    const scene=Y.SCENE_PACKAGE46?.sourceHash;if(!scene)return;
-   const [walls,terrain]=await Promise.all([load('walls.bin','arrayBuffer'),load('terrain.json','json')]);
-   if(!current())return;
-   if(walls&&walls.byteLength%48===0&&Core.Occlusion)this.walls=new Core.Occlusion(new Float32Array(walls));
-   if(terrain?.scene===scene&&Core.TerrainRanges)this.terrain=new Core.TerrainRanges(terrain,e);
-   if(this.walls||this.terrain)invalidate();
+   if(!this.walls||!this.terrain){
+    const [walls,terrain]=await Promise.all([this.walls?null:loadGz('walls.bin.gz').then(b=>b||load('walls.bin','arrayBuffer')),this.terrain?null:load('terrain.json','json')]);
+    if(!current())return;
+    if(!this.walls&&walls&&walls.byteLength%48===0&&Core.Occlusion)this.walls=new Core.Occlusion(new Float32Array(walls));
+    if(!this.terrain&&terrain?.scene===scene&&Core.TerrainRanges)this.terrain=new Core.TerrainRanges(terrain,e);
+    if(this.walls||this.terrain)invalidate();
+   }
 
    const catalog=regional?regional.lod:await load('catalog.json','json');
    if(!catalog||!current()||(!regional&&catalog.scene!==scene))return;
    const indices=async()=>{
-    if(!regional)return load('indices.bin','arrayBuffer');
+    if(!regional){
+     const v2=await loadGz('indices-v2.bin.gz');
+     if(v2&&v2.byteLength===catalog.bytes&&v2.byteLength%2===0){
+      const src=new Uint8Array(v2),n=src.length>>>1,out=new Uint16Array(n);
+      let prev=0;
+      for(let i=0;i<n;i++){
+       const z=src[i]|(src[n+i]<<8);
+       prev=(prev+((z>>>1)^-(z&1)))&0xffff;
+       out[i]=prev;
+      }
+      return out.buffer;
+     }
+     return load('indices.bin','arrayBuffer');
+    }
     try{
      const r=await fetch(new URL(catalog.file,new URL(regional.base,document.baseURI)));
      return r.ok&&r.body?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():null;
@@ -3456,9 +3556,11 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    const data=await indices();
    if(!data||data.byteLength!==catalog.bytes||!current())return;
    const bytes=new Uint8Array(data);
+   await waitIdle();if(!current())return;
    this.buffer=g.createBuffer();g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.buffer);
    g.bufferData(g.ELEMENT_ARRAY_BUFFER,bytes.length,g.STATIC_DRAW);
    for(let offset=0;offset<bytes.length;offset+=1048576){
+    await waitIdle();if(!current())return;
     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.buffer);
     g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,offset,bytes.subarray(offset,offset+1048576));
     if(offset+1048576<bytes.length){
@@ -3467,60 +3569,77 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     }
    }
    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);this.records=catalog.records;
-   const mega=e.megaArena;
-   if(mega?.ready&&mega._rawIndices){
-    const rawIdx=mega._rawIndices;mega._rawIndices=null;
-    const yieldSlice=()=>new Promise(resolve=>setTimeout(resolve,0));
-    this._megaLodQueue=[];
-    let cp=performance.now(),bi=0;
-    for(const b of e.buckets.values()){
-     if(b.megaCount>0)this.prepare(b);
-     if((++bi&127)===0&&performance.now()-cp>5){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
-    }
-    if(this._megaLodQueue.length){
-     let extra=0;for(const q of this._megaLodQueue)extra+=q.count;
-     const merged=new Uint32Array(rawIdx.length+extra);merged.set(rawIdx,0);
-     let cur=rawIdx.length;const pendingMeta=[];
-     cp=performance.now();
-     for(let qi=0;qi<this._megaLodQueue.length;qi++){
-      const {view,owner,offset,count,width}=this._megaLodQueue[qi];
-      const base=owner.megaVertBase;
-      if(width===2){const s=new Uint16Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
-      else{const s=new Uint32Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
-      pendingMeta.push([view,owner,base,cur*4,count]);
-      cur+=count;
-      if((qi&31)===31&&performance.now()-cp>5){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
-     }
-     const mergedBytes=new Uint8Array(merged.buffer,merged.byteOffset,merged.byteLength);
-     const nextIb=g.createBuffer();
-     if(nextIb){
-      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
-      g.bufferData(g.ELEMENT_ARRAY_BUFFER,mergedBytes.byteLength,g.STATIC_DRAW);
-      const SLICE=4*1024*1024;
-      for(let off=0;off<mergedBytes.byteLength;off+=SLICE){
-       g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
-       g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,mergedBytes.subarray(off,Math.min(off+SLICE,mergedBytes.byteLength)));
-       if(off+SLICE<mergedBytes.byteLength){
-        await new Promise(requestAnimationFrame);
-        if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
-       }
-      }
-      g.bindVertexArray(mega.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
-      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
-      const oldIb=mega.ib;mega.ib=nextIb;if(oldIb)g.deleteBuffer(oldIb);
-      for(const [view,owner,base,offBytes,count] of pendingMeta){
-       view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=offBytes;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
-      }
-     }
-    }
-    this._megaLodQueue=null;
-   }
+   this._lodRawData=data;
+   await this.attachMegaLod(current);
+   if(!current())return;
    invalidate();
 
-   if(regional||!Core.Districts)return;
+   if(regional||!Core.Districts||this.batches)return;
    const batches=await Core.Districts.load(e,root);
    if(!current()){batches?.dispose();return;}
    this.batches=batches;invalidate();
+  }
+  async attachMegaLod(current=()=>!this.engine.disposed){
+   const e=this.engine,g=e.gl,mega=e.megaArena,data=this._lodRawData;
+   if(!this.records||!data||!mega?.ready||!mega._rawIndices||this._megaLodAttached)return;
+   this._megaLodAttached=true;
+   const rawIdx=mega._rawIndices;mega._rawIndices=null;this._lodRawData=null;
+   const yieldSlice=()=>new Promise(resolve=>setTimeout(resolve,0));
+   const waitIdle=async()=>{for(let w=0;w<40&&e.state?.interacting&&current();w++)await new Promise(r=>setTimeout(r,50));};
+   this._megaLodQueue=[];
+   for(const v of this.views){
+    if(v._lodSrc&&v.megaCount===0&&v._lodSrc.owner.megaVertBase>=0){
+     const {owner,offset,count,width}=v._lodSrc;
+     if(owner._staticRecord&&!v._staticRecord)v._staticRecord={offset:owner._staticRecord.offset,count:owner._staticRecord.count,staticBuffer:owner._staticRecord.staticBuffer,vao:null};
+     this._megaLodQueue.push({view:v,owner,offset,count,width});
+    }
+   }
+   let cp=performance.now(),bi=0;
+   for(const b of e.buckets.values()){
+    if(b.megaCount>0)this.prepare(b);
+    if((++bi&127)===0&&performance.now()-cp>8){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
+   }
+   if(this._megaLodQueue.length){
+    let extra=0;for(const q of this._megaLodQueue)extra+=q.count;
+    const merged=new Uint32Array(rawIdx.length+extra);merged.set(rawIdx,0);
+    let cur=rawIdx.length;const pendingMeta=[];
+    cp=performance.now();
+    for(let qi=0;qi<this._megaLodQueue.length;qi++){
+     const {view,owner,offset,count,width}=this._megaLodQueue[qi];
+     const base=owner.megaVertBase;
+     if(width===2){const s=new Uint16Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
+     else{const s=new Uint32Array(data,offset,count);for(let i=0;i<count;i++)merged[cur+i]=base+s[i];}
+     pendingMeta.push([view,owner,base,cur*4,count]);
+     cur+=count;
+     if((qi&31)===31&&performance.now()-cp>8){await yieldSlice();if(!current()||e.megaArena!==mega)return;cp=performance.now();}
+    }
+    const mergedBytes=new Uint8Array(merged.buffer,merged.byteOffset,merged.byteLength);
+    await waitIdle();if(!current()||e.megaArena!==mega)return;
+    const nextIb=g.createBuffer();
+    if(nextIb){
+     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+     g.bufferData(g.ELEMENT_ARRAY_BUFFER,mergedBytes.byteLength,g.STATIC_DRAW);
+     const SLICE=4*1024*1024;
+     for(let off=0;off<mergedBytes.byteLength;off+=SLICE){
+      await waitIdle();if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
+      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+      g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,mergedBytes.subarray(off,Math.min(off+SLICE,mergedBytes.byteLength)));
+      if(off+SLICE<mergedBytes.byteLength){
+       await yieldSlice();
+       if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
+      }
+     }
+     g.bindVertexArray(mega.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
+     g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,null);
+     const oldIb=mega.ib;mega.ib=nextIb;if(oldIb)g.deleteBuffer(oldIb);
+     for(const [view,owner,base,offBytes,count] of pendingMeta){
+      view.megaSlot=owner.megaSlot;view.megaRow=owner.megaRow;view.megaVertBase=base;view.megaOffsetBytes=offBytes;view.megaCount=count;view.megaInstCount=owner.megaInstCount;view.megaResource=view.resource;
+      if(owner._staticRecord&&!view._staticRecord)view._staticRecord={offset:owner._staticRecord.offset,count:owner._staticRecord.count,staticBuffer:owner._staticRecord.staticBuffer,vao:null};
+     }
+     e.visibilityCaches?.clear();e.lastReflection=-1;
+    }
+   }
+   this._megaLodQueue=null;
   }
   prepare(b){
    if(this.byBucket.has(b))return this.byBucket.get(b);
@@ -3535,7 +3654,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    if((b.qualityRole!=='tree'||trunk)&&entry&&!r.page208&&!b.animated&&(b.primaryOpaque||leaves)&&!b.escalatorTreads){
     const makeView=(offset,count,width)=>{
      const resource=Object.assign(Object.create(r),{indexBuffer:this.buffer,indexType:width===2?'uint16':'uint32',indexByteOffset:offset,indexByteOffset208:0,vertexCount:count,ranges:null});
-     const view=Object.assign(Object.create(b),{resource,vertexCount:count,passes:new Map(),lodViews:null,rangeAccept:null,worldRanges:null,rangeBounds:null,distantRoofFit:null,_staticEntry:null,_staticRecord:b._staticRecord?{offset:b._staticRecord.offset,count:b._staticRecord.count,staticBuffer:b._staticRecord.staticBuffer,vao:null}:null,megaCount:0,megaSlot:-1,megaRow:-1,megaOffsetBytes:0,megaInstCount:0});
+     const view=Object.assign(Object.create(b),{resource,vertexCount:count,passes:new Map(),lodViews:null,rangeAccept:null,worldRanges:null,rangeBounds:null,distantRoofFit:null,_staticEntry:null,_staticRecord:b._staticRecord?{offset:b._staticRecord.offset,count:b._staticRecord.count,staticBuffer:b._staticRecord.staticBuffer,vao:null}:null,_lodSrc:{owner:b,offset,count,width},megaCount:0,megaSlot:-1,megaRow:-1,megaOffsetBytes:0,megaInstCount:0});
      if(this._megaLodQueue&&b.megaVertBase>=0)this._megaLodQueue.push({view,owner:b,offset,count,width});
      this.views.push(view);return view;
     };
@@ -3650,7 +3769,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
   dispose(){
    const g=this.engine.gl;
    for(const v of this.views)for(const pass of v.passes.values())g.deleteVertexArray(pass.vao);
-   this.views.length=0;this.batches?.dispose();this.batches=null;
+   this.views.length=0;this._lodRawData=null;this.batches?.dispose();this.batches=null;
    if(this.buffer){g.deleteBuffer(this.buffer);this.buffer=null;}
   }
  }
@@ -3896,7 +4015,8 @@ void main(){
  if(iMeta.z>4.5&&iMeta.z<5.5){w.y+=sin(uTime*1.5+iMeta.y)*.018;}
  if(abs(iMeta.y-uSelected)<.1&&uSelected>.5){w.y+=uExplode*iMeta.w;}
  vec3 nx=iMatrix[0].xyz,ny=iMatrix[1].xyz,nz=iMatrix[2].xyz;
- vNormal=normalize(nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz));
+ vec3 vnRaw=nx*aNormal.x/max(dot(nx,nx),1e-12)+ny*aNormal.y/max(dot(ny,ny),1e-12)+nz*aNormal.z/max(dot(nz,nz),1e-12);
+ vNormal=dot(vnRaw,vnRaw)>1e-12?normalize(vnRaw):vec3(0.,1.,0.);
  if(iMeta.x==6.&&iColor.a< -32.&&aUV.x>.5){
   if(aUV.x>=16.){
    int sector=int(floor(aUV.x))-16;
@@ -3945,8 +4065,9 @@ void main(){
   float crown=smoothstep(.18,.96,aPosition.y);
   bool unitCrown=abs(aPosition.x)<1.2&&abs(aPosition.z)<1.2&&aPosition.y>=0.&&aPosition.y<=1.25&&abs(aPosition.x)+abs(aPosition.z)>.01;
   if(unitCrown){
-   vec3 crownDir=normalize(vec3(aPosition.x,(aPosition.y-.56)*.76,aPosition.z));
-   vNormal=normalize(mix(vNormal,normalize(mat3(iMatrix)*crownDir),.58));
+   vec3 crownDir=normalize(vec3(aPosition.x,(aPosition.y-.56)*.76,aPosition.z)+vec3(0.,1e-5,0.));
+   vec3 crownW=mat3(iMatrix)*crownDir;crownW=dot(crownW,crownW)>1e-12?normalize(crownW):vNormal;
+   vec3 mixN=mix(vNormal,crownW,.58);vNormal=dot(mixN,mixN)>1e-12?normalize(mixN):vNormal;
    float radial=smoothstep(.06,.46,length(vec3(aPosition.x,(aPosition.y-.54)*.68,aPosition.z)));
    float depth=clamp(crown*.42+radial*.65,0.,1.);
    vColor.rgb*=mix(vec3(.34,.44,.48),vec3(1.00,1.02,.94),depth);
@@ -4128,32 +4249,16 @@ float teachingRoadBed(vec2 p){
 }`:''}
 // Exact 4-tap receiver-plane bilinear PCF shadow filter: samples each of the 4 surrounding
 // texel centers at its exact planar receiver depth so steep slopes never self-shadow under
-// either NEAREST or LINEAR filtering, while cutting shadow taps 4x vs the legacy 4x4 loop.
+// either NEAREST or LINEAR filtering, eliminating grazing-angle stripes without peter-panning.
 float shadow(vec3 n,float directLight){
  vec3 p=vShadow.xyz/vShadow.w*.5+.5;
+ vec3 dx=dFdx(p),dy=dFdy(p);
  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.)return 1.;
  if(directLight<=0.&&${vMatLit}!=4.&&!(uIsolate>.5&&vId>999998.))return 1.;
  vec2 size=vec2(textureSize(uShadowMap,0)),texel=1./size;
  float bias=.00013+.00020*(1.-max(0.,dot(n,uSun)));
- if(size.x>64.){
-  vec3 dx=dFdx(p),dy=dFdy(p);
-  float det=dx.x*dy.y-dx.y*dy.x;
-  vec2 slope=abs(det)>1e-12?clamp(vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det,vec2(-2.),vec2(2.)):vec2(0.);
-  float ang=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853;
-  float ca=cos(ang),sa=sin(ang);
-  mat2 rot=mat2(ca,-sa,sa,ca);
-  vec2 rad=texel*1.15;
-  const vec2 p0=vec2(-.7071,.3536),p1=vec2(.3536,.7071),p2=vec2(.7071,-.3536),p3=vec2(-.3536,-.7071);
-  vec2 o0=(rot*p0)*rad,o1=(rot*p1)*rad,o2=(rot*p2)*rad,o3=(rot*p3)*rad;
-  float s0=texture(uShadowMap,vec3(p.xy+o0,p.z+dot(slope,o0)-bias));
-  float s1=texture(uShadowMap,vec3(p.xy+o1,p.z+dot(slope,o1)-bias));
-  float s2=texture(uShadowMap,vec3(p.xy+o2,p.z+dot(slope,o2)-bias));
-  float s3=texture(uShadowMap,vec3(p.xy+o3,p.z+dot(slope,o3)-bias));
-  return .25*(s0+s1+s2+s3);
- }
- vec3 dx=dFdx(p),dy=dFdy(p);
  float det=dx.x*dy.y-dx.y*dy.x;
- vec2 slope=abs(det)>1e-12?clamp(vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det,vec2(-2.),vec2(2.)):vec2(0.);
+ vec2 slope=abs(det)>1e-12?clamp(vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det,vec2(-12.),vec2(12.)):vec2(0.);
  vec2 f=fract(p.xy*size-.5);
  vec2 o00=-f*texel,o10=vec2(1.-f.x,-f.y)*texel,o01=vec2(-f.x,1.-f.y)*texel,o11=(1.-f)*texel;
  float s00=texture(uShadowMap,vec3(p.xy+o00,p.z+dot(slope,o00)-bias));
@@ -4162,8 +4267,8 @@ float shadow(vec3 n,float directLight){
  float s11=texture(uShadowMap,vec3(p.xy+o11,p.z+dot(slope,o11)-bias));
  return mix(mix(s00,s10,f.x),mix(s01,s11,f.x),f.y);
 }
-vec3 bumpWithDerivatives(vec3 n,vec3 p1,vec3 p2,vec2 dh){vec3 r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);return normalize(abs(det)*n-sign(det)*(dh.x*r1+dh.y*r2));}
-vec3 bump(vec3 n,float height){vec3 p1=dFdx(vWorld),p2=dFdy(vWorld),r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);return normalize(abs(det)*n-sign(det)*(dFdx(height)*r1+dFdy(height)*r2));}
+vec3 bumpWithDerivatives(vec3 n,vec3 p1,vec3 p2,vec2 dh){vec3 r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);vec3 g=abs(det)*n-sign(det)*(dh.x*r1+dh.y*r2);return abs(det)>1e-12&&dot(g,g)>1e-24?normalize(g):n;}
+vec3 bump(vec3 n,float height){vec3 p1=dFdx(vWorld),p2=dFdy(vWorld),r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);vec3 g=abs(det)*n-sign(det)*(dFdx(height)*r1+dFdy(height)*r2);return abs(det)>1e-12&&dot(g,g)>1e-24?normalize(g):n;}
 vec3 fresnel(float cosT,vec3 f0){float t=clamp(1.-cosT,0.,1.),t2=t*t;return f0+(1.-f0)*(t2*t2*t);}
 // Average procedural microtexture once a pixel covers several texture cells.
 float filteredNoise(vec2 p){float footprint=max(length(dFdx(p)),length(dFdy(p)));if(footprint>=1.5)return .5;return mix(leafNoise(p),.5,smoothstep(.35,1.5,footprint));}
@@ -4199,7 +4304,7 @@ void main(){${primaryPass0?'':`
  if(${vMatLit}==16.){vec2 q=fract(vUV*3.)-.5;float cell=floor(fract(vUV.x)*3.)+floor(fract(vUV.y)*3.)*3.;const vec2 turns[9]=vec2[9](vec2(1.,0.),vec2(-.7368,.6761),vec2(.0875,-.9962),vec2(.6084,.7937),vec2(-.9847,-.1744),vec2(.8442,-.5361),vec2(-.2599,.9656),vec2(-.4595,-.8882),vec2(.9392,.3433));vec2 turn=turns[int(cell)];vec2 r=mat2(turn.x,-turn.y,turn.y,turn.x)*q;if(dot(r*vec2(3.1,2.05),r*vec2(3.1,2.05))>1.)discard;if(uSeason>2.5&&hash(vec2(cell,vId))>.22)discard;}`:''}${needsCanopy?`
  if((vMat==45.||vMat==46.)&&!vegetation46Visible(vMat,vUV,uSeason))discard;`:''}
  if(uPass==1){int id=int(vId+.5);frag=vec4(float(id&255)/255.0,float((id>>8)&255)/255.0,float((id>>16)&255)/255.0,1);return;}`}
- vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;vec3 n=gn,V=normalize(uEye-vWorld),base=vColor.rgb;${m!==null?`const float mat=${m.toFixed(1)};float dist=length(uEye-vWorld);`:'float mat=vMat,dist=length(uEye-vWorld);'}float rough=.83,metal=0.;vec2 st=vSurfaceUV;vec3 shelter=vec3(1.,1.,vWorld.y);${needsAtlas?`
+ vec3 gn=normalize(dot(vNormal,vNormal)>1e-12?vNormal:vec3(0.,1.,0.));if(!gl_FrontFacing)gn=-gn;vec3 eyeVec=uEye-vWorld;vec3 n=gn,V=dot(eyeVec,eyeVec)>1e-12?normalize(eyeVec):vec3(0.,1.,0.),base=vColor.rgb;${m!==null?`const float mat=${m.toFixed(1)};float dist=length(eyeVec);`:'float mat=vMat,dist=length(eyeVec);'}float rough=.83,metal=0.;vec2 st=vSurfaceUV;vec3 shelter=vec3(1.,1.,vWorld.y);${needsAtlas?`
  // Atlas derivatives must precede the nonuniform distance branch. Keep its
  // cross products and normalization conditional, with the same near detail.
  if(mat<18.&&mat!=4.&&mat!=5.&&mat!=8.&&mat!=12.&&mat!=3.&&mat!=16.){
@@ -4511,7 +4616,7 @@ void main(){${primaryPass0?'':`
  if(mat==59.&&vId==45.&&textureSize(uCentennialCarving,0).x>1){
   vec3 stone=texture(uCentennialCarving,vec2(vUV.x,1.-vUV.y)).rgb;
   vec2 slope=(stone.rg*255.-128.)*(1.7/127.);
-  vec3 right=normalize(cross(vec3(0.,1.,0.),gn)),up=cross(gn,right);
+  vec3 rightRaw=cross(vec3(0.,1.,0.),gn);vec3 right=dot(rightRaw,rightRaw)>1e-12?normalize(rightRaw):vec3(1.,0.,0.),up=cross(gn,right);
   n=normalize(gn+right*slope.x+up*slope.y);
   base*=mix(.82,1.,stone.b);rough=.82;
  }`:''}${has(9)?`
@@ -4569,10 +4674,10 @@ void main(){${primaryPass0?'':`
  vec3 b0=max(base,vec3(.0));base=b0*b0*(.76+.24*b0);${has(0)?`
  // Clear-day ground reflectance fit; preserve snow and the original color ratios.
  if(mat==0.&&uSeason<=2.5)base*=mix(1.,.68,uDaylightShape);`:''}
- float ndl=max(0.,dot(n,uSun)),ndv=max(.001,dot(n,V)),sh=shadow(gn,ndl);
+ float ndl=max(0.,dot(n,uSun)),ndv=clamp(dot(n,V),.001,1.),sh=shadow(gn,ndl);
  vec3 F=vec3(.026),spec=vec3(0.);${m===null||![0,3,16,45,46].includes(m)?`
  if(ndl>0.&&sh>.001&&mat!=0.&&mat!=3.&&mat!=16.&&mat!=45.&&mat!=46.&&!(mat==6.&&vColor.a< -32.&&dist>14.)){
-  vec3 H=normalize(V+uSun);float ndh=max(0.,dot(n,H)),hdv=max(0.,dot(H,V));
+  vec3 hRaw=V+uSun;vec3 H=dot(hRaw,hRaw)>1e-12?normalize(hRaw):n;float ndh=max(0.,dot(n,H)),hdv=max(0.,dot(H,V));
   float a=rough*rough,a2=a*a,den=ndh*ndh*(a2-1.)+1.;float D=a2/(PI*den*den+.0001);float k=(rough+1.)*(rough+1.)/8.;float G=ndv/(ndv*(1.-k)+k)*ndl/(ndl*(1.-k)+k);
   float dielectric=(mat==5.||mat==28.||mat==44.)?.060:(mat==2.||mat==19.||mat==25.)?.044:(mat==9.||mat==20.||mat==29.||mat==32.||mat==37.||mat==43.)?.040:(mat==1.||mat==18.||mat==27.||mat==30.||mat==31.||mat==33.||mat==38.)?.026:(mat==22.||mat==24.||mat==40.||mat==55.||mat==56.||mat==60.)?.036:mat==6.?(vColor.a< -32.?.024:.040):.032;
   F=fresnel(hdv,mix(vec3(dielectric),base,metal));spec=D*G*F/(4.*ndv*ndl+.001);
@@ -4604,7 +4709,7 @@ void main(){${primaryPass0?'':`
   col+=base*transmission*sunCol*(wrapSun+through*.55)*mix(.22,1.,sh);
   float leafSpec=0.;
   if(uWeather==1.||dist<35.){
-   float sDot=max(0.,dot(n,normalize(V+uSun))),s2=sDot*sDot,s4=s2*s2,s8=s4*s4;
+   vec3 lhRaw=V+uSun;float sDot=max(0.,dot(n,dot(lhRaw,lhRaw)>1e-12?normalize(lhRaw):n)),s2=sDot*sDot,s4=s2*s2,s8=s4*s4;
    leafSpec=(uWeather==1.?s8*s8*s8*s8*s4*s2:s8*s8*s2)*(uWeather==1.?.10:.005);
   }
   col+=leafSpec*sunCol*sh+base*uAmbientSky*rimLeaf*.055;
@@ -4631,7 +4736,7 @@ void main(){${primaryPass0?'':`
   }`}
   vec3 env=mix(uAmbientGround*.38,sky,towardSky);${primaryMixed?'':`
   if(uIsolate<.5&&uExplode==0.&&dist<150.)env=facadeEnvironment(env,R,vWorld,vId,uSeason,uAmbientSky*.70+uAmbientGround*.42);`}
-  float fresnelGlass=.065+.88*pow(1.-ndv,4.5);
+  float fresnelGlass=.065+.88*pow(max(0.,1.-ndv),4.5);
   vec2 baseGrid=vec2(along*.31+vId*.37,(vWorld.y+.45)*.30);
   vec2 bay=floor(baseGrid),cell=fract(baseGrid);
   vec3 roomLit=col*.65;
@@ -4725,12 +4830,12 @@ void main(){${primaryPass0?'':`
   n=normalize(vec3(w.x,1.,w.y));
   bool spilling=gardenPool&&abs(gn.y)<.85;
   if(spilling){
-   vec3 tangent=normalize(vec3(-gn.z,0.,gn.x));
+   vec3 tRaw=vec3(-gn.z,0.,gn.x);vec3 tangent=dot(tRaw,tRaw)>1e-12?normalize(tRaw):vec3(1.,0.,0.);
    float line=dot(vWorld,tangent)*48.,pulse=vWorld.y*25.+uTime*4.8;
    float filterWidth=1.-smoothstep(.65,3.14,fwidth(line));
    n=normalize(gn+tangent*(.045*sin(line+.5*sin(pulse))*filterWidth)+vec3(0.,.025*sin(pulse),0.));
   }
-  vec2 uv=vReflection.xy/vReflection.w*.5+.5;
+  vec2 uv=abs(vReflection.w)>1e-6?vReflection.xy/vReflection.w*.5+.5:vec2(.5);
   vec2 inset=min(uv,1.-uv);
   float edge=gardenPool?1.:smoothstep(.002,.025,min(inset.x,inset.y));
   vec2 offset=w*.09;
@@ -4748,19 +4853,21 @@ void main(){${primaryPass0?'':`
    vec3 rDn=texture(uReflectionMap,clamp(reflectionUV-vec2(0.,.0028),vec2(.002),vec2(.998))).rgb;
    reflected=.5*reflected+.25*(rUp+rDn);
   }
+  if(any(isnan(reflected))||any(isinf(reflected)))reflected=vec3(0.);
+  reflected=max(reflected,vec3(0.));
   vec3 ref=uHDR>.5?reflected:acesInput(reflected);
-  float viewFacing=max(0.,dot(n,V));
+  float viewFacing=clamp(dot(n,V),0.,1.);
   float f;vec3 water;
   if(inkstone){
-   f=.07+.92*pow(1.-viewFacing,3.);
+   f=.07+.92*pow(max(0.,1.-viewFacing),3.);
    water=mix(vec3(.009,.012,.012),vec3(.039,.044,.043),uDay)*(.78+.22*sh);
   }else if(gardenPool){
-   f=.10+.82*pow(1.-viewFacing,3.);
+   f=.10+.82*pow(max(0.,1.-viewFacing),3.);
    water=mix(vec3(.005,.014,.012),vec3(.014,.044,.033),uDay);
    water*=mix(1.,.66+.34*sh,uDay)*mix(.82,1.,openWater);
   }else{
-   float facing=clamp(viewFacing,0.,1.);
-   f=.0204+.9796*pow(1.-facing,5.);
+   float facing=viewFacing;
+   f=.0204+.9796*pow(max(0.,1.-facing),5.);
    float opticalThickness=mix(.25,2.8,smoothstep(.15,7.,bankDistance));
    float transmittedCos=sqrt(max(.4375,1.-.5625*(1.-facing*facing)));
    vec3 transmission=exp(-vec3(1.65,.62,.42)*(opticalThickness/transmittedCos));
@@ -4775,7 +4882,7 @@ void main(){${primaryPass0?'':`
    water+=vec3(.026,.030,.025)*uDay;
   }
   col=mix(water,ref,f);
-  vec3 wH=normalize(V+uSun);float wNH=max(0.,dot(n,wH));
+  vec3 whRaw=V+uSun;vec3 wH=dot(whRaw,whRaw)>1e-12?normalize(whRaw):n;float wNH=max(0.,dot(n,wH));
   float glint=pow(wNH,gardenPool?240.:520.)*.95+pow(wNH,85.)*.14;
   col+=glint*uSunColor*(gardenPool?.39:.66)*sh;
   if(uSeason>2.5){
@@ -4816,7 +4923,7 @@ void main(){${primaryPass0?'':`
   }`:''}
  }`:''}
  if(uWeather>1.5&&uWeather<2.5)col*=.88;
- if(abs(vId-uSelected)<.1&&uSelected>.5){float rim=pow(1.-abs(dot(n,V)),3.);col=mix(col,vec3(.73,.80,.71),rim*.16);}
+ if(abs(vId-uSelected)<.1&&uSelected>.5){float rim=pow(clamp(1.-abs(dot(n,V)),0.,1.),3.);col=mix(col,vec3(.73,.80,.71),rim*.16);}
  if(false){float ring=1.-smoothstep(.15,.8,abs(length(vWorld.xz-uSelection.xy)-uSelection.z));col=mix(col,vec3(.39,.45,.36),ring*.20);}
  if(uIsolate>.5&&vId>999998.)col=vec3(.82,.86,.89)*(.65+.35*sh);
  // Polished wet stone reflects more sky at grazing angles. Apertures and
@@ -4826,11 +4933,11 @@ void main(){${primaryPass0?'':`
   float macro=noise(vWorld.xz*.17)*.62+noise(vWorld.xz*.58)*.38;
   float puddle=smoothstep(.52,.76,macro)*flatUp;
   col*=1.-.18*puddle*shelter.y;
-  float fres=pow(1.-ndv,4.2);
+  float fres=pow(max(0.,1.-ndv),4.2);
   float dampSheen=flatUp*(.012+.065*fres)*(1.-puddle);
   float poolRefl=puddle*(.06+.52*fres);
   float wet=clamp(dampSheen+poolRefl,0.,.62)*shelter.y;
-  vec3 pn=normalize(mix(n,gn,puddle*.92));
+  vec3 pnRaw=mix(n,gn,puddle*.92);vec3 pn=dot(pnRaw,pnRaw)>1e-12?normalize(pnRaw):gn;
   vec3 r=reflect(-V,pn);
   vec3 h=horizonLight(r),wetSky=mix(h,uZenith,smoothstep(.0,.82,r.y));
   if(uPhotoSky>.5)wetSky=cloudRadiance(wetSky,h,uZenith,vec3(1.),.12,uSkyCover,cloudPlate(r,uTime,4.),max(0.,r.y),0.);
@@ -4840,6 +4947,8 @@ void main(){${primaryPass0?'':`
  float fog=min(.96,1.-exp2(-1.44269504*dFog*sqrt(dFog)));
  float sunScatter=0.;if(uWeather<.9&&uSun.y>.02){float s1=max(0.,dot(-V,uSolarDirection)),s2=s1*s1;sunScatter=s2*s2*s2*s1*smoothstep(.02,.28,uSun.y)*(1.-smoothstep(.4,.9,uWeather));}
  col=mix(col,horizonLight(-V)+uSunColor*sunScatter*.085,fog);
+ if(any(isnan(col))||any(isinf(col)))col=vec3(0.);
+ col=max(col,vec3(0.));
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
  frag=vec4(col,1.);
 }`;
@@ -4900,16 +5009,18 @@ uniform float uExplode;uniform float uGeneralCrownNormal;
 out vec3 vWorld;out vec3 vNormal;out vec3 vColor;out vec2 vUV;out vec4 vShadow;
 flat out float vId;flat out float vMat;out vec2 vLeafSeed;
 float leafSeedHash(float id,float k){uvec2 q=uvec2(ivec2(int(floor(id)),int(k)));uint h=q.x*1664525u+q.y*1013904223u;h^=h>>16;h*=2246822519u;h^=h>>13;return float(h&16777215u)/16777216.;}
-`+shaderSection(VERT,'void main(){',' vNormal=normalize(')+`
- if(uGeneralCrownNormal>.5||iColor.a==7.)
-  vNormal=normalize(nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz));
- else vNormal=normalize(mat3(iMatrix)*aNormal);
+`+shaderSection(VERT,'void main(){',' vec3 vnRaw=')+`
+ if(uGeneralCrownNormal>.5||iColor.a==7.){
+  vec3 vnRaw=nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz);
+  vNormal=(!any(isnan(vnRaw))&&!any(isinf(vnRaw))&&dot(vnRaw,vnRaw)>1e-12)?normalize(vnRaw):vec3(0.,1.,0.);
+ }else{vec3 vnRaw=mat3(iMatrix)*aNormal;vNormal=dot(vnRaw,vnRaw)>1e-12?normalize(vnRaw):vec3(0.,1.,0.);}
  vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;
  float crown=smoothstep(.18,.96,aPosition.y);
  bool unitCrown=abs(aPosition.x)<1.2&&abs(aPosition.z)<1.2&&aPosition.y>=0.&&aPosition.y<=1.25&&abs(aPosition.x)+abs(aPosition.z)>.01;
  if(unitCrown){
-  vec3 crownDir=normalize(vec3(aPosition.x,(aPosition.y-.56)*.76,aPosition.z));
-  vNormal=normalize(mix(vNormal,normalize(mat3(iMatrix)*crownDir),.58));
+  vec3 crownDir=normalize(vec3(aPosition.x,(aPosition.y-.56)*.76,aPosition.z)+vec3(0.,1e-5,0.));
+  vec3 crownW=mat3(iMatrix)*crownDir;crownW=dot(crownW,crownW)>1e-12?normalize(crownW):vNormal;
+  vec3 mixN=mix(vNormal,crownW,.58);vNormal=dot(mixN,mixN)>1e-12?normalize(mixN):vNormal;
   float radial=smoothstep(.06,.46,length(vec3(aPosition.x,(aPosition.y-.54)*.68,aPosition.z)));
   float depth=clamp(crown*.42+radial*.65,0.,1.);
   vColor=iColor.rgb*mix(vec3(.34,.44,.48),vec3(1.00,1.02,.94),depth);
@@ -4935,15 +5046,15 @@ uniform int uPass;const float PI=3.14159265;
 float foliageShadow(vec3 n,float directLight,float dist){
  vec3 p=vShadow.xyz/vShadow.w*.5+.5;
  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.||directLight<=0.)return 1.;
- float bias=.00018+.00024*(1.-max(0.,dot(n,uSun)));
+ float bias=min(.0018,.00018+.00024*(1.-max(0.,dot(n,uSun)))+.00022/max(uSun.y,.10));
  return texture(uShadowMap,vec3(p.xy,p.z-bias));
 }
 void main(){
  if(uIsolate>.5&&abs(vId-uIsolate)>.1&&vId<999998.0)discard;
  if(uPass==3&&vWorld.y<uWaterLevel-.025)discard;
  if(!vegetation46Visible(vMat,vUV,uSeason))discard;
- vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;
- vec3 n=gn,V=normalize(uEye-vWorld),base=vColor;float mat=vMat,dist=length(uEye-vWorld);
+ vec3 gn=normalize(dot(vNormal,vNormal)>1e-12?vNormal:vec3(0.,1.,0.));if(!gl_FrontFacing)gn=-gn;
+ vec3 eyeVec=uEye-vWorld;vec3 n=gn,V=dot(eyeVec,eyeVec)>1e-12?normalize(eyeVec):vec3(0.,1.,0.),base=vColor;float mat=vMat,dist=length(eyeVec);
  `+shaderSection(FRAG,' // Trees46:',' if(mat==8.){base=texture')
   .replace('float tone=leafHash(vec2(vId,41.)),hue=leafHash(vec2(vId,97.));','float tone=vLeafSeed.x,hue=vLeafSeed.y;')
   .replace('rough=.89;','')+`
@@ -4989,7 +5100,7 @@ const PRIMARY_MAPPED_FRAG=surfaceFragment({onlyMat:6,primaryPass0:true});
 const REFLECTION_PROBE_GLSL=`uniform highp mat4 uProbeFromLive;
 uniform float uProbeMode;
 
-vec2 shoreProject(vec4 point){return .5*point.xy/point.w+.5;}
+vec2 shoreProject(vec4 point){return abs(point.w)>1e-6?.5*point.xy/point.w+.5:vec2(.5);}
 vec2 shoreAtDepth(vec4 rayNear,vec4 span,float depth,vec2 skyUV){
  if(depth>=.999998)return skyUV;
  float z=2.*depth-1.,den=span.z-z*span.w;
@@ -5020,8 +5131,9 @@ vec3 movingReflection(vec2 liveUV){
  // a + t*b, with t in the live depth interval [0,1].
  vec4 a=uProbeFromLive*vec4(liveUV*2.-1.,-1.,1.);
  vec4 b=uProbeFromLive[2]*2.;
- float waterT=clamp(.5*vReflection.z/vReflection.w+.5,0.,1.);
+ float waterT=abs(vReflection.w)>1e-6?clamp(.5*vReflection.z/vReflection.w+.5,0.,1.):.5;
  vec4 along=a+waterT*b;
+ if(along.w<=1e-6)return texture(uReflectionMap,liveUV).rgb;
  vec2 captureUV=along.xy/along.w*.5+.5;
  if(uProbeMode>1.5&&uProbeMode<2.5)return texture(uSpringStone,captureUV).rgb;
  vec3 sky=texture(uReflectionMap,liveUV).rgb;bool extended=uProbeMode>2.5;bool displaced=false;vec2 size=vec2(textureSize(uCentennialCarving,0));
@@ -5062,11 +5174,19 @@ const WATERFRAG=surfaceFragment({onlyMat:4,primaryPass0:false})
  .replace('sh=shadow(gn,ndl);','sh=waterShadow(gn,ndl);')
  .replace('void main(){',REFLECTION_PROBE_GLSL+`float waterShadow(vec3 n,float directLight){
  vec3 p=vShadow.xyz/vShadow.w*.5+.5;
+ vec3 dx=dFdx(p),dy=dFdy(p);
  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.)return 1.;
+ vec2 size=vec2(textureSize(uShadowMap,0)),texel=1./size;
  float bias=.00014+.00020*(1.-max(0.,dot(n,uSun)));
- if(dot(uEye-vWorld,uEye-vWorld)>900.)return texture(uShadowMap,vec3(p.xy,p.z-bias));
- vec2 t=.75/vec2(textureSize(uShadowMap,0));
- return .5*(texture(uShadowMap,vec3(p.xy-t,p.z-bias))+texture(uShadowMap,vec3(p.xy+t,p.z-bias)));
+ float det=dx.x*dy.y-dx.y*dy.x;
+ vec2 slope=abs(det)>1e-12?clamp(vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det,vec2(-12.),vec2(12.)):vec2(0.);
+ vec2 f=fract(p.xy*size-.5);
+ vec2 o00=-f*texel,o10=vec2(1.-f.x,-f.y)*texel,o01=vec2(-f.x,1.-f.y)*texel,o11=(1.-f)*texel;
+ float s00=texture(uShadowMap,vec3(p.xy+o00,p.z+dot(slope,o00)-bias));
+ float s10=texture(uShadowMap,vec3(p.xy+o10,p.z+dot(slope,o10)-bias));
+ float s01=texture(uShadowMap,vec3(p.xy+o01,p.z+dot(slope,o01)-bias));
+ float s11=texture(uShadowMap,vec3(p.xy+o11,p.z+dot(slope,o11)-bias));
+ return mix(mix(s00,s10,f.x),mix(s01,s11,f.x),f.y);
 }\nvoid main(){`);
 const fullWaterUV=new Float32Array([.001,.001,.999,.999]);
 const GROUNDFRAG=surfaceFragment({soil:true,onlyMat:0,primaryPass0:false});
@@ -5086,7 +5206,8 @@ flat out float vId;flat out float vMat;
 void main(){
  vec4 w=iMatrix*vec4(aPosition,1.0);
  vec3 nx=iMatrix[0].xyz,ny=iMatrix[1].xyz,nz=iMatrix[2].xyz;
- vNormal=normalize(nx*aNormal.x/dot(nx,nx)+ny*aNormal.y/dot(ny,ny)+nz*aNormal.z/dot(nz,nz));
+ vec3 vnRaw=nx*aNormal.x/max(dot(nx,nx),1e-12)+ny*aNormal.y/max(dot(ny,ny),1e-12)+nz*aNormal.z/max(dot(nz,nz),1e-12);
+ vNormal=dot(vnRaw,vnRaw)>1e-12?normalize(vnRaw):vec3(0.,1.,0.);
  vec3 metric=aPosition*vec3(length(nx),length(ny),length(nz));
  vec3 an=abs(aNormal);vSurfaceUV=an.y>.55?metric.xz:(an.z>an.x?metric.xy:metric.zy);
  vWorld=w.xyz;vUV=iUV.xy+aUV*iUV.zw;vColor=iColor;vId=iMeta.y;vMat=iMeta.x;
@@ -5106,14 +5227,24 @@ vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 vec3 fresnel(float c,vec3 f0){float t=clamp(1.-c,0.,1.),t2=t*t;return f0+(1.-f0)*(t2*t2*t);}
 float distShadow(vec3 n,float ndl){
  vec3 p=vShadow.xyz/vShadow.w*.5+.5;
+ vec3 dx=dFdx(p),dy=dFdy(p);
  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.||ndl<=0.)return 1.;
- float bias=.00018+.00024*(1.-max(0.,dot(n,uSun)));
- return texture(uShadowMap,vec3(p.xy,p.z-bias));
+ vec2 size=vec2(textureSize(uShadowMap,0)),texel=1./size;
+ float bias=.00016+.00022*(1.-max(0.,dot(n,uSun)));
+ float det=dx.x*dy.y-dx.y*dy.x;
+ vec2 slope=abs(det)>1e-12?clamp(vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det,vec2(-12.),vec2(12.)):vec2(0.);
+ vec2 f=fract(p.xy*size-.5);
+ vec2 o00=-f*texel,o10=vec2(1.-f.x,-f.y)*texel,o01=vec2(-f.x,1.-f.y)*texel,o11=(1.-f)*texel;
+ float s00=texture(uShadowMap,vec3(p.xy+o00,p.z+dot(slope,o00)-bias));
+ float s10=texture(uShadowMap,vec3(p.xy+o10,p.z+dot(slope,o10)-bias));
+ float s01=texture(uShadowMap,vec3(p.xy+o01,p.z+dot(slope,o01)-bias));
+ float s11=texture(uShadowMap,vec3(p.xy+o11,p.z+dot(slope,o11)-bias));
+ return mix(mix(s00,s10,f.x),mix(s01,s11,f.x),f.y);
 }
 void main(){${primaryPass0?'':'\n if(uPass==3&&vWorld.y<uWaterLevel-.025)discard;'}
- vec3 gn=normalize(vNormal);if(!gl_FrontFacing)gn=-gn;
- vec3 n=gn,V=normalize(uEye-vWorld),base=vColor.rgb;
- float mat=vMat,rough=.83,metal=0.,dist=length(uEye-vWorld);vec2 st=vSurfaceUV,stDx=dFdx(st),stDy=dFdy(st);
+ vec3 gn=normalize(dot(vNormal,vNormal)>1e-12?vNormal:vec3(0.,1.,0.));if(!gl_FrontFacing)gn=-gn;
+ vec3 eyeVec=uEye-vWorld;vec3 n=gn,V=dot(eyeVec,eyeVec)>1e-12?normalize(eyeVec):vec3(0.,1.,0.),base=vColor.rgb;
+ float mat=vMat,rough=.83,metal=0.,dist=length(eyeVec);vec2 st=vSurfaceUV,stDx=dFdx(st),stDy=dFdy(st);
  if(dist<95.&&mat<18.&&mat!=3.&&mat!=4.&&mat!=5.&&mat!=8.&&mat!=12.&&mat!=16.){
   float scale=mat==14.?4.8:(mat==0.?3.6:(mat==2.?2.:(mat==6.?2.1:2.4)));
   vec2 uv=st/scale;float layer=clamp(floor(mat+.2),0.,15.);
@@ -5149,10 +5280,10 @@ void main(){${primaryPass0?'':'\n if(uPass==3&&vWorld.y<uWaterLevel-.025)discard
  }
  if(uWeather>.5&&uWeather<1.5){base=mix(base,base*.86,shelter.y);rough=mix(rough,rough*.68,shelter.y);}
  vec3 db=max(base,vec3(0.));base=db*db*(.76+.24*db);
- float ndl=max(0.,dot(n,uSun)),ndv=max(.001,dot(n,V)),sh=distShadow(gn,ndl);
+ float ndl=max(0.,dot(n,uSun)),ndv=clamp(dot(n,V),.001,1.),sh=distShadow(gn,ndl);
  vec3 F=vec3(.026),spec=vec3(0.);
  if(ndl>0.&&sh>.001&&mat!=0.&&mat!=3.){
-  vec3 H=normalize(V+uSun);float ndh=max(0.,dot(n,H)),hdv=max(0.,dot(H,V));
+  vec3 hRaw=V+uSun;vec3 H=dot(hRaw,hRaw)>1e-12?normalize(hRaw):n;float ndh=max(0.,dot(n,H)),hdv=max(0.,dot(H,V));
   float a=rough*rough,a2=a*a,den=ndh*ndh*(a2-1.)+1.;float D=a2/(PI*den*den+.0001);float k=(rough+1.)*(rough+1.)/8.;float G=ndv/(ndv*(1.-k)+k)*ndl/(ndl*(1.-k)+k);
   float diel=(mat==5.||mat==28.)?.060:(mat==2.||mat==19.||mat==25.)?.038:(mat==9.||mat==20.||mat==29.||mat==32.||mat==37.||mat==43.)?.040:.032;
   F=fresnel(hdv,mix(vec3(diel),base,metal));spec=D*G*F/(4.*ndv*ndl+.001);
@@ -5192,6 +5323,8 @@ void main(){${primaryPass0?'':'\n if(uPass==3&&vWorld.y<uWaterLevel-.025)discard
  float fog=min(.96,1.-exp2(-1.44269504*dFog*sqrt(dFog)));
  float sunScatter=0.;if(uWeather<.9&&uSun.y>.02){float s1=max(0.,dot(-V,uSolarDirection)),s2=s1*s1;sunScatter=s2*s2*s2*s1*smoothstep(.02,.28,uSun.y)*(1.-smoothstep(.4,.9,uWeather));}
  col=mix(col,horizonLight(-V)+uSunColor*sunScatter*.085,fog);
+ if(any(isnan(col))||any(isinf(col)))col=vec3(0.);
+ col=max(col,vec3(0.));
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
  frag=vec4(col,1.);
 }`;}
@@ -5204,6 +5337,7 @@ function primaryOpaque(fragment){
   .replace(/ if\(mat==4\.\)\{\n  bool gardenPool=[\s\S]*?(?= if\(mat==17\.\))/, '');
 }
 const MIXED_PRIMARY_FRAG=surfaceFragment({soil:true,asphalt:true,paving:true,primaryPass0:true,primaryMixed:true,skipMats:[4,8,16,44,45,46,47]});
+const REFLECT_OPAQUE_FRAG=surfaceFragment({soil:true,asphalt:true,paving:true,primaryPass0:false,primaryMixed:true,skipMats:[4,8,16,44,45,46,47]});
 const PRIMARY_ARCH_NOGLASS_FRAG=surfaceFragment({primaryPass0:true,primaryMixed:true,skipMats:[0,3,4,5,7,8,15,16,28,31,40,44,45,46,47,55,56,60,61,62,63]});
 const PRIMARY_ARCH_GLASS_FRAG=surfaceFragment({primaryPass0:true,primaryMixed:true,skipMats:[0,3,4,7,8,15,16,31,40,44,45,46,47,55,56,60,61,62,63]});
 const PRIMARY_ARCH_GROUND_FRAG=surfaceFragment({paving:true,primaryPass0:true,primaryMixed:true,skipMats:[3,4,8,15,16,31,40,44,45,46,47,55,56,60,61,62,63]});
@@ -5214,14 +5348,14 @@ const PRIMARY_CUTOUT8_FRAG=surfaceFragment({onlyMat:8,primaryPass0:true});
 const _overviewFragCache=new Map(),_specMatSet=new Set(specializedMaterials);
 const overviewFragments={get(material){if(!_specMatSet.has(material))return undefined;if(_overviewFragCache.has(material))return _overviewFragCache.get(material);const src=surfaceFragment({soil:material===0,asphalt:material===15,paving:material===7,onlyMat:material,primaryPass0:true});_overviewFragCache.set(material,src);return src;},has(material){return _specMatSet.has(material);}};
 const GLASSFRAG=surfaceFragment({onlyMat:28,primaryPass0:false})
- .replace('frag=vec4(col,1.);','frag=vec4(col,.13+.65*pow(1.-ndv,4.));');
+ .replace('frag=vec4(col,1.);','frag=vec4(col,.13+.65*pow(max(0.,1.-ndv),4.));');
 // Local historical greenhouse membrane; optical values are display fits.
 // Keep all pre-existing shader sources byte-identical.
 const MEMBRANEFRAG=FRAG.replace('float mat=vMat,','float mat=47.,')
  .replace(' if(mat==28.){rough=', ' if(mat==47.){rough=.76;metal=0.;float phase=vWorld.y*43.+noise(st*.6)*.8;float ripple=sin(phase)*(1.-smoothstep(.6,1.8,fwidth(phase)));base*=.94+.025*ripple;}\n if(mat==28.){rough=')
  .replace('if(mat==5.||mat==9.', 'if(mat==47.||mat==5.||mat==9.')
  .replace('if(mat==5.||mat==28.||mat==44.)','if(mat==5.||mat==28.||mat==44.||mat==47.)')
- .replace('frag=vec4(col,1.);','frag=vec4(col,.68+.20*pow(1.-ndv,4.));');
+ .replace('frag=vec4(col,1.);','frag=vec4(col,.68+.20*pow(max(0.,1.-ndv),4.));');
 const SHADOWF=`#version 300 es
 precision highp float;in vec3 vWorld;in vec2 vUV;flat in float vId;flat in float vMat;uniform float uIsolate;uniform float uSeason;uniform float uShadowFloor;
 ${CANOPY_SPRAY}
@@ -5430,7 +5564,7 @@ precision highp float;out vec2 vUV;
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUV=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
 const BLOOMF=`#version 300 es
 precision highp float;in vec2 vUV;uniform sampler2D uTex;uniform vec2 uTexel;uniform float uMode;out vec4 frag;
-vec3 sampleHDR(vec2 uv){vec3 c=texture(uTex,clamp(uv,uTexel*.5,1.-uTexel*.5)).rgb;float m=max(c.r,max(c.g,c.b));return m>6.5?c*(6.5/m):c;}
+vec3 sampleHDR(vec2 uv){vec3 c=texture(uTex,clamp(uv,uTexel*.5,1.-uTexel*.5)).rgb;if(any(isnan(c))||any(isinf(c)))return vec3(0.);c=max(c,vec3(0.));float m=max(c.r,max(c.g,c.b));return m>6.5?c*(6.5/m):c;}
 void main(){
  if(uMode<.5){
   vec2 h=uTexel*.5;
@@ -5470,7 +5604,7 @@ void main(){
  vec3 dyF=contactPosition(vUV+vec2(0.,stepUV.y),texture(uSceneDepth,vUV+vec2(0.,stepUV.y)).r)-p;
  vec3 dyB=p-contactPosition(vUV-vec2(0.,stepUV.y),texture(uSceneDepth,vUV-vec2(0.,stepUV.y)).r);
  vec3 dx=dot(dxF,dxF)<dot(dxB,dxB)?dxF:dxB,dy=dot(dyF,dyF)<dot(dyB,dyB)?dyF:dyB;
- vec3 n=normalize(cross(dx,dy));if(dot(n,-p)<0.)n=-n;
+ vec3 cr=cross(dx,dy);vec3 n=dot(cr,cr)>1e-12?normalize(cr):vec3(0.,0.,1.);if(dot(n,-p)<0.)n=-n;
  float viewDist=length(p),radius=clamp(viewDist*.0038,.36,2.2);
  float pix=clamp(radius*uResolution.y/(viewDist*.84),1.8,12.),occ=0.,weight=0.;
  float jitter=ign(gl_FragCoord.xy),rot=jitter*6.2831853;
@@ -5540,7 +5674,7 @@ vec2 contactShade(vec2 uv,float depth){
  vec3 dyBackward=p-contactPosition(downUV,texture(uSceneDepth,downUV).r);
  vec3 dx=dot(dxForward,dxForward)<dot(dxBackward,dxBackward)?dxForward:dxBackward;
  vec3 dy=dot(dyForward,dyForward)<dot(dyBackward,dyBackward)?dyForward:dyBackward;
- vec3 n=normalize(cross(dx,dy));if(dot(n,-p)<0.)n=-n;
+ vec3 cr=cross(dx,dy);vec3 n=dot(cr,cr)>1e-12?normalize(cr):vec3(0.,0.,1.);if(dot(n,-p)<0.)n=-n;
  float viewDist=length(p),radius=clamp(viewDist*.0038,.36,2.2);
  float pix=clamp(radius*uResolution.y/(viewDist*.84),1.8,12.);float occ=0.,weight=0.;
  float jitter=ign(gl_FragCoord.xy),rot=jitter*6.2831853;
@@ -5577,11 +5711,14 @@ vec2 contactShade(vec2 uv,float depth){
 vec3 displayMap(vec3 c){c*=1.10;return pow(clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.),vec3(1./2.2));}
 float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
 void main(){vec2 px=1./uResolution;vec3 c=texture(uSceneColor,vUV).rgb;
+ if(any(isnan(c))||any(isinf(c)))c=vec3(0.);
+ c=max(c,vec3(0.));
  if(uContact>.5){float d0=texture(uSceneDepth,vUV).r;vec2 cs=uHalfAO>.5?bilateralAO(vUV,d0):contactShade(vUV,d0);float emProtect=1.-smoothstep(.95,1.85,max(c.r,max(c.g,c.b)));c*=mix(1.,cs.x,emProtect)*mix(1.,.48,cs.y*emProtect);}
  if(uHDR>.5){
   if(uHasBloom>1.5){}
   else if(uHasBloom>.5){
-   c+=texture(uBloom,vUV).rgb*.14;
+   vec3 bl=texture(uBloom,vUV).rgb;if(any(isnan(bl))||any(isinf(bl)))bl=vec3(0.);
+   c+=max(bl,vec3(0.))*.14;
   }else{
    vec3 bloom=vec3(0.);float ang=ign(gl_FragCoord.xy)*6.2831853;
    for(int i=0;i<8;i++){
@@ -5609,8 +5746,11 @@ out vec4 frag;
 ${shaderSection(POSTF,'vec2 bilateralAO(','vec2 contactShade(')}
 ${shaderSection(POSTF,'vec3 displayMap(','void main(){')}
 void main(){vec3 c=texture(uSceneColor,vUV).rgb;
+ if(any(isnan(c))||any(isinf(c)))c=vec3(0.);
+ c=max(c,vec3(0.));
  if(uContact>.5){float d0=texture(uSceneDepth,vUV).r;vec2 cs=bilateralAO(vUV,d0);float emProtect=1.-smoothstep(.95,1.85,max(c.r,max(c.g,c.b)));c*=mix(1.,cs.x,emProtect)*mix(1.,.48,cs.y*emProtect);}
- c+=texture(uBloom,vUV).rgb*.14;
+ vec3 bl=texture(uBloom,vUV).rgb;if(any(isnan(bl))||any(isinf(bl)))bl=vec3(0.);
+ c+=max(bl,vec3(0.))*.14;
  if(uHDR>.5){
   c=displayMap(c);
   c=mix(c,c*c*(3.-2.*c),.045);
@@ -5660,6 +5800,32 @@ function bindSurfaceSamplers(engine,program,pass,textureState){
  if(!used||used.has('uScan1119'))engine.sampler(program,'uScan1119',5,engine.scan1119,textureState,true);
 }
 class ShadersMethods {
+ needsAngleMetalRelink(){
+  if(this._angleMetalRelink!==undefined)return this._angleMetalRelink;
+  const g=this.gl;
+  if(!(typeof WebGL2RenderingContext==='function'&&g instanceof WebGL2RenderingContext))return (this._angleMetalRelink=false);
+  const r=String(this.caps?.renderer||this.rendererName||'');
+  return (this._angleMetalRelink=/angle.*metal/i.test(r));
+ }
+ finalizeDeferredProgram(prog){
+  const stages=prog?._relinkShaders;if(!stages)return true;
+  prog._relinkShaders=null;
+  const g=this.gl,[vs,fs]=stages;
+  try{
+   g.linkProgram(prog.p);
+   return !!g.getProgramParameter(prog.p,g.LINK_STATUS);
+  }finally{
+   g.detachShader(prog.p,vs);g.detachShader(prog.p,fs);
+   g.deleteShader(vs);g.deleteShader(fs);
+  }
+ }
+ cleanupDeferredProgram(prog){
+  const stages=prog?._relinkShaders;if(!stages)return;
+  prog._relinkShaders=null;
+  const g=this.gl,[vs,fs]=stages;
+  g.detachShader(prog.p,vs);g.detachShader(prog.p,fs);
+  g.deleteShader(vs);g.deleteShader(fs);
+ }
  compileCampusActors(){
   Y.CampusActorRenderer?.compile(this,shaderSection(FRAG,'vec3 horizonLight(','// The model-derived atlas')+
    shaderSection(FRAG,'float shadow(','vec3 bumpWithDerivatives(')+shaderSection(FRAG,'vec3 aces(','vec3 acesInput('));
@@ -5669,11 +5835,11 @@ class ShadersMethods {
   this.releaseProgramStages();
   this.releaseMaterialPrograms();
   this.releaseCoreMaterialPrograms?.();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)this.gl.deleteProgram(this[key]._mega.p);this.gl.deleteProgram(this[key].p);this[key]=null;}
+  for(const key of ['main','reflectOpaque','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)this.gl.deleteProgram(this[key]._mega.p);if(this[key].p)this.gl.deleteProgram(this[key].p);this[key]=null;}
   this.programError=null;this.programsReady=false;
   this.rangeDrawExtension=undefined;
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
-  this.shaderCache=new Map();this.programBatch=[];
+  this.shaderCache=new Map();this.programBatch=[];this.programBatchLinks=[];
   try{this.main=this.program(PAVING_VERT,MIXED_SURFACE_FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.primaryCeramic=this.program(COMMON_OPAQUE_VERT,PRIMARY_CERAMIC_FRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.foliage16=this.program(COMMON_OPAQUE_VERT,FOLIAGE16_FRAG);this.summerFoliage=this.program(SUMMER_FOLIAGE_VERT,SUMMER_FOLIAGE_FRAG);this.cutout8=this.program(COMMON_OPAQUE_VERT,CUTOUT8_FRAG);this.primaryCutout8=this.program(COMMON_OPAQUE_VERT,PRIMARY_CUTOUT8_FRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,PRIMARY_STONE_FRAG);this.primaryMapped=this.program(VERT,PRIMARY_MAPPED_FRAG);this.primaryGround=this.program(COMMON_OPAQUE_VERT,PRIMARY_GROUND_FRAG);this.primaryOpaque=this.program(PAVING_VERT,MIXED_PRIMARY_FRAG);this.primaryArchNoGlass=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_NOGLASS_FRAG);this.primaryArchGlass=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_GLASS_FRAG);this.primaryArchGround=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_GROUND_FRAG);this.primaryArchAtlasLess=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_ATLASLESS_FRAG);this.shadow=this.program(VERT,SHADOWF);this.depthOnly=this.program(DEPTH_VERT,EMPTY_FRAG);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);this.postFast=this.program(SKYV,POSTF_FAST);this.aoProg=this.program(BLOOMV,AOF);
    this.coreMaterialPrograms=new Map();
    for(const mat of eagerSpecializedMaterials){
@@ -5693,14 +5859,18 @@ class ShadersMethods {
      prog._mega=mp;
     };
     for(const key of ['primaryCeramic','distantCeramic','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','stone','mapped','ground','ceramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','glass'])attachMega(this[key]);
+    const refUnits=assignMegaUnits(REFLECT_OPAQUE_FRAG,this.caps);
+    if(refUnits){
+     const rmp=this.program(megaVertexSource(PAVING_VERT,packed24),REFLECT_OPAQUE_FRAG);
+     rmp.tableUnit=refUnits.tableUnit;rmp.remapUnit=refUnits.remapUnit;rmp.usedSamplers=refUnits.usedSamplers;
+     this.reflectOpaque={_mega:rmp};
+    }
     attachMega(this.depthOnly,true);
     const EAGER_MEGA_MATS=new Set([1,2,7,15,22,23]);
-    const pendingCoreMega=[];
     for(const [mat,prog] of this.coreMaterialPrograms){
      if(!this.parallelShaderCompile||EAGER_MEGA_MATS.has(mat))attachMega(prog);
-     else pendingCoreMega.push(prog);
     }
-    this._pendingCoreMega=pendingCoreMega.length?pendingCoreMega:null;
+    this._pendingCoreMega=null;
     this._megaMatCount=0;
    }
    if(Y.NongyuanTreads&&Y.NongyuanFocus?.escalator){
@@ -5709,14 +5879,15 @@ class ShadersMethods {
    }
    if(preparePeople)this.compileCampusActors();
    if(preparePeople&&Y.Pedestrians46?.createShadowProgram)this.peopleShadow=Y.Pedestrians46.createShadowProgram(this);
-   this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch};
+   this.pendingPrograms={shaders:[...this.shaderCache.values()],programs:this.programBatch,links:this.programBatchLinks};
   }catch(error){
    this.programError=error;
+   if(this.programBatchLinks)for(const [p,vs,fs] of this.programBatchLinks){this.gl.detachShader(p,vs);this.gl.detachShader(p,fs);}
    for(const shader of this.shaderCache.values())this.gl.deleteShader(shader);
    this.releaseMaterialPrograms();
    this.releaseCoreMaterialPrograms?.();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)this.gl.deleteProgram(this[key]._mega.p);this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
-  }finally{this.shaderCache=null;this.programBatch=null;}
+  for(const key of ['main','reflectOpaque','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)this.gl.deleteProgram(this[key]._mega.p);if(this[key].p)this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;
+  }finally{this.shaderCache=null;this.programBatch=null;this.programBatchLinks=null;}
   // Submit compilation now, but allow texture and scene loading to overlap the
   // driver work. Startup must call finishPrograms before publishing readiness.
   if(!deferValidation)this.finishPrograms();
@@ -5725,7 +5896,7 @@ class ShadersMethods {
   if(this._coreMegaIdle!=null&&typeof cancelIdleCallback==='function')cancelIdleCallback(this._coreMegaIdle);
   this._coreMegaIdle=null;this._pendingCoreMega=null;
   if(this._coreMegaInFlight){
-   for(const item of this._coreMegaInFlight)this.gl?.deleteProgram?.(item.mp.p);
+   for(const item of this._coreMegaInFlight){this.cleanupDeferredProgram?.(item.mp);this.gl?.deleteProgram?.(item.mp.p);}
    this._coreMegaInFlight=null;
   }
   if(this.coreMaterialPrograms){
@@ -5734,7 +5905,7 @@ class ShadersMethods {
   this.coreMaterialPrograms=null;
  }
  scheduleCoreMegaWarmup(){
-  if(this.disposed||!this.programsReady||!this.materialFrameReady||!this.parallelShaderCompile||!this.caps?.multiDraw||(!this._pendingCoreMega?.length&&!this._coreMegaInFlight?.length)||this._coreMegaIdle!=null)return;
+  if(this.disposed||this.sceneStreaming46||(this.deferMegaArena&&!this.megaArena?.ready)||!this.programsReady||!this.materialFrameReady||!this.parallelShaderCompile||!this.caps?.multiDraw||(!this._pendingCoreMega?.length&&!this._coreMegaInFlight?.length)||this._coreMegaIdle!=null)return;
   const run=deadline=>{
    this._coreMegaIdle=null;
    const g=this.gl,ext=this.parallelShaderCompile;
@@ -5743,10 +5914,10 @@ class ShadersMethods {
     const remain=[];
     for(const item of this._coreMegaInFlight){
      if(!g.getProgramParameter(item.mp.p,ext.COMPLETION_STATUS_KHR)){remain.push(item);continue;}
-     if(g.getProgramParameter(item.mp.p,g.LINK_STATUS)){
+     if(g.getProgramParameter(item.mp.p,g.LINK_STATUS)&&this.finalizeDeferredProgram(item.mp)){
       item.prog._mega=item.mp;
       this._megaMatCount=(this._megaMatCount||0)+1;
-     }else g.deleteProgram(item.mp.p);
+     }else{this.cleanupDeferredProgram(item.mp);g.deleteProgram(item.mp.p);}
     }
     this._coreMegaInFlight=remain.length?remain:null;
    }
@@ -5792,7 +5963,7 @@ class ShadersMethods {
  // Driven by the existing visible 3D frame loop. There is at most one idle
  // callback and one outstanding link. Low views and hidden tabs never repoll.
  scheduleMaterialPrograms(){
-  if(!this.materialFrameReady||!this.programsReady||!this.parallelShaderCompile||
+  if(this.sceneStreaming46||(this.deferMegaArena&&!this.megaArena?.ready)||this.state?.interacting||!this.materialFrameReady||!this.programsReady||!this.parallelShaderCompile||
      this.materialWarmupFailed||this.disposed||!this.overviewMaterialView(this.camera?.eye))return;
   if(this.materialPrograms&&!this.materialWarmup&&
      (this.summerFoliage||this.summerFoliageFailed||!this.summerFoliageView(this.camera.eye)))return;
@@ -5811,7 +5982,7 @@ class ShadersMethods {
       if(++job.pendingPolls>=1875)throw Error('Overview program timed out');
       job.nextPoll=performance.now()+32;return;
      }
-     if(!g.getProgramParameter(job.pending.p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(job.pending.p));
+     if(!g.getProgramParameter(job.pending.p,g.LINK_STATUS)||!this.finalizeDeferredProgram(job.pending))throw Error(g.getProgramInfoLog(job.pending.p));
      // The completion flag alone does not establish a successful link.
      if(job.linkingFoliage)this.summerFoliage=job.pending;
      else job.staged.set(specializedMaterials[job.staged.size],job.pending);
@@ -5835,7 +6006,7 @@ class ShadersMethods {
     job.pendingPolls=0;job.nextPoll=performance.now()+16;
    }catch(error){
     if(job.linkingFoliage){
-     if(job.pending)g.deleteProgram(job.pending.p);
+     if(job.pending){this.cleanupDeferredProgram(job.pending);g.deleteProgram(job.pending.p);}
      job.pending=null;this.summerFoliageFailed=true;
     }else{
      this.releaseMaterialPrograms();
@@ -5852,7 +6023,7 @@ class ShadersMethods {
  releaseMaterialPrograms(){
   const job=this.materialWarmup;this.materialWarmup=null;
   const coreSet=new Set(this.coreMaterialPrograms?.values()||[]);
-  if(job){job.cancel?.();if(job.pending&&!coreSet.has(job.pending))this.gl.deleteProgram(job.pending.p);}
+  if(job){job.cancel?.();if(job.pending&&!coreSet.has(job.pending)){this.cleanupDeferredProgram?.(job.pending);this.gl.deleteProgram(job.pending.p);}}
   for(const programs of [job?.staged,this.materialPrograms])if(programs)for(const program of programs.values())if(!coreSet.has(program))this.gl.deleteProgram(program.p);
   this.summerFoliageFailed=false;
   this.materialPrograms=null;this.materialFrameReady=false;this.materialFrameFence=null;this.materialWarmupFailed=false;
@@ -5904,15 +6075,22 @@ class ShadersMethods {
   try{
    for(const shader of pending.shaders)if(!this.gl.getShaderParameter(shader,this.gl.COMPILE_STATUS))throw Error(this.gl.getShaderInfoLog(shader));
    for(const p of pending.programs)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
+   // Work around a Chrome ANGLE-Metal cold-GPUCache bug where a first-link
+   // program permanently runs ~20x slower until relinked against the warm cache.
+   if(pending.links?.length){
+    for(const [p] of pending.links)this.gl.linkProgram(p);
+    for(const [p] of pending.links)if(!this.gl.getProgramParameter(p,this.gl.LINK_STATUS))throw Error(this.gl.getProgramInfoLog(p));
+   }
    this.programsReady=true;Core.VisibilityPlanner?.pickR5AfterFrame?.(this);
-  }catch(error){this.programError=error;this.releaseMaterialPrograms();this.releaseCoreMaterialPrograms?.();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)this.gl.deleteProgram(this[key]._mega.p);this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
+  }catch(error){this.programError=error;this.releaseProgramStages();this.releaseMaterialPrograms();this.releaseCoreMaterialPrograms?.();
+  for(const key of ['main','reflectOpaque','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)this.gl.deleteProgram(this[key]._mega.p);if(this[key].p)this.gl.deleteProgram(this[key].p);this[key]=null;}throw error;}
   finally{this.releaseProgramStages();}
  }
  releaseProgramStages(){
   this.programWait?.cancel();
   if(!this.pendingPrograms)return;
   if(!this.programsReady&&!this.programError){this.programError=Error('Scene loading was interrupted');this.programError.name='AbortError';}
+  if(this.pendingPrograms.links)for(const [p,vs,fs] of this.pendingPrograms.links){this.gl.detachShader(p,vs);this.gl.detachShader(p,fs);}
   for(const shader of this.pendingPrograms.shaders)this.gl.deleteShader(shader);
   this.pendingPrograms=null;
  }
@@ -5927,18 +6105,29 @@ class ShadersMethods {
   return src?this.program(rewrite(src.vertex),rewriteFrag(src.fragment)):null;
  }
  program(v,f,deferStatus=false){
-  const gl=this.gl,cache=this.shaderCache;
+  const gl=this.gl,cache=this.shaderCache,relink=this.needsAngleMetalRelink();
   const compile=(src,type)=>{const key=type+'\0'+src;if(cache?.has(key))return cache.get(key);
    const shader=gl.createShader(type);gl.shaderSource(shader,src);gl.compileShader(shader);
    if(!this.programBatch&&!deferStatus&&!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(shader);gl.deleteShader(shader);throw Error(message);}
    cache?.set(key,shader);return shader;
   };
-  const p=gl.createProgram();let vs,fs,attached=false;
+  const p=gl.createProgram();let vs,fs,attached=false,keepAttached=false;
   try{vs=compile(v,gl.VERTEX_SHADER);fs=compile(f,gl.FRAGMENT_SHADER);gl.attachShader(p,vs);gl.attachShader(p,fs);attached=true;gl.linkProgram(p);
-   if(this.programBatch)this.programBatch.push(p);else if(!deferStatus&&!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
-   shaderSources.set(p,{vertex:v,fragment:f});return{p,u:{}};
+   if(this.programBatch){
+    this.programBatch.push(p);
+    if(relink){this.programBatchLinks?.push([p,vs,fs]);keepAttached=true;}
+   }else if(!deferStatus){
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+    if(relink){gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));}
+   }else if(relink){
+    keepAttached=true;
+   }
+   shaderSources.set(p,{vertex:v,fragment:f});
+   const out={p,u:{}};
+   if(keepAttached&&!this.programBatch)out._relinkShaders=[vs,fs];
+   return out;
   }catch(error){if(attached){gl.detachShader(p,vs);gl.detachShader(p,fs);attached=false;}gl.deleteProgram(p);throw error;}
-  finally{if(attached){gl.detachShader(p,vs);gl.detachShader(p,fs);}if(!cache){if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);}}
+  finally{if(attached&&!keepAttached){gl.detachShader(p,vs);gl.detachShader(p,fs);}if(!cache&&!keepAttached){if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);}}
  }
  // Uniform storage belongs to a linked program and survives switching programs.
  // Snapshot vector values because the camera and lighting arrays can mutate in place.
@@ -7134,7 +7323,7 @@ function staticAboveFloor(b,floor){
     planes.every(p=>Number.isFinite(p[3])&&Math.abs(p[3])<1e7&&Math.hypot(p[0],p[1],p[2])<=1.0000002);
    const crossingPlanes=[];
    const scenery=this.activeScenery?.(),sceneryDepth=context.isPadded?null:scenery?.walls?.forView(context),sceneryBatches=scenery?.batches,sceneryBatchFlags=sceneryBatches?.active(context);
-   const interactSkipCull=false;
+   const interactSkipCull=!!state.interacting;
    const courtCheck=state.courtyardOcclusion!==false&&state.meshCulling!==false&&!state.isolate&&!state.explode&&!hidden&&
     this.qualityPreset==='high'&&(slot===0||slot===3)&&!interactSkipCull;
    const roofParts=Y.RoofCourses&&state.roofCourseOcclusion!==false&&state.meshCulling!==false&&
@@ -7148,6 +7337,7 @@ function staticAboveFloor(b,floor){
    let batch=0;try{
    for(const[name,b]of (state.bucketSpatialIndex===false?this.buckets:querySpatialGrid64(this,planes,state,cooperative?[]:null))){
     if(cooperative&&++batch%16===0)yield;
+    if((this.sceneStreaming46&&(!b.preparedCompiled||!b.resource?.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)))||this.skippedChunks46?.has(b.resource?.buffer?.chunk))continue;
     if(sceneryBatchFlags?.[sceneryBatches.owners.get(b)]===1||scenery?.walls?.hidden(b,sceneryDepth))continue;
     if((state.vegetation===false||state.vegetationDensity==='off')&&b.isVegetationBucket){culled+=b.count;continue;}
     if(b.plantSeasons&&!(b.plantSeasons&plantSeason)){culled+=b.count;continue;}
@@ -7177,7 +7367,7 @@ function staticAboveFloor(b,floor){
         let outside=false,inside=true;
         for(let pi=0;pi<planes.length;pi++){const p=planes[pi],d=p[0]*c[0]+p[1]*c[1]+p[2]*c[2]+p[3];if(d<-c[3]){outside=true;break;}if(instCount>1&&d<c[3]+.002)inside=false;}
         if(outside){culled+=instCount;continue;}
-        if(instCount===1||inside||instCount<=4){
+        if(instCount===1||inside||instCount<=4||(state.interacting&&instCount<=128)){
          const dx=c[0]-lodEye[0],dy=c[1]-lodEye[1],dz=c[2]-lodEye[2],distSq=dx*dx+dy*dy+dz*dz;
          let needPerInst=false;
          if(state.detailLOD!==false){
@@ -7492,12 +7682,12 @@ function staticAboveFloor(b,floor){
  visibleScene(vp,slot,deferDrawBindings=false){
   if(this.qualityPreset==='high')this.scheduleHighVisibilityBatch?.();
   const context=this.visiblePlanContext(vp,slot),{key,state}=context;let cached=this.visibilityCaches.get(slot);
-  const canPad=(slot===0&&vp===this.vp&&this.view||slot===3&&state.interacting&&!this.probeRasterTarget&&vp===this.refVP)&&this.projection&&this.camera?.eye&&!this.opticalPicking&&!state.isolate&&!state.explode&&state.paddedFrustumCache!==false&&this.projection[11]===-1&&this.projection[0]>0&&this.projection[5]>0;
+  const canPad=(slot===0&&vp===this.vp&&this.view||slot===3&&state.interacting&&vp===this.refVP)&&this.projection&&this.camera?.eye&&!this.opticalPicking&&!state.isolate&&!state.explode&&state.paddedFrustumCache!==false&&this.projection[11]===-1&&this.projection[0]>0&&this.projection[5]>0;
   let hit=!!(cached&&cached.key===key);
   if(!hit&&canPad&&cached?.paddedPlanes&&cached.padNonCameraKey===context.padNonCameraKey&&cached.generation===(this.bucketIndexGeneration||0)){
    const pe=cached.paddedEye,ce=context.lodEye,dx=ce[0]-pe[0],dy=ce[1]-pe[1],dz=ce[2]-pe[2],md=cached.paddedMaxDrift;
    const tgt=this.camera?.target,ceDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
-   const distTol=state.interacting?Math.max(24,cached.paddedTargetDist*(cached.paddedTargetDist>400?.35:.25)):Math.max(12,cached.paddedTargetDist*.12);
+   const distTol=state.interacting?Math.max(22,cached.paddedTargetDist*.28):Math.max(12,cached.paddedTargetDist*.12);
    if(dx*dx+dy*dy+dz*dz<=md*md&&Math.abs(ceDist-cached.paddedTargetDist)<=distTol&&Math.abs(context.focal-cached.paddedFocal)<=cached.paddedFocal*.03){
     const sb=this.sceneBounds(),ro=slot===3?[ce[0],2*context.waterLevel-ce[1],ce[2]]:ce;
     const maxRay=sb?Math.hypot(Math.max(Math.abs(ro[0]-sb[0]),Math.abs(ro[0]-sb[3])),Math.max(Math.abs(ro[1]-sb[1]),Math.abs(ro[1]-sb[4])),Math.max(Math.abs(ro[2]-sb[2]),Math.abs(ro[2]-sb[5]))):Infinity;
@@ -7520,19 +7710,57 @@ function staticAboveFloor(b,floor){
      const ce=context.lodEye,tgt=this.camera?.target;
      const targetDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
      const padProj=this._padProj||(this._padProj=new Float32Array(16));
-     const padScale=state.interacting?(slot===3?(targetDist>400?1.52:(targetDist>140?1.46:1.26)):(targetDist>400?1.40:(targetDist>140?1.30:1.15))):1.0;
-     padProj.set(this.projection);padProj[0]/=padScale;padProj[5]/=padScale;
+     const padScaleX=state.interacting?(slot===3?1.52:1.46):1.0;
+     const padScaleY=state.interacting?(slot===3?1.44:1.38):1.0;
+     padProj.set(this.projection);padProj[0]=Math.max(.38,this.projection[0]/padScaleX);padProj[5]=Math.max(.44,this.projection[5]/padScaleY);
+     padProj[8]=this.projection[8]/padScaleX;padProj[9]=this.projection[9]/padScaleY;
      const padView=slot===3?M.lookAt([this.camera.eye[0],2*context.waterLevel-this.camera.eye[1],this.camera.eye[2]],[this.camera.target[0],2*context.waterLevel-this.camera.target[1],this.camera.target[2]],[0,-1,0]):this.view;
      const padVP=M.multiply(padProj,padView),padPlanes=M.frustum(padVP);
-     const maxDrift=state.interacting?(targetDist>400?targetDist*.85:(targetDist>140?Math.max(48.0,targetDist*.72):Math.max(12.0,targetDist*.24))):0.0;
-     const sideExpand=targetDist>400?maxDrift*1.05:Math.min(130,maxDrift*.85),nearExpand=targetDist>400?maxDrift*1.05:Math.min(36,maxDrift*.22),farExpand=Math.max(sideExpand,900);
+     const maxDrift=state.interacting?(slot===3?Math.min(115,Math.max(28,targetDist*.42)):Math.min(95,Math.max(24,targetDist*.36))):0.0;
+     const sideExpand=state.interacting?Math.min(28,maxDrift*.42):0;
+     const nearExpand=state.interacting?Math.min(14,maxDrift*.22):0;
+     const farExpand=state.interacting?Math.min(180,maxDrift*1.5):0;
      for(let k=0;k<padPlanes.length;k++)padPlanes[k][3]+=(k<4?sideExpand:(k===4?nearExpand:farExpand));
      context.cullPlanes=padPlanes;context.isPadded=maxDrift>0;
-     paddedMeta={paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
+     paddedMeta={isPadded:maxDrift>0,paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
     }
     plan=this.buildVisiblePlan(context,stream).next().value;
    }
    const{stream:cpuStream,...records}=plan;
+   // Compact only non-MegaArena dynamic records into stream.vboData during interaction
+   // so huge MegaArena buckets (box, v30-box, foliage) are not uploaded redundantly to
+   // an unused VBO; pick() and fallback draws call ensureFullInstanceBuffer() if needed.
+   const mega=this.megaArena;
+   if(mega?.ready&&this.caps?.multiDraw&&(slot===0||slot===3)&&state.interacting&&stream.used>0&&state.deferredInstanceVAO!==false&&!this.opticalPicking&&!this.activeWaterMask&&!this.groundWitness){
+    let megaBudget=slot===3?(mega.dynCap3||0):(mega.dynCap0??mega.dynCap??0);
+    const seenMega=this._vboSkipSlots||(this._vboSkipSlots=new Set());seenMega.clear();
+    let vboNeed=0;
+    const vboItems=[],omittedRecs=[];
+    for(const item of records.drawItems){
+     const rec=item.record,b=item.b;
+     if(!rec||rec.staticBuffer||rec.count<=0)continue;
+     const rc=rec.count;
+     const megaOwn=!b.opticalCrown&&!b.escalatorTreads&&!b.waterMaterial&&b.uniformMaterial!==47&&!(slot===3&&b.hasSpecialMixed)&&b.megaCount>0&&b.resource===b.megaResource&&b.megaSlot>=0&&!item.pageRange208&&!item.combinedBuckets&&(!item.ranges||b.count===1)&&!(slot===0&&b.distantRoofFit)&&!(slot===3&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&!seenMega.has(b.megaSlot)&&(rc===(b.megaInstCount||1)||rc<=megaBudget);
+     if(megaOwn){
+      seenMega.add(b.megaSlot);
+      if(rc!==(b.megaInstCount||1))megaBudget-=rc;
+      omittedRecs.push(rec);
+     }else{
+      vboItems.push(item);vboNeed+=rc*28;
+     }
+    }
+    if(omittedRecs.length&&vboNeed<stream.used){
+     if(!stream.vboData||stream.vboData.length<vboNeed)stream.vboData=new Float32Array(Math.max(vboNeed,65536));
+     let dst=0;
+     for(const item of vboItems){
+      const rec=item.record,len=rec.count*28;
+      stream.vboData.set(stream.data.subarray(rec.offset,rec.offset+len),dst);
+      rec.vboOffset=dst;rec._vboOmitted=false;dst+=len;
+     }
+     for(const rec of omittedRecs)rec._vboOmitted=true;
+     stream.vboUsed=dst;
+    }
+   }
    // Only emitted draw heads need VAOs; retain every logical stream segment.
    // High can bind a head at its actual draw, after pass-specific culling.
    // Other consumers receive the original immediately usable VAOs.
@@ -7540,14 +7768,14 @@ function staticAboveFloor(b,floor){
    if(state.deferredInstanceVAO!==false){
     if(deferDrawBindings&&this.qualityPreset==='high'&&(slot===0||slot===3))
      records.pendingDrawBindings=stream;
-    else for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.offset,item.record.count,false,item.record.staticBuffer).vao;
+    else for(const item of records.drawItems)item.record.vao=this.instanceVAO(item.b,slot,stream,item.record.vboOffset??item.record.offset,item.record.count,false,item.record.staticBuffer).vao;
    }
    this.uploadInstances(stream);cached={key,generation:this.bucketIndexGeneration||0,lodEye:context.lodEye?[context.lodEye[0],context.lodEye[1],context.lodEye[2]]:null,...(paddedMeta||{}),...records};this.recordInstancePoolPlan239?.(cached,stream);this.visibilityCaches.set(slot,cached);this.stats.visibilityBuilds++;
   }
   if(!deferDrawBindings&&cached.pendingDrawBindings){
    const stream=cached.pendingDrawBindings;
    for(const {b,record} of cached.drawItems)if(!record.vao)
-    record.vao=this.instanceVAO(b,slot,stream,record.offset,record.count,false,record.staticBuffer).vao;
+    record.vao=this.instanceVAO(b,slot,stream,record.vboOffset??record.offset,record.count,false,record.staticBuffer).vao;
    delete cached.pendingDrawBindings;
   }
   return cached;
@@ -7571,20 +7799,28 @@ function staticAboveFloor(b,floor){
  reflectionScissor(visible,vp,state=this.state,target=this.reflectTarget){
   if(state.reflectionScissor===false)return null;
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  const livePlanes=visible.isPadded&&this.vp?M.frustum(this.vp):null;
   for(const {b} of visible.items){
    if(!b.materials.has(4))continue;
    // Unknown/mixed or animated water falls back to the full target. Only
    // single-instance static meshes have conservative world-space range boxes.
    if(b.uniformMaterial!==4||b.count!==1||!b.waterRanges?.length)return null;
    const lift=b.data[21]===state.selected?(state.explode||0)*b.data[23]:0;
-   for(const r of b.waterRanges)for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){
-    const x=r[2]+sx*r[5],y=r[3]+lift+sy*r[6],z=r[4]+sz*r[7];
-    const w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
-    if(!(w>1e-5))return null; // Bounds cross the eye plane.
-    const u=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w*.5+.5;
-    const v=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w*.5+.5;
-    if(!Number.isFinite(u)||!Number.isFinite(v))return null;
-    x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);
+   for(const r of b.waterRanges){
+    if(livePlanes){
+     let vis=true;
+     for(let pi=0;pi<livePlanes.length;pi++){const pl=livePlanes[pi];if(pl[0]*r[2]+pl[1]*(r[3]+lift)+pl[2]*r[4]+pl[3]+Math.abs(pl[0])*r[5]+Math.abs(pl[1])*r[6]+Math.abs(pl[2])*r[7]<-.05){vis=false;break;}}
+     if(!vis)continue;
+    }
+    for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){
+     const x=r[2]+sx*r[5],y=r[3]+lift+sy*r[6],z=r[4]+sz*r[7];
+     const w=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+     if(!(w>1e-5))return null; // Bounds cross the eye plane.
+     const u=(vp[0]*x+vp[4]*y+vp[8]*z+vp[12])/w*.5+.5;
+     const v=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/w*.5+.5;
+     if(!Number.isFinite(u)||!Number.isFinite(v))return null;
+     x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);
+    }
    }
   }
   if(!Number.isFinite(x0))return null;
@@ -7849,6 +8085,8 @@ function staticAboveFloor(b,floor){
  'use strict';
  const M=Y.M;
  const Core=Y.YanyuanCore||(Y.YanyuanCore={});
+ const isRealWebGL2=g=>typeof WebGL2RenderingContext==='function'&&g instanceof WebGL2RenderingContext;
+ const checkBufSize=(g,target,expected)=>isRealWebGL2(g)?!g.isContextLost?.():g.getBufferParameter(target,g.BUFFER_SIZE)===expected;
 function exactHalfUV(word){
  const magnitude=word&0x7fffffff;
  return magnitude===0||magnitude>=0x38800000&&magnitude<=0x477fe000&&(word&0x1fff)===0;
@@ -8023,7 +8261,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   // slice contributes a marker to the single contiguous GPU vertex store.
   const total=vertexBytes(vertices.length,24),perSlice=Math.floor((storage.byteLength-4)/24);
   gl.bufferData(gl.ARRAY_BUFFER,total,gl.STATIC_DRAW);
-  if(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)!==total)return false;
+  if(!checkBufSize(gl,gl.ARRAY_BUFFER,total))return false;
   for(let first=0;first<count;first+=perSlice){
    const end=Math.min(first+perSlice,count);
    const packed=Y.VertexUV.pack(vertices.subarray(8*first,8*end),mode,storage);
@@ -8060,7 +8298,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);return true;
   }
   gl.bufferData(gl.ARRAY_BUFFER,total,gl.STATIC_DRAW);
-  if(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)!==total)return false;
+  if(!checkBufSize(gl,gl.ARRAY_BUFFER,total))return false;
   const perSlice=Math.floor((storage.byteLength-(projected?4:0))/stride);
   for(let first=0;first<count;first+=perSlice){
    const end=Math.min(first+perSlice,count);
@@ -8197,7 +8435,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    g.bindBuffer(target,owner.buffer);
    if(fresh){
     g.bufferData(target,single?source:owner.bytes,g.STATIC_DRAW);
-    if(g.getBufferParameter(target,g.BUFFER_SIZE)!==owner.bytes)throw Error('Incomplete geometry allocation');
+    if(!checkBufSize(g,target,owner.bytes))throw Error('Incomplete geometry allocation');
    }
    if(!single)g.bufferSubData(target,dest,source);
   }catch{
@@ -8391,9 +8629,10 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if((b.materials.has(44)||b.materials.has(47))&&(![44,47].includes(b.uniformMaterial)||b.count!==1))throw Error('Clear glass requires one pane per bucket');}
  async finishPrepared(yieldUI){this.vertexUploadScratch=null;let checkpoint=performance.now();for(const b of this.buckets.values()){
   if(this.disposed)throw Error('Scene loading was interrupted');
+  if(this.skippedChunks46?.has(b.resource.buffer?.chunk))continue;
   if(!b.resource.vertexBuffer||(b.resource.indexType&&!b.resource.indexBuffer)||!b.data||b.data.length!==b.count*28||b.spatial.length!==b.count*5)throw Error('Incomplete prepared scene bucket');
   if(!b.preparedCompiled){this.compileBucket(b);this.prepareRanges(b);b.preparedCompiled=true;}if(b.lodResources){if(b.lodResources.length!==2||b.lodResources.some(m=>!m?.vertexBuffer||(m.indexType&&!m.indexBuffer)))throw Error('Incomplete quality meshes');if(!b.lodViews)Y.QualityLOD.attach(b,b.lodResources);}if(performance.now()-checkpoint>7){await yieldUI();checkpoint=performance.now();}
- }if(yieldUI&&this.buildMegaArenaAsync)await this.buildMegaArenaAsync(yieldUI,this.onPrepareProgress);else this.buildMegaArena?.();this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
+ }if(this.sceneStreaming46||this.deferMegaArena){if(this.staticInstanceBindings?.buffer)this.gl.deleteBuffer(this.staticInstanceBindings.buffer);this.staticInstanceBindings=undefined;for(const b of this.buckets.values()){b._staticEntry=null;b._staticRecord=null;}this.prepareStaticInstanceBindings();}if(!this.deferMegaArena){if(yieldUI&&this.buildMegaArenaAsync)await this.buildMegaArenaAsync(yieldUI,this.onPrepareProgress);else this.buildMegaArena?.();}this.gl.bindVertexArray(null);this.visibilityCaches.clear();}
  upload(){Core.VisibilityPlanner?.pickR5Publication?.(this,'fallback-upload');
   this.opticalWaterCheck=null;this.opticalWaterDraws=null;this.opticalCopy=null;this.opticalLevels=null;
   for(const mesh of this.meshResources||[]){Y.DistantRoofs?.release(this.gl,mesh);if(mesh.opticalCrowns)Y.OpticalCrowns?.release(this,mesh);if(mesh.opticalStems)Y.OpticalStems?.release(this,mesh);}
@@ -8478,7 +8717,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
   if(!stream){stream={buffer:this.gl.createBuffer(),data:initialData||new Float32Array(65536),used:0,capacity:0};this.instanceStreams.set(pass,stream);}
   if(stream.baseBuffer239===undefined)stream.baseBuffer239=stream.buffer;
   stream.buffer=stream.baseBuffer239;stream.poolEntry239=null;stream.poolPrepared239=false;stream.poolPass239=pass;
-  stream.used=0;return stream;
+  stream.used=0;stream.vboUsed=undefined;return stream;
  }
  instanceCache(bucket,pass,count,stream,visible=bucket.visible,deferVAO=false){
   const offset=stream.used,next=offset+count*28;
@@ -8528,7 +8767,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    g.bindBuffer(g.ARRAY_BUFFER,buffer);g.bufferData(g.ARRAY_BUFFER,words,g.STATIC_DRAW);
    // WebGL allocation failure need not throw. Query only this optional startup
    // buffer's size, without consuming an unrelated gl.getError() flag.
-   if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==words.byteLength){g.deleteBuffer(buffer);return this.staticInstanceBindings=null;}
+   if(!checkBufSize(g,g.ARRAY_BUFFER,words.byteLength)){g.deleteBuffer(buffer);return this.staticInstanceBindings=null;}
    for(const [b,entry] of entries){entry.buffer=buffer;b._staticEntry=entry;b._staticRecord={offset:entry.offset,count:b.count,staticBuffer:buffer,vao:null};}
    return this.staticInstanceBindings={buffer,words,entries,count:totalInstances,bytes:words.byteLength};
   }catch(error){if(buffer)g.deleteBuffer(buffer);this.staticInstanceBindingsError=String(error);return this.staticInstanceBindings=null;}
@@ -8688,7 +8927,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
    let checkpoint=performance.now();
    for(let r=0;r<candidates.length;r++){
     this._packMegaCandidate(candidates[r],st);
-    if((r&63)===63&&performance.now()-checkpoint>6){
+    if((r&63)===63&&performance.now()-checkpoint>(this.state?.interacting?5:16)){
      onProgress?.(0.05+0.50*(r/candidates.length));
      await yieldUI();if(this.disposed)throw Error('Scene loading was interrupted');
      checkpoint=performance.now();
@@ -8781,9 +9020,9 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
  // Lower-tier storage reuse has its own pass fences. It does not admit frames.
  // Keep at most two extra stores per pass, within one 64 MiB engine budget.
  prepareInstancePool239(stream,pass,state=this.state){
-  const g=this.gl,pooled=this.qualityPreset==='high'||this.qualityPreset==='medium'||this.qualityPreset==='low',bytes=stream.used*4;
+  const g=this.gl,pooled=this.qualityPreset==='high'||this.qualityPreset==='medium'||this.qualityPreset==='low',uploadLen=stream.vboUsed!==undefined?stream.vboUsed:stream.used,bytes=uploadLen*4;
   if(!['fenceInstancePool239','recordInstancePoolPlan239','restoreInstanceBase239','releaseInstancePool239'].every(k=>typeof this[k]==='function'))return;
-  if(!pooled||this.disposed||state?.deferredInstanceVAO===false||![0,2,3].includes(pass)||this.instanceStreams?.get(pass)!==stream||!stream.baseBuffer239||!Number.isSafeInteger(bytes)||bytes<=0||bytes>32*1024*1024||stream.used>stream.data.length)return;
+  if(!pooled||this.disposed||state?.deferredInstanceVAO===false||![0,2,3].includes(pass)||this.instanceStreams?.get(pass)!==stream||!stream.baseBuffer239||!Number.isSafeInteger(bytes)||bytes<=0||bytes>32*1024*1024||uploadLen>(stream.vboUsed!==undefined?stream.vboData.length:stream.data.length))return;
   if(!['createBuffer','bufferData','getBufferParameter','fenceSync','clientWaitSync','deleteSync'].every(k=>typeof g[k]==='function')||![g.ALREADY_SIGNALED,g.CONDITION_SATISFIED,g.TIMEOUT_EXPIRED,g.WAIT_FAILED].every(Number.isInteger)||g.isContextLost?.())return;
   const owner=this.instancePool239||(this.instancePool239={passes:new Map(),plans:new WeakMap(),reservedBytes:0,allocations:0,reuseUploads:0,busyFallbacks:0,budgetFallbacks:0,allocationFailures:0,fenceFailures:0,externalFallbacks:0});
   let pool=owner.passes.get(pass);if(!pool){pool={entries:[]};owner.passes.set(pass,pool);}
@@ -8817,7 +9056,7 @@ function packVertexUV(vertices,storage=null,byteOffset=0){
     g.bindBuffer(g.ARRAY_BUFFER,entry.buffer);g.bufferData(g.ARRAY_BUFFER,capacity,g.DYNAMIC_DRAW);
     // Do not consume an unrelated error flag. A failed optional allocation keeps
     // its reservation and retires this store, then uses the original base path.
-    if(g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE)!==capacity)throw Error('Optional instance store allocation');
+    if(!checkBufSize(g,g.ARRAY_BUFFER,capacity))throw Error('Optional instance store allocation');
    }catch{entry.failed=true;owner.allocationFailures++;return;}
   }
   stream.buffer=entry.buffer;stream.poolEntry239=entry;stream.poolPrepared239=true;
@@ -8871,15 +9110,29 @@ fenceInstancePool239(pass,cached=null){
   // Clear stale CPU aliases even when this visibility rebuild has no eligible
   // singleton. Fallback browsers may grow streams without buffer.transfer().
   if(stream.staticInstanceBindingWords&&stream.staticInstanceBindingWords.buffer!==stream.data.buffer)stream.staticInstanceBindingWords=null;
-  if(!stream.used)return;const g=this.gl,bytes=stream.used*4,entry=stream.poolEntry239;
+  const useVbo=stream.vboUsed!==undefined,uploadLen=useVbo?stream.vboUsed:stream.used,uploadData=useVbo?stream.vboData:stream.data;
+  if(!uploadLen)return;const g=this.gl,bytes=uploadLen*4,entry=stream.poolEntry239;
   if(entry&&stream.poolPrepared239&&!entry.failed&&(this.qualityPreset==='high'||this.qualityPreset==='medium'||this.qualityPreset==='low')&&bytes<=entry.capacity){
    stream.poolPrepared239=false;stream.capacity=Math.max(stream.capacity,bytes);g.bindBuffer(g.ARRAY_BUFFER,stream.buffer);
-   g.bufferSubData(g.ARRAY_BUFFER,0,stream.data,0,stream.used);this.stats.instanceUploadBytes+=bytes;this.instancePool239.reuseUploads++;return;
+   g.bufferSubData(g.ARRAY_BUFFER,0,uploadData,0,uploadLen);this.stats.instanceUploadBytes+=bytes;this.instancePool239.reuseUploads++;return;
   }
   if(entry)this.restoreInstanceBase239(stream);
   g.bindBuffer(g.ARRAY_BUFFER,stream.buffer);
   stream.capacity=Math.max(stream.capacity,bytes);g.bufferData(g.ARRAY_BUFFER,stream.capacity,g.DYNAMIC_DRAW);
-  g.bufferSubData(g.ARRAY_BUFFER,0,stream.data,0,stream.used);this.stats.instanceUploadBytes+=bytes;
+  g.bufferSubData(g.ARRAY_BUFFER,0,uploadData,0,uploadLen);this.stats.instanceUploadBytes+=bytes;
+ }
+ ensureFullInstanceBuffer(slot,cached){
+  const stream=this.instanceStreams?.get(slot);
+  if(!stream||stream.vboUsed===undefined)return;
+  stream.vboUsed=undefined;
+  if(cached?.drawItems){
+   for(const it of cached.drawItems){if(it.record){it.record.vboOffset=undefined;it.record._vboOmitted=false;it.record.vao=null;}}
+  }
+  this.prepareInstancePool239?.(stream,slot,this.state);
+  this.uploadInstances(stream);
+  if(cached&&!cached.pendingDrawBindings&&this.state?.deferredInstanceVAO!==false){
+   for(const it of cached.drawItems)if(!it.record.vao)it.record.vao=this.instanceVAO(it.b,slot,stream,it.record.offset,it.record.count,false,it.record.staticBuffer).vao;
+  }
  }
  }
  function install(Engine){
@@ -8915,7 +9168,8 @@ function qualityProfile(name){if(typeof name!=='string'||!Object.hasOwn(qualityP
    t.tex=g.createTexture();if(!t.tex)throw Error('Texture allocation failed');g.bindTexture(g.TEXTURE_2D,t.tex);
    const use11=hdr&&fmt11;
    g.texImage2D(g.TEXTURE_2D,0,depthOnly?g.DEPTH_COMPONENT24:use11?g.R11F_G11F_B10F:hdr?g.RGBA16F:g.RGBA8,w,h,0,depthOnly?g.DEPTH_COMPONENT:use11?g.RGB:g.RGBA,depthOnly?g.UNSIGNED_INT:hdr?g.HALF_FLOAT:g.UNSIGNED_BYTE,null);
-   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+   const filter=depthOnly?g.NEAREST:g.LINEAR;
+   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,filter);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,filter);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
    if(depthOnly){g.texParameteri(g.TEXTURE_2D,g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_COMPARE_FUNC,g.LEQUAL);}
    g.framebufferTexture2D(g.FRAMEBUFFER,depthOnly?g.DEPTH_ATTACHMENT:g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t.tex,0);
    if(depthOnly){g.drawBuffers([g.NONE]);g.readBuffer(g.NONE);}
@@ -9506,7 +9760,7 @@ class Engine{
   for(const key of ['atlas','materials','dummy','shoreTexture','scan1119','cloudField','surfaceRelief','waveSlope','mountainProfile','campusShelter','facadeEnvironment','canopyMask','barkBroad','barkWillow','centennialCarving','springStone'])if(this[key]){g.deleteTexture(this[key]);this[key]=null;}
   this.releaseMaterialPrograms();
   this.releaseCoreMaterialPrograms?.();
-  for(const key of ['main','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)g.deleteProgram(this[key]._mega.p);g.deleteProgram(this[key].p);this[key]=null;}
+  for(const key of ['main','reflectOpaque','treads','treadShadow','glass','membrane','ceramic','primaryCeramic','distantCeramic','foliage','foliage16','summerFoliage','cutout8','primaryCutout8','stone','mapped','ground','water','primaryStone','primaryMapped','primaryGround','primaryOpaque','primaryArchNoGlass','primaryArchGlass','primaryArchGround','primaryArchAtlasLess','shadow','depthOnly','skyProg','particles','post','postFast','aoProg','bloomProg','peopleShadow','actorBody','actorShadow'])if(this[key]){if(this[key]._mega)g.deleteProgram(this[key]._mega.p);if(this[key].p)g.deleteProgram(this[key].p);this[key]=null;}
   g.deleteVertexArray(this.emptyVAO);g.deleteVertexArray(this.particleVAO);g.deleteBuffer(this.particleBuffer);
   this.buckets.clear();this.invalidateBucketIndex?.();this.visibilityCaches.clear();this.meshResources=[];this.visibilityScratch=null;
  }
@@ -9864,6 +10118,7 @@ class Engine{
   const mActiveKey=isReflMega?'_activePlan3':(isShadMega?'_activePlan2':'_activePlan'),mPrevMinKey=isReflMega?'_prevMinY3':(isShadMega?'_prevMinY2':'_prevMinY'),mPrevMaxKey=isReflMega?'_prevMaxY3':(isShadMega?'_prevMaxY2':'_prevMaxY');
   const defUnitCap=Math.min(16,this.caps?.maxVertexTexUnits??16,this.caps?.maxTexUnits??16);
   const defTable=defUnitCap>7?6:(defUnitCap>4?4:Math.max(0,defUnitCap-2)),defRemap=defUnitCap>7?7:(defUnitCap>1?1:Math.max(0,defUnitCap-1));
+  const distEye=this.state.interacting&&cached.lodEye?cached.lodEye:eye;
   const resolveOpaque=(item,b)=>{
    if(shadowGroups)return this.depthOnly;
    const {pageRange208,combinedBuckets}=item;
@@ -9872,7 +10127,7 @@ class Engine{
    const box=b.waterDrawBounds;
    const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
    const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
-   const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,eye);
+   const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,distEye);
    const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
    const sm=b.singleMaterial,overviewAtlasLess=usePrimary&&b.primaryOpaque&&!pageRange208&&sm!==null&&(pass===3||eye[1]>100)&&sm>=18&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
    const overviewArchNoGlass=usePrimary&&b.primaryOpaque&&!pageRange208&&!overviewAtlasLess&&sm!==null&&(pass===3||eye[1]>260)&&sm!==0&&sm!==3&&sm!==6&&sm!==15&&sm!==21&&sm!==25&&sm!==28&&sm!==31&&sm!==40&&sm!==55&&sm!==56&&sm<60;
@@ -9882,7 +10137,8 @@ class Engine{
     (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
     ordinary&&b.ordinaryMaterial===21?stoneProgram:ordinary&&b.ordinaryMaterial===6?mappedProgram:ground&&b.groundMaterial?groundProgram:
     usePrimary&&b.primaryOpaque&&(!pageRange208||item.terrainOpaque)?
-     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&((useCoreMat?coreMat:null)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):p;
+     (overviewAtlasLess&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:overviewArchNoGlass&&this.primaryArchNoGlass?this.primaryArchNoGlass:(!pageRange208&&((useCoreMat?coreMat:null)||(useOvMat?ovMat:null)))||(b.hasSpecialMixed?p:b.archMixedTier===4&&this.primaryArchAtlasLess?this.primaryArchAtlasLess:b.archMixedTier===1&&this.primaryArchNoGlass?this.primaryArchNoGlass:b.archMixedTier===2&&this.primaryArchGlass?this.primaryArchGlass:b.archMixedTier===3&&this.primaryArchGround?this.primaryArchGround:this.primaryOpaque)):
+     (multiDraw&&pass===3&&b.primaryOpaque&&!b.hasSpecialMixed&&!pageRange208&&!combinedBuckets&&this.reflectOpaque?._mega?this.reflectOpaque:p);
   };
   const totalItems=shadowGroups?shadowGroups.total:drawItems.length;
   const opaqueLimit=shadowGroups?shadowGroups.opaque.length:drawClearStart;
@@ -9896,7 +10152,7 @@ class Engine{
    if(pass===0&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode){
     let rList=cached._distRoofItems;
     if(!rList){rList=[];for(let i=0;i<drawClearStart;i++)if(drawItems[i].b.distantRoofFit)rList.push(drawItems[i]);cached._distRoofItems=rList;}
-    for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,eye)?'1':'0';
+    for(let i=0;i<rList.length;i++)distKey+=Core.Shaders.distantCeramic(rList[i].b,distEye)?'1':'0';
    }
    const dcKey=`${pass}|${leafProgram===this.summerFoliage?1:0}|${overviewMaterials?.size||0}|${this.materialPrograms?1:0}|${this._megaMatCount||0}|${this.state.backfaceCull===true?1:0}|${this.state.skyAfterOpaque!==false?1:0}|${foliage?1:0}|${ceramic?1:0}|${ordinary?1:0}|${ground?1:0}|${water?1:0}|${this.state.primaryDepth!==false?1:0}|${eye[1]>100?1:0}|${eye[1]>260?1:0}|${this.state.distantCeramic!==false?1:0}|${this.state.explode}|${this.state.isolate}|${this.state.vegetation!==false?1:0}|${this.state.vegetationDensity||''}|${this.waterLevel}|${distKey}`;
    const store=cached._dc||(cached._dc={});
@@ -9934,10 +10190,10 @@ class Engine{
     let dynUsed=0,minY=256,maxY=-1;
     for(let i=0;i<totalItems;i++){
      const it=drawItems[i],nb=it.b;
-     if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&nb.count!==1)||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads){it._megaOkPass=-1;continue;}
+     if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&nb.count!==1)||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,distEye))||nb.escalatorTreads){it._megaOkPass=-1;continue;}
      it._megaProg=(i>=opaqueLimit)?(nb.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(it,nb);
      const sl=nb.megaSlot,rc=it.record?.count||0;
-     if(usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
+     if(!it._megaProg?._mega||usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
      if(rc===(nb.megaInstCount||1)){usedSlots.add(sl);it._megaOkPass=pass;}
      else if(!it.record.staticBuffer&&dynStream?.data&&it.record.offset+rc*28<=dynStream.used&&dynUsed+rc<=mDynCap){
       mega.dynScratch.set(dynStream.data.subarray(it.record.offset,it.record.offset+rc*28),dynUsed*28);
@@ -10006,10 +10262,10 @@ class Engine{
    let dynUsed=0,minY=256,maxY=-1;
    for(let i=0;i<totalItems;i++){
     const it=shadowGroups?(i<shadowGroups.opaque.length?shadowGroups.opaque[i]:shadowGroups.generic[i-shadowGroups.opaque.length]):drawItems[i],nb=it.b;
-    if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))){it._megaOkPass=-1;continue;}
+    if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!(nb.megaSlot>=0)||it.pageRange208||it.combinedBuckets||(it.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,distEye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))){it._megaOkPass=-1;continue;}
     it._megaProg=(i>=opaqueLimit)?(nb.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(it,nb);
     const sl=nb.megaSlot,rc=it.record?.count||0;
-    if(usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
+    if(!it._megaProg?._mega||usedSlots.has(sl)||rc<=0){it._megaOkPass=-1;continue;}
     if(rc===(nb.megaInstCount||1)){usedSlots.add(sl);it._megaOkPass=pass;}
     else if(!it.record.staticBuffer&&dynStream?.data&&it.record.offset+rc*28<=dynStream.used&&dynUsed+rc<=mDynCap){
      mega.dynScratch.set(dynStream.data.subarray(it.record.offset,it.record.offset+rc*28),dynUsed*28);
@@ -10049,7 +10305,7 @@ class Engine{
    }
    const item=at<0?(at===-depthCount?landDepth:depthItems[at+depthCount-1]):shadowGroups?(at<shadowGroups.opaque.length?shadowGroups.opaque[at]:shadowGroups.generic[at-shadowGroups.opaque.length]):drawItems[at];
    const {b,record,pageRange208,combinedBuckets}=item;let ranges=item.ranges,instanceRuns=null;
-   if(!dcPlan&&multiDraw&&at>=0&&at<totalItems&&!pageRange208&&!combinedBuckets&&(!ranges||(!waterMask&&!groundWitness&&b.count===1))&&b.megaCount>0&&b.resource===b.megaResource&&!b.opticalCrown&&megaPartialOk(item)&&!b.escalatorTreads&&!(pass===0&&b.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(b,eye))&&!(pass===3&&(waterMask||groundWitness)&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&(blending?(b.uniformMaterial===44||b.uniformMaterial===47):(at<opaqueLimit&&(shadowGroups||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary)))){
+   if(!dcPlan&&multiDraw&&at>=0&&at<totalItems&&!pageRange208&&!combinedBuckets&&(!ranges||(!waterMask&&!groundWitness&&b.count===1))&&b.megaCount>0&&b.resource===b.megaResource&&!b.opticalCrown&&megaPartialOk(item)&&!b.escalatorTreads&&!(pass===0&&b.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(b,distEye))&&!(pass===3&&(waterMask||groundWitness)&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&(blending?(b.uniformMaterial===44||b.uniformMaterial===47):(at<opaqueLimit&&(shadowGroups||foliage||ceramic||ordinary||ground||water||primary||reflectPrimary)))){
     const baseProg=item._megaProg||(blending?(b.uniformMaterial===47?this.membrane:this.glass):resolveOpaque(item,b)),megaProg=baseProg?._mega;
     if(megaProg){
      const batchEnd=blending?totalItems:(at<opaqueSolidEnd?opaqueSolidEnd:opaqueLimit);
@@ -10079,7 +10335,7 @@ class Engine{
      pushMega(b,item);end++;
      while(end<batchEnd){
       const nit=shadowGroups?shadowGroups.opaque[end]:drawItems[end];if(!nit)break;const nb=nit.b;
-      if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!megaPartialOk(nit)||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,eye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))||(!blending&&canCullPass&&!!nb.cullBackSafe!==wantCull)||nBatch+(nit.ranges?.length||1)>maxBatch||nit._megaProg!==baseProg||(isLeafProg&&(nb.foliageIsotropic?0:1)!==wantGen))break;
+      if(!nb.megaCount||nb.resource!==nb.megaResource||nb.opticalCrown||!megaPartialOk(nit)||nit.pageRange208||nit.combinedBuckets||(nit.ranges&&(waterMask||groundWitness||nb.count!==1))||(pass===0&&nb.distantRoofFit&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&Core.Shaders.distantCeramic(nb,distEye))||nb.escalatorTreads||(pass===3&&(waterMask||groundWitness)&&(nb.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||nb.qualityKey==='campus-land-pond-ground-cut-2'||(nb.ceramicExtent&&nb.count*nb.vertexCount>=90000)))||(!blending&&canCullPass&&!!nb.cullBackSafe!==wantCull)||nBatch+(nit.ranges?.length||1)>maxBatch||nit._megaProg!==baseProg||(isLeafProg&&(nb.foliageIsotropic?0:1)!==wantGen))break;
       pushMega(nb,nit);end++;
      }
      if(nBatch>0){
@@ -10178,7 +10434,7 @@ class Engine{
      const box=b.waterDrawBounds;
      const exactFloor=!combinedBuckets&&!pageRange208&&b.ceramicExtent&&box&&b.waterBoundSource===b.resource?.waterLocalBox&&box[1]-box[4]>=this.waterLevel-.025;
      const roof=ceramic&&!this.state.isolate&&b.uniformMaterial===25&&(pass===0||(!this.state.explode&&(b.ceramicFloor>=this.waterLevel-.025||exactFloor)));
-     const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,eye);
+     const far=roof&&this.distantCeramic&&this.state.distantCeramic!==false&&!this.state.explode&&!combinedBuckets&&!pageRange208&&Core.Shaders.distantCeramic(b,distEye);
      const ceramicProg=usePrimary?(this.primaryCeramic||this.ceramic):this.ceramic;
      next=water&&b.waterMaterial&&!combinedBuckets&&!pageRange208?this.water:far?this.distantCeramic:roof?ceramicProg:foliage&&(b.foliageIsotropic||(!combinedBuckets&&!pageRange208&&b.foliageMaterial))?leafProgram:(foliage&&b.uniformMaterial===16&&this.foliage16)?this.foliage16:
       (p===this.main&&(pass===0||pass===3)&&b.uniformMaterial===8&&!combinedBuckets&&!pageRange208)?(usePrimary||pass===0?this.primaryCutout8:this.cutout8):
@@ -10237,14 +10493,15 @@ class Engine{
     const wantCull=!blending&&!pageRange208&&!!b.cullBackSafe;
     if(wantCull!==culling){if(wantCull)g.enable(g.CULL_FACE);else g.disable(g.CULL_FACE);culling=wantCull;}
    }
+   if(record._vboOmitted)this.ensureFullInstanceBuffer?.(pass===1?0:pass,cached);
    const pending=cached.pendingDrawBindings;
    if(!pending)g.bindVertexArray(record.vao);
    else if(!instanceRuns){
     if(record.vao)g.bindVertexArray(record.vao);
-    else record.vao=this.instanceVAO(b,pass,pending,record.offset,record.count,true,record.staticBuffer).vao;
+    else record.vao=this.instanceVAO(b,pass,pending,record.vboOffset??record.offset,record.count,true,record.staticBuffer).vao;
    }
    if(instanceRuns){
-    const stream=this.instanceStreams.get(pass),offset=record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
+    const stream=this.instanceStreams.get(pass),offset=record.vboOffset??record.offset,type=b.resource.indexType==='uint16'?g.UNSIGNED_SHORT:g.UNSIGNED_INT;
     for(const [first,count] of instanceRuns){
      const head=this.instanceVAO(b,pass,stream,offset+first*28,count,!!pending,record.staticBuffer);if(!pending)g.bindVertexArray(head.vao);
      if(item.roofIndices){
@@ -10442,30 +10699,52 @@ class Engine{
    captureVP=M.multiply(padded,M.lookAt(refEye,look,[0,-1,0]));
   }
   const calmReflAnim=state.treeSway!==false||state.people!==false;
-  if(mainVisible.hasWater&&(use||(Core.Hooks?.mirror?.needs(this,camera,state)??true))&&(use?refresh:(reflectKey!==this.lastReflectKey||(calmReflAnim&&this.frame++%30===0)||this.lastReflection<0))){
+  let waterInView=!!mainVisible.hasWater;
+  if(waterInView&&mainVisible.isPadded&&mainVisible.water?.length){
+   const livePlanes=M.frustum(this.vp);
+   waterInView=false;
+   for(let wi=0;wi<mainVisible.water.length;wi++){
+    const wb=mainVisible.water[wi],box=Core.VisibilityPlanner.ReflectionCoverage.staticBounds(wb);
+    if(box){
+     let vis=true;
+     for(let pi=0;pi<livePlanes.length;pi++){const p=livePlanes[pi];if(p[0]*box[0]+p[1]*box[1]+p[2]*box[2]+p[3]+Math.abs(p[0])*box[3]+Math.abs(p[1])*box[4]+Math.abs(p[2])*box[5]<-.05){vis=false;break;}}
+     if(vis){waterInView=true;break;}
+    }else{
+     const c=wb.coarse;
+     if(!c||livePlanes.every(p=>p[0]*c[0]+p[1]*c[1]+p[2]*c[2]+p[3]+c[3]>=-.05)){waterInView=true;break;}
+    }
+   }
+  }
+  if(waterInView&&(use||(Core.Hooks?.mirror?.needs(this,camera,state)??true))&&(use?refresh:(reflectKey!==this.lastReflectKey||(calmReflAnim&&this.frame++%30===0)||this.lastReflection<0))){
    this.lastReflectKey=reflectKey;this.refVP=captureVP;
    const t=use?this.probeTarget:this.reflectTarget;
    g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);
    const descriptor=use?{scissor:Core.VisibilityPlanner.ReflectionCoverage.completeWindow(reflectionSources,this.refVP,t),footprintPlanes:null}:this.reflectionDescriptor(mainVisible,this.vp,this.refVP,this.waterLevel,this.canvas,t,state);
    this.probeRasterTarget=use?t:null;
    this.reflectionCullRect=descriptor.scissor;this.reflectionFootprintPlanes=descriptor.footprintPlanes;
-   this.activeWaterMask=(!use||shore)&&this.qualityPreset==='high'?Core.VisibilityPlanner.ReflectionCoverage.build(reflectionSources,this.vp,this.refVP,this.canvas,t,state,Core.Hooks?.mirror?.coverageStore(this,shore)??(this.waterCoverageStore||(this.waterCoverageStore={})),this.gardenReflectionWindow):null;
+   const skipMask=!!(this.megaArena?.ready&&state.interacting&&!shore);
+   this.activeWaterMask=(!use||shore)&&!skipMask&&this.qualityPreset==='high'?Core.VisibilityPlanner.ReflectionCoverage.build(reflectionSources,this.vp,this.refVP,this.canvas,t,state,Core.Hooks?.mirror?.coverageStore(this,shore)??(this.waterCoverageStore||(this.waterCoverageStore={})),this.gardenReflectionWindow):null;
    const raster=state.reflectionRasterMask===false?null:Core.VisibilityPlanner.ReflectionCoverage.rasterWindow(this.activeWaterMask,descriptor.scissor,t);
    const scissor=raster?.rect||descriptor.scissor;
    if(this.gardenReflectionWindow&&raster)this.reflectionCullRect=scissor;
-   if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
-   try{
-    g.clear(g.DEPTH_BUFFER_BIT);
-    if(raster?.holes.length){
-     g.clearDepth(0);
-     try{for(const hole of raster.holes){g.scissor(...hole);g.clear(g.DEPTH_BUFFER_BIT);}}
-     finally{g.clearDepth(1);g.scissor(...scissor);}
+   const emptyScissor=!!(!use&&scissor&&(scissor[2]<=0||scissor[3]<=0));
+   if(!emptyScissor){
+    if(scissor){g.enable(g.SCISSOR_TEST);g.scissor(...scissor);}
+    try{
+     g.clear(g.DEPTH_BUFFER_BIT);
+     if(raster?.holes.length){
+      g.clearDepth(0);
+      try{for(const hole of raster.holes){g.scissor(...hole);g.clear(g.DEPTH_BUFFER_BIT);}}
+      finally{g.clearDepth(1);g.scissor(...scissor);}
+     }
+     if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);
+     this.draw(this.main,this.refVP,refEye,3);
+    }finally{
+     this.activeWaterMask=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;this.probeRasterTarget=null;
+     if(scissor)g.disable(g.SCISSOR_TEST);
     }
-    if(state.skyAfterOpaque===false)this.sky(this.refVP,refEye);
-    this.draw(this.main,this.refVP,refEye,3);
-   }finally{
+   }else{
     this.activeWaterMask=null;this.reflectionCullRect=null;this.reflectionFootprintPlanes=null;this.probeRasterTarget=null;
-    if(scissor)g.disable(g.SCISSOR_TEST);
    }
   // Reflection color is sampled later; its depth renderbuffer is only a pass-local
   // visibility aid and is cleared before every subsequent reflection render.
@@ -10512,7 +10791,7 @@ class Engine{
   if(!this.pickTarget)this.pickTarget=this.target(this.canvas.width,this.canvas.height);
   const g=this.gl,t=this.pickTarget,rect=this.canvas.getBoundingClientRect(),px=M.clamp(Math.floor(x/rect.width*t.w),0,t.w-1),py=M.clamp(t.h-1-Math.floor(y/rect.height*t.h),0,t.h-1),pixel=new Uint8Array(4);
   g.bindFramebuffer(g.FRAMEBUFFER,t.f);g.viewport(0,0,t.w,t.h);g.disable(g.BLEND);g.enable(g.SCISSOR_TEST);g.scissor(px,py,1,1);const pickR5Previous=Core.VisibilityPlanner.pickR5Begin(this,t,px,py);
-  try{g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);this.draw(this.main,this.vp,this.camera.eye,1);g.readPixels(px,py,1,1,g.RGBA,g.UNSIGNED_BYTE,pixel);}
+  try{this.ensureFullInstanceBuffer?.(0,this.visibilityCaches?.get(0));g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);this.draw(this.main,this.vp,this.camera.eye,1);g.readPixels(px,py,1,1,g.RGBA,g.UNSIGNED_BYTE,pixel);}
   finally{Core.VisibilityPlanner.pickR5End(this,pickR5Previous);g.disable(g.SCISSOR_TEST);g.bindFramebuffer(g.FRAMEBUFFER,null);}
   return pixel[0]+pixel[1]*256+pixel[2]*65536;
  }
@@ -10655,14 +10934,14 @@ const float PI=3.14159265,vMat=0.,vId=0.;
    +`float shadow(vec3 n,float directLight){
  vec3 p=vShadow.xyz/vShadow.w*.5+.5;
  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.||directLight<=0.)return 1.;
- float bias=.00018+.00024*(1.-max(0.,dot(n,uSun)));
+ float bias=min(.0018,.00018+.00024*(1.-max(0.,dot(n,uSun)))+.00022/max(uSun.y,.10));
  return texture(uShadowMap,vec3(p.xy,p.z-bias));
 }\n`
    +Core.Shaders.shaderSection(Core.Shaders.FRAG,'vec3 aces(','vec3 acesInput(')+`
 void main(){
- vec3 V=normalize(uEye-vWorld),n=normalize(vNormal);
+ vec3 eyeVec=uEye-vWorld;vec3 V=dot(eyeVec,eyeVec)>1e-12?normalize(eyeVec):vec3(0.,1.,0.),n=dot(vNormal,vNormal)>1e-12?normalize(vNormal):vec3(0.,1.,0.);
  if(!gl_FrontFacing)n=-n;
- n=normalize(mix(n,vec3(0.,1.,0.),.42));
+ vec3 nm=mix(n,vec3(0.,1.,0.),.42);n=dot(nm,nm)>1e-12?normalize(nm):vec3(0.,1.,0.);
  float ndl=max(0.,dot(n,uSun)),sh=shadow(vec3(0.,1.,0.),ndl),ndv=max(.001,dot(n,V));
  float openSky=vOpenSky;
  vec3 springCol=vec3(.28,.44,.17),summerCol=vec3(.23,.37,.15),autumnCol=vec3(.48,.41,.17);
@@ -10685,6 +10964,8 @@ void main(){
  float fog=min(.96,1.-exp2(-1.44269504*dFog*sqrt(dFog)));
  float sunDot=max(0.,dot(-V,uSolarDirection)),s2=sunDot*sunDot,sunScatter=s2*s2*s2*sunDot*smoothstep(.02,.28,uSun.y)*(1.-smoothstep(.4,.9,uWeather));
  col=mix(col,horizonLight(-V)+uSunColor*sunScatter*.085,fog);
+ if(any(isnan(col))||any(isinf(col)))col=vec3(0.);
+ col=max(col,vec3(0.));
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));
  frag=vec4(col,1.);
 }`;
@@ -16465,7 +16746,7 @@ YY.REFERENCE_GALLERY={images:{},places:{}};
 ;
 /* src/scene-package46.js */
 YY.PICK_RANGE_CULL=globalThis.__PKU_RUNTIME_DATA["YY.PICK_RANGE_CULL"];delete globalThis.__PKU_RUNTIME_DATA["YY.PICK_RANGE_CULL"];
-YY.SCENE_PACKAGE46=globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,"4d6a445f833be94d7db46a917bd0f4a1553df465bf19614b7e56832391f7e413");delete globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];
+YY.SCENE_PACKAGE46=globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];YY.ReflectionProbe?.registerScene?.(YY.SCENE_PACKAGE46,"a88c082b91f810c9b48fb6940d02c0e79ed9ab31cfdc11ad819c47edb6b7da09");delete globalThis.__PKU_RUNTIME_DATA["YY.SCENE_PACKAGE46"];
 delete globalThis.__PKU_RUNTIME_DATA;
 ;
 /* src/canopy-survey.js */
@@ -27105,15 +27386,18 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  // Transport contains the same separately verified compressed chunks. Read only
  // requested chunks; decoder jobs, original record order and upload budgets stay
  // unchanged. Legacy files and local-file scripts remain independently usable.
- function createTransport(m,base,order,alternativeFor){
+ function createTransport(m,base,order,alternativeFor,includeOptional=false){
   const t=m.transport,limit=32*1024*1024;
-  if(!t||t.version!==1||t.sourceHash!==m.sourceHash||!Array.isArray(t.parts)||!t.parts.length||!/^https?:$/.test(globalThis.location?.protocol)||typeof ReadableStream!=='function'||typeof DecompressionStream!=='function'||typeof WebAssembly!=='object'||!globalThis.crypto?.subtle)return null;
-  const entries=[];
-  for(let pi=0;pi<t.parts.length;pi++){
-   const p=t.parts[pi];let total=0;
+  if(!t||(t.version!==1&&t.version!==2)||t.sourceHash!==m.sourceHash||!Array.isArray(t.parts)||!t.parts.length||!/^https?:$/.test(globalThis.location?.protocol)||typeof ReadableStream!=='function'||typeof DecompressionStream!=='function'||typeof WebAssembly!=='object'||!globalThis.crypto?.subtle)return null;
+  const activeParts=t.version===2&&!includeOptional?t.parts.filter(p=>!p.optional):t.parts;
+  if(!activeParts.length)return null;
+  const entries=[],seen=new Set();
+  for(let pi=0;pi<activeParts.length;pi++){
+   const p=activeParts[pi];let total=0;
    if(!/^startup-[a-f0-9]{24}\.bin$/.test(p.file)||!localCodecURL(base,p.file)||!Number.isSafeInteger(p.bytes)||p.bytes<=0||p.bytes>limit||!Array.isArray(p.entries)||!p.entries.length)return null;
    for(const e of p.entries){
-    if(e.index!==order[entries.length])return null;
+    if(t.version===1){if(e.index!==order[entries.length])return null;}
+    else{if(!Number.isInteger(e.index)||e.index<0||e.index>=m.chunks.length||seen.has(e.index))return null;seen.add(e.index);}
     const c=m.chunks[e.index],a=c&&alternativeFor(c),modern=a&&a.bytes<c.bytes,selected=modern?a:c;
     const delta={'gzip-u32x8-zigzag-v1':[4,8],'gzip-u32-zigzag-v1':[4,1],'gzip-u16-zigzag-v1':[2,1]}[e.codec];
     if(!selected||!Number.isSafeInteger(e.bytes)||e.bytes<=0||e.bytes>limit)return null;
@@ -27124,14 +27408,14 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    }
    if(total!==p.bytes)return null;
   }
-  if(entries.length!==order.length)return null;
+  if(t.version===1&&entries.length!==order.length)return null;
   if(entries.some(e=>e.codec==='gzip-u32x8-zigzag-v1')&&(typeof WebAssembly.validate!=='function'||!WebAssembly.validate(deltaKernelBytes)))return null;
-  const controller=new AbortController(),demands=new Map(),requested=new Set(),stats={version:1,mode:'stream',requests:0,parts:0,chunks:0,bytes:0,heldBytes:0,peakCompressedBytes:0,disposed:false};
+  const controller=new AbortController(),demands=new Map(),requested=new Set(),stats={version:t.version,mode:'stream',requests:0,parts:0,chunks:0,bytes:0,heldBytes:0,peakCompressedBytes:0,disposed:false};
   let reader,part=-1,received=0,cursor=0,running=null,closed=false,failure;
   const peak=()=>{stats.peakCompressedBytes=Math.max(stats.peakCompressedBytes,stats.heldBytes);};
   const interrupted=()=>Error('Scene stream loading was interrupted');
   async function openPart(index){
-   const p=t.parts[index];stats.requests++;
+   const p=activeParts[index];stats.requests++;
    const r=await fetch(localCodecURL(base,p.file),{signal:controller.signal});
    if(!r.ok||!r.body?.getReader){try{await r.body?.cancel();}catch{}throw Error('Scene stream HTTP '+r.status);}
    if(closed){try{await r.body.cancel();}catch{}throw interrupted();}
@@ -27142,7 +27426,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    const last=await reader.read(new Uint8Array(1));
    if(last.value?.byteLength||!last.done)throw Error('Unexpected scene stream bytes');
    if(typeof last.value?.buffer.transfer==='function')last.value.buffer.transfer(0);
-   if(received!==t.parts[part].bytes)throw Error('Incomplete scene stream');
+   if(received!==activeParts[part].bytes)throw Error('Incomplete scene stream');
    reader.releaseLock();reader=null;stats.parts++;
   }
   function fail(error){
@@ -27175,6 +27459,8 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   }
   function kick(){if(!running){running=pump().finally(()=>{running=null;if(!closed&&!failure&&demands.has(entries[cursor]?.index))kick();});}}
   return{stats,
+   order:t.version===2?entries.map(e=>e.index):null,
+   heroCount:t.version===2&&Number.isInteger(t.heroCount)&&t.heroCount>0&&t.heroCount<entries.length?t.heroCount:0,
    async start(){try{await openPart(0);return true;}catch(error){if(closed)throw error;stats.mode='legacy';stats.initialFallback=String(error);fail(error);return false;}},
    get(index){
     if(failure||closed)return Promise.reject(failure||interrupted());
@@ -27193,16 +27479,25 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   try{for(let i=0;i<2;i++)workers.push(new Worker(workerURL));}catch(error){dispose();throw error;}
   return{workers,dispose};
  }
- async function load(engine,onProgress=()=>{},prepared,m=Y.SCENE_PACKAGE46){
-  const uploadBudget=()=>Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7);
+ async function load(engine,onProgress=()=>{},prepared,m=Y.SCENE_PACKAGE46,options=null){
+  let heroFired=false;
+  const uploadBudget=()=>heroFired?18:(Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7));
   if(!m||(m.version!==2&&m.version!==3)||(m.version===3&&(![1,2].includes(m.normalTransformFormat194)||![1,2].includes(Y.Engine.normalTransformFormat194)||Y.Engine.normalTransformFormat194<m.normalTransformFormat194)))throw Error('Prepared scene manifest is missing or incompatible');
   const started=performance.now(),base=new URL(m.base,document.baseURI).href;
   const uploadStats={frameYields:0,taskYields:0},yieldUI=uploadYield(uploadStats);
+  const fastMacro=()=>{
+   if(typeof MessageChannel==='function')return new Promise(r=>{const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;r();};ch.port2.postMessage(0);});
+   return new Promise(r=>setTimeout(r,0));
+  };
+  const bgYield=async()=>{
+   while(engine.state?.interacting&&!stopped&&!engine.disposed)await new Promise(r=>setTimeout(r,50));
+   await fastMacro();
+  };
   if(engine.stats)engine.stats.sceneUploadSlices=uploadStats;
   const alternativeFor=codecOptions(m,base),codecStats={modernChunks:0,legacyChunks:0,fallbackChunks:0,selectedCompressedBytes:0};
   if(engine.stats)engine.stats.sceneCodec=codecStats;
   const pool=prepared||warmup(),workers=pool.workers,rejectJobs=new Set();let cursor=0,completed=0,stream,stopped=false;
-  const stop=()=>{if(stopped)return;stopped=true;stream?.dispose();for(const reject of rejectJobs)reject(Error('Scene loading was interrupted'));rejectJobs.clear();pool.dispose();};
+  const stop=()=>{if(stopped)return;stopped=true;engine.sceneStreaming46=false;stream?.dispose();for(const reject of rejectJobs)reject(Error('Scene loading was interrupted'));rejectJobs.clear();pool.dispose();};
   engine.sceneLoading46=stop;
   try{
   const chunks=m.chunks.map(()=>({meshes:[],indices:[],buckets:[]}));
@@ -27223,7 +27518,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    }
   }
   const order=decodeOrder(m.chunks,chunks);
-  stream=createTransport(m,base,order,alternativeFor);
+  stream=createTransport(m,base,order,alternativeFor,!!engine.state?.outerPlates);
   if(stream&&engine.stats)engine.stats.sceneTransport=stream.stats;
   engine.beginPrepared(m);
   const atlasSource=await textureSource('atlas',base+m.atlas),atlas=new Image();const atlasReady=new Promise((resolve,reject)=>{atlas.onload=resolve;atlas.onerror=()=>reject(Error('Scene lettering atlas could not load'));atlas.src=atlasSource;});
@@ -27231,6 +27526,23 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   atlasReady.catch(()=>{});
   if(stream&&!await stream.start()){stream.dispose();stream=null;}
   if(stopped||engine.disposed)throw Error('Scene loading was interrupted');
+  const activeOrder=stream?.order||order;
+  if(stream?.order){
+   const activeSet=new Set(activeOrder),skipped=new Set();
+   for(let i=0;i<m.chunks.length;i++)if(!activeSet.has(i))skipped.add(i);
+   engine.skippedChunks46=skipped.size?skipped:null;
+  }else engine.skippedChunks46=null;
+  const heroTarget=stream?.heroCount&&typeof options?.onHeroReady==='function'?stream.heroCount:0;
+  const heroRemaining=heroTarget?new Set(activeOrder.slice(0,heroTarget)):null;
+  let releaseHeroGate,heroGate=heroTarget?new Promise(r=>{releaseHeroGate=r;}):null;
+  let lastStreamParts=0,cachedCampus=null;
+  const buildCampus=()=>{
+   if(cachedCampus)return cachedCampus;
+   const features=new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f]));
+   cachedCampus={...m.campus,registry:new Map(m.campus.registryIds.map(id=>[id,features.get(id)]))};
+   delete cachedCampus.registryIds;
+   return cachedCampus;
+  };
   const decode=(worker,index,chunk,encoded,prefetchURL,prefetchAlternative,transport)=>new Promise((resolve,reject)=>{
    rejectJobs.add(reject);
    const alternative=alternativeFor(chunk);
@@ -27238,67 +27550,93 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
    worker.onerror=e=>{rejectJobs.delete(reject);reject(Error(e.message||'Scene decoder failed'));};
    try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].splitFinishes||chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,splitFinishes:chunks[index].splitFinishes,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
   });
-   const takeIndex=()=>cursor<order.length?order[cursor++]:null,first=workers.map(takeIndex);
-   await Promise.all(workers.map(async(worker,wi)=>{
-    let reserved=first[wi];
-    // One pending decode per worker overlaps the current chunk's bounded upload.
-    const requestNext=()=>{
-     if(reserved===null)return null;
-     const index=reserved,chunk=m.chunks[index];reserved=takeIndex();
-     const prefetchURL=!stream&&location.protocol!=='file:'&&reserved!==null?base+m.chunks[reserved].file:undefined;
-     const result=(async()=>{const encoded=location.protocol==='file:'?await localChunk(base,index,chunk):undefined,transport=stream?await stream.get(index):undefined;if(stopped){if(transport){stream.release(transport.bytes);if(typeof transport.buffer.transfer==='function')transport.buffer.transfer(0);}throw Error('Scene loading was interrupted');}return decode(worker,index,chunk,encoded,prefetchURL,!stream&&reserved!==null?alternativeFor(m.chunks[reserved]):null,transport);})();
-     result.catch(()=>{});return{index,result};
-    };
-    // Carry the same upload budget across chunk boundaries. A small chunk
-    // need not add an idle frame immediately after an in-chunk UI yield.
-    let next=requestNext(),checkpoint=performance.now();
-    while(next){
-     const {index,result}=next,waiting=performance.now();
-     const {buffer,compiled,verifiedHash}=await result;
-     // Decoder wait does not consume the main-thread upload work budget.
-     // Preserve accumulated upload time across chunks, excluding only this await.
-     checkpoint+=performance.now()-waiting;next=requestNext();
-     const content=chunks[index];
-     if(engine.disposed)throw Error('Scene loading was interrupted');
-     for(const indexed of [false,true]){
-      const records=indexed?content.indices:content.meshes;
-      for(let ri=0;ri<records.length;){
-       const next=engine.publishGeometryPage?.(records,ri,buffer,indexed,verifiedHash)??ri;
-       if(next>ri)ri=next;
-       else{
-        const {mesh,index:mi}=records[ri++];
-        if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));}
-        else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length),null,verifiedHash);
+   const takeIndex=limit=>cursor<limit?activeOrder[cursor++]:null;
+   const runPhase=async(limit)=>{
+    const first=workers.map(()=>takeIndex(limit));
+    await Promise.all(workers.map(async(worker,wi)=>{
+     let reserved=first[wi];
+     const requestNext=()=>{
+      if(reserved===null)return null;
+      const index=reserved,chunk=m.chunks[index];reserved=takeIndex(limit);
+      const prefetchURL=!stream&&location.protocol!=='file:'&&reserved!==null?base+m.chunks[reserved].file:undefined;
+      const result=(async()=>{const encoded=location.protocol==='file:'?await localChunk(base,index,chunk):undefined,transport=stream?await stream.get(index):undefined;if(stopped){if(transport){stream.release(transport.bytes);if(typeof transport.buffer.transfer==='function')transport.buffer.transfer(0);}throw Error('Scene loading was interrupted');}return decode(worker,index,chunk,encoded,prefetchURL,!stream&&reserved!==null?alternativeFor(m.chunks[reserved]):null,transport);})();
+      result.catch(()=>{});return{index,result};
+     };
+     let next=requestNext(),checkpoint=performance.now();
+     while(next){
+      const {index,result}=next,waiting=performance.now();
+      const {buffer,compiled,verifiedHash}=await result;
+      checkpoint+=performance.now()-waiting;next=requestNext();
+      const content=chunks[index];
+      if(engine.disposed)throw Error('Scene loading was interrupted');
+      if(heroFired&&engine.state?.interacting){await bgYield();checkpoint=performance.now();}
+      for(const indexed of [false,true]){
+       const records=indexed?content.indices:content.meshes;
+       for(let ri=0;ri<records.length;){
+        const next=engine.publishGeometryPage?.(records,ri,buffer,indexed,verifiedHash)??ri;
+        if(next>ri)ri=next;
+        else{
+         const {mesh,index:mi}=records[ri++];
+         if(indexed){const Type=mesh.indexType==='uint16'?Uint16Array:Uint32Array;engine.preparedIndices(mi,new Type(buffer,mesh.indices.offset,mesh.vertexCount));}
+         else engine.preparedVertices(mi,new Float32Array(buffer,mesh.buffer.offset,mesh.buffer.length),null,verifiedHash);
+        }
+        if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}
        }
-       if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
       }
-     }
-     for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}}
-     for(const [bucket,field] of content.split||[]){
-      const ref=bucket[field],view=new Float32Array(buffer,ref.offset,ref.length),other=waitingParts.get(bucket);
-      if(!other)waitingParts.set(bucket,view);
-      else{
-       waitingParts.delete(bucket);
-       // Compile visibility from the complete pair. Each worker already
-       // verified its own bytes and applied colours on the instance side.
-       engine.preparedInstances(bucket,field==='data'?view:other,field==='spatial'?view:other,null,!!m.siteColours);
-       if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
+      for(let bi=0;bi<content.buckets.length;bi++){const bucket=content.buckets[bi];engine.preparedInstances(bucket,new Float32Array(buffer,bucket.data.offset,bucket.data.length),new Float32Array(buffer,bucket.spatial.offset,bucket.spatial.length),compiled[bi],!!m.siteColours);if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}}
+      for(const [bucket,field] of content.split||[]){
+       const ref=bucket[field],view=new Float32Array(buffer,ref.offset,ref.length),other=waitingParts.get(bucket);
+       if(!other)waitingParts.set(bucket,view);
+       else{
+        waitingParts.delete(bucket);
+        engine.preparedInstances(bucket,field==='data'?view:other,field==='spatial'?view:other,null,!!m.siteColours);
+        if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}
+       }
       }
+      if(!content.buckets.length&&!content.split&&typeof buffer.transfer==='function')buffer.transfer(0);
+      completed++;
+      if(heroRemaining){
+       heroRemaining.delete(index);
+       if(!heroFired){
+        onProgress(heroTarget-heroRemaining.size,heroTarget);
+       }else{
+        const sp=stream?.stats?.parts||0;
+        if(sp>lastStreamParts&&!engine.state?.interacting){
+         lastStreamParts=sp;engine.visibilityCaches?.clear();engine.lastReflection=-1;engine._streamRepaint=true;
+        }
+       }
+      }else onProgress(completed,activeOrder.length);
+      if(performance.now()-checkpoint>uploadBudget()){await (heroFired?bgYield():yieldUI());checkpoint=performance.now();}
      }
-     // WebGL has copied every vertex/index view by this point. Explicitly release
-     // geometry-only backing storage instead of retaining it until a later GC.
-     // Instance chunks stay attached: visibility caches still use their views.
-     if(!content.buckets.length&&!content.split&&typeof buffer.transfer==='function')buffer.transfer(0);
-     onProgress(++completed,m.chunks.length);if(performance.now()-checkpoint>uploadBudget()){await yieldUI();checkpoint=performance.now();}
+    }));
+   };
+   if(heroTarget){
+    await runPhase(heroTarget);
+    heroFired=true;engine.sceneStreaming46=true;
+    lastStreamParts=stream?.stats?.parts||0;
+    await atlasReady;
+    if(!engine.disposed&&!stopped){
+     engine.setAtlas(atlas);
+     engine.visibilityCaches?.clear();
+     options.onHeroReady(buildCampus());
     }
-   }));
+    await new Promise(r=>typeof requestAnimationFrame==='function'?requestAnimationFrame(()=>setTimeout(r,32)):setTimeout(r,32));
+    if(stopped||engine.disposed)throw Error('Scene loading was interrupted');
+    await runPhase(activeOrder.length);
+   }else{
+    await runPhase(activeOrder.length);
+   }
    if(waitingParts.size)throw Error('Incomplete split scene bucket');
    if(stream)await stream.finish();
-   await atlasReady;if(engine.disposed)throw Error('Scene loading was interrupted');engine.setAtlas(atlas);await engine.finishPrepared(yieldUI);
+   if(!heroFired){await atlasReady;if(engine.disposed)throw Error('Scene loading was interrupted');engine.setAtlas(atlas);}
+   await engine.finishPrepared(heroFired?bgYield:yieldUI);
+   engine.sceneStreaming46=false;
    const by=new Map(Y.CAMPUS.features.map(f=>[f.properties.pickId,f]));
-   const campus={...m.campus,registry:new Map(m.campus.registryIds.map(id=>[id,by.get(id)]))};delete campus.registryIds;
-   Y.sceneLoad46={ms:performance.now()-started,compressedBytes:m.packedStats.compressedBytes,chunks:m.chunks.length,sourceHash:m.sourceHash,codecStats};
+   const campus={...m.campus,registry:new Map(m.campus.registryIds.map(id=>[id,by.get(id)]))};
+   delete campus.registryIds;
+   Y.sceneLoad46={ms:performance.now()-started,compressedBytes:m.packedStats.compressedBytes,chunks:activeOrder.length,sourceHash:m.sourceHash,codecStats};
    engine.preparedSceneComplete?.(m);
+   engine.visibilityCaches?.clear();engine.lastReflection=-1;
    return campus;
   }finally{stop();if(engine.sceneLoading46===stop)delete engine.sceneLoading46;}
  }
@@ -27523,7 +27861,7 @@ void main(){
   }
  }
  if(uWeather>.5&&uWeather<1.5)base*=.873;
- vec3 n=normalize(vNormal),V=normalize(uEye-vWorld);
+ vec3 n=dot(vNormal,vNormal)>1e-12?normalize(vNormal):vec3(0.,1.,0.),eyeVec=uEye-vWorld,V=dot(eyeVec,eyeVec)>1e-12?normalize(eyeVec):vec3(0.,1.,0.);
  float ndl=max(0.,dot(n,uSun)),sh=shadow(n,ndl),hem=clamp(n.y*.5+.5,0.,1.);
  vec3 amb=mix(uAmbientGround,uAmbientSky,hem);
  vec3 directional=uAmbientSky*(.72*hem+.28*max(n.y,0.))+uAmbientGround*(.70*(1.-hem)+.30*max(-n.y,0.));
@@ -27537,11 +27875,12 @@ void main(){
    skyOcc=mix(.38,1.,mix(sf.r,sf.g,smoothstep(0.,12.,localY)));
   }
  }
- float rim=pow(1.-max(0.,dot(n,V)),3.5)*.11;
+ float rim=pow(clamp(1.-dot(n,V),0.,1.),3.5)*.11;
  vec3 col=base*(mix(amb,directional,uDaylightShape)*ao*skyOcc+(.96/3.14159265)*uSunColor*ndl*sh)+base*uAmbientSky*rim*skyOcc;
  vec3 sunBounce=uSunColor*vec3(.11,.095,.072)*max(0.,.45-.55*n.y)*(.35+.65*max(0.,dot(n,-uSun)))*smoothstep(.02,.30,uSun.y);
  col+=base*sunBounce*ao;
- float fog=min(.96,1.-exp(-pow(length(uEye-vWorld)*uFog,1.55)));col=mix(col,horizonLight(-V),fog);
+ float fog=min(.96,1.-exp(-pow(length(eyeVec)*uFog,1.55)));col=mix(col,horizonLight(-V),fog);
+ if(any(isnan(col))||any(isinf(col)))col=vec3(0.);col=max(col,vec3(0.));
  if(uHDR<.5)col=pow(aces(col*1.10),vec3(1./2.2));frag=vec4(col,1.);
 }`;}
 function setFiltering(g,filter){
@@ -27588,10 +27927,13 @@ function requestAtlas(shared,model,e){
  // canvas before decoding another character. Context recovery reloads on demand.
  shared.job=shared.job.then(async()=>{
   if(!shared.refs||e.disposed)return;
+  for(let w=0;w<600&&(e.sceneStreaming46||e.state?.interacting)&&!e.disposed;w++)await new Promise(r=>setTimeout(r,100));
+  if(!shared.refs||e.disposed)return;
   let image=await Y.CampusActorMeshes.loadAtlas(model.name);
   if(typeof image==='string'){
    const img=new Image();img.src=image;await img.decode();image=img;
   }
+  for(let w=0;w<60&&(e.sceneStreaming46||e.state?.interacting)&&!e.disposed;w++)await new Promise(r=>setTimeout(r,100));
   if(!shared.refs||e.disposed||e.gl.isContextLost())return;
   const g=e.gl,active=g.getParameter(g.ACTIVE_TEXTURE);g.activeTexture(g.TEXTURE1);
   const old=g.getParameter(g.TEXTURE_BINDING_2D);
@@ -31644,7 +31986,7 @@ function tick(now){
  const beltDt=mode==='3d'&&animation&&!state.navigationBlurred?inputDt:0;
  if(beltDt)state.escalatorTime=(state.escalatorTime||0)+beltDt;
  if(mode==='3d'&&!engine.frameAvailable())return;
- if(now-lastDraw<(engine.software?90:mode==='3d'?0:33))return;
+ if(now-lastDraw<(engine.software?90:mode==='3d'?(engine.sceneStreaming46&&!state.interacting&&!browseCamera.goal?250:0):33))return;
  const dt=Math.min(.16,(now-(last||now))/1000);last=now;lastDraw=now;if(animation)state.time+=dt;
  if(mode==='3d'){
   if(typeof stepDaylightTimelapse==='function')stepDaylightTimelapse(inputDt);
@@ -31660,7 +32002,9 @@ function tick(now){
   const inertiaActive=!!(orbitInertia&&(Math.abs(orbitInertia.vyaw)>1e-3||Math.abs(orbitInertia.velev)>1e-3));
   const lv=tick.lv||(tick.lv={}),flying=!!browseCamera.goal,activeInteract=!!(state.interacting||flying||inertiaActive),actorVer=engine.actorAppearanceVersion||0,maskId=mask?.objectId,maskBuckets=mask?.buckets?[...mask.buckets].join('/'):null;
   const visualChanged=!lastVisualKey||lv.ex!==view.eye[0]||lv.ey!==view.eye[1]||lv.ez!==view.eye[2]||lv.tx!==view.target[0]||lv.ty!==view.target[1]||lv.tz!==view.target[2]||!Object.is(lv.ox,view.offsetX)||!Object.is(lv.oy,view.offsetY)||lv.hr!==state.hour||lv.sn!==state.season||lv.wt!==state.weather||lv.sel!==state.selected||lv.iso!==state.isolate||lv.exp!==state.explode||lv.ct!==state.contact||lv.lod!==state.detailLOD||lv.veg!==state.vegetation||lv.vegDensity!==state.vegetationDensity||lv.sway!==state.treeSway||lv.ppl!==state.people||lv.av!==actorVer||lv.qp!==qualityPreset||lv.dd!==state.distantDetail||lv.hb!==state.highVisibilityBatch||lv.mi!==maskId||lv.mb!==maskBuckets||lv.cw!==canvas.width||lv.ch!==canvas.height||lv.int!==activeInteract;
-  if(!animation&&!(typeof daylightPlaying!=='undefined'&&daylightPlaying)&&!(typeof tourActive!=='undefined'&&tourActive)&&!engine.shadowDirty&&!visualChanged&&!labelCameraChanged){if(panelsChanged||labelsPending&&now-labelTick>170){drawLabels();labelTick=now;labelsPending=false;}return;}
+  const streamPause=!!((engine.sceneStreaming46||(engine.deferMegaArena&&!engine.megaArena?.ready))&&root?.dataset?.painted==='true'&&!activeInteract&&!visualChanged&&!labelCameraChanged&&!engine.shadowDirty&&!engine._streamRepaint);
+  if(streamPause||(!animation&&!(typeof daylightPlaying!=='undefined'&&daylightPlaying)&&!(typeof tourActive!=='undefined'&&tourActive)&&!engine.shadowDirty&&!visualChanged&&!labelCameraChanged)){if(panelsChanged||labelsPending&&now-labelTick>170){drawLabels();labelTick=now;labelsPending=false;}return;}
+  engine._streamRepaint=false;
   lv.ex=view.eye[0];lv.ey=view.eye[1];lv.ez=view.eye[2];lv.tx=view.target[0];lv.ty=view.target[1];lv.tz=view.target[2];lv.ox=view.offsetX;lv.oy=view.offsetY;lv.hr=state.hour;lv.sn=state.season;lv.wt=state.weather;lv.sel=state.selected;lv.iso=state.isolate;lv.exp=state.explode;lv.ct=state.contact;lv.lod=state.detailLOD;lv.veg=state.vegetation;lv.vegDensity=state.vegetationDensity;lv.sway=state.treeSway;lv.ppl=state.people;lv.av=actorVer;lv.qp=qualityPreset;lv.dd=state.distantDetail;lv.hb=state.highVisibilityBatch;lv.mi=maskId;lv.mb=maskBuckets;lv.cw=canvas.width;lv.ch=canvas.height;lv.int=activeInteract;
   const renderState=(activeInteract!==!!state.interacting||flying)?{...state,interacting:activeInteract,flying}:state;
   lastVisualKey='ok';engine.people?.setPlayer?.(null);engine.people?.setMotion(dt,animation);engine.render(view,renderState);
@@ -31671,14 +32015,18 @@ function tick(now){
 }
 
 async function loadRenderResources(next,onProgress,prepared){
- const walking=Y.loadWalkSupport?.();
+ const hasPrepared=!!(Y.SceneCache46&&Y.SCENE_PACKAGE46);
+ const onHero=typeof next.onHeroReady==='function'?next.onHeroReady:null;
+ const walking=hasPrepared&&onHero?Promise.resolve():Y.loadWalkSupport?.();
+ const deps=Promise.allSettled([next.loadMaterials(),next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.(),walking]);
+ const sceneOpts=onHero?{onHeroReady:heroCampus=>{deps.then(rs=>{if(!next.disposed&&rs.every(r=>r.status==='fulfilled'))onHero(heroCampus);});}}:null;
  const scene=Promise.resolve().then(()=>{
-  if(Y.SceneCache46&&Y.SCENE_PACKAGE46)return Y.SceneCache46.load(next,onProgress,prepared);
+  if(hasPrepared)return Y.SceneCache46.load(next,onProgress,prepared,undefined,sceneOpts);
   return Promise.all([walking,Y.loadBuilderData318?.()]).then(()=>Y.CanopySurvey?Y.CanopySurvey.buildFallback(next,Y.createMetricCampus):Y.createMetricCampus(next));
  });
- const results=await Promise.allSettled([next.loadMaterials(),scene,next.loadScan1119(),next.waitForPrograms(),next.loadAppearance?.(),walking]);
- for(const result of results)if(result.status==='rejected')throw result.reason;
- return results[1].value;
+ const [depResults,sceneResult]=await Promise.all([deps,scene.then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))]);
+ for(const result of [...depResults,sceneResult])if(result.status==='rejected')throw result.reason;
+ return sceneResult.value;
 }
 function restorePlaceAddress(params,initial){
  const game=params.get('game'),matches=engine?.people?.matches;
@@ -31729,25 +32077,34 @@ async function init(recover=false){finishPanelOffset();
    planView.x=orbit.target[0];planView.z=orbit.target[2];if(typeof syncCompass==='function')syncCompass();
   }
  }
- const generation=++renderGeneration;let next,prepared;
+ const generation=++renderGeneration;let next,prepared,published=false;
  try{
-  const st=$('status'),setLoadUI=(pct,stage)=>{const p=Math.max(4,Math.min(100,Math.round(pct)));if(st){st.textContent=stage+' '+p+'%';st.style?.setProperty?.('--load-progress',p+'%');}root.style?.setProperty?.('--load-progress',p+'%');const lp=$('loading-pct'),ls=$('loading-stage');if(lp)lp.textContent=p+'%';if(ls)ls.textContent=stage;};
+  const st=$('status'),setLoadUI=(pct,stage)=>{if(published)return;const p=Math.max(4,Math.min(100,Math.round(pct)));if(st){st.textContent=stage+' '+p+'%';st.style?.setProperty?.('--load-progress',p+'%');}root.style?.setProperty?.('--load-progress',p+'%');const lp=$('loading-pct'),ls=$('loading-stage');if(lp)lp.textContent=p+'%';if(ls)ls.textContent=stage;};
   st?.classList?.add?.('loading');setLoadUI(4,recover?'正在恢复燕园场景…':'正在展开燕园画卷…');
   prepared=Y.SceneCache46&&Y.SCENE_PACKAGE46?Y.SceneCache46.warmup():undefined;
-  next=new Y.Engine(canvas,{deferPrograms:true,qualityPreset});engine=next;next.resize(innerWidth,innerHeight);
+  next=new Y.Engine(canvas,{deferPrograms:true,qualityPreset});engine=next;next.resize(innerWidth,innerHeight);next.deferMegaArena=true;
   next.onPrepareProgress=f=>{if(generation===renderGeneration)setLoadUI(82+15*f,recover?'正在重建几何缓冲…':'正在构建光影与几何…');};
   next.compilePrograms(true,state.people!==false&&!state.isolate);
   next.onInstanceDataReady=()=>{if(generation===renderGeneration&&!next.disposed&&mode==='3d')next.prepareInitialVisibility(camera(),state);};
-  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(4+78*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
+  const publishScene=scene=>{
+   if(published||generation!==renderGeneration||next.disposed)return;
+   published=true;
+   setLoadUI(98,'正在呈献第一帧画面…');
+   const firstScene=campus===undefined;
+   campus=scene;next.people=Y.Pedestrians46.create(next,campus,state);next.microDetail=Y.CampusMicroDetail?.create?.(next,D)||null;$('show-people').disabled=false;$('walkers-view').disabled=false;$('quality-preset').disabled=false;ready=true;syncHighCPUControl();lastVisualKey='';lastInput=null;last=lastDraw=0;root.dataset.ready='true';$('coverage').textContent=`${D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43).length} 个建筑对象`;const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='';
+   window.Yanyuan={version:document.getElementById('project-version')?.textContent||'development',data:D,engine,campus,state,orbit,planView,get mode(){return mode},select,changeMode,fitRegion};
+   if(firstScene)Y.placeAddress.start();
+   if(firstScene&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
+   cancelAnimationFrame(frameRequest);frameRequest=requestAnimationFrame(tick);
+   if(Y.YanyuanCore?.SceneryPipeline&&!next.scenery&&next.sceneStreaming46){const sc=next.scenery=new Y.YanyuanCore.SceneryPipeline(next);const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)void sc.loadEarly(scRoot,()=>generation===renderGeneration&&!next.disposed);},120);}
+  };
+  next.onHeroReady=publishScene;
+  const scene=await loadRenderResources(next,(n,total)=>{if(generation===renderGeneration)setLoadUI(4+92*(n/(total||1)),recover?'正在恢复校园…':'正在载入燕园建筑…');},prepared);
   if(generation!==renderGeneration){next.dispose();return;}
-  setLoadUI(98,'正在呈献第一帧画面…');
-  const firstScene=campus===undefined;
-  campus=scene;if(Y.YanyuanCore?.SceneryPipeline){const sc=next.scenery=new Y.YanyuanCore.SceneryPipeline(next);const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');void sc.loadDetails(scRoot,()=>generation===renderGeneration&&!next.disposed);}next.people=Y.Pedestrians46.create(next,campus,state);next.microDetail=Y.CampusMicroDetail?.create?.(next,D)||null;$('show-people').disabled=false;$('walkers-view').disabled=false;$('quality-preset').disabled=false;ready=true;syncHighCPUControl();lastVisualKey='';lastInput=null;last=lastDraw=0;root.dataset.ready='true';$('coverage').textContent=`${D.features.filter(f=>f.properties.kind==='building'&&!f.properties.supersededBy43).length} 个建筑对象`;const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='';
-  window.Yanyuan={version:document.getElementById('project-version')?.textContent||'development',data:D,engine,campus,state,orbit,planView,get mode(){return mode},select,changeMode,fitRegion};
-  if(firstScene)Y.placeAddress.start();
-  if(firstScene&&developmentReferences){const script=document.createElement('script');script.src='private/reference-gallery.js';script.onload=()=>{if(selected)renderReferenceGallery(by.get(selected).properties);};document.head.appendChild(script);}
-  cancelAnimationFrame(frameRequest);frameRequest=requestAnimationFrame(tick);
- }catch(e){next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';root.dataset.painted='true';Y.placeAddress.start();}finally{prepared?.dispose();}
+  publishScene(scene);
+  if(next.deferMegaArena&&next.buildMegaArenaAsync){const idleYield=()=>new Promise(resolve=>{const wait=()=>{if(next.disposed)return resolve();if(state.interacting){setTimeout(wait,60);return;}if(typeof MessageChannel==='function'){const ch=new MessageChannel();ch.port1.onmessage=()=>{ch.port1.onmessage=null;resolve();};ch.port2.postMessage(0);}else setTimeout(resolve,0);};wait();});setTimeout(()=>{if(generation===renderGeneration&&!next.disposed)next.buildMegaArenaAsync(idleYield).then(async()=>{if(generation===renderGeneration&&!next.disposed){await next.scenery?.attachMegaLod?.(()=>generation===renderGeneration&&!next.disposed);if(generation===renderGeneration&&!next.disposed){next.visibilityCaches?.clear();next.lastReflection=-1;next._streamRepaint=true;next.scheduleCoreMegaWarmup?.();next.scheduleMaterialPrograms?.();}}}).catch(()=>{});},16);}
+  if(Y.YanyuanCore?.SceneryPipeline){const sc=next.scenery||(next.scenery=new Y.YanyuanCore.SceneryPipeline(next));const scRoot=(Y.SCENE_PACKAGE46?.base||'assets/runtime/scene/').replace(/scene\/?$/,'scenery/');void sc.loadDetails(scRoot,()=>generation===renderGeneration&&!next.disposed);}
+ }catch(e){if(published){console.warn('Background scene streaming error:',e);return;}next?.dispose();if(generation!==renderGeneration)return;$('quality-preset').disabled=true;console.error(e);const statusEl=$('status');statusEl?.classList?.remove?.('loading');statusEl?.style?.removeProperty?.('--load-progress');statusEl.textContent='三维暂不可用，已切换平面地图。';changeMode('plan');ready=true;root.dataset.ready='plan-only';root.dataset.painted='true';Y.placeAddress.start();}finally{prepared?.dispose();}
 }
 canvas.addEventListener('webglcontextlost',event=>{clearOrbitInertia();pendingWheelDelta=0;browseCamera.cancel();finishPanelOffset();event.preventDefault();renderGeneration++;ready=false;delete root.dataset.painted;syncHighCPUControl();$('quality-preset').disabled=true;cancelAnimationFrame(frameRequest);engine?.dispose();root.dataset.ready='recovering';$('status').textContent='正在恢复校园…';});
 canvas.addEventListener('webglcontextrestored',()=>init(true));

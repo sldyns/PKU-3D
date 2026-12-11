@@ -196,7 +196,7 @@ kbd { font-family: var(--mono); }
   top: calc(var(--safe-top) + var(--edge-y));
   left: calc(var(--safe-left) + var(--edge));
   right: calc(var(--safe-right) + var(--edge));
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: minmax(308px, 1fr) auto minmax(180px, 1fr); align-items: center; gap: 12px;
   pointer-events: none;
 }
 .hud-top > * { pointer-events: auto; }
