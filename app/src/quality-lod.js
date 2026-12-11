@@ -19,6 +19,14 @@
   if(!engine.qualityScratch||engine.qualityScratch.length<size)engine.qualityScratch=new Float32Array(size);
   const source=engine.qualityScratch;
   source.set(data.subarray(offset,offset+size));
+  const liOff=offset/28;
+  const li=stream.trackLocalIdx&&stream.localIdx&&liOff+count<=stream.localIdx.length?stream.localIdx:null;
+  let liSrc=null,liWrite=0;
+  if(li){
+   liWrite=liOff;
+   if(!engine.qualityLiScratch||engine.qualityLiScratch.length<count)engine.qualityLiScratch=new Int32Array(count);
+   liSrc=engine.qualityLiScratch;liSrc.set(li.subarray(liOff,liOff+count));
+  }
   let write=offset;const parts=[];
   for(let lod=0;lod<3;lod++){
    if(!totals[lod])continue;
@@ -27,6 +35,7 @@
     let end=k+1;while(end<count&&levels[end]===lod)end++;
     const runLen=(end-k)*28;
     data.set(source.subarray(k*28,k*28+runLen),write);
+    if(li){li.set(liSrc.subarray(k,end),liWrite);liWrite+=end-k;}
     write+=runLen;k=end;
    }
    parts.push({b:pick(lod),count:totals[lod]});
@@ -84,11 +93,12 @@
   const only=b.uniformId;
   if(only!==null&&(only<800000||only>=900000))return 0;
   const limit=vd==='low'?64:128,sel=state.selected,iso=state.isolate,offset=stream.used,data=stream.data;
+  const liOff=offset/28,li=stream.trackLocalIdx&&stream.localIdx&&liOff+result.count<=stream.localIdx.length?stream.localIdx:null;
   let kept=0,dropped=0;
   for(let k=0;k<result.count;k++){
    const src=offset+k*28,id=data[src+21];
    if(id>=800000&&id<900000&&id!==sel&&id!==iso&&((Math.imul(id|0,2654435761)>>>24)>=limit)){dropped++;continue;}
-   if(kept!==k)data.set(data.subarray(src,src+28),offset+kept*28);
+   if(kept!==k){data.set(data.subarray(src,src+28),offset+kept*28);if(li)li[liOff+kept]=li[liOff+k];}
    kept++;
   }
   result.count=kept;result.culled+=dropped;

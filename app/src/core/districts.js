@@ -25,6 +25,45 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     let bytes=null,prepacked24=null;
     if(Core.RHI&&e.caps?.packedNormal10){
      try{
+      const p3=await fetch(new URL('districts-v3.bin.gz',root));
+      if(p3.ok){
+       let raw=new Uint8Array(await p3.arrayBuffer());
+       if(raw.length>=2&&raw[0]===31&&raw[1]===139)raw=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+       if(raw.length>=44){
+        const dv=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
+        const magic=dv.getUint32(0,true);
+        if((magic===0x33564b44||magic===0x34564b44)&&dv.getUint32(4,true)===meta.vertices&&dv.getUint32(8,true)===meta.indices){
+         const vc=meta.vertices,ic=meta.indices,isV4=magic===0x34564b44,octDiv=isV4?63:127;
+         const minX=dv.getFloat32(12,true),minY=dv.getFloat32(16,true),minZ=dv.getFloat32(20,true);
+         const sx=isV4?dv.getFloat32(24,true):(dv.getFloat32(24,true)/65535),sy=isV4?dv.getFloat32(28,true):(dv.getFloat32(28,true)/65535),sz=isV4?dv.getFloat32(32,true):(dv.getFloat32(32,true)/65535);
+         const encVLen=dv.getUint32(36,true),encILen=dv.getUint32(40,true);
+         const decUrl=new URL('../scene/meshopt_decoder.js',root).href;
+         const mod=await (Core._meshoptMod||(Core._meshoptMod=import(decUrl).then(async m=>{await m.MeshoptDecoder.ready;return m.MeshoptDecoder;})));
+         const qBuf=new Uint8Array(vc*16),idxBuf=new Uint8Array(ic*4);
+         mod.decodeVertexBuffer(qBuf,vc,16,raw.subarray(44,44+encVLen));
+         mod.decodeIndexBuffer(idxBuf,ic,4,raw.subarray(44+encVLen,44+encVLen+encILen));
+         const q16=new Uint16Array(qBuf.buffer),q8=new Int8Array(qBuf.buffer),q32=new Uint32Array(qBuf.buffer);
+         const vBuf=new ArrayBuffer(vc*24),vF32=new Float32Array(vBuf),vU32=new Uint32Array(vBuf),vU16=new Uint16Array(vBuf);
+         let cp=performance.now();
+         for(let i=0;i<vc;i++){
+          const b16=i*8,bo=i*16,d=i*6,h=i*12;
+          vF32[d  ]=minX+q16[b16  ]*sx;
+          vF32[d+1]=minY+q16[b16+1]*sy;
+          vF32[d+2]=minZ+q16[b16+2]*sz;
+          let ox=q8[bo+6]/octDiv,oy=q8[bo+7]/octDiv,oz=1-Math.abs(ox)-Math.abs(oy);
+          if(oz<0){const tx=(1-Math.abs(oy))*(ox>=0?1:-1),ty=(1-Math.abs(ox))*(oy>=0?1:-1);ox=tx;oy=ty;}
+          const nl=Math.hypot(ox,oy,oz)||1;
+          vU32[d+3]=Core.RHI.packNormal10(ox/nl,oy/nl,oz/nl);
+          vU16[h+8]=q16[b16+4];vU16[h+9]=q16[b16+5];
+          vU32[d+5]=q32[i*4+3];
+          if((i&32767)===32767&&performance.now()-cp>5){await new Promise(r=>setTimeout(r,0));if(e.disposed)return null;cp=performance.now();}
+         }
+         prepacked24={verts:new Uint8Array(vBuf),indices:idxBuf};
+        }
+       }
+      }
+     }catch{}
+     if(!prepacked24)try{
       const p2=await fetch(new URL('districts-v2.bin.gz',root));
       if(p2.ok){
        let raw=new Uint8Array(await p2.arrayBuffer());

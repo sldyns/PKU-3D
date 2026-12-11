@@ -56,8 +56,8 @@ def _shuffle_bytes(raw, width):
     return b''.join(raw[i::width] for i in range(width))
 
 
-def build_scenery_v2(scenery_src, scenery_dst):
-    """Build cached lossless v2 compressed scenery assets for fast HTTP delivery."""
+def build_scenery_v2(scenery_src, scenery_dst, v3_only=False):
+    """Build cached compressed scenery assets (v3 Meshopt for HTTP, v2 fallback)."""
     scenery_src, scenery_dst = Path(scenery_src), Path(scenery_dst)
     scenery_dst.mkdir(parents=True, exist_ok=True)
     stamp_path = scenery_src / '.v2-cache.json'
@@ -83,7 +83,14 @@ def build_scenery_v2(scenery_src, scenery_dst):
     ensure_cached('walls', scenery_src / 'walls.bin', 'walls.bin.gz',
                   lambda p: gzip.compress(p.read_bytes(), compresslevel=9, mtime=0))
 
-    # 2. indices.bin -> indices-v2.bin.gz (u16 delta-zigzag + 2-byte shuffle + gzip-9, bit-for-bit lossless)
+    v3_stats = {}
+    if v3_only:
+        v3_script = R.parent / 'scripts/build-scenery-v3.cjs'
+        if v3_script.is_file():
+            v3_stats = json.loads(subprocess.check_output(
+                ['node', str(v3_script), str(scenery_src), str(scenery_dst)], text=True))
+
+    # 2. indices.bin -> indices-v2.bin.gz (fallback when v3 absent or offline)
     def encode_indices_v2(p):
         raw = p.read_bytes()
         if len(raw) % 2:
@@ -102,9 +109,10 @@ def build_scenery_v2(scenery_src, scenery_dst):
             arr.byteswap()
         return gzip.compress(_shuffle_bytes(arr.tobytes(), 2), compresslevel=9, mtime=0)
 
-    ensure_cached('indices', scenery_src / 'indices.bin', 'indices-v2.bin.gz', encode_indices_v2)
+    if 'indicesV3' not in v3_stats:
+        ensure_cached('indices', scenery_src / 'indices.bin', 'indices-v2.bin.gz', encode_indices_v2)
 
-    # 3. districts.bin.gz -> districts-v2.bin.gz (exact 24B GPU vertex layout + 24B shuffle + u32 delta-zigzag indices)
+    # 3. districts.bin.gz -> districts-v2.bin.gz (fallback when v3 absent or offline)
     def encode_districts_v2(p):
         meta_path = scenery_src / 'districts.json'
         if not meta_path.is_file():
@@ -146,13 +154,15 @@ def build_scenery_v2(scenery_src, scenery_dst):
         body = b'DKV2' + struct.pack('<I', 24) + _shuffle_bytes(bytes(out_v), 24) + _shuffle_bytes(idx.tobytes(), 4)
         return gzip.compress(body, compresslevel=9, mtime=0)
 
-    ensure_cached('districts', scenery_src / 'districts.bin.gz', 'districts-v2.bin.gz', encode_districts_v2)
+    if 'districtsV3' not in v3_stats:
+        ensure_cached('districts', scenery_src / 'districts.bin.gz', 'districts-v2.bin.gz', encode_districts_v2)
 
     if new_stamp != stamp:
         stamp_path.write_text(json.dumps(new_stamp, indent=2))
+    return v3_stats
 
 
-def runtime_scene_package(source, transport=None):
+def runtime_scene_package(source, transport=None, certified_meshes=None, atlas_override=None):
     """Keep recovery metadata; omit only unused per-bucket audit hashes."""
     prefix = 'YY.SCENE_PACKAGE46='
     text = source.strip()
@@ -165,6 +175,24 @@ def runtime_scene_package(source, transport=None):
          if key not in ('dataHash', 'spatialHash')}
         for bucket in package['buckets']
     ]}
+    if certified_meshes is not None and 'meshes' in package:
+        # Conservatively round uncertified culling range AABBs outward to 1mm (saves ~450 KiB wire, zero extra culls)
+        next_meshes = []
+        for mi, m in enumerate(package['meshes']):
+            rs = m.get('ranges')
+            if rs and mi not in certified_meshes:
+                rounded = [
+                    [r[0], r[1],
+                     math.floor(r[2] * 1000.0) / 1000.0, math.floor(r[3] * 1000.0) / 1000.0, math.floor(r[4] * 1000.0) / 1000.0,
+                     math.ceil(r[5] * 1000.0) / 1000.0, math.ceil(r[6] * 1000.0) / 1000.0, math.ceil(r[7] * 1000.0) / 1000.0]
+                    for r in rs
+                ]
+                next_meshes.append({**m, 'ranges': rounded})
+            else:
+                next_meshes.append(m)
+        projected['meshes'] = next_meshes
+    if atlas_override:
+        projected['atlas'] = atlas_override
     if transport is not None:
         projected['transport'] = transport
     return prefix + json.dumps(projected, ensure_ascii=False, separators=(',', ':')) + ';'
@@ -282,7 +310,8 @@ campus_land_reflection = subprocess.check_output([sys.executable, str(R / 'tools
 # Audit existing range bytes at build time; no browser or scene regeneration.
 pick_cull = subprocess.run(['node', str(R / 'tools/build-pick-cull.cjs'), str(R), str(R / 'data/pick-cull-profile.json'), str(scene_dir / 'relief-effective.json')],
                            check=True, capture_output=True, text=True).stdout.strip()
-json.loads(pick_cull)
+pick_cull_doc = json.loads(pick_cull)
+certified_pick_meshes = {m['meshIndex'] for m in ((pick_cull_doc or {}).get('meshes') or []) if isinstance(m, dict) and 'meshIndex' in m}
 
 
 # File-origin images need data URLs for WebGL. HTTP uses the original files.
@@ -338,12 +367,44 @@ active_codecs.update({int(i): row for i, row in relief['derived'].items()
                       if row['rawSHA256'] == scene_manifest['chunks'][int(i)]['sha256']})
 pinned.update(instance_columns['pinned'])
 active_codecs.update({int(i): row for i, row in instance_columns['derived'].items()})
+offline_mode = '--offline' in sys.argv
+webp_stats = {'files': {}, 'rewrites': {}, 'atlas': None, 'materials': None}
+if not offline_mode and (R.parent / 'scripts/build-appearance-webp.cjs').is_file():
+    webp_cmd = ['node', str(R.parent / 'scripts/build-appearance-webp.cjs'),
+                str(R / 'assets/appearance'), str(destination / 'appearance')]
+    atlas_src = scene_dir / scene_manifest['atlas']
+    if atlas_src.is_file() and atlas_src.suffix.lower() == '.png':
+        webp_cmd.extend(['--atlas', str(atlas_src), str(destination / 'runtime/scene')])
+    mat_src = R / 'assets/materials-display.jpg'
+    if mat_src.is_file():
+        webp_cmd.extend(['--materials', str(mat_src), str(destination)])
+    webp_stats = json.loads(subprocess.check_output(webp_cmd, text=True))
+atlas_webp_name = webp_stats['atlas']['out'] if webp_stats.get('atlas') else None
+materials_webp_name = webp_stats['materials']['out'] if webp_stats.get('materials') else None
+appearance_rewrites = webp_stats.get('rewrites') or {}
+v3_derived_dir = None
+if not offline_mode and (R.parent / 'scripts/build-scene-v3.cjs').is_file():
+    v3_tmp_dir = scene_dir / '.v3-cache'
+    v3_tmp_dir.mkdir(parents=True, exist_ok=True)
+    v3_manifest_in = v3_tmp_dir / 'build-manifest-in.json'
+    v3_derived_in = v3_tmp_dir / 'build-derived-in.json'
+    v3_manifest_in.write_text(json.dumps(scene_manifest, separators=(',', ':')))
+    v3_derived_in.write_text(json.dumps({str(k): v for k, v in active_codecs.items()}, separators=(',', ':')))
+    v3_res = json.loads(subprocess.check_output(
+        ['node', '--max-old-space-size=6144', str(R.parent / 'scripts/build-scene-v3.cjs'),
+         str(scene_dir), str(v3_manifest_in), str(v3_derived_in)], text=True))
+    pinned.update(v3_res['pinned'])
+    active_codecs.update({int(i): row for i, row in v3_res['derived'].items()})
+    v3_derived_dir = v3_res['cacheDir']
 scene_transport = build_startup_packs(
     scene_manifest, R / 'assets/runtime-v46/scene',
     destination / 'runtime/scene',
     pinned,
+    limit=12 * 1024 * 1024 if not offline_mode else 32 * 1024 * 1024,
     derived=active_codecs,
-    priority=True)
+    priority=True,
+    derived_dir=v3_derived_dir,
+    hero_target=9 * 1024 * 1024 if not offline_mode else 29 * 1024 * 1024)
 # Fitted island corners can be restored byte for byte, independently of the
 # files fetched for drawing. Verify the optional recovery payload on copy.
 for bucket in scene_manifest['buckets']:
@@ -357,7 +418,6 @@ for bucket in scene_manifest['buckets']:
 # The viewer and the access-graph bake share the same walking triangles.
 # HTTP can stream a compressed packet while the renderer loads. A file-origin
 # visit uses a classic script, including when opened from an offline copy.
-offline_mode = '--offline' in sys.argv
 walk_data = (scene_dir / 'relief-walkways.json').read_bytes()
 walk_fallback = b'YY.walkSupportPacket=' + walk_data + b';'
 walk_stream = io.BytesIO()
@@ -483,6 +543,8 @@ for file in scripts:
         source = 'if(typeof globalThis.__PKU_ACTOR_DATA==="function"){globalThis.__PKU_ACTOR_DATA(YY);delete globalThis.__PKU_ACTOR_DATA;}'
     if file == 'src/engine.js':
         source = runtime_geometry_pages(source, scene_manifest)
+        for src_img, dst_img in appearance_rewrites.items():
+            source = source.replace("'" + src_img + "'", "'" + dst_img + "'")
     if file in ('src/data.js', 'src/architecture-data.js'):
         source = runtime_data_assignment(source, 'YY.CAMPUS' if file == 'src/data.js' else 'YY.ARCHIVE', emit_runtime_payload)
     source, data_asset = runtime_builder_data(file, source)
@@ -616,10 +678,14 @@ process.stdout.write(JSON.stringify({replaced,pushed,b18,b19}));
                   + 'YY.CampusLandReflectionCells=' + campus_land_reflection + ';\n' + source)
     if file == 'src/scene-package46.js':
         effective = 'YY.SCENE_PACKAGE46=' + json.dumps({'base': 'assets/runtime-v46/scene/', **scene_manifest}, ensure_ascii=False, separators=(',', ':')) + ';'
-        projected = runtime_scene_package(effective, scene_transport)
+        projected = runtime_scene_package(effective, scene_transport,
+                                          certified_meshes=None if offline_mode else certified_pick_meshes,
+                                          atlas_override=atlas_webp_name)
         # Apply the release path rewrite to the payload before emitting its file.
         payload = projected[len('YY.SCENE_PACKAGE46='):-1].replace('assets/runtime-v46/', 'assets/runtime/')
         source = emit_runtime_payload('YY.PICK_RANGE_CULL', pick_cull.replace('assets/runtime-v46/', 'assets/runtime/')) + '\n' + emit_runtime_payload('YY.SCENE_PACKAGE46', payload) + '\ndelete globalThis.__PKU_RUNTIME_DATA;'
+    if file == 'src/materials.js' and materials_webp_name:
+        source = source.replace('assets/materials-display.jpg', 'assets/' + materials_webp_name)
     if file in asset_scripts:
         source = source.replace('assets/runtime-v46/', 'assets/runtime/')
     chunk_entry = '/* ' + file + ' */\n' + source
@@ -629,6 +695,32 @@ process.stdout.write(JSON.stringify({replaced,pushed,b18,b19}));
     else:
         runtime_code.append(chunk_entry)
 bundle = '\n;\n'.join(code if offline_mode else runtime_code)
+if not offline_mode:
+    esbuild_bin = R.parent.with_name('pku-gta') / 'node_modules/.bin/esbuild'
+    if not esbuild_bin.is_file():
+        esbuild_bin = R.parent / 'node_modules/.bin/esbuild'
+    if esbuild_bin.is_file():
+        # Preserve campus.py exact split markers (walk actor provenance + app entry MARKER)
+        WALK_M = '/* src/campus-actor-walk.js */'
+        APP_M = "(function(Y){'use strict';const D=Y.CAMPUS,F=Y.Footprints,M=Y.M,$=id=>document.getElementById(id)"
+        def _mini(src, syntax=True):
+            cmd = [str(esbuild_bin), '--loader=js', '--minify-whitespace', '--target=es2020']
+            if syntax:
+                cmd.append('--minify-syntax')
+            res = subprocess.run(cmd, input=src, text=True, capture_output=True)
+            return res.stdout.strip() if res.returncode == 0 and res.stdout else src
+        if bundle.count(APP_M) == 1 and WALK_M in bundle:
+            before_walk, _, after_walk = bundle.partition(WALK_M)
+            walk_body, sep_end, post_walk = after_walk.partition('\n;\n/* ')
+            if sep_end and APP_M in post_walk:
+                mid, _, app_tail = post_walk.partition(APP_M)
+                # Preserve exact APP_M prefix (esbuild rewrites 'use strict' -> "use strict") and trailing })(YY);
+                app_min = _mini(APP_M + app_tail, syntax=False)
+                app_min = app_min.replace('(function(Y){"use strict";', "(function(Y){'use strict';", 1)
+                if app_min.startswith(APP_M) and app_min.rstrip().endswith('})(YY);'):
+                    cand = _mini(before_walk, syntax=True) + '\n;' + WALK_M + walk_body + '\n;\n' + _mini('/* ' + mid, syntax=True) + '\n;' + app_min
+                    if cand.count(APP_M) == 1 and ('Core.Hooks=' in cand.partition(APP_M)[0] or 'YanyuanCore.Hooks=' in cand.partition(APP_M)[0]):
+                        bundle = cand
 bundle_name = 'app-' + hashlib.sha256(bundle.encode()).hexdigest()[:16] + '.js'
 (destination / bundle_name).write_text(bundle)
 style = (R / 'src/styles.css').read_bytes()
@@ -637,14 +729,15 @@ style_name = 'style-' + hashlib.sha256(style).hexdigest()[:16] + '.css'
 
 gallery = {'images': {}, 'places': {}}
 # Provider map mosaics and development photos are not release assets.
-paths = {'assets/materials-display.jpg', 'assets/brand/ink-swallow.png', *appearance_files.values()}
+paths = (set() if materials_webp_name else {'assets/materials-display.jpg'}) | {'assets/brand/ink-swallow.png', *appearance_files.values()}
 if offline_mode:
     paths.add(texture_file)
 paths.update('assets/campus-actors/' + name for name in actor_atlases)
 manifest = scene_manifest
-scene_paths = [manifest['atlas']] + codec_files
+dist_manifest = {**manifest, 'atlas': atlas_webp_name} if atlas_webp_name else manifest
+scene_paths = ([] if atlas_webp_name else [manifest['atlas']]) + codec_files
 scene_out = destination / 'runtime/scene'
-(scene_out / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, separators=(',', ':')))
+(scene_out / 'manifest.json').write_text(json.dumps(dist_manifest, ensure_ascii=False, separators=(',', ':')))
 audit_rows = json.loads((scene_dir / 'bucket-hashes.json').read_text())
 if len(audit_rows) != len(base_manifest['buckets']):
     raise ValueError('Mismatched source audit length')
@@ -663,11 +756,18 @@ paths.update('assets/runtime-v46/scene/' + file for file in scene_paths)
 scenery_dir = R / 'assets/runtime-v46/scenery'
 LEGACY_SCENERY_SKIP = {'indices.bin', 'districts.bin.gz', 'walls.bin', '.v2-cache.json'}
 if scenery_dir.is_dir():
-    build_scenery_v2(scenery_dir, destination / 'runtime/scenery')
+    v3_scenery = build_scenery_v2(scenery_dir, destination / 'runtime/scenery', v3_only=not offline_mode)
+    if v3_scenery.get('indicesV3'):
+        LEGACY_SCENERY_SKIP.add('indices-v2.bin.gz')
+    if v3_scenery.get('districtsV3'):
+        LEGACY_SCENERY_SKIP.add('districts-v2.bin.gz')
     for file in sorted(scenery_dir.iterdir()):
         if file.is_file() and file.name != '.DS_Store' and file.name not in LEGACY_SCENERY_SKIP:
             paths.add('assets/runtime-v46/scenery/' + file.name)
+optimized_webp = {'assets/appearance/' + name for name in (webp_stats.get('files') or {})}
 for file in sorted(paths):
+    if file in optimized_webp:
+        continue
     assert file.startswith('assets/'), file
     target = destination / file.removeprefix('assets/').replace('runtime-v46/', 'runtime/', 1)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -678,7 +778,7 @@ page = re.sub(runtime_script_pattern, '', page)
 for mode, (label, href) in MAP_LINKS.items():
     page = re.sub(r'<button data-mode="' + mode + r'"[^>]*>.*?</button>', '<a href="' + html.escape(href, quote=True) + '" target="_blank" rel="noopener" title="在地图官网打开">' + label + '</a>', page)
 page = page.replace('<link rel="stylesheet" href="src/styles.css">', '<link rel="stylesheet" href="assets/' + style_name + '">')
-preload_tags = '<link rel="preload" as="image" href="assets/materials-display.jpg">'
+preload_tags = '<link rel="preload" as="image" href="assets/' + (materials_webp_name or 'materials-display.jpg') + '">'
 if scene_transport.get('parts'):
     first_part = html.escape('assets/runtime/scene/' + scene_transport['parts'][0]['file'], quote=True)
     preload_tags += "<script>if(location.protocol!=='file:'){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='" + first_part + "';document.head.appendChild(l);}</script>"
@@ -722,6 +822,6 @@ if R.parent.name == 'pku' and (game / 'scripts/campus.py').is_file():
                         copy_artifact(file, dst_dist)
                         scenery_updated = True
         if scenery_updated:
-            build_scenery_v2(scenery_dir, dist_scenery)
+            build_scenery_v2(scenery_dir, dist_scenery, v3_only=not offline_mode)
             subprocess.run([sys.executable, str(game / 'scripts/campus.py'), 'build', str(R.parent)], check=True)
     subprocess.run([sys.executable, str(R.parent / 'scripts/verify_shared_campus.py'), str(game)], check=True)

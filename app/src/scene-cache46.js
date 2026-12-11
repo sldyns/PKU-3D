@@ -83,10 +83,10 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   }else{let q=0;for(let lane=0;lane<width;lane++)for(let i=lane;i<src.length;i+=width)out[i]=src[q++];}
   return out.buffer;
  }
- const modernCodec='gzip-meshopt-attributes-v1',maxCodecBytes=64*1024*1024;
+ const modernCodec='gzip-meshopt-attributes-v1',meshQ3Codec='gzip-meshopt-q3',instV3Codec='gzip-inst-v3',maxCodecBytes=64*1024*1024;
  const deltaCodecs={'gzip-u32x8-zigzag-v1':[4,8],'gzip-u32-zigzag-v1':[4,1],'gzip-u16-zigzag-v1':[2,1]};
  const columnCodec='gzip-instance-columns-v1';
- let prefetched,modernDisabled=false,deltaDisabled=false,columnsDisabled=false,decoderReady;
+ let prefetched,modernDisabled=false,deltaDisabled=false,columnsDisabled=false,v3Disabled=false,decoderReady;
  function discardPrefetch(){
   const pending=prefetched;prefetched=null;
   if(pending){pending.controller.abort();pending.promise.then(r=>r.body?.cancel()).catch(()=>{});}
@@ -224,9 +224,135 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   }
   return prepare(buffer,m,true);
  }
- async function prepare(buffer,m,required){
+ async function decodeMeshQ3(m){
+  const t=m.transport;
+  if(!Number.isSafeInteger(m.rawBytes)||m.rawBytes<=0||m.rawBytes>maxCodecBytes||!Number.isSafeInteger(t.bytes)||t.bytes<=0||t.bytes>maxCodecBytes||t.buffer.byteLength!==t.bytes||!/^[a-f0-9]{64}$/.test(t.sha256||'')||!m.decoderURL)throw Error('Invalid MQV3 descriptor');
+  const vComp=verify(t.buffer,t.sha256,true);vComp.catch(()=>{});
+  const [decoder,inflated]=await Promise.all([getDecoder(m.decoderURL),inflate(t.buffer)]);
+  await vComp;
+  if(typeof t.buffer.transfer==='function')t.buffer.transfer(0);
+  const dv=new DataView(inflated),u8=new Uint8Array(inflated);
+  if(dv.byteLength<16||dv.getUint32(0,true)!==0x3356514d)throw Error('Invalid MQV3 header');
+  const rawBytes=dv.getUint32(4,true),vMeshes=dv.getUint32(8,true),iMeshes=dv.getUint32(12,true);
+  if(rawBytes!==m.rawBytes)throw Error('MQV3 size mismatch');
+  const outBuf=new ArrayBuffer(rawBytes),outF32=new Float32Array(outBuf),outU8=new Uint8Array(outBuf);
+  let pos=16;
+  for(let mi=0;mi<vMeshes;mi++){
+   const off=dv.getUint32(pos,true),vCount=dv.getUint32(pos+4,true),uVerts=dv.getUint32(pos+8,true);
+   const flags=u8[pos+12],stride=u8[pos+13];pos+=16;
+   const uvMode=flags&3,fixed32Pos=!!(flags&4),remapMode=(flags>>>3)&3,octDiv=(flags&64)?31:((flags&32)?63:127),skipUV=uvMode!==0;
+   const minX=dv.getFloat32(pos,true),minY=dv.getFloat32(pos+4,true),minZ=dv.getFloat32(pos+8,true);
+   const stepX=dv.getFloat32(pos+12,true),stepY=dv.getFloat32(pos+16,true),stepZ=dv.getFloat32(pos+20,true);pos+=24;
+   let minU=0,minV=0,stepU=0,stepV=0;
+   if(!skipUV){minU=dv.getFloat32(pos,true);minV=dv.getFloat32(pos+4,true);stepU=dv.getFloat32(pos+8,true);stepV=dv.getFloat32(pos+12,true);pos+=16;}
+   const encVLen=dv.getUint32(pos,true);pos+=4;
+   const qBuf=new Uint8Array(uVerts*stride);
+   decoder.decodeVertexBuffer(qBuf,uVerts,stride,u8.subarray(pos,pos+encVLen));
+   pos+=encVLen;
+   let remap=null;
+   if(remapMode){
+    const rLen=dv.getUint32(pos,true);pos+=4;
+    const rBytes=new Uint8Array(vCount*4);
+    if(remapMode===1)decoder.decodeIndexBuffer(rBytes,vCount,4,u8.subarray(pos,pos+rLen));
+    else decoder.decodeIndexSequence(rBytes,vCount,4,u8.subarray(pos,pos+rLen));
+    remap=new Uint32Array(rBytes.buffer);pos+=rLen;
+   }
+   const dst=remap?new Float32Array(uVerts*8):outF32,baseF=remap?0:(off>>>2);
+   if(!fixed32Pos){
+    const q16=new Uint16Array(qBuf.buffer),q8=new Int8Array(qBuf.buffer),s16=stride>>>1;
+    for(let v=0,fi=baseF;v<uVerts;v++,fi+=8){
+     const b16=v*s16,bo=v*stride;
+     const x=minX+q16[b16]*stepX,y=minY+q16[b16+1]*stepY,z=minZ+q16[b16+2]*stepZ;
+     let ox=q8[bo+6]/octDiv,oy=q8[bo+7]/octDiv,oz=1-Math.abs(ox)-Math.abs(oy);
+     if(oz<0){const tx=(1-Math.abs(oy))*(ox>=0?1:-1),ty=(1-Math.abs(ox))*(oy>=0?1:-1);ox=tx;oy=ty;}
+     const nl=Math.hypot(ox,oy,oz)||1,nx=ox/nl,ny=oy/nl,nz=oz/nl;
+     let u=0,vv=0;
+     if(!skipUV){u=minU+q16[b16+4]*stepU;vv=minV+q16[b16+5]*stepV;}
+     else if(uvMode===2){u=x;vv=z;}
+     else if(uvMode===3){const ax=Math.abs(nx),ay=Math.abs(ny),az=Math.abs(nz);if(ax>=ay&&ax>=az){u=z;vv=y;}else if(ay>=az){u=x;vv=z;}else{u=x;vv=y;}}
+     dst[fi]=x;dst[fi+1]=y;dst[fi+2]=z;dst[fi+3]=nx;dst[fi+4]=ny;dst[fi+5]=nz;dst[fi+6]=u;dst[fi+7]=vv;
+    }
+   }else{
+    const qdv=new DataView(qBuf.buffer);
+    for(let v=0,fi=baseF;v<uVerts;v++,fi+=8){
+     const bo=v*stride;
+     const x=minX+qdv.getUint32(bo,true)*stepX,y=minY+qdv.getUint32(bo+4,true)*stepY,z=minZ+qdv.getUint32(bo+8,true)*stepZ;
+     let ox=qdv.getInt8(bo+12)/octDiv,oy=qdv.getInt8(bo+13)/octDiv,oz=1-Math.abs(ox)-Math.abs(oy);
+     if(oz<0){const tx=(1-Math.abs(oy))*(ox>=0?1:-1),ty=(1-Math.abs(ox))*(oy>=0?1:-1);ox=tx;oy=ty;}
+     const nl=Math.hypot(ox,oy,oz)||1,nx=ox/nl,ny=oy/nl,nz=oz/nl;
+     let u=0,vv=0;
+     if(!skipUV){u=minU+qdv.getUint16(bo+16,true)*stepU;vv=minV+qdv.getUint16(bo+18,true)*stepV;}
+     else if(uvMode===2){u=x;vv=z;}
+     else if(uvMode===3){const ax=Math.abs(nx),ay=Math.abs(ny),az=Math.abs(nz);if(ax>=ay&&ax>=az){u=z;vv=y;}else if(ay>=az){u=x;vv=z;}else{u=x;vv=y;}}
+     dst[fi]=x;dst[fi+1]=y;dst[fi+2]=z;dst[fi+3]=nx;dst[fi+4]=ny;dst[fi+5]=nz;dst[fi+6]=u;dst[fi+7]=vv;
+    }
+   }
+   if(remap){
+    const df=off>>>2;
+    for(let v=0,fi=df;v<vCount;v++,fi+=8){
+     const si=remap[v]*8;
+     outF32[fi]=dst[si];outF32[fi+1]=dst[si+1];outF32[fi+2]=dst[si+2];outF32[fi+3]=dst[si+3];
+     outF32[fi+4]=dst[si+4];outF32[fi+5]=dst[si+5];outF32[fi+6]=dst[si+6];outF32[fi+7]=dst[si+7];
+    }
+   }
+  }
+  for(let ii=0;ii<iMeshes;ii++){
+   const off=dv.getUint32(pos,true),count=dv.getUint32(pos+4,true);
+   const isU16=u8[pos+8],mode=u8[pos+9],encLen=dv.getUint32(pos+12,true);pos+=16;
+   const width=isU16?2:4,byteLen=count*width;
+   if(mode===1)decoder.decodeIndexBuffer(outU8.subarray(off,off+byteLen),count,width,u8.subarray(pos,pos+encLen));
+   else outU8.set(u8.subarray(pos,pos+encLen),off);
+   pos+=encLen;
+  }
+  if(typeof inflated.transfer==='function')inflated.transfer(0);
+  return prepare(outBuf,m,false,true);
+ }
+ async function decodeInstV3(m){
+  const t=m.transport;
+  if(!Number.isSafeInteger(m.rawBytes)||m.rawBytes<=0||m.rawBytes%4||m.rawBytes>maxCodecBytes||!Number.isSafeInteger(t.bytes)||t.bytes<=0||t.bytes>maxCodecBytes||t.buffer.byteLength!==t.bytes||!/^[a-f0-9]{64}$/.test(t.sha256||''))throw Error('Invalid INV3 descriptor');
+  const inflated=await inflate(t.buffer);
+  if(typeof t.buffer.transfer==='function')t.buffer.transfer(0);
+  const dv=new DataView(inflated),u8=new Uint8Array(inflated);
+  if(dv.byteLength<16||dv.getUint32(0,true)!==0x33564e49)throw Error('Invalid INV3 header');
+  const rawBytes=dv.getUint32(4,true),bucketCount=dv.getUint32(8,true),splitCount=dv.getUint32(12,true);
+  if(rawBytes!==m.rawBytes)throw Error('INV3 size mismatch');
+  const outBuf=new ArrayBuffer(rawBytes),outU32=new Uint32Array(outBuf);
+  const stdLanes=[0,1,2,4,5,6,8,9,10,12,13,14,16,17,18,19,20,21,22,23,24,25,26,27];
+  const allLanes=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27];
+  let pos=16;
+  const unshuf=(byteLen)=>{const s=u8.subarray(pos,pos+byteLen),n=byteLen>>>2,w=new Uint32Array(n);for(let i=0;i<n;i++)w[i]=s[i]|(s[n+i]<<8)|(s[2*n+i]<<16)|(s[3*n+i]<<24);pos+=byteLen;return w;};
+  const decData=(offBytes,count,stdPersp)=>{
+   const lanes=stdPersp?stdLanes:allLanes,words=unshuf(lanes.length*count*4),start=offBytes>>>2;
+   if(stdPersp)for(let r=0;r<count;r++){const b=start+r*28;outU32[b+3]=0;outU32[b+7]=0;outU32[b+11]=0;outU32[b+15]=0x3f800000;}
+   let p=0;
+   for(const c of lanes){
+    const useDelta=c>=12;let prev=0;
+    for(let r=0;r<count;r++){const z=words[p++],v=useDelta?((prev+((z>>>1)^-(z&1)))>>>0):z;outU32[start+r*28+c]=v;if(useDelta)prev=v;}
+   }
+  };
+  const decSpatial=(spOffBytes,count,dataOffBytes)=>{
+   const words=unshuf(5*count*4),sStart=spOffBytes>>>2,dStart=dataOffBytes>=0?(dataOffBytes>>>2):-1;
+   let p=0;
+   for(let c=0;c<5;c++){
+    let prev=0;
+    if(dStart>=0&&c<3){for(let r=0;r<count;r++){const z=words[p++],v=(prev+((z>>>1)^-(z&1)))>>>0;outU32[sStart+r*5+c]=(outU32[dStart+r*28+12+c]+v)>>>0;prev=v;}}
+    else{for(let r=0;r<count;r++){const z=words[p++],v=(prev+((z>>>1)^-(z&1)))>>>0;outU32[sStart+r*5+c]=v;prev=v;}}
+   }
+  };
+  for(let bi=0;bi<bucketCount;bi++){
+   const dOff=dv.getUint32(pos,true),sOff=dv.getUint32(pos+4,true),count=dv.getUint32(pos+8,true),flags=dv.getUint32(pos+12,true);pos+=16;
+   decData(dOff,count,!!(flags&1));decSpatial(sOff,count,dOff);
+  }
+  for(let si=0;si<splitCount;si++){
+   const off=dv.getUint32(pos,true),count=dv.getUint32(pos+4,true),flags=dv.getUint32(pos+8,true);pos+=12;
+   if(flags&1)decData(off,count,!!(flags&2));else decSpatial(off,count,-1);
+  }
+  if(typeof inflated.transfer==='function')inflated.transfer(0);
+  return prepare(outBuf,m,true);
+ }
+ async function prepare(buffer,m,required,skipRawVerify=false){
   if(buffer.byteLength!==m.rawBytes)throw Error('Incomplete scene chunk');
-  const verified=verify(buffer,m.sha256,required);verified.catch(()=>{});
+  const verified=skipRawVerify?Promise.resolve(undefined):verify(buffer,m.sha256,required);verified.catch(()=>{});
   const compiled=[],transfers=[buffer],records=m.buckets||[];
   // Directly compile typed metadata views into one aligned per-chunk arena.
   // The original records retain their own buffer and every view keeps its type.
@@ -268,7 +394,13 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  }
  self.onmessage=async({data:m})=>{try{
   let result,codec='legacy',fallbackReason;
-  if(m.transport?.codec===columnCodec&&!columnsDisabled){
+  if(m.transport?.codec===meshQ3Codec&&!v3Disabled){
+   try{result=await decodeMeshQ3(m);codec=meshQ3Codec;}
+   catch(e){v3Disabled=true;discardPrefetch();fallbackReason=String(e).slice(0,160);result=await decodeLegacy(m);}
+  }else if(m.transport?.codec===instV3Codec&&!v3Disabled){
+   try{result=await decodeInstV3(m);codec=instV3Codec;}
+   catch(e){v3Disabled=true;discardPrefetch();fallbackReason=String(e).slice(0,160);result=await decodeLegacy(m);}
+  }else if(m.transport?.codec===columnCodec&&!columnsDisabled){
    try{result=await decodeColumns(m);codec=columnCodec;}
    catch(e){columnsDisabled=true;discardPrefetch();fallbackReason=String(e).slice(0,160);result=await decodeLegacy(m);}
   }else if(deltaCodecs[m.transport?.codec]&&!deltaDisabled){
@@ -352,6 +484,8 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
     const delta={'gzip-u32x8-zigzag-v1':[4,8],'gzip-u32-zigzag-v1':[4,1],'gzip-u16-zigzag-v1':[2,1]}[e.codec];
     if(!selected||!Number.isSafeInteger(e.bytes)||e.bytes<=0||e.bytes>limit)return null;
     if(delta){const [unit,lanes]=delta;if(c.kind!=='mesh'||!Number.isSafeInteger(c.rawBytes)||c.rawBytes<=0||c.rawBytes%(unit*lanes)||!(lanes===8?[0,32].includes(c.shuffle):c.shuffle===unit)||e.bytes>selected.bytes*.95)return null;}
+    else if(e.codec==='gzip-meshopt-q3'){if(c.kind!=='mesh'||!Number.isSafeInteger(c.rawBytes)||c.rawBytes<=0||c.rawBytes>64*1024*1024||!/^[a-f0-9]{64}$/.test(e.sha256||'')||e.bytes>selected.bytes)return null;}
+    else if(e.codec==='gzip-inst-v3'){if(c.kind!=='instances'||!Number.isSafeInteger(c.rawBytes)||c.rawBytes<=0||c.rawBytes%4||c.rawBytes>64*1024*1024||!/^[a-f0-9]{64}$/.test(e.sha256||'')||e.bytes>c.bytes)return null;}
     else if(e.codec==='gzip-instance-columns-v1'){if(c.kind!=='instances'||c.shuffle!==4||!Number.isSafeInteger(c.rawBytes)||c.rawBytes<=0||c.rawBytes%4||c.rawBytes>64*1024*1024||e.bytes>c.bytes*.95)return null;}
     else if(e.codec!==(modern?'gzip-meshopt-attributes-v1':'legacy')||e.bytes!==selected.bytes)return null;
     entries.push({...e,part:pi});total+=e.bytes;
@@ -360,6 +494,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   }
   if(t.version===1&&entries.length!==order.length)return null;
   if(entries.some(e=>e.codec==='gzip-u32x8-zigzag-v1')&&(typeof WebAssembly.validate!=='function'||!WebAssembly.validate(deltaKernelBytes)))return null;
+  const transportDecoderURL=localCodecURL(base,m.codecResources?.decoder?.file);
   const controller=new AbortController(),demands=new Map(),requested=new Set(),stats={version:t.version,mode:'stream',requests:0,parts:0,chunks:0,bytes:0,heldBytes:0,peakCompressedBytes:0,disposed:false};
   let reader,part=-1,received=0,cursor=0,running=null,closed=false,failure;
   const peak=()=>{stats.peakCompressedBytes=Math.max(stats.peakCompressedBytes,stats.heldBytes);};
@@ -402,7 +537,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
       }
      }catch(error){stats.heldBytes-=e.bytes;if(typeof buffer.transfer==='function')buffer.transfer(0);throw error;}
      demands.delete(e.index);cursor++;stats.chunks++;stats.bytes+=e.bytes;
-     pending.resolve({buffer,bytes:e.bytes,codec:e.codec});
+     pending.resolve({buffer,bytes:e.bytes,codec:e.codec,sha256:e.sha256,decoderURL:transportDecoderURL});
      if(cursor===entries.length||entries[cursor].part!==part)await finishPart();
     }
    }catch(error){fail(error);}
@@ -431,7 +566,7 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
  }
  async function load(engine,onProgress=()=>{},prepared,m=Y.SCENE_PACKAGE46,options=null){
   let heroFired=false;
-  const uploadBudget=()=>heroFired?18:(Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7));
+  const uploadBudget=()=>heroFired?3:(Y.YanyuanCore?.Hooks?.uploadSliceBudget?.(engine)??(engine.gameBackgroundLoad?3:7));
   if(!m||(m.version!==2&&m.version!==3)||(m.version===3&&(![1,2].includes(m.normalTransformFormat194)||![1,2].includes(Y.Engine.normalTransformFormat194)||Y.Engine.normalTransformFormat194<m.normalTransformFormat194)))throw Error('Prepared scene manifest is missing or incompatible');
   const started=performance.now(),base=new URL(m.base,document.baseURI).href;
   const uploadStats={frameYields:0,taskYields:0},yieldUI=uploadYield(uploadStats);
@@ -496,9 +631,9 @@ function unshuffle(buffer,width,little=new Uint8Array(new Uint32Array([1]).buffe
   const decode=(worker,index,chunk,encoded,prefetchURL,prefetchAlternative,transport)=>new Promise((resolve,reject)=>{
    rejectJobs.add(reject);
    const alternative=alternativeFor(chunk);
-   worker.onmessage=({data:r})=>{rejectJobs.delete(reject);if(r.error){reject(Error(r.error));return;}const modern=r.codec==='gzip-meshopt-attributes-v1',delta=['gzip-u32x8-zigzag-v1','gzip-u32-zigzag-v1','gzip-u16-zigzag-v1'].includes(r.codec);const columns=r.codec==='gzip-instance-columns-v1';if(columns)codecStats.instanceColumnChunks=(codecStats.instanceColumnChunks||0)+1;else if(delta)codecStats.deltaChunks=(codecStats.deltaChunks||0)+1;else codecStats[modern?'modernChunks':'legacyChunks']++;if(r.fallbackReason)codecStats.fallbackChunks++;codecStats.selectedCompressedBytes+=delta||columns?transport.bytes:modern?alternative.bytes:chunk.bytes;resolve(r);};
+   worker.onmessage=({data:r})=>{rejectJobs.delete(reject);if(r.error){reject(Error(r.error));return;}const modern=r.codec==='gzip-meshopt-attributes-v1',delta=['gzip-u32x8-zigzag-v1','gzip-u32-zigzag-v1','gzip-u16-zigzag-v1'].includes(r.codec),columns=r.codec==='gzip-instance-columns-v1',v3=r.codec==='gzip-meshopt-q3'||r.codec==='gzip-inst-v3';if(v3)codecStats.v3Chunks=(codecStats.v3Chunks||0)+1;else if(columns)codecStats.instanceColumnChunks=(codecStats.instanceColumnChunks||0)+1;else if(delta)codecStats.deltaChunks=(codecStats.deltaChunks||0)+1;else codecStats[modern?'modernChunks':'legacyChunks']++;if(r.fallbackReason)codecStats.fallbackChunks++;codecStats.selectedCompressedBytes+=v3||delta||columns?transport.bytes:modern?alternative.bytes:chunk.bytes;resolve(r);};
    worker.onerror=e=>{rejectJobs.delete(reject);reject(Error(e.message||'Scene decoder failed'));};
-   try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].splitFinishes||chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,splitFinishes:chunks[index].splitFinishes,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
+   try{worker.postMessage({index,url:base+chunk.file,encoded,prefetchURL,prefetchAlternative,alternative,transport,decoderURL:alternative?.decoderURL||transport?.decoderURL,rawBytes:chunk.rawBytes,shuffle:chunk.shuffle,sha256:chunk.sha256,siteColours:chunks[index].splitFinishes||chunks[index].buckets.some(b=>b.finishRuns)?m.siteColours:undefined,splitFinishes:chunks[index].splitFinishes,buckets:chunks[index].buckets.map(record=>({count:record.count,finishRuns:record.finishRuns,data:{offset:record.data.offset,length:record.data.length},spatial:{offset:record.spatial.offset,length:record.spatial.length},detailWidth:m.meshes[record.mesh].detailWidth||0}))},transport?[transport.buffer]:[]);}finally{if(transport)stream.release(transport.bytes);}
   });
    const takeIndex=limit=>cursor<limit?activeOrder[cursor++]:null;
    const runPhase=async(limit)=>{

@@ -314,7 +314,7 @@ vec3 bumpWithDerivatives(vec3 n,vec3 p1,vec3 p2,vec2 dh){vec3 r1=cross(p2,n),r2=
 vec3 bump(vec3 n,float height){vec3 p1=dFdx(vWorld),p2=dFdy(vWorld),r1=cross(p2,n),r2=cross(n,p1);float det=dot(p1,r1);vec3 g=abs(det)*n-sign(det)*(dFdx(height)*r1+dFdy(height)*r2);return abs(det)>1e-12&&dot(g,g)>1e-24?normalize(g):n;}
 vec3 fresnel(float cosT,vec3 f0){float t=clamp(1.-cosT,0.,1.),t2=t*t;return f0+(1.-f0)*(t2*t2*t);}
 // Average procedural microtexture once a pixel covers several texture cells.
-float filteredNoise(vec2 p){float footprint=max(length(dFdx(p)),length(dFdy(p)));if(footprint>=1.5)return .5;return mix(leafNoise(p),.5,smoothstep(.35,1.5,footprint));}
+float filteredNoise(vec2 p){vec2 dx=dFdx(p),dy=dFdy(p);float fp2=max(dot(dx,dx),dot(dy,dy));if(fp2>=2.25)return .5;return mix(leafNoise(p),.5,smoothstep(.1225,2.25,fp2));}
 ${Y.materialDetailSource?Y.materialDetailSource({soil,asphalt,onlyMat:m,skipMats:mixedSkip}):(Y.MATERIAL_DETAIL_GLSL||'')}
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 
@@ -1008,24 +1008,26 @@ const MIXED_SURFACE_FRAG=surfaceFragment({soil:true,asphalt:true,paving:true});
 // actual varying while folding only predicates with the same result throughout
 // the routed family. Wind, normal transforms and explode offsets stay dynamic.
 function megaVertexSource(vs,packed24=false){
+ const fetchRow='int megaBase=texelFetch(uMegaRemap,ivec2(megaSlot&255,megaSlot>>8),0).r;int megaRow=megaBase>=0?(megaBase+gl_InstanceID):texelFetch(uMegaRemap,ivec2(((-megaBase-1)+gl_InstanceID)&255,((-megaBase-1)+gl_InstanceID)>>8),0).r;';
  let s=vs
   .replace('layout(location=3) in mat4 iMatrix;layout(location=7) in vec4 iColor;layout(location=8) in vec4 iMeta;layout(location=9) in vec4 iUV;',
    'uniform highp sampler2D uMegaTable;uniform highp isampler2D uMegaRemap;mat4 iMatrix;vec4 iColor;vec4 iMeta;vec4 iUV;')
   .replace('vec2 aUV=aEncodedUV.z==0.?aEncodedUV.xy:(aEncodedUV.z==1.?aPosition.xz:faceUV);',
    packed24
-    ?'int megaSlot=int(floor(aMegaTag*.25+.01));int megaRow=texelFetch(uMegaRemap,ivec2(megaSlot&255,megaSlot>>8),0).r+gl_InstanceID;float aUVMode=aMegaTag-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);vec2 aUV=aUVMode==0.?aEncodedUV:(aUVMode==1.?aPosition.xz:faceUV);'
-    :'int megaSlot=int(floor(aEncodedUV.z*.25+.01));int megaRow=texelFetch(uMegaRemap,ivec2(megaSlot&255,megaSlot>>8),0).r+gl_InstanceID;float aUVMode=aEncodedUV.z-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);vec2 aUV=aUVMode==0.?aEncodedUV.xy:(aUVMode==1.?aPosition.xz:faceUV);');
+    ?`int megaSlot=int(floor(aMegaTag*.25+.01));${fetchRow}float aUVMode=aMegaTag-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);vec2 aUV=aUVMode==0.?aEncodedUV:(aUVMode==1.?aPosition.xz:faceUV);`
+    :`int megaSlot=int(floor(aEncodedUV.z*.25+.01));${fetchRow}float aUVMode=aEncodedUV.z-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);vec2 aUV=aUVMode==0.?aEncodedUV.xy:(aUVMode==1.?aPosition.xz:faceUV);`);
  if(packed24)s=s.replace('layout(location=2) in vec3 aEncodedUV;','layout(location=2) in vec2 aEncodedUV;layout(location=10) in float aMegaTag;');
  return s;
 }
 function megaDepthVertexSource(vs,packed24=false){
+ const fetchRow='int megaBase=texelFetch(uMegaRemap,ivec2(megaSlot&255,megaSlot>>8),0).r;int megaRow=megaBase>=0?(megaBase+gl_InstanceID):texelFetch(uMegaRemap,ivec2(((-megaBase-1)+gl_InstanceID)&255,((-megaBase-1)+gl_InstanceID)>>8),0).r;';
  let s=vs
   .replace('layout(location=3) in mat4 iMatrix;layout(location=7) in vec4 iColor;layout(location=8) in vec4 iMeta;layout(location=9) in vec4 iUV;',
    'uniform highp sampler2D uMegaTable;uniform highp isampler2D uMegaRemap;mat4 iMatrix;vec4 iColor,iMeta,iUV;')
   .replace('void main(){',
    packed24
-    ?'void main(){\n int megaSlot=int(floor(aMegaTag*.25+.01));int megaRow=texelFetch(uMegaRemap,ivec2(megaSlot&255,megaSlot>>8),0).r+gl_InstanceID;float aUVMode=aMegaTag-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);'
-    :'void main(){\n int megaSlot=int(floor(aEncodedUV.z*.25+.01));int megaRow=texelFetch(uMegaRemap,ivec2(megaSlot&255,megaSlot>>8),0).r+gl_InstanceID;float aUVMode=aEncodedUV.z-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);')
+    ?`void main(){\n int megaSlot=int(floor(aMegaTag*.25+.01));${fetchRow}float aUVMode=aMegaTag-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);`
+    :`void main(){\n int megaSlot=int(floor(aEncodedUV.z*.25+.01));${fetchRow}float aUVMode=aEncodedUV.z-float(megaSlot)*4.;int megaY=megaRow>>8,megaX=(megaRow&255)*7;iMatrix=mat4(texelFetch(uMegaTable,ivec2(megaX,megaY),0),texelFetch(uMegaTable,ivec2(megaX+1,megaY),0),texelFetch(uMegaTable,ivec2(megaX+2,megaY),0),texelFetch(uMegaTable,ivec2(megaX+3,megaY),0));iColor=texelFetch(uMegaTable,ivec2(megaX+4,megaY),0);iMeta=texelFetch(uMegaTable,ivec2(megaX+5,megaY),0);iUV=texelFetch(uMegaTable,ivec2(megaX+6,megaY),0);`)
   .replace('vec2 aUV=aEncodedUV.z==0.?aEncodedUV.xy:(aEncodedUV.z==1.?aPosition.xz:faceUV);',
    packed24?'vec2 aUV=aUVMode==0.?aEncodedUV:(aUVMode==1.?aPosition.xz:faceUV);':'vec2 aUV=aUVMode==0.?aEncodedUV.xy:(aUVMode==1.?aPosition.xz:faceUV);');
  if(packed24)s=s.replace('layout(location=2) in vec3 aEncodedUV;','layout(location=2) in vec2 aEncodedUV;layout(location=10) in float aMegaTag;');
@@ -1650,10 +1652,12 @@ void main(){
  vec3 cr=cross(dx,dy);vec3 n=dot(cr,cr)>1e-12?normalize(cr):vec3(0.,0.,1.);if(dot(n,-p)<0.)n=-n;
  float viewDist=length(p),radius=clamp(viewDist*.0038,.36,2.2);
  float pix=clamp(radius*uResolution.y/(viewDist*.84),1.8,12.),occ=0.,weight=0.;
- float jitter=ign(gl_FragCoord.xy),rot=jitter*6.2831853;
+ float jitter=ign(gl_FragCoord.xy),rot=jitter*6.2831853,cr0=cos(rot),sr0=sin(rot);
+ mat2 rotM=mat2(cr0,sr0,-sr0,cr0);vec2 pxScale=pix/uResolution;
+ const vec2 aoK[4]=vec2[4](vec2(.169706,0.),vec2(-.451754,.413667),vec2(.031214,-.378061),vec2(.697542,.624136));
  for(int i=0;i<4;i++){
-  float a=float(i)*2.399963+rot,scale=((i&1)==0)?.48:1.,rr=sqrt((float(i)+.5)/4.)*scale;
-  vec2 uv2=clamp(vUV+vec2(cos(a),sin(a))*pix*rr/uResolution,vec2(.001),vec2(.999));
+  float scale=((i&1)==0)?.48:1.;
+  vec2 uv2=clamp(vUV+(rotM*aoK[i])*pxScale,vec2(.001),vec2(.999));
   float d=texture(uSceneDepth,uv2).r;
   if(d<.999995){
    vec3 q=contactPosition(uv2,d)-p;float facingDot=dot(q,n),dist2=dot(q,q);weight+=1.;
@@ -1884,8 +1888,12 @@ class ShadersMethods {
   this.parallelShaderCompile=this.gl.getExtension('KHR_parallel_shader_compile');
   this.shaderCache=new Map();this.programBatch=[];this.programBatchLinks=[];
   try{this.main=this.program(PAVING_VERT,MIXED_SURFACE_FRAG.replace('#version 300 es','#version 300 es\n#define LINHU_PEBBLES'));this.glass=this.program(VERT,GLASSFRAG);this.membrane=this.program(VERT,MEMBRANEFRAG);this.ceramic=this.program(COMMON_OPAQUE_VERT,CERAMICFRAG);this.primaryCeramic=this.program(COMMON_OPAQUE_VERT,PRIMARY_CERAMIC_FRAG);this.distantCeramic=this.program(COMMON_OPAQUE_VERT,DISTANT_CERAMIC_FRAG);this.foliage=this.program(FOLIAGEVERT,FOLIAGEFRAG);this.foliage16=this.program(COMMON_OPAQUE_VERT,FOLIAGE16_FRAG);this.summerFoliage=this.program(SUMMER_FOLIAGE_VERT,SUMMER_FOLIAGE_FRAG);this.cutout8=this.program(COMMON_OPAQUE_VERT,CUTOUT8_FRAG);this.primaryCutout8=this.program(COMMON_OPAQUE_VERT,PRIMARY_CUTOUT8_FRAG);this.stone=this.program(COMMON_OPAQUE_VERT,STONEFRAG);this.mapped=this.program(VERT,MAPPEDFRAG);this.ground=this.program(COMMON_OPAQUE_VERT,GROUNDFRAG);this.water=this.program(VERT,WATERFRAG);this.primaryStone=this.program(COMMON_OPAQUE_VERT,PRIMARY_STONE_FRAG);this.primaryMapped=this.program(VERT,PRIMARY_MAPPED_FRAG);this.primaryGround=this.program(COMMON_OPAQUE_VERT,PRIMARY_GROUND_FRAG);this.primaryOpaque=this.program(PAVING_VERT,MIXED_PRIMARY_FRAG);this.primaryArchNoGlass=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_NOGLASS_FRAG);this.primaryArchGlass=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_GLASS_FRAG);this.primaryArchGround=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_GROUND_FRAG);this.primaryArchAtlasLess=this.program(COMMON_OPAQUE_VERT,PRIMARY_ARCH_ATLASLESS_FRAG);this.shadow=this.program(VERT,SHADOWF);this.depthOnly=this.program(DEPTH_VERT,EMPTY_FRAG);this.skyProg=this.program(SKYV,SKYF);this.particles=this.program(PARTICLEV,PARTICLEF);this.post=this.program(SKYV,POSTF);this.postFast=this.program(SKYV,POSTF_FAST);this.aoProg=this.program(BLOOMV,AOF);
+   const realGL=typeof WebGL2RenderingContext==='function'&&this.gl instanceof WebGL2RenderingContext;
+   if(realGL)this.bloomProg=this.program(BLOOMV,BLOOMF);
    this.coreMaterialPrograms=new Map();
+   const EAGER_HOT_MATS=new Set([1,2,7,15,22,23]);
    for(const mat of eagerSpecializedMaterials){
+    if(realGL&&this.parallelShaderCompile&&!EAGER_HOT_MATS.has(mat))continue;
     const vs=mat===7?PAVING_VERT.replace(/\biMeta\.x(?=[!=<>])/g,'7.0'):VERT_SPECIAL_MATS.has(mat)?VERT.replace(/\biMeta\.x(?=[!=<>])/g,mat.toFixed(1)):COMMON_OPAQUE_VERT;
     const prog=this.program(vs,overviewFragments.get(mat));
     prog.singleMaterial=true;this.coreMaterialPrograms.set(mat,prog);

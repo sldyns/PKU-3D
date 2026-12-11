@@ -201,7 +201,8 @@ def priority_plan(manifest, sizes, limit=MAX_PART_BYTES, hero_target=29 * 1024 *
 
 
 def build_startup_packs(manifest, source, destination, pinned_hashes,
-                        limit=MAX_PART_BYTES, derived=None, priority=False):
+                        limit=MAX_PART_BYTES, derived=None, priority=False,
+                        derived_dir=None, hero_target=29 * 1024 * 1024):
     """Keep legacy/offline assets; generate only derived website transport."""
     source, destination = Path(source), Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -239,7 +240,8 @@ def build_startup_packs(manifest, source, destination, pinned_hashes,
         name = selected['file']
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', name):
             raise ValueError('Invalid startup chunk path')
-        data = (source / name).read_bytes()
+        src_path = (Path(derived_dir) / name) if (derived_dir and index in (derived or {}) and (Path(derived_dir) / name).is_file()) else (source / name)
+        data = src_path.read_bytes()
         if (len(data) != selected['bytes'] or not 0 < len(data) <= limit
                 or hashlib.sha256(data).hexdigest() != pinned_hashes.get(name)):
             raise ValueError('Unpinned or oversized startup chunk: ' + name)
@@ -248,7 +250,10 @@ def build_startup_packs(manifest, source, destination, pinned_hashes,
         if output is None:
             output = temporary.open('wb')
         output.write(data)
-        entries.append({'index': index, 'bytes': len(data), 'codec': codec})
+        entry = {'index': index, 'bytes': len(data), 'codec': codec}
+        if codec in ('gzip-meshopt-q3', 'gzip-inst-v3'):
+            entry['sha256'] = selected['sha256']
+        entries.append(entry)
         size += len(data)
 
     try:
@@ -259,7 +264,7 @@ def build_startup_packs(manifest, source, destination, pinned_hashes,
             return {'version': 1, 'sourceHash': manifest['sourceHash'], 'parts': parts}
 
         sizes = {i: select_chunk(i)[0]['bytes'] for i in range(len(manifest['chunks']))}
-        hero_order, tail_order, optional_order = priority_plan(manifest, sizes, limit=limit)
+        hero_order, tail_order, optional_order = priority_plan(manifest, sizes, limit=limit, hero_target=hero_target)
         for index in hero_order:
             write_chunk(index)
         close_part()

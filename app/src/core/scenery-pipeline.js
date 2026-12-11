@@ -71,6 +71,25 @@
    if(!catalog||!current()||(!regional&&catalog.scene!==scene))return;
    const indices=async()=>{
     if(!regional){
+     const v3=await loadGz('indices-v3.bin.gz');
+     if(v3&&v3.byteLength>=12){
+      try{
+       const dv=new DataView(v3),u8=new Uint8Array(v3);
+       if(dv.getUint32(0,true)===0x33584449&&dv.getUint32(4,true)===catalog.bytes){
+        const decUrl=new URL('../scene/meshopt_decoder.js',root).href;
+        const mod=await (Core._meshoptMod||(Core._meshoptMod=import(decUrl).then(async m=>{await m.MeshoptDecoder.ready;return m.MeshoptDecoder;})));
+        const spans=dv.getUint32(8,true),out=new Uint8Array(catalog.bytes);
+        let pos=12;
+        for(let si=0;si<spans;si++){
+         const off=dv.getUint32(pos,true),cnt=dv.getUint32(pos+4,true),w=u8[pos+8],mode=u8[pos+9],encLen=dv.getUint32(pos+12,true);pos+=16;
+         if(mode===1)mod.decodeIndexBuffer(out.subarray(off,off+cnt*w),cnt,w,u8.subarray(pos,pos+encLen));
+         else out.set(u8.subarray(pos,pos+encLen),off);
+         pos+=encLen;
+        }
+        return out.buffer;
+       }
+      }catch{}
+     }
      const v2=await loadGz('indices-v2.bin.gz');
      if(v2&&v2.byteLength===catalog.bytes&&v2.byteLength%2===0){
       const src=new Uint8Array(v2),n=src.length>>>1,out=new Uint16Array(n);
@@ -155,13 +174,13 @@
     if(nextIb){
      g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
      g.bufferData(g.ELEMENT_ARRAY_BUFFER,mergedBytes.byteLength,g.STATIC_DRAW);
-     const SLICE=4*1024*1024;
+     const SLICE=1*1024*1024;
      for(let off=0;off<mergedBytes.byteLength;off+=SLICE){
       await waitIdle();if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
       g.bindVertexArray(null);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,nextIb);
       g.bufferSubData(g.ELEMENT_ARRAY_BUFFER,off,mergedBytes.subarray(off,Math.min(off+SLICE,mergedBytes.byteLength)));
       if(off+SLICE<mergedBytes.byteLength){
-       await yieldSlice();
+       await (off%(2*SLICE)===SLICE&&typeof requestAnimationFrame==='function'?new Promise(requestAnimationFrame):yieldSlice());
        if(!current()||e.megaArena!==mega){g.deleteBuffer(nextIb);return;}
       }
      }
@@ -244,7 +263,7 @@
    if(boxDistance<=(mid-option.reach)*(mid-option.reach)&&mid>option.reach)return b;
    return undefined;
   }
-  select(b,context,count,stream){
+  select(b,context,count,stream,trackedLi=true){
    if(!this.records||(context.slot!==0&&context.slot!==2&&context.slot!==3)||context.state.distantDetail||context.state.isolate||context.state.explode)return null;
    if(context.state.selected&&b.ids?.has(context.state.selected))return null;
    const option=this.prepare(b);if(!option)return null;
@@ -296,9 +315,19 @@
    if(this.scratch.length<count*28)this.scratch=new Float32Array(count*28);
    this.scratch.set(data.subarray(offset,offset+count*28));
    const write=[offset,offset+totals[0]*28,offset+(totals[0]+totals[1])*28];
+   const liOff=offset/28;
+   const li=trackedLi&&stream.trackLocalIdx&&stream.localIdx&&liOff+count<=stream.localIdx.length?stream.localIdx:null;
+   let liSrc=null,liWrite=null;
+   if(li){
+    if(!this.liScratch||this.liScratch.length<count)this.liScratch=new Int32Array(count);
+    liSrc=this.liScratch;liSrc.set(li.subarray(liOff,liOff+count));
+    liWrite=[liOff,liOff+totals[0],liOff+totals[0]+totals[1]];
+   }
    for(let i=0;i<count;){
     const tier=this.levels[i];let j=i+1;while(j<count&&this.levels[j]===tier)j++;
-    data.set(this.scratch.subarray(i*28,j*28),write[tier]);write[tier]+=(j-i)*28;i=j;
+    data.set(this.scratch.subarray(i*28,j*28),write[tier]);write[tier]+=(j-i)*28;
+    if(li){li.set(liSrc.subarray(i,j),liWrite[tier]);liWrite[tier]+=j-i;}
+    i=j;
    }
    return totals.flatMap((n,i)=>n?[{b:views[i],count:n}]:[]);
   }

@@ -36,6 +36,9 @@ node_modules/
 # Large runtime assets use the checksum-pinned release archive.
 /app/assets/*
 !/app/assets/appearance/
+/app/assets/appearance/.webp-cache/
+.v3-cache/
+.webp-cache/
 !/app/assets/brand/
 /app/assets/brand/*
 !/app/assets/brand/ink-swallow.png

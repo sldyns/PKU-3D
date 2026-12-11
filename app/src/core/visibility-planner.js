@@ -20,9 +20,10 @@ function groupRunProof(b){
  for(let q=3;q<b.groups.length;q+=5)if(!(b.groups[q]>=0&&b.groups[q]<8192))return false;
  return true;
 }
+function ensureLocalIdxVP(s,need){let a=s.localIdx;if(!a||a.length<need){const next=new Int32Array(Math.max(need,a?Math.ceil(a.length*1.25):4096));if(a)next.set(a);s.localIdx=a=next;}return a;}
 function gatherGroups(b,planes,eye,focal,state,stream,result,cut){
  const data=b.data,sp=b.spatial,groups=b.groups,detail=b.groupDetail,flags=b.essentialFlags,selected=state.selected;
- const offset=stream.used;let out=stream.data;
+ const offset=stream.used,idxOff=offset/28,trackLi=!!stream.trackLocalIdx;let out=stream.data;
  if(data.buffer===out.buffer)return null;
  result.count=0;result.culled=0;
  if(!Y.Visibility.sphereVisible(planes,b.coarse[0],b.coarse[1],b.coarse[2],b.coarse[3]))return result;
@@ -37,7 +38,9 @@ function gatherGroups(b,planes,eye,focal,state,stream,result,cut){
    else{const grown=new Float32Array(length);grown.set(out);out=grown;}
    stream.data=out;
   }
-  out.set(data.subarray(run*28,end*28),offset+written*28);written+=n;run=-1;
+  out.set(data.subarray(run*28,end*28),offset+written*28);
+  if(trackLi){const li=ensureLocalIdxVP(stream,idxOff+written+n);for(let t=0;t<n;t++)li[idxOff+written+t]=run+t;}
+  written+=n;run=-1;
  };
  for(let k=0,q=0,d=0;k<b.count;k+=64,q+=5,d+=4){
   const gx=groups[q],gy=groups[q+1],gz=groups[q+2],r=groups[q+3];
@@ -69,8 +72,40 @@ function gatherGroups(b,planes,eye,focal,state,stream,result,cut){
    if(run>=0&&end!==n)flush();if(run<0)run=n;end=n+1;kept++;
   }
  }
- flush();result.count=kept;result.culled=culled;return result;
+ flush();result.count=kept;result.culled=culled;result.trackedLi=trackLi;return result;
 }
+function selectSmallTracked(b,planes,eye,focal,state,stream,result){
+ const data=b.data,sp=b.spatial,n=b.count,offset=stream.used,idxOff=offset/28;
+ result.count=0;result.culled=0;result.trackedLi=false;
+ if(n<2||data.buffer===stream.data.buffer)return null;
+ if(!Y.Visibility.sphereVisible(planes,b.coarse[0],b.coarse[1],b.coarse[2],b.coarse[3]))return result;
+ const enabled=state.detailLOD!==false,selected=state.selected,surface=b.surfaceWidths,flags=b.essentialFlags,only=b.uniformId;
+ if(only!==null&&state.vegetation===false&&only>=800000&&only<900000)return result;
+ let out=stream.data,kept=0,culled=0;
+ const li=ensureLocalIdxVP(stream,idxOff+n);
+ if(offset+n*28>out.length){
+  const len=Math.max(offset+n*28,Math.ceil(out.length*1.25));
+  if(typeof out.buffer.transfer==='function'&&!out.byteOffset&&out.byteLength===out.buffer.byteLength)out=new Float32Array(out.buffer.transfer(len*4));
+  else{const g=new Float32Array(len);g.set(out);out=g;}
+  stream.data=out;
+ }
+ for(let k=0,i=0,j=0;k<n;k++,i+=28,j+=5){
+  const id=data[i+21];
+  if((state.vegetation===false&&id>=800000&&id<900000)||(id>=950000&&id<960000&&!state.routeEdges?.has(id-950000)))continue;
+  const x=sp[j],y=sp[j+1],z=sp[j+2],r=sp[j+3];
+  if(!Y.Visibility.sphereVisible(planes,x,y,z,r))continue;
+  if(enabled){
+   const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],ds=dx*dx+dy*dy+dz*dz,w=data[i+20]===38?sp[j+4]:(surface?surface[k]:0);
+   const sl=w*focal/.85;
+   if(w&&Math.max(1,ds)>sl*sl){culled++;continue;}
+   if(id!==selected&&!flags[k]&&ds>=260*260){const lim=sp[j+4]*focal/1.6;if(ds>lim*lim){culled++;continue;}}
+  }
+  out.set(data.subarray(i,i+28),offset+kept*28);
+  li[idxOff+kept]=k;kept++;
+ }
+ result.count=kept;result.culled=culled;result.trackedLi=true;return result;
+}
+let highBatchHasProof=()=>false;
 const HighVisibilityBatch=(()=>{
  const kernelBytes=new Uint8Array([0,97,115,109,1,0,0,0,1,47,5,96,7,127,127,127,127,127,127,127,1,127,96,3,124,124,124,1,124,96,4,127,127,127,127,1,127,96,8,127,127,127,127,127,127,127,127,1,127,96,5,127,127,127,127,127,0,2,14,1,3,101,110,118,6,104,121,112,111,116,51,0,1,3,5,4,0,2,3,4,5,6,1,1,128,2,128,2,7,37,4,6,109,101,109,111,114,121,2,0,5,103,114,111,117,112,0,1,5,98,97,116,99,104,0,3,8,99,108,97,115,115,105,102,121,0,4,10,130,12,4,239,4,2,9,127,11,123,2,64,3,64,32,7,32,3,79,13,1,32,0,32,2,32,7,106,65,2,116,106,33,8,32,0,32,1,65,6,108,106,32,2,32,7,106,65,3,116,106,33,9,32,8,253,93,2,0,253,95,33,16,32,8,32,1,106,253,93,2,0,253,95,33,17,32,8,32,1,65,2,108,106,253,93,2,0,253,95,33,18,32,8,32,1,65,3,108,106,253,93,2,0,253,95,33,19,253,12,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,33,20,32,7,65,1,106,32,3,79,4,64,253,12,255,255,255,255,255,255,255,255,0,0,0,0,0,0,0,0,33,20,11,32,4,69,4,64,65,0,33,10,2,64,3,64,32,10,32,6,65,5,116,79,13,1,32,20,32,10,43,3,0,253,20,32,16,253,242,1,32,10,43,3,8,253,20,32,17,253,242,1,253,240,1,32,10,43,3,16,253,20,32,18,253,242,1,253,240,1,32,10,43,3,24,253,20,253,240,1,32,19,253,237,1,253,73,253,79,33,20,32,20,253,83,69,13,1,32,10,65,32,106,33,10,12,0,11,11,11,32,20,253,196,1,33,12,32,5,32,12,65,0,71,113,4,64,32,16,65,128,8,43,3,0,253,20,253,241,1,33,21,32,17,65,136,8,43,3,0,253,20,253,241,1,33,22,32,18,65,144,8,43,3,0,253,20,253,241,1,33,23,32,21,32,21,253,242,1,32,22,32,22,253,242,1,253,240,1,32,23,32,23,253,242,1,253,240,1,33,24,32,9,253,0,3,0,33,25,32,25,65,152,8,43,3,0,253,20,253,242,1,68,51,51,51,51,51,51,235,63,253,20,253,243,1,33,26,32,20,32,25,68,0,0,0,0,0,0,0,0,253,20,253,72,68,0,0,0,0,0,0,240,63,253,20,32,24,253,245,1,32,26,32,26,253,242,1,253,74,253,78,253,79,33,20,32,8,32,1,65,4,108,106,253,93,2,0,253,95,65,152,8,43,3,0,253,20,253,242,1,68,154,153,153,153,153,153,249,63,253,20,253,243,1,33,26,32,20,32,8,32,1,65,5,108,106,253,93,2,0,253,95,68,0,0,0,0,0,0,0,0,253,20,253,71,32,24,68,0,0,0,0,0,129,240,64,253,20,253,76,32,24,32,26,32,26,253,242,1,253,74,253,78,253,78,253,79,33,20,11,32,20,253,196,1,33,11,32,15,32,12,105,32,11,105,107,106,33,15,32,7,65,32,73,4,64,32,13,32,11,32,7,116,114,33,13,5,32,14,32,11,32,7,65,32,107,116,114,33,14,11,32,7,65,2,106,33,7,12,0,11,11,65,128,16,32,13,54,2,0,65,132,16,32,14,54,2,0,32,15,11,84,1,1,127,32,1,4,64,32,0,32,1,65,1,107,65,3,116,106,33,4,32,4,40,2,0,32,4,40,2,4,106,32,2,70,4,64,32,4,32,4,40,2,4,32,3,106,54,2,4,32,1,15,11,11,32,0,32,1,65,3,116,106,33,4,32,4,32,2,54,2,0,32,4,32,3,54,2,4,32,1,65,1,106,11,223,2,1,13,127,2,64,3,64,32,8,32,3,79,13,1,32,3,32,8,107,33,10,32,10,65,192,0,75,4,64,65,192,0,33,10,11,32,6,32,9,65,2,116,106,40,2,0,33,11,65,0,33,12,65,0,33,13,32,11,65,2,70,4,64,32,20,32,10,106,33,20,11,32,11,65,1,70,4,64,32,10,65,32,79,4,64,65,127,33,12,5,65,1,32,10,116,65,1,107,33,12,11,32,10,65,32,75,4,64,32,10,65,192,0,70,4,64,65,127,33,13,5,65,1,32,10,65,32,107,116,65,1,107,33,13,11,11,11,32,11,65,3,79,4,64,32,20,32,0,32,1,32,2,32,8,106,32,10,32,11,65,3,70,32,4,32,5,16,1,106,33,20,65,128,16,40,2,0,33,12,65,132,16,40,2,0,33,13,11,65,0,33,14,2,64,3,64,32,14,65,2,79,13,1,32,14,4,127,32,13,5,32,12,11,33,15,2,64,3,64,32,15,69,13,1,32,15,104,33,16,32,15,32,16,118,65,127,115,104,33,17,32,7,32,18,32,2,32,8,106,32,14,65,5,116,32,16,106,106,32,17,16,2,33,18,32,19,32,17,106,33,19,32,16,32,17,106,65,32,79,4,127,65,0,5,32,15,65,127,32,16,32,17,106,116,113,11,33,15,12,0,11,11,32,14,65,1,106,33,14,12,0,11,11,32,8,65,192,0,106,33,8,32,9,65,1,106,33,9,12,0,11,11,65,136,16,32,18,54,2,0,65,140,16,32,19,54,2,0,32,20,11,216,3,2,7,127,9,124,65,152,8,43,3,0,33,20,2,64,3,64,32,5,32,0,79,13,1,65,128,192,16,32,5,65,40,108,106,33,7,32,7,43,3,0,33,12,32,7,43,3,8,33,13,32,7,43,3,16,33,14,32,7,43,3,24,68,0,0,0,0,0,0,0,0,32,7,43,3,32,162,160,33,15,65,1,33,9,65,0,33,10,65,0,33,6,2,64,3,64,32,6,32,1,79,13,1,32,6,65,32,108,33,7,32,7,43,3,0,32,12,162,32,7,43,3,8,32,13,162,160,32,7,43,3,16,32,14,162,160,32,7,43,3,24,160,33,16,32,16,32,15,154,99,4,64,65,1,33,10,12,2,11,32,16,32,15,99,4,64,65,0,33,9,11,32,6,65,1,106,33,6,12,0,11,11,65,3,65,4,32,9,27,33,11,32,10,4,64,65,0,33,11,5,32,9,32,3,113,65,128,128,21,32,5,106,45,0,0,69,113,4,64,65,128,128,19,32,5,65,32,108,106,33,8,32,12,65,128,8,43,3,0,161,32,13,65,136,8,43,3,0,161,32,14,65,144,8,43,3,0,161,16,0,33,17,32,17,32,15,160,33,19,68,0,0,0,0,0,0,0,0,32,17,32,15,161,165,33,18,32,2,32,18,68,0,0,0,0,0,64,112,64,102,32,4,69,113,32,18,32,8,43,3,16,32,20,162,68,154,153,153,153,153,153,249,63,163,100,113,68,0,0,0,0,0,0,240,63,32,18,165,32,8,43,3,24,32,20,162,68,51,51,51,51,51,51,235,63,163,100,114,113,4,64,65,2,33,11,5,32,2,69,32,19,68,0,0,0,0,0,64,112,64,99,32,19,32,8,43,3,0,32,20,162,68,154,153,153,153,153,153,249,63,163,99,114,68,0,0,0,0,0,0,240,63,32,19,165,32,8,43,3,8,32,20,162,68,51,51,51,51,51,51,235,63,163,99,113,114,4,64,65,1,33,11,11,11,11,11,65,128,32,32,5,65,4,108,106,32,11,54,2,0,32,5,65,1,106,33,5,12,0,11,11,11]);
  const jobs=new WeakMap(),wasmProofs195=new WeakMap(),wasmContexts195=new WeakSet();
@@ -199,11 +234,13 @@ const HighVisibilityBatch=(()=>{
     culled+=a.instance.exports.batch(proof.base,proof.stride,start,length,enabled?1:0,planes.length,4096,8192);a.batchCalls++;
     const runs=a.u32[514],selected=a.u32[515],needed=offset+(count+selected)*28;if(runs>32768||selected>length)throw Error('High visibility span bounds');
     if(needed>output.length){const capacity=Math.max(needed,Math.ceil(output.length*1.25));if(output.byteOffset===0&&output.byteLength===output.buffer.byteLength&&typeof output.buffer.transfer==='function')output=new Float32Array(output.buffer.transfer(capacity*4));else{const next=new Float32Array(capacity);next.set(output);output=next;}scratch.data=output;}
-    const before=count;for(let i=0;i<runs;i++){const first=a.u32[2048+i*2],size=a.u32[2049+i*2];if(!size||first<start||first+size>start+length)throw Error('High visibility span range');output.set(data.subarray(first*28,(first+size)*28),offset+count*28);count+=size;}if(count-before!==selected)throw Error('High visibility selected count');a.spans+=runs;
+    const li=scratch.trackLocalIdx?ensureLocalIdxVP(scratch,offset/28+count+selected):null,idxOff=offset/28;
+    const before=count;for(let i=0;i<runs;i++){const first=a.u32[2048+i*2],size=a.u32[2049+i*2];if(!size||first<start||first+size>start+length)throw Error('High visibility span range');output.set(data.subarray(first*28,(first+size)*28),offset+count*28);if(li)for(let t=0;t<size;t++)li[idxOff+count+t]=first+t;count+=size;}if(count-before!==selected)throw Error('High visibility selected count');a.spans+=runs;
    }
-   result.count=count;result.culled=culled;return result;
+   result.count=count;result.culled=culled;result.trackedLi=!!scratch.trackLocalIdx;return result;
   }catch{a.failed=true;return scalarSelect(bucket,planes,eye,focal,state,scratch,ownedScratch,appendToStream,result,epoch);}
  }
+ highBatchHasProof=(bucket,epoch)=>{const p=wasmProofs195.get(bucket);return !!(p&&p.epoch===epoch&&!p.arena?.failed);};
  function end(token){if(token)wasmContexts195.delete(token);}
  return{register,schedule,close,status,context,select,end};
 })();
@@ -1148,6 +1185,7 @@ function staticAboveFloor(b,floor){
     else if(!hasWater&&b.uniformMaterial==null&&b.materials.has(4))hasWater=true;
    }
    const fullVeg=!state.vegetationDensity||state.vegetationDensity==='full';
+   stream.trackLocalIdx=!!(!cooperative&&this.megaArena?.ready&&(slot===0||slot===2||slot===3));
    const fastContext195=fullVeg&&!cooperative&&(this.qualityPreset==='low'||this.qualityPreset==='medium')&&M.frustum===wasmFrustum195?Y.Visibility.wasmContext195?.(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
    const highContext=!cooperative&&this.qualityPreset==='high'&&M.frustum===wasmFrustum195?HighVisibilityBatch.context(planes,lodEye,focal,state,stream,this.bucketIndexEpoch,this):null;
    const wholeRuns=state.compactGroupPlanes!==false&&!fastContext195&&!highContext&&state.explode===0&&!state.isolate&&state.vegetation!==false&&(!state.vegetationDensity||state.vegetationDensity==='full')&&
@@ -1200,7 +1238,7 @@ function staticAboveFloor(b,floor){
         let outside=false,inside=true;
         for(let pi=0;pi<planes.length;pi++){const p=planes[pi],d=p[0]*c[0]+p[1]*c[1]+p[2]*c[2]+p[3];if(d<-c[3]){outside=true;break;}if(instCount>1&&d<c[3]+.002)inside=false;}
         if(outside){culled+=instCount;continue;}
-        if(instCount===1||inside||instCount<=4||(state.interacting&&instCount<=128)){
+        if(instCount===1||(!b.lodViews&&(inside||instCount<=4))){
          const dx=c[0]-lodEye[0],dy=c[1]-lodEye[1],dz=c[2]-lodEye[2],distSq=dx*dx+dy*dy+dz*dz;
          let needPerInst=false;
          if(state.detailLOD!==false){
@@ -1265,20 +1303,25 @@ function staticAboveFloor(b,floor){
      }
     }
     const prevStreamUsed=stream.used;
-    const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));
+    selectionResult.trackedLi=false;
+    const result=(wholeRuns&&b.groupRunEligible?gatherGroups(b,planes,lodEye,focal,state,stream,selectionResult,crossingPlanes):null)||(highContext&&(!stream.trackLocalIdx||b.megaSlot<0||highBatchHasProof(b,this.bucketIndexEpoch))?HighVisibilityBatch.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,highContext):null)||(stream.trackLocalIdx&&!state.isolate&&!state.explode&&b.megaSlot>=0&&b.count>=2?selectSmallTracked(b,planes,lodEye,focal,state,stream,selectionResult):null)||(fastContext195?Y.Visibility.packedSelect195(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch,fastContext195):Y.Visibility.select(b,planes,lodEye,focal,state,stream,true,true,selectionResult,this.bucketIndexEpoch));
     if(result.count&&!fullVeg&&(state.vegetationDensity==='medium'||state.vegetationDensity==='low'))culled+=Y.QualityLOD?.filterDensity?.(b,state,stream,result)||0;
     culled+=result.culled;if(!result.count){stream.used=prevStreamUsed;continue;}
-    const optical=scenery?.select(b,context,result.count,stream)||((b.resource?.opticalCrowns||b.resource?.opticalStems?.indices)&&(!state.vegetationDensity||state.vegetationDensity==='full')&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count));
-    const parts=optical||(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
+    const sceneryParts=scenery?.select(b,context,result.count,stream,result.trackedLi);
+    const optical=sceneryParts||((b.resource?.opticalCrowns||b.resource?.opticalStems?.indices)&&(!state.vegetationDensity||state.vegetationDensity==='full')&&Y.OpticalCrowns?.partition(this,b,context,stream,result.count));
+    const qualityParts=!optical&&(distant?Y.QualityLOD.distant.partition(this,b,context,stream,result.count,distant):
      (state.vegetationDensity==='medium'||state.vegetationDensity==='low')&&b.lodViews&&b.qualityRole==='tree'?Y.QualityLOD?.partitionDensity?.(this,b,context,stream,result.count):
      b.lodViews&&!state.isolate&&!state.explode?Y.QualityLOD.partition(this,b,context,stream,result.count):null);
+    const parts=optical||qualityParts;
     if(parts){
+     const preserveLi=!!(result.trackedLi&&(sceneryParts||(qualityParts&&!distant)));
      let allStatic=state.staticInstanceBindings!==false;
      for(const part of parts){
       recordWater(part.b);const pb=part.b;
       const usePartStatic=state.staticInstanceBindings!==false&&pb.megaCount>0&&pb.resource===pb.megaResource&&pb._staticRecord?.staticBuffer&&part.count===(pb.megaInstCount||1);
       if(!usePartStatic)allStatic=false;
       const record=usePartStatic?pb._staticRecord:this.instanceCache(pb,slot,part.count,stream,null,state.deferredInstanceVAO!==false);
+      if(!usePartStatic&&preserveLi)record.hasLocalIdx=true;
       items.push({b:pb,record,ranges:null});submitted+=part.count;triangles+=pb.vertexCount/3*part.count;
      }
      if(allStatic)stream.used=prevStreamUsed;
@@ -1288,6 +1331,7 @@ function staticAboveFloor(b,floor){
     const useMegaStatic=state.staticInstanceBindings!==false&&(!ranges||b.count===1)&&b.megaCount>0&&b.resource===b.megaResource&&b._staticRecord?.staticBuffer&&result.count===(b.megaInstCount||1)&&!state.explode&&!state.isolate&&!(courtCheck&&(b.resource?.courtWall||b.uniformId===92))&&!(roofParts&&b.roofRole)&&!(sightWalls&&b.landmarkWallOwner);
     if(useMegaStatic)stream.used=prevStreamUsed;
     const record=useMegaStatic?b._staticRecord:this.instanceCache(b,slot,result.count,stream,null,state.deferredInstanceVAO!==false),item={b,record,ranges};recordWater(b);
+    if(!useMegaStatic&&result.trackedLi)record.hasLocalIdx=true;
     if(sightWalls&&b.landmarkWallOwner&&!ranges)sightWalls.push(item);
     if(roofParts&&b.roofRole&&!ranges)roofParts.set(name,item);
     if(courtCheck&&!ranges){
@@ -1371,6 +1415,7 @@ function staticAboveFloor(b,floor){
      if(b.foliageMaterial||u===45||u===46)return b.foliageIsotropic?200:201;
      if(u===16)return 202;
      if(u===8)return 208;
+     if(slot===3&&this.megaArena?.ready&&this.caps?.multiDraw&&this.reflectOpaque?._mega&&!b.hasSpecialMixed&&b.megaCount>0&&b.resource===b.megaResource&&!b.opticalCrown&&!b.escalatorTreads&&!it.combinedBuckets&&!it.pageRange208)return 90;
      if(u===25)return (slot===0&&b.distantRoofFit&&this.distantCeramic&&state.distantCeramic!==false&&!state.isolate&&!state.explode&&Core.Shaders.distantCeramic(b,lodEye))?9:10;
      if(b.ordinaryMaterial===21)return 11;
      if(b.ordinaryMaterial===6)return 12;
@@ -1543,16 +1588,16 @@ function staticAboveFloor(b,floor){
      const ce=context.lodEye,tgt=this.camera?.target;
      const targetDist=tgt?Math.hypot(ce[0]-tgt[0],ce[1]-tgt[1],ce[2]-tgt[2]):Math.abs(ce[1]-(this.waterLevel||0));
      const padProj=this._padProj||(this._padProj=new Float32Array(16));
-     const padScaleX=state.interacting?(slot===3?1.52:1.46):1.0;
-     const padScaleY=state.interacting?(slot===3?1.44:1.38):1.0;
+     const padScaleX=state.interacting?(slot===3?1.40:1.36):1.0;
+     const padScaleY=state.interacting?(slot===3?1.34:1.30):1.0;
      padProj.set(this.projection);padProj[0]=Math.max(.38,this.projection[0]/padScaleX);padProj[5]=Math.max(.44,this.projection[5]/padScaleY);
      padProj[8]=this.projection[8]/padScaleX;padProj[9]=this.projection[9]/padScaleY;
      const padView=slot===3?M.lookAt([this.camera.eye[0],2*context.waterLevel-this.camera.eye[1],this.camera.eye[2]],[this.camera.target[0],2*context.waterLevel-this.camera.target[1],this.camera.target[2]],[0,-1,0]):this.view;
      const padVP=M.multiply(padProj,padView),padPlanes=M.frustum(padVP);
-     const maxDrift=state.interacting?(slot===3?Math.min(115,Math.max(28,targetDist*.42)):Math.min(95,Math.max(24,targetDist*.36))):0.0;
-     const sideExpand=state.interacting?Math.min(28,maxDrift*.42):0;
-     const nearExpand=state.interacting?Math.min(14,maxDrift*.22):0;
-     const farExpand=state.interacting?Math.min(180,maxDrift*1.5):0;
+     const maxDrift=state.interacting?Math.min(320,Math.max(18,targetDist*(slot===3?.24:.22))):0.0;
+     const sideExpand=state.interacting?Math.min(28,maxDrift*.24):0;
+     const nearExpand=state.interacting?Math.min(12,maxDrift*.12):0;
+     const farExpand=state.interacting?Math.min(120,maxDrift*.85):0;
      for(let k=0;k<padPlanes.length;k++)padPlanes[k][3]+=(k<4?sideExpand:(k===4?nearExpand:farExpand));
      context.cullPlanes=padPlanes;context.isPadded=maxDrift>0;
      paddedMeta={isPadded:maxDrift>0,paddedPlanes:padPlanes,paddedEye:[ce[0],ce[1],ce[2]],paddedFocal:context.focal,paddedMaxDrift:maxDrift,paddedTargetDist:targetDist,nonCameraKey:context.nonCameraKey,padNonCameraKey:context.padNonCameraKey};
@@ -1564,8 +1609,8 @@ function staticAboveFloor(b,floor){
    // so huge MegaArena buckets (box, v30-box, foliage) are not uploaded redundantly to
    // an unused VBO; pick() and fallback draws call ensureFullInstanceBuffer() if needed.
    const mega=this.megaArena;
-   if(mega?.ready&&this.caps?.multiDraw&&(slot===0||slot===3)&&state.interacting&&stream.used>0&&state.deferredInstanceVAO!==false&&!this.opticalPicking&&!this.activeWaterMask&&!this.groundWitness){
-    let megaBudget=slot===3?(mega.dynCap3||0):(mega.dynCap0??mega.dynCap??0);
+   if(mega?.ready&&this.caps?.multiDraw&&(slot===0||slot===3)&&state.interacting&&stream.used>0&&state.deferredInstanceVAO!==false&&!this.opticalPicking&&!this.groundWitness){
+    let megaBudget=slot===3?(mega.dynCap3||0):(mega.dynCap0??mega.dynCap??0),megaIdxBudget=mega.idxCap||196608;
     const seenMega=this._vboSkipSlots||(this._vboSkipSlots=new Set());seenMega.clear();
     let vboNeed=0;
     const vboItems=[],omittedRecs=[];
@@ -1573,10 +1618,11 @@ function staticAboveFloor(b,floor){
      const rec=item.record,b=item.b;
      if(!rec||rec.staticBuffer||rec.count<=0)continue;
      const rc=rec.count;
-     const megaOwn=!b.opticalCrown&&!b.escalatorTreads&&!b.waterMaterial&&b.uniformMaterial!==47&&!(slot===3&&b.hasSpecialMixed)&&b.megaCount>0&&b.resource===b.megaResource&&b.megaSlot>=0&&!item.pageRange208&&!item.combinedBuckets&&(!item.ranges||b.count===1)&&!(slot===0&&b.distantRoofFit)&&!(slot===3&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&!seenMega.has(b.megaSlot)&&(rc===(b.megaInstCount||1)||rc<=megaBudget);
+     const useIdx=!!(rec.hasLocalIdx&&stream.localIdx&&rc<=megaIdxBudget);
+     const megaOwn=!b.opticalCrown&&!b.escalatorTreads&&!b.waterMaterial&&b.uniformMaterial!==47&&!(slot===3&&b.hasSpecialMixed)&&b.megaCount>0&&b.resource===b.megaResource&&b.megaSlot>=0&&!item.pageRange208&&!item.combinedBuckets&&(!item.ranges||b.count===1)&&!(slot===0&&b.distantRoofFit)&&!(slot===3&&(b.qualityKey==='ground-plate-0-top-pond-ground-cut-0'||b.qualityKey==='campus-land-pond-ground-cut-2'||(b.ceramicExtent&&b.count*b.vertexCount>=90000)))&&!seenMega.has(b.megaSlot)&&(rc===(b.megaInstCount||1)||useIdx||rc<=megaBudget);
      if(megaOwn){
       seenMega.add(b.megaSlot);
-      if(rc!==(b.megaInstCount||1))megaBudget-=rc;
+      if(rc!==(b.megaInstCount||1)){if(useIdx)megaIdxBudget-=rc;else megaBudget-=rc;}
       omittedRecs.push(rec);
      }else{
       vboItems.push(item);vboNeed+=rc*28;
