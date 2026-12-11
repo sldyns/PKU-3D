@@ -10,9 +10,9 @@
   return source.replace(inputs,`layout(location=3) in float instanceRow;
 uniform highp sampler2D instanceTable;
 mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
- int row=int(instanceRow);ivec2 p=ivec2((row%256)*7,row/256);
- iMatrix=mat4(texelFetch(instanceTable,p,0),texelFetchOffset(instanceTable,p,0,ivec2(1,0)),texelFetchOffset(instanceTable,p,0,ivec2(2,0)),texelFetchOffset(instanceTable,p,0,ivec2(3,0)));
- iColor=texelFetchOffset(instanceTable,p,0,ivec2(4,0));iMeta=texelFetchOffset(instanceTable,p,0,ivec2(5,0));iUV=texelFetchOffset(instanceTable,p,0,ivec2(6,0));`);
+ int row=int(floor(instanceRow+.5));ivec2 p=ivec2((row&255)*7,row>>8);
+ iMatrix=mat4(texelFetch(instanceTable,p,0),texelFetch(instanceTable,ivec2(p.x+1,p.y),0),texelFetch(instanceTable,ivec2(p.x+2,p.y),0),texelFetch(instanceTable,ivec2(p.x+3,p.y),0));
+ iColor=texelFetch(instanceTable,ivec2(p.x+4,p.y),0);iMeta=texelFetch(instanceTable,ivec2(p.x+5,p.y),0);iUV=texelFetch(instanceTable,ivec2(p.x+6,p.y),0);`);
  }
 
  class Districts{
@@ -23,7 +23,9 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     const response=await fetch(new URL('districts.json',root));if(!response.ok)return null;
     const meta=await response.json();if(meta.scene!==Y.SCENE_PACKAGE46?.sourceHash)return null;
     let bytes=null,prepacked24=null;
-    if(Core.RHI&&e.caps?.packedNormal10){
+    const useByteNormal=!!(e.caps?.d3d11&&typeof e.gl?.BYTE==='number'&&e.gl.BYTE===0x1400);
+    const packN=useByteNormal?Core.RHI?.packNormal8:Core.RHI?.packNormal10;
+    if(Core.RHI&&(useByteNormal||e.caps?.packedNormal10)){
      try{
       const p3=await fetch(new URL('districts-v3.bin.gz',root));
       if(p3.ok){
@@ -53,7 +55,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
           let ox=q8[bo+6]/octDiv,oy=q8[bo+7]/octDiv,oz=1-Math.abs(ox)-Math.abs(oy);
           if(oz<0){const tx=(1-Math.abs(oy))*(ox>=0?1:-1),ty=(1-Math.abs(ox))*(oy>=0?1:-1);ox=tx;oy=ty;}
           const nl=Math.hypot(ox,oy,oz)||1;
-          vU32[d+3]=Core.RHI.packNormal10(ox/nl,oy/nl,oz/nl);
+          vU32[d+3]=packN(ox/nl,oy/nl,oz/nl);
           vU16[h+8]=q16[b16+4];vU16[h+9]=q16[b16+5];
           vU32[d+5]=q32[i*4+3];
           if((i&32767)===32767&&performance.now()-cp>5){await new Promise(r=>setTimeout(r,0));if(e.disposed)return null;cp=performance.now();}
@@ -63,7 +65,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
        }
       }
      }catch{}
-     if(!prepacked24)try{
+     if(!prepacked24&&!useByteNormal)try{
       const p2=await fetch(new URL('districts-v2.bin.gz',root));
       if(p2.ok){
        let raw=new Uint8Array(await p2.arrayBuffer());
@@ -138,7 +140,8 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
    this.tableUnit=[11,12,13,14,15,9,8,7,5,4,2,1].find(u=>u<=unitCap)??Math.max(0,unitCap);
   }
   async upload(bytes,split,vertexCount,table,prepacked24=null){
-   const g=this.g,RHI=Core.RHI,useCompact=!!(RHI&&this.e.caps?.packedNormal10);
+   const g=this.g,RHI=Core.RHI,useByteNormal=!!(this.e.caps?.d3d11&&typeof g.BYTE==='number'&&g.BYTE===0x1400),useCompact=!!(RHI&&(useByteNormal||this.e.caps?.packedNormal10));
+   const packN=useByteNormal?RHI?.packNormal8:RHI?.packNormal10;
    const waitIdle=async()=>{for(let w=0;w<40&&this.e.state?.interacting&&!this.e.disposed;w++)await new Promise(r=>setTimeout(r,60));};
    await waitIdle();if(this.e.disposed)throw Error('District upload cancelled');
    const vao=this.vao=g.createVertexArray();g.bindVertexArray(vao);
@@ -156,7 +159,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
      if(Math.abs(u)>65000||Math.abs(v)>65000){ok=false;break;}
      const d=i*6,h=i*12;
      dstU32[d]=srcU32[s];dstU32[d+1]=srcU32[s+1];dstU32[d+2]=srcU32[s+2];
-     dstU32[d+3]=RHI.packNormal10(srcF32[s+3],srcF32[s+4],srcF32[s+5]);
+     dstU32[d+3]=packN(srcF32[s+3],srcF32[s+4],srcF32[s+5]);
      dstU16[h+8]=RHI.floatToHalfBits(u);dstU16[h+9]=RHI.floatToHalfBits(v);
      dstU32[d+5]=srcU32[s+8];
      if((i&16383)===16383&&performance.now()-cp>5){
@@ -177,7 +180,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     if(target===g.ARRAY_BUFFER){
      if(compactOk){
       g.enableVertexAttribArray(0);g.vertexAttribPointer(0,3,g.FLOAT,false,24,0);
-      g.enableVertexAttribArray(1);g.vertexAttribPointer(1,4,g.INT_2_10_10_10_REV,true,24,12);
+      g.enableVertexAttribArray(1);g.vertexAttribPointer(1,4,useByteNormal?g.BYTE:g.INT_2_10_10_10_REV,true,24,12);
       g.enableVertexAttribArray(2);g.vertexAttribPointer(2,2,g.HALF_FLOAT,false,24,16);
       g.enableVertexAttribArray(3);g.vertexAttribPointer(3,1,g.FLOAT,false,24,20);
      }else{
@@ -186,6 +189,7 @@ mat4 iMatrix;vec4 iColor,iMeta,iUV;`).replace('void main(){',`void main(){
     }
    }
    g.bindVertexArray(null);
+   g.activeTexture(g.TEXTURE0);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);
    this.table=g.createTexture();g.bindTexture(g.TEXTURE_2D,this.table);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);

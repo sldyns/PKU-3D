@@ -8,7 +8,7 @@ const CONSTS = {
  RENDERBUFFER: 0x8D41, FRAMEBUFFER: 0x8D40, READ_FRAMEBUFFER: 0x8CA8, DRAW_FRAMEBUFFER: 0x8CA9,
  FRAMEBUFFER_COMPLETE: 0x8CD5, RGBA8: 0x8058, RGBA16F: 0x881A, R11F_G11F_B10F: 0x8C3A,
  DEPTH_COMPONENT24: 0x81A6, DEPTH_COMPONENT: 0x1902, RGB: 0x1907, RGBA: 0x1908, RG: 0x8227, RG8: 0x822B,
- UNSIGNED_BYTE: 0x1401, UNSIGNED_INT: 0x1405, HALF_FLOAT: 0x140B, FLOAT: 0x1406, SHORT: 0x1402,
+ UNSIGNED_BYTE: 0x1401, BYTE: 0x1400, UNSIGNED_INT: 0x1405, HALF_FLOAT: 0x140B, FLOAT: 0x1406, SHORT: 0x1402,
  INT_2_10_10_10_REV: 0x8D9F, VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30,
  COMPILE_STATUS: 0x8B81, LINK_STATUS: 0x8B82, BUFFER_SIZE: 0x8764, ARRAY_BUFFER: 0x8892,
  TEXTURE_2D: 0x0DE1, TEXTURE_2D_ARRAY: 0x8C1A, TEXTURE0: 0x84C0, HIGH_FLOAT: 0x8DF2, NONE: 0,
@@ -106,9 +106,39 @@ test('Windows Discrete Nvidia/AMD profile validates highp, 4x MSAA, EXT_color_bu
  const env = makeProfileGL({ renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)', maxSamples: 4, multiDraw: true, floatColor: true });
  const caps = env.Y.YanyuanCore.RHI.probeCapabilities(env.gl);
  assert.equal(caps.highpFragment, true); assert.equal(caps.hdr, true); assert.equal(caps.hdr11f, true);
- assert.equal(caps.packedNormal10, true); assert.equal(caps.staticArenaBudgetBytes, 28 * 1024 * 1024);
+ assert.equal(caps.d3d11, true); assert.equal(caps.packedNormal10, true); assert.equal(caps.packedNormalByte, true);
+ assert.equal(caps.staticArenaBudgetBytes, 28 * 1024 * 1024);
  const e = new env.Y.Engine(env.canvas, { deferPrograms: false });
- assert.equal(e.programsReady, true); assert.equal(env.gl.getError(), 0); e.dispose(); assert.equal(env.live.size, 0);
+ assert.equal(e.programsReady, true);
+ assert.equal(e.supportsCompactNormals(), 8, 'D3D11 must use native hardware GL_BYTE normals instead of CPU-emulated INT_2_10_10_10_REV');
+ assert.equal(env.Y.YanyuanCore.GpuArena.compactVertexBytes(24, 16, 8), 3 * 16 + 4, 'D3D11 compactNormal=8 projected stride-16 must include 4B marker');
+ assert.equal(env.Y.YanyuanCore.GpuArena.compactVertexBytes(24, 20, 8), 3 * 20, 'D3D11 compactNormal=8 stride-20 must not add marker');
+ // Verify geometryUploadPlan + publishGeometryPage pack GL_BYTE normals (stride 20), not HALF_FLOAT stride 24
+ const v0 = new Float32Array([0, 1, 2, 0, 1, 0, 0.5, 0.25, 1, 1, 2, 1, 0, 0, 0.5, 0.5, 0, 2, 2, 0, 0, 1, 1, 0]);
+ const v1 = new Float32Array([3, 4, 5, 0, 1, 0, 0, 1, 4, 4, 5, 0, 1, 0, 1, 1, 3, 5, 5, 0, 1, 0, 0.5, 0]);
+ const rawPage = new ArrayBuffer(v0.byteLength + v1.byteLength);
+ new Float32Array(rawPage, 0, v0.length).set(v0);
+ new Float32Array(rawPage, v0.byteLength, v1.length).set(v1);
+ e.meshResources = [
+  { vertexCount: 3, uniqueVertexCount: 3, projectedUV: 0, buffer: { offset: 0, length: v0.length } },
+  { vertexCount: 3, uniqueVertexCount: 3, projectedUV: 0, buffer: { offset: v0.byteLength, length: v1.length } }
+ ];
+ const recs = [{ index: 0, mesh: e.meshResources[0] }, { index: 1, mesh: e.meshResources[1] }];
+ const plan = e.geometryUploadPlan(recs, 0, rawPage, false);
+ const run = plan.runs.get(0);
+ assert.ok(run && run.compact && run.layouts.length === 2, 'D3D11 geometryUploadPlan must batch compact BYTE-normal pages');
+ assert.equal(run.layouts[0].compactNormal, 8);
+ assert.equal(run.layouts[0].stride, 20);
+ assert.equal(run.length, 6 * 20);
+ assert.equal(e.publishGeometryPage(recs, 0, rawPage, false), 2);
+ assert.equal(e.meshResources[0].compactNormal, 8);
+ assert.equal(e.meshResources[0].vertexByteStride, 20);
+ assert.equal(e.meshResources[0].uvMarkerOffset, 0);
+ assert.equal(e.meshResources[1].vertexByteOffset, 60);
+ e.resize(1280, 720);
+ assert.ok(!env.texFormats.includes(CONSTS.R11F_G11F_B10F), 'D3D11 must use RGBA16F instead of R11F_G11F_B10F');
+ assert.ok(env.msFormats.some(([s, fmt]) => s === 4 && fmt === CONSTS.RGBA16F));
+ assert.equal(env.gl.getError(), 0); e.dispose(); assert.equal(env.live.size, 0);
 });
 
 test('Android profile enforces unit<=15, sampler<=12 on specialized shaders, packedNormal10 and highp probes', () => {

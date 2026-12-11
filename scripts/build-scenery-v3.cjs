@@ -24,7 +24,7 @@ function loadMeshopt() {
 const { MeshoptEncoder } = loadMeshopt();
 
 const MAGIC_IDX3 = 0x33584449; // 'IDX3'
-const MAGIC_DKV4 = 0x34564b44; // 'DKV4'
+const MAGIC_DKV3 = 0x33564b44; // 'DKV3' (full 16-bit XYZ + oct8 normals)
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
@@ -133,12 +133,7 @@ function encodeDistrictsV3(sceneryDir) {
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
   const sx = (maxX - minX) || 1, sy = (maxY - minY) || 1, sz = (maxZ - minZ) || 1;
-  // Distant districts are only rendered at >40-150m distance:
-  // 13-bit X/Z (~18cm = <0.15px at 40m) + 11-bit Y (~3cm) + oct7 normals + uv32!
-  const qMaxX = 8191, qMaxY = 2047, qMaxZ = 8191;
-  const stepX = sx / qMaxX, stepY = sy / qMaxY, stepZ = sz / qMaxZ;
-
-  // Pack 16B per vertex: pos (3*u16=6B) + oct7 normal (2*i8=2B) + uv (2*f16=4B) + row (u32=4B)
+  // Full 16-bit per axis + oct8 normals so scaled local-space district members stay tight (~2cm local, <1px far).
   const qBuf = new Uint8Array(vCount * 16);
   const q16 = new Uint16Array(qBuf.buffer);
   const q8 = new Int8Array(qBuf.buffer);
@@ -146,14 +141,14 @@ function encodeDistrictsV3(sceneryDir) {
   for (let i = 0; i < vCount; i++) {
     const s = i * 9;
     const b16 = i * 8;
-    q16[b16]     = Math.max(0, Math.min(qMaxX, Math.round((f32[s]     - minX) / stepX)));
-    q16[b16 + 1] = Math.max(0, Math.min(qMaxY, Math.round((f32[s + 1] - minY) / stepY)));
-    q16[b16 + 2] = Math.max(0, Math.min(qMaxZ, Math.round((f32[s + 2] - minZ) / stepZ)));
+    q16[b16]     = Math.max(0, Math.min(65535, Math.round((f32[s]     - minX) / sx * 65535)));
+    q16[b16 + 1] = Math.max(0, Math.min(65535, Math.round((f32[s + 1] - minY) / sy * 65535)));
+    q16[b16 + 2] = Math.max(0, Math.min(65535, Math.round((f32[s + 2] - minZ) / sz * 65535)));
     const [ox, oy] = octEncode8(f32[s + 3], f32[s + 4], f32[s + 5]);
-    q8[i * 16 + 6] = Math.round(ox * 63 / 127);
-    q8[i * 16 + 7] = Math.round(oy * 63 / 127);
-    q16[b16 + 4] = floatToHalfBits(Math.round(f32[s + 6] * 32) / 32);
-    q16[b16 + 5] = floatToHalfBits(Math.round(f32[s + 7] * 32) / 32);
+    q8[i * 16 + 6] = ox;
+    q8[i * 16 + 7] = oy;
+    q16[b16 + 4] = floatToHalfBits(f32[s + 6]);
+    q16[b16 + 5] = floatToHalfBits(f32[s + 7]);
     q32[i * 4 + 3] = u32[s + 8];
   }
 
@@ -162,11 +157,11 @@ function encodeDistrictsV3(sceneryDir) {
   const encI = Buffer.from(MeshoptEncoder.encodeIndexBuffer(idxView, iCount, 4));
 
   const hdr = Buffer.alloc(44);
-  hdr.writeUInt32LE(MAGIC_DKV4, 0);
+  hdr.writeUInt32LE(MAGIC_DKV3, 0);
   hdr.writeUInt32LE(vCount, 4);
   hdr.writeUInt32LE(iCount, 8);
   hdr.writeFloatLE(minX, 12); hdr.writeFloatLE(minY, 16); hdr.writeFloatLE(minZ, 20);
-  hdr.writeFloatLE(stepX, 24); hdr.writeFloatLE(stepY, 28); hdr.writeFloatLE(stepZ, 32);
+  hdr.writeFloatLE(sx, 24); hdr.writeFloatLE(sy, 28); hdr.writeFloatLE(sz, 32);
   hdr.writeUInt32LE(encV.length, 36);
   hdr.writeUInt32LE(encI.length, 40);
 
@@ -201,7 +196,7 @@ async function main() {
 
   const distSrc = path.join(srcDir, 'districts.bin.gz');
   if (fs.existsSync(distSrc)) {
-    const key = 'v4.1:' + sha256(fs.readFileSync(distSrc)) + ':' + sha256(fs.readFileSync(path.join(srcDir, 'districts.json')));
+    const key = 'v3.2:' + sha256(fs.readFileSync(distSrc)) + ':' + sha256(fs.readFileSync(path.join(srcDir, 'districts.json')));
     const cached = path.join(cacheDir, 'districts-v3.bin.gz');
     if (stamp.districts !== key || !fs.existsSync(cached)) {
       const buf = encodeDistrictsV3(srcDir);

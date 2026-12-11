@@ -38,7 +38,9 @@ function qualityProfile(name){if(typeof name!=='string'||!Object.hasOwn(qualityP
  colorDepthTarget(w,h){
   const g=this.gl,modes=this._colorDepthMode?[this._colorDepthMode]:[];
   if(!modes.length){
-   if(this.hdr&&this.caps?.hdr11f&&!this.software)modes.push([true,true]);
+   // On ANGLE D3D11, R11F_G11F_B10F MSAA resolve can trigger driver white-flash/format glitches;
+   // prefer full-precision RGBA16F on D3D11 while keeping R11F_G11F_B10F on Metal/Vulkan/mobile.
+   if(this.hdr&&this.caps?.hdr11f&&!this.software&&!this.caps?.d3d11)modes.push([true,true]);
    if(this.hdr)modes.push([true,false]);
    modes.push([false,false]);
   }
@@ -63,7 +65,7 @@ function qualityProfile(name){if(typeof name!=='string'||!Object.hasOwn(qualityP
   }
  }
  colorTarget(w,h){
-  const g=this.gl,try11=!!(this.caps?.hdr11f&&!this.software);
+  const g=this.gl,try11=!!(this.caps?.hdr11f&&!this.software&&!this.caps?.d3d11);
   for(const use11 of (try11?[true,false]:[false])){
    const t={f:null,tex:null,depth:null,w,h};
    try{
@@ -122,10 +124,15 @@ function qualityProfile(name){if(typeof name!=='string'||!Object.hasOwn(qualityP
  // Contact shading is the sole reader of resolved scene depth. Color always
  // resolves with the original sample count, including when contact is off.
  g.bindFramebuffer(g.READ_FRAMEBUFFER,t.msF);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,t.f);
- g.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,contact?g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT:g.COLOR_BUFFER_BIT,g.NEAREST);
- // Only the resolved textures are read by post-processing. The next scene pass
- // clears depth and covers color with the sky, so transient MSAA storage can die.
- g.invalidateFramebuffer(g.READ_FRAMEBUFFER,[g.COLOR_ATTACHMENT0,g.DEPTH_ATTACHMENT]);
+ // On ANGLE D3D11, split color/depth MSAA resolves and skip DiscardView invalidation
+ // to eliminate D3D11 driver white-flash races; keep combined blit + tile discard elsewhere.
+ if(this.caps?.d3d11){
+  g.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,g.COLOR_BUFFER_BIT,g.NEAREST);
+  if(contact)g.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,g.DEPTH_BUFFER_BIT,g.NEAREST);
+ }else{
+  g.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,contact?g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT:g.COLOR_BUFFER_BIT,g.NEAREST);
+  g.invalidateFramebuffer(g.READ_FRAMEBUFFER,[g.COLOR_ATTACHMENT0,g.DEPTH_ATTACHMENT]);
+ }
  g.disable(g.DEPTH_TEST);g.depthMask(false);
  const direct=(this.lighting?.direct??0)*(1-.55*(this.lighting?.overcast??0));
  const projDepth=[1/this.projection[0],1/this.projection[5],this.projection[14],this.projection[10]];

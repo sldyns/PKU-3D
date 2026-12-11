@@ -315,13 +315,14 @@ void campusMaterialDetail(float mat,vec2 st,float dist,inout vec3 base,inout vec
   }
   if(dist<65.){
    float fadeT=1.-smoothstep(32.,65.,dist),fadeBump=1.-smoothstep(18.,44.,dist);
-   float clover=filteredNoise(vWorld.xz*.44)-.5;
-   float tufts=filteredNoise(vWorld.xz*4.6)-.5;
-   float blades=dist<40.?filteredNoise(vWorld.xz*16.)-.5:0.;
-   base*=1.+fadeT*(.14*clover+.16*tufts+.13*blades);
-   base+=fadeT*vec3(.014,.024,-.012)*clover;
-   rough=clamp(.88-.10*tufts*fadeT,.74,.96);
-   if(dist<44.)n=normalize(mix(n,bump(n,(tufts*.0018+blades*.0010)*fadeBump),fadeBump));
+   vec2 gR1=mat2(.80,-.60,.60,.80)*vWorld.xz,gR2=mat2(.9238795,.3826834,-.3826834,.9238795)*vWorld.xz,gR3=mat2(.50,-.8660254,.8660254,.50)*vWorld.xz;
+   float clover=filteredNoise(gR1*.44)-.5;
+   float tufts=filteredNoise(gR2*4.6)-.5;
+   float blades=dist<40.?filteredNoise(gR3*16.)-.5:0.;
+   base*=1.+fadeT*(.11*clover+.11*tufts+.09*blades);
+   base+=fadeT*vec3(.012,.020,-.010)*clover;
+   rough=clamp(.88-.08*tufts*fadeT,.76,.96);
+   if(dist<44.)n=normalize(mix(n,bump(n,(tufts*.0011+blades*.0006)*fadeBump),fadeBump));
   }
  }`:''}${has(18)?`
  if(mat==18.&&dist<56.){

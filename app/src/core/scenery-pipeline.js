@@ -206,6 +206,7 @@
    const r=b.resource,entry=this.records?.[r.hash];
    let choice=null;
    const leaves=(b.uniformMaterial===45||b.uniformMaterial===46)&&/leaves|crown|spray|shrub|groundcover|hedge|needle|foliage/.test(key);
+   const roofTiles=/roof.*(?:tile|rib|course|ridge)|(?:tile|rib|course).*roof|tile-(?:ribs|courses|rows)/i.test(key);
    const trunk=b.qualityRole==='tree'&&b.uniformMaterial===6&&b.lodViews?.length===3&&key.endsWith('-wood');
    if((b.qualityRole!=='tree'||trunk)&&entry&&!r.page208&&!b.animated&&(b.primaryOpaque||leaves)&&!b.escalatorTreads){
     const makeView=(offset,count,width)=>{
@@ -220,7 +221,7 @@
      choice={mid:b.lodViews[1],far:b.lodViews[2],midError:0,farError:0,tree:true,distantTrunk:reduced,trunkError:entry[3]};
     }else{
      const mid=entry.length===4?reduced:makeView(...entry.slice(0,3));
-     choice={mid,far:reduced,midError:entry[3],farError:entry[7]??entry[3],leaves};
+     choice={mid,far:reduced,midError:entry[3],farError:entry[7]??entry[3],leaves,roofTiles};
     }
    }else if(b.lodViews?.length===3){
     choice={mid:b.lodViews[1],far:b.lodViews[2],midError:0,farError:0,tree:b.qualityRole==='tree'};
@@ -253,8 +254,8 @@
    const fineRelief=adaptive&&!option.leaves&&!option.tree&&b.count===1&&b.vertexCount>=18000&&option.midError*scale<=.025;
    const smallOrnament=b.count>4&&scale<=.15&&!option.leaves&&!option.tree;
    const localTier=fineRelief||(adaptive&&smallOrnament);
-   const midFloor=localTier?3.5:smallOrnament?10:option.leaves?40:24;
-   const farFloor=localTier?(smallOrnament?8:25):smallOrnament?22:option.leaves?120:70;
+   const midFloor=localTier?3.5:smallOrnament?10:option.roofTiles?180:option.leaves?40:24;
+   const farFloor=localTier?(smallOrnament?8:25):smallOrnament?22:option.roofTiles?280:option.leaves?120:70;
    const mid=Math.max(midFloor,option.midError*scale*focal*(localTier?2.2:1),option.tree?option.reach*focal/270:0);
    const trunkView=option.distantTrunk,farView=trunkView||option.far;
    const far=Math.max(mid+(localTier?4:22),trunkView&&!adaptive?85:farFloor,(trunkView?option.trunkError*(adaptive?.7:1.05):option.farError*(localTier?1.4:1/1.4))*scale*focal,option.tree?option.reach*focal/115:0);
@@ -278,8 +279,8 @@
    const fineRelief=adaptive&&!option.leaves&&!option.tree&&b.count===1&&b.vertexCount>=18000&&option.midError*scale<=.025;
    const smallOrnament=b.count>4&&scale<=.15&&!option.leaves&&!option.tree;
    const localTier=fineRelief||(adaptive&&smallOrnament);
-   const midFloor=localTier?3.5:smallOrnament?10:option.leaves?40:24;
-   const farFloor=localTier?(smallOrnament?8:25):smallOrnament?22:option.leaves?120:70;
+   const midFloor=localTier?3.5:smallOrnament?10:option.roofTiles?180:option.leaves?40:24;
+   const farFloor=localTier?(smallOrnament?8:25):smallOrnament?22:option.roofTiles?280:option.leaves?120:70;
    const mid=Math.max(midFloor,option.midError*scale*focal*(localTier?2.2:1),option.tree?option.reach*focal/270:0);
    const trunkView=option.distantTrunk,farView=trunkView||option.far;
    const far=Math.max(mid+(localTier?4:22),trunkView&&!adaptive?85:farFloor,

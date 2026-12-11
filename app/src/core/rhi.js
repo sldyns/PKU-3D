@@ -28,6 +28,29 @@
   return (quantize10(nx)|(quantize10(ny)<<10)|(quantize10(nz)<<20))>>>0;
  }
 
+ function quantize8(v){
+  const q=Math.round(v*127);
+  return (q<-127?-127:q>127?127:q)&0xff;
+ }
+
+ function packNormal8(nx,ny,nz){
+  return (quantize8(nx)|(quantize8(ny)<<8)|(quantize8(nz)<<16))>>>0;
+ }
+
+ function canPackNormal8(vertices,projectedMode){
+  if(vertices.BYTES_PER_ELEMENT!==4||!vertices.length||vertices.length%8)return false;
+  for(let i=0;i<vertices.length;i+=8){
+   const nx=vertices[i+3],ny=vertices[i+4],nz=vertices[i+5],l2=nx*nx+ny*ny+nz*nz;
+   if(!Number.isFinite(l2)||Math.abs(l2-1)>5e-4)return false;
+   if(projectedMode===2){
+    const mx=Math.abs(nx),my=Math.abs(ny),mz=Math.abs(nz);
+    const ax=Math.abs(Math.round(nx*127)),ay=Math.abs(Math.round(ny*127)),az=Math.abs(Math.round(nz*127));
+    if((mx>=my&&mx>=mz)!==(ax>=ay&&ax>=az)||(my>=mz)!==(ay>=az))return false;
+   }
+  }
+  return true;
+ }
+
  function canPackNormal10(vertices,projectedMode){
   if(vertices.BYTES_PER_ELEMENT!==4||!vertices.length||vertices.length%8)return false;
   for(let i=0;i<vertices.length;i+=8){
@@ -77,12 +100,40 @@
   return new Uint8Array(storage,byteOffset,byteLen);
  }
 
+ function packVertexSlice8(vertices,stride,projectedMode,storage,byteOffset=0,writeMarker=false){
+  const src=new Uint32Array(vertices.buffer,vertices.byteOffset,vertices.length);
+  const count=vertices.length/8,byteLen=count*stride+(writeMarker?4:0);
+  const u32=new Uint32Array(storage,byteOffset,byteLen/4);
+  if(stride===16){
+   for(let i=0,w=0;i<src.length;i+=8,w+=4){
+    u32[w]=src[i];u32[w+1]=src[i+1];u32[w+2]=src[i+2];
+    u32[w+3]=packNormal8(vertices[i+3],vertices[i+4],vertices[i+5]);
+   }
+   if(writeMarker){u32[count*4]=0;new Uint8Array(storage,byteOffset+count*16,4)[2]=projectedMode;}
+  }else if(stride===20){
+   const u16=new Uint16Array(storage,byteOffset,byteLen/2);
+   for(let i=0,w=0,h=0;i<src.length;i+=8,w+=5,h+=10){
+    u32[w]=src[i];u32[w+1]=src[i+1];u32[w+2]=src[i+2];
+    u32[w+3]=packNormal8(vertices[i+3],vertices[i+4],vertices[i+5]);
+    u16[h+8]=floatToHalfBits(vertices[i+6]);u16[h+9]=floatToHalfBits(vertices[i+7]);
+   }
+  }else{
+   for(let i=0,w=0;i<src.length;i+=8,w+=6){
+    u32[w]=src[i];u32[w+1]=src[i+1];u32[w+2]=src[i+2];
+    u32[w+3]=packNormal8(vertices[i+3],vertices[i+4],vertices[i+5]);
+    u32[w+4]=src[i+6];u32[w+5]=src[i+7];
+   }
+  }
+  return new Uint8Array(storage,byteOffset,byteLen);
+ }
+
  function probeCapabilities(gl){
   const safeParam=(p,fallback)=>{try{const v=gl.getParameter?.(p);return v===undefined||v===null?fallback:v;}catch{return fallback;}};
   const safeExt=name=>{try{return gl.getExtension?.(name)||null;}catch{return null;}};
   const dbg=safeExt('WEBGL_debug_renderer_info');
   const renderer=String((dbg&&safeParam(dbg.UNMASKED_RENDERER_WEBGL,''))||safeParam(gl.RENDERER,'WebGL 2'));
   const software=/swiftshader|llvmpipe|software/i.test(renderer);
+  const d3d11=/direct3d|d3d11/i.test(renderer);
   const ua=typeof navigator==='object'?String(navigator.userAgent||''):'';
   const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(ua);
   const maxTexSize=safeParam(gl.MAX_TEXTURE_SIZE,4096);
@@ -135,12 +186,13 @@
   const parallelCompile=safeExt('KHR_parallel_shader_compile');
   const provokingVertex=safeExt('WEBGL_provoking_vertex');
   const packedNormal10=typeof gl.INT_2_10_10_10_REV==='number'&&gl.INT_2_10_10_10_REV===0x8D9F&&maxVertexAttribs>=10;
+  const packedNormalByte=typeof gl.BYTE==='number'&&gl.BYTE===0x1400&&maxVertexAttribs>=10;
   const webgpuAvailable=typeof navigator==='object'&&!!navigator.gpu;
   return {
-   backend:'webgl2',renderer,software,mobile,lowVram,
+   backend:'webgl2',renderer,software,d3d11,mobile,lowVram,
    maxTexSize,maxTexUnits,maxVertexTexUnits,maxCombinedTexUnits,maxVertexAttribs,maxFragUniformVectors,maxSafeSamplers,
    maxSamples,colorSamples,hdr,hdrSamples,hdr11f,floatLinear,highpFragment,
-   anisotropy,multiDraw,parallelCompile,provokingVertex,packedNormal10,webgpuAvailable,
+   anisotropy,multiDraw,parallelCompile,provokingVertex,packedNormal10,packedNormalByte,webgpuAvailable,
    staticArenaBudgetBytes:lowVram?8*1024*1024:28*1024*1024
   };
  }
@@ -149,8 +201,11 @@
   probeCapabilities,
   floatToHalfBits,
   packNormal10,
+  packNormal8,
   canPackNormal10,
+  canPackNormal8,
   compactVertexBytes10,
-  packVertexSlice10
+  packVertexSlice10,
+  packVertexSlice8
  };
 })(YY);

@@ -161,7 +161,7 @@ function readSourceChunk(sceneDir, chunk, derivedEntry, chunkBuckets) {
   return null;
 }
 
-function encodeMeshChunk(raw, vMeshes, iMeshes) {
+function encodeMeshChunk(raw, vMeshes, iMeshes, lodHashes, maxInstScaleByMesh) {
   const parts = [];
   const hdr = Buffer.alloc(16);
   hdr.writeUInt32LE(MAGIC_MESH, 0);
@@ -201,10 +201,13 @@ function encodeMeshChunk(raw, vMeshes, iMeshes) {
     }
     const maxSpan = Math.max(spanX, spanY, spanZ);
     const fixed32Pos = maxSpan > F32_SPAN_THRESHOLD;
-    const fineDetail = maxSpan <= 3.0;
-    const largeShell = maxSpan > 15.0;
+    const instScale = Math.max(1.0, (maxInstScaleByMesh && maxInstScaleByMesh.get(mesh)) || 1.0);
+    const worldSpan = maxSpan * instScale;
+    const fineDetail = worldSpan <= 3.0;
+    const largeShell = worldSpan > 15.0;
     const octScale = fineDetail ? 127 : (largeShell ? 31 : 63);
-    const posTargetStep = fineDetail ? 0.001 : (largeShell ? 0.008 : 0.005); // <=0.5mm fine carvings, <=2.5mm buildings, <=4mm large shells
+    const worldStep = fineDetail ? 0.001 : (largeShell ? 0.008 : 0.005); // <=0.5mm carvings, <=2.5mm roofs/buildings, <=4mm large shells (in world space!)
+    const posTargetStep = worldStep / instScale;
     const uvTargetRes = fineDetail ? 256 : 64;
 
     const posMax = (span) => {
@@ -319,7 +322,8 @@ function encodeMeshChunk(raw, vMeshes, iMeshes) {
           wBuf.set(qBuf.subarray(s, s + stride), i * stride);
         }
         const candV = Buffer.from(MeshoptEncoder.encodeVertexBufferLevel(wBuf, keep.length, stride, 3, 1));
-        const candMode = (!mesh.indices && vCount % 3 === 0) ? 1 : 2;
+        const hasExternalLod = !!(lodHashes && mesh.hash && lodHashes.has(mesh.hash));
+        const candMode = (!mesh.indices && !hasExternalLod && vCount % 3 === 0) ? 1 : 2;
         const candR = candMode === 1
           ? Buffer.from(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(remap.buffer), vCount, 4))
           : Buffer.from(MeshoptEncoder.encodeIndexSequence(new Uint8Array(remap.buffer), vCount, 4));
@@ -539,8 +543,19 @@ async function main() {
     if (fs.existsSync(rbPath)) srcDerived = JSON.parse(fs.readFileSync(rbPath, 'utf8')).derived || {};
   }
   const stampPath = path.join(cacheDir, 'v3-index.json');
-  const stamp = fs.existsSync(stampPath) ? JSON.parse(fs.readFileSync(stampPath, 'utf8')) : { version: 9, entries: {} };
-  if (stamp.version !== 9) { stamp.version = 9; stamp.entries = {}; }
+  const stamp = fs.existsSync(stampPath) ? JSON.parse(fs.readFileSync(stampPath, 'utf8')) : { version: 11, entries: {} };
+  if (stamp.version !== 11) { stamp.version = 11; stamp.entries = {}; }
+
+  // Load scenery LOD catalog hashes so non-indexed meshes referenced by external LOD index
+  // buffers NEVER rotate triangle vertex slots via encodeIndexBuffer (candMode = 1).
+  const lodHashes = new Set();
+  const catPath = path.resolve(sceneDir, '../scenery/catalog.json');
+  if (fs.existsSync(catPath)) {
+    const cat = JSON.parse(fs.readFileSync(catPath, 'utf8'));
+    if (cat && cat.records) {
+      for (const h of Object.keys(cat.records)) lodHashes.add(h);
+    }
+  }
 
   // Index ONLY active chunks referenced by buckets (same reachability as priority_plan!)
   const activeMeshIds = new Set();
@@ -565,6 +580,38 @@ async function main() {
     }
   }
 
+  // Compute per-mesh maximum instance matrix scale so unit-space instanced roofs/boxes
+  // (e.g. v9-roof-hipgable scaled 35-46x) receive world-space sub-millimetre quantization.
+  const maxInstScaleByMesh = new Map();
+  for (let ci = 0; ci < manifest.chunks.length; ci++) {
+    const info = chunkInfo[ci];
+    const hasInst = info.buckets.length > 0 || info.split.length > 0;
+    if (!hasInst) continue;
+    const rawInst = readSourceChunk(sceneDir, manifest.chunks[ci], srcDerived[ci] || srcDerived[String(ci)], info.buckets);
+    if (!rawInst) continue;
+    const scanBucket = (b) => {
+      const f = new Float32Array(rawInst.buffer, rawInst.byteOffset + b.data.offset, b.data.length);
+      let ms = 1.0;
+      for (let i = 0; i < b.count; i++) {
+        const o = i * 28;
+        const sx = Math.hypot(f[o], f[o + 1], f[o + 2]);
+        const sy = Math.hypot(f[o + 4], f[o + 5], f[o + 6]);
+        const sz = Math.hypot(f[o + 8], f[o + 9], f[o + 10]);
+        const s = Math.max(sx, sy, sz);
+        if (Number.isFinite(s) && s > ms) ms = s;
+      }
+      const meshIds = [b.mesh, ...(b.lods || [])];
+      for (const mi of meshIds) {
+        const mesh = manifest.meshes[mi];
+        if (!mesh) continue;
+        const prev = maxInstScaleByMesh.get(mesh) || 1.0;
+        if (ms > prev) maxInstScaleByMesh.set(mesh, ms);
+      }
+    };
+    for (const b of info.buckets) scanBucket(b);
+    for (const [b, field] of info.split) if (field === 'data') scanBucket(b);
+  }
+
   const derived = {};
   const pinned = {};
   let totalOrig = 0, totalV3 = 0, meshV3 = 0, instV3 = 0, builtNow = 0, skippedMissing = 0;
@@ -587,7 +634,7 @@ async function main() {
       if (raw.length !== ch.rawBytes) throw new Error(`Chunk ${ci} rawBytes mismatch: ${raw.length} != ${ch.rawBytes}`);
       let packed = null, codec = null;
       if (hasMesh && !hasInst) {
-        packed = encodeMeshChunk(raw, info.vMeshes, info.iMeshes);
+        packed = encodeMeshChunk(raw, info.vMeshes, info.iMeshes, lodHashes, maxInstScaleByMesh);
         codec = CODEC_MESH;
       } else if (hasInst && !hasMesh) {
         packed = encodeInstanceChunk(raw, info.buckets, info.split);
