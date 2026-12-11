@@ -172,14 +172,15 @@ kbd { font-family: var(--mono); }
 .island { background: var(--surface-pill); box-shadow: var(--shadow-island); }
 .panel { position: fixed; z-index: 8; background: var(--surface-card); box-shadow: var(--shadow-card); border-radius: 18px; }
 
-/* Adaptive Frost performance guard: 0ms compositor blur during active orbit/zoom */
+/* Adaptive Frost performance guard: 0ms compositor blur during active orbit/zoom,
+   preserving matching card/pill tone so HUD chrome never flashes bright on drag release */
 #app.dragging .panel, #app[data-interacting="true"] .panel {
   backdrop-filter: none; -webkit-backdrop-filter: none;
-  background: var(--surface-solid); transition: opacity .2s var(--ease-out);
+  background: var(--surface-card); transition: opacity .2s var(--ease-out);
 }
 #app.dragging .island, #app[data-interacting="true"] .island {
   backdrop-filter: none; -webkit-backdrop-filter: none;
-  background: var(--surface-card); transition: opacity .2s var(--ease-out);
+  background: var(--surface-pill); transition: opacity .2s var(--ease-out);
 }
 /* Cinema Drag Auto-Fade: softly dim non-essential HUD during continuous drag */
 .hud-top, #scene-views, #map-controls, #corner-credit {
