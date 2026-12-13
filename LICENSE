@@ -1,0 +1,52 @@
+PKU-3D · 公开预览版使用说明
+© 2026 Kun Qian. All rights reserved except as stated below.
+
+一、适用范围
+
+本说明仅适用于本预览版中由 Kun Qian 享有相应权利、且此前未另行授权的新增原创内容，包括程序、模型、材质、界面、文字和视听作品中的原创部分。项目供个人非商业展示与交流，非北京大学官方项目。
+
+二、浏览和分享
+
+欢迎通过公开网站浏览、交互体验并分享项目链接。允许为正常浏览进行必要的加载与缓存。
+允许非商业原样分享作者有权许可的原创截图和短片。请保留原有署名及素材许可标注，并在分享时注明作者、项目名与链接。
+
+Kun Qian · PKU-3D
+https://github.com/sldyns/PKU-3D
+
+三、其他使用
+
+除本说明允许、法律另有规定或其他有效许可已授权的使用外，复制、提取、改编、再分发、重新部署或商业使用上述新增原创内容，须事先取得作者书面许可。请通过项目的反馈入口联系作者。
+
+四、既有授权与第三方权利
+
+本说明不撤销或限制已经授予的 MIT 或其他许可。此前按 MIT 许可提供的软件及相关文档仍适用原许可，原文与版权声明保留在 docs/legacy-MIT.txt。
+OpenStreetMap 相关衍生数据库按 ODbL 1.0 提供。其他第三方素材和软件分别适用其原有许可。本说明不授予任何第三方商标、校名、标识、肖像或作品的使用权，亦不限制适用法律及平台条款赋予用户的权利。
+
+作品声明与联系  https://sldyns.github.io/PKU-3D/about.html#statement
+来源与许可      https://sldyns.github.io/PKU-3D/credits.html
+地理数据许可    https://sldyns.github.io/PKU-3D/data.html
+
+PKU-3D · Public preview terms
+
+These terms cover only new original material in this preview to the extent
+Kun Qian controls the relevant rights and has not previously licensed it.
+This includes original contributions to software, models, materials, interface
+design, text and audiovisual works. This is an independent, noncommercial
+project unaffiliated with Peking University.
+
+You may view and interact with the public website, load and cache what is
+necessary to do so, and share links to it. You may share the author's original
+screenshots and short films unmodified for noncommercial purposes to the extent
+the author can grant those rights. Keep the original notices and credit
+Kun Qian, PKU-3D and https://github.com/sldyns/PKU-3D when sharing.
+
+Except as permitted here, by law or by another applicable license, copying,
+extracting, adapting, redistributing, redeploying or commercially using the
+covered material requires prior written permission from the author.
+
+Earlier grants remain in force. Software and associated documentation previously
+licensed under MIT retain that license. See docs/legacy-MIT.txt for the original
+notice. Applicable OpenStreetMap-derived databases remain under ODbL 1.0.
+Third-party materials and software retain their own terms. No rights in third-
+party names, marks, likenesses or works are granted here. Rights under applicable
+law and platform terms are unaffected.

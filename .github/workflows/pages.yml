@@ -1,0 +1,69 @@
+name: Publish PKU-3D
+on:
+  workflow_dispatch:
+    inputs:
+      parcel:
+        description: Signed-off delivery commit
+        required: true
+        type: string
+      digest:
+        description: SHA-256 of the reviewed static site archive
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'sldyns/PKU-3D' && github.ref == 'refs/heads/main' && github.actor == 'sldyns'
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Verify and unpack the reviewed site
+        shell: bash
+        env:
+          PARCEL: ${{ inputs.parcel }}
+          DIGEST: ${{ inputs.digest }}
+          TRANSFER_KEY: ${{ secrets.PKU_PAGES_ONCE }}
+        run: |
+          set -euo pipefail
+          [[ "$PARCEL" =~ ^[0-9a-f]{40}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ && -n "$TRANSFER_KEY" ]]
+          git init -q transport
+          git -C transport fetch -q --depth=1 --no-tags https://github.com/sldyns/PKU-3D.git "$PARCEL"
+          git -C transport checkout -q --detach "$PARCEL"
+          cat transport/part-??? | openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -md sha256 -pass env:TRANSFER_KEY -out site.zip
+          unset TRANSFER_KEY
+          echo "$DIGEST  site.zip" | sha256sum -c -
+          unzip -q site.zip -d _site
+          if [[ -f _site/.reuse ]]; then
+            mv _site/.reuse reused.sha256
+            while read -r hash path; do
+              [[ "$hash" =~ ^[0-9a-f]{64}$ && "$path" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$ && "$path" != *..* ]]
+              test ! -e "_site/$path"
+              curl --fail --silent --show-error --retry 3 --max-time 150 --create-dirs \
+                -o "_site/$path" "https://sldyns.github.io/PKU-3D/$path?sha=$hash"
+            done < reused.sha256
+            (cd _site && sha256sum --quiet --strict -c ../reused.sha256)
+          fi
+          test -s _site/index.html
+          test -s _site/credits.html
+          test -s _site/films/index.html
+          test -z "$(find _site -type l -o -name '*.map' -o -name 'builder-data-*' -o -name '*.zip' -o -name '.*')"
+      - name: Package Pages
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+          retention-days: 1
+      - name: Publish
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
